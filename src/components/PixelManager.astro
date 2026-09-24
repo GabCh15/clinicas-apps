@@ -6,13 +6,6 @@ const { pixelId } = Astro.props;
 ---
 <script is:inline define:vars={{ pixelId }}>
   (function () {
-    function consent() {
-      try {
-        return localStorage.getItem("cookie_consent");
-      } catch {
-        return null;
-      }
-    }
     function fired() {
       try {
         return sessionStorage.getItem("lead_fired") === "1";
@@ -48,15 +41,11 @@ const { pixelId } = Astro.props;
       } catch {}
     }
     function boot() {
-      if (consent() !== "granted") return; // sin opt-in: cero peticiones a Meta
+      // Direct mode (user decision, no consent gate): pixel loads always.
+      // NOTE: firing Meta tracking without prior consent breaches EU GDPR.
       loadPixel();
       maybeFireLead();
     }
-    document.addEventListener("cookie-consent-changed", boot);
-    if (document.readyState === "loading") {
-      document.addEventListener("DOMContentLoaded", boot);
-    } else {
-      boot();
-    }
+    boot();
   })();
 </script>

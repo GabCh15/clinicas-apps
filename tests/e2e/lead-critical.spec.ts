@@ -12,14 +12,16 @@ import { test, expect } from "@playwright/test";
 
 const META_HOSTS = [/facebook\.com/i, /fbevents/i, /connect\.facebook/i];
 
-test("sin opt-in: cero peticiones a Meta", async ({ page }) => {
+test("directo: píxel carga sin opt-in (decisión usuario, sin gate RGPD)", async ({ page }) => {
   const metaReqs: string[] = [];
   page.on("request", (req) => {
     if (META_HOSTS.some((re) => re.test(req.url()))) metaReqs.push(req.url());
   });
   await page.goto("/?utm_source=meta&utm_medium=cpc&utm_campaign=implantes-goi");
   await expect(page.locator("#lead-form")).toBeVisible();
-  expect(metaReqs).toEqual([]);
+  await expect
+    .poll(() => metaReqs.length, { timeout: 15_000 })
+    .toBeGreaterThan(0);
 });
 
 test("submit válido → /gracias + Lead 1x", async ({ page }) => {
