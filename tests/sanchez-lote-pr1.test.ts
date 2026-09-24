@@ -172,23 +172,24 @@ describe("page-resolution por CLINIC (contrato archivo)", () => {
   const root = join(__dirname, "..");
   const read = (p: string) => readFileSync(join(root, p), "utf8");
 
-  it("implantes.astro delega a _clinics según CLINIC sin copy propio", () => {
+  it("implantes.astro delega a src/clinics según CLINIC sin copy propio", () => {
     const router = read("src/pages/implantes.astro");
-    expect(router).toMatch(/_clinics\/goi\/implantes/);
-    expect(router).toMatch(/_clinics\/sanchez-arranz\/implantes/);
+    expect(router).toMatch(/clinics\/goi\/implantes/);
+    expect(router).toMatch(/clinics\/sanchez-arranz\/implantes/);
     expect(router).toMatch(/sanchez-arranz/);
+    expect(router).not.toMatch(/_clinics/);
     expect(router).not.toMatch(/CIUDAD REAL SIN PERSONAS/);
   });
 
-  it("copy GOI vive intacto en _clinics/goi/implantes.astro", () => {
-    const goi = read("src/pages/_clinics/goi/implantes.astro");
+  it("copy GOI vive intacto en src/clinics/goi/implantes.astro", () => {
+    const goi = read("src/clinics/goi/implantes.astro");
     expect(goi).toMatch(/Vecino de Ciudad Real/);
     expect(goi).toMatch(/CIUDAD REAL SIN PERSONAS SUFRIENDO POR SU BOCA/);
     expect(goi).toMatch(/<FormLead/);
   });
 
   it("stub SA existe y usa FormLeadSanchez con su clínica (PR2 lo viste)", () => {
-    const sa = read("src/pages/_clinics/sanchez-arranz/implantes.astro");
+    const sa = read("src/clinics/sanchez-arranz/implantes.astro");
     expect(sa).toMatch(/FormLeadSanchez/);
     expect(sa).toMatch(/sanchez-arranz/);
   });

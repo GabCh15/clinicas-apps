@@ -1,11 +1,11 @@
 ---
 export const prerender = false;
 
-import GoiImplantes from "./_clinics/goi/implantes.astro";
-import SanchezImplantes from "./_clinics/sanchez-arranz/implantes.astro";
+import GoiImplantes from "../clinics/goi/implantes.astro";
+import SanchezImplantes from "../clinics/sanchez-arranz/implantes.astro";
 
-// Router fino por CLINIC (sanchez-arranz-lote PR1): el copy vive en
-// _clinics/{goi,sanchez-arranz}/implantes.astro; aquí solo se resuelve.
+// Router fino por CLINIC (sanchez-arranz-lote PR1; PR2 mueve parciales a
+// src/clinics/ para que no generen rutas publicas).
 const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
 ---
 

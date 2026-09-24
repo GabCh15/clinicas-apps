@@ -1,9 +1,9 @@
 ---
 export const prerender = false;
 
-import FormLead from "../../../components/FormLead.astro";
-import LandingLayout from "../../../layouts/LandingLayout.astro";
-import { getClinicConfig } from "../../../config/clinic";
+import FormLead from "../../components/FormLead.astro";
+import LandingLayout from "../../layouts/LandingLayout.astro";
+import { getClinicConfig } from "../../config/clinic";
 
 const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
 const config = getClinicConfig(clinic);
