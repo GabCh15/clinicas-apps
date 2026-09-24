@@ -33,7 +33,8 @@ const { pixelId } = Astro.props;
       window.fbq("track", "PageView");
     }
     function maybeFireLead() {
-      if (window.location.pathname !== "/gracias") return;
+      var path = window.location.pathname;
+      if (path !== "/gracias" && path !== "/tkp-implantes") return;
       if (!leadOk() || fired()) return;
       window.fbq("track", "Lead");
       try {
