@@ -47,6 +47,10 @@ export interface LeadFormInput {
   email?: string;
   hijo?: string;
   horario?: HorarioSlot;
+  slug?: string;
+  consulta?: string;
+  situacion?: string;
+  documento?: DocumentoTipo;
   consent: boolean;
   hp?: string;
   query: string;
@@ -54,6 +58,7 @@ export interface LeadFormInput {
 }
 
 export type HorarioSlot = "manana" | "mediodia" | "tarde";
+export type DocumentoTipo = "DNI" | "NIE" | "Otro";
 
 export interface LeadPayload {
   clinic: string;
@@ -62,6 +67,10 @@ export interface LeadPayload {
   email?: string;
   hijo?: string;
   horario?: HorarioSlot;
+  slug?: string;
+  consulta?: string;
+  situacion?: string;
+  documento?: DocumentoTipo;
   consent: boolean;
   hp: string;
   utms: Utms;
@@ -81,6 +90,10 @@ export function buildLeadPayload(input: LeadFormInput): LeadPayload {
   if (input.email?.trim()) payload.email = input.email.trim();
   if (input.hijo?.trim()) payload.hijo = input.hijo.trim();
   if (input.horario) payload.horario = input.horario;
+  if (input.slug?.trim()) payload.slug = input.slug.trim();
+  if (input.consulta?.trim()) payload.consulta = input.consulta.trim();
+  if (input.situacion?.trim()) payload.situacion = input.situacion.trim();
+  if (input.documento) payload.documento = input.documento;
   const fbc = readCookie(input.cookieHeader, "_fbc");
   const fbp = readCookie(input.cookieHeader, "_fbp");
   if (fbc) payload.fbc = fbc;
@@ -100,6 +113,12 @@ export function leadErrorMessage(code: string | undefined): string {
       return "Necesitamos tu consentimiento para contactarte.";
     case "invalid_horario":
       return "Elige en qué horario prefieres que te llamemos.";
+    case "invalid_documento":
+      return "Revisa el tipo de documento seleccionado.";
+    case "invalid_consulta":
+      return "Revisa el motivo de consulta indicado.";
+    case "invalid_situacion":
+      return "Revisa la situación descrita.";
     case "rate_limited":
       return "Demasiados intentos. Espera un minuto e inténtalo de nuevo.";
     default:

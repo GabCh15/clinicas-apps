@@ -1,5 +1,7 @@
 import { isAllowedClinic } from "../../../src/config/clinic";
-import type { LeadRow } from "../adapters/base";
+import type { DocumentoTipo, LeadRow } from "../adapters/base";
+
+export const DOCUMENTOS = ["DNI", "NIE", "Otro"] as const;
 
 export interface LeadInput {
   clinic: string;
@@ -8,6 +10,10 @@ export interface LeadInput {
   email?: string;
   hijo?: string;
   horario?: string;
+  slug?: string;
+  consulta?: string;
+  situacion?: string;
+  documento?: string;
   consent: unknown;
   hp?: string;
   utms?: Record<string, unknown>;
@@ -75,6 +81,16 @@ export function validateLead(input: LeadInput): ValidateResult {
   }
   const hijo = typeof input.hijo === "string" ? input.hijo.trim() : "";
   if (hijo.length > 120) return { ok: false, error: "invalid_hijo" };
+  const slug = typeof input.slug === "string" ? input.slug.trim() : "";
+  if (slug.length > 120) return { ok: false, error: "invalid_slug" };
+  const consulta = typeof input.consulta === "string" ? input.consulta.trim() : "";
+  if (consulta.length > 120) return { ok: false, error: "invalid_consulta" };
+  const situacion = typeof input.situacion === "string" ? input.situacion.trim() : "";
+  if (situacion.length > 300) return { ok: false, error: "invalid_situacion" };
+  const documento = typeof input.documento === "string" ? input.documento.trim() : "";
+  if (documento && !(DOCUMENTOS as readonly string[]).includes(documento)) {
+    return { ok: false, error: "invalid_documento" };
+  }
   const row: LeadRow = {
     nombre,
     telefono: tel,
@@ -84,6 +100,10 @@ export function validateLead(input: LeadInput): ValidateResult {
   };
   row.email = email;
   if (hijo) row.hijo = hijo;
+  if (slug) row.slug = slug;
+  if (consulta) row.consulta = consulta;
+  if (situacion) row.situacion = situacion;
+  if (documento) row.documento = documento as DocumentoTipo;
   if (typeof input.horario === "string" && (HORARIOS as readonly string[]).includes(input.horario)) {
     row.horario = input.horario as (typeof HORARIOS)[number];
   }

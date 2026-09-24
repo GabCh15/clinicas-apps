@@ -14,6 +14,60 @@ export const SANCHEZ_SHEET_HEADER = ["FECHA", "NOMBRE", "MÓVIL", "EMAIL", "HIJO
 
 export const SANCHEZ_SHEET_TAB_DEFAULT = "LEADS_JORNADA";
 
+/** Tab por familia: implantes (lote) vs infantil (jornada). */
+export const SANCHEZ_TAB_IMPLANTES = "LEADS_IMPLANTES";
+export const SANCHEZ_TAB_INFANTIL = "LEADS_JORNADA";
+
+const IMPLANTES_SLUGS = ["implantes", "lp-a1", "lp-a2", "lp-a3", "lp-a4"] as const;
+
+/** Familia implantes → LEADS_IMPLANTES; resto (infantil/sin slug) → LEADS_JORNADA. */
+export function resolveSanchezTab(row: { slug?: string }): string {
+  if (row.slug && (IMPLANTES_SLUGS as readonly string[]).includes(row.slug)) {
+    return SANCHEZ_TAB_IMPLANTES;
+  }
+  return SANCHEZ_TAB_INFANTIL;
+}
+
+/** Exact column order of the LEADS_IMPLANTES sheet tab (sanchez-arranz lote). */
+export const SANCHEZ_IMPLANTES_HEADER = [
+  "FECHA",
+  "NOMBRE",
+  "MÓVIL",
+  "EMAIL",
+  "CONSULTA",
+  "SITUACION",
+  "DOCUMENTO",
+  "SLUG",
+];
+
+/** Row values in SANCHEZ_IMPLANTES_HEADER order. */
+export function leadRowToImplantesValues(row: LeadRow, fechaISO = new Date().toISOString()): string[] {
+  return [
+    fechaISO,
+    row.nombre,
+    row.telefono,
+    row.email ?? "",
+    row.consulta ?? "",
+    row.situacion ?? "",
+    row.documento ?? "",
+    row.slug ?? "",
+  ];
+}
+
+/**
+ * Mock en memoria keyed por tab (dev/test con SHEETS_MOCK=1).
+ * Replica la separación por familias sin tocar Google.
+ */
+const sanchezMockStore = new Map<string, LeadRow[]>();
+
+export function getSanchezMock(tab: string): LeadRow[] {
+  return sanchezMockStore.get(tab) ?? [];
+}
+
+export function clearSanchezMock(): void {
+  sanchezMockStore.clear();
+}
+
 /** Row values in SANCHEZ_SHEET_HEADER order. */
 export function leadRowToSanchezValues(row: LeadRow, fechaISO = new Date().toISOString()): string[] {
   return [fechaISO, row.nombre, row.telefono, row.email ?? "", row.hijo ?? ""];
@@ -50,13 +104,20 @@ function serviceAccountFrom(env: Env): { clientEmail: string; privateKey: string
 
 export const sanchezArranzAdapter: LeadAdapter = {
   async persistLead(row: LeadRow, env: Env): Promise<void> {
-    // Explicit local/dev stub: SHEETS_MOCK=1 never touches Google.
-    // Production Pages projects MUST NOT set this variable.
-    if (env.SHEETS_MOCK === "1") return undefined;
+    // Explicit local/dev stub: SHEETS_MOCK=1 registra en el mock por tab,
+    // nunca toca Google. Production Pages projects MUST NOT set this variable.
+    if (env.SHEETS_MOCK === "1") {
+      const tab = env.SHEET_TAB_SANCHEZ_ARRANZ || resolveSanchezTab(row);
+      const store = sanchezMockStore.get(tab) ?? [];
+      store.push(structuredClone(row));
+      sanchezMockStore.set(tab, store);
+      return undefined;
+    }
     const sheetId = env.SHEET_ID_SANCHEZ_ARRANZ;
     if (!sheetId) throw new Error("missing SHEET_ID_SANCHEZ_ARRANZ");
     const sa = serviceAccountFrom(env);
-    const tab = env.SHEET_TAB_SANCHEZ_ARRANZ || SANCHEZ_SHEET_TAB_DEFAULT;
+    const tab = env.SHEET_TAB_SANCHEZ_ARRANZ || resolveSanchezTab(row);
+    const useImplantes = tab === SANCHEZ_TAB_IMPLANTES;
     const fetchFn = resolveSheetsFetch();
     const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);
     const accessToken = await requestAccessToken(fetchFn, jwt);
@@ -65,8 +126,8 @@ export const sanchezArranzAdapter: LeadAdapter = {
       accessToken,
       sheetId,
       tab,
-      header: [...SANCHEZ_SHEET_HEADER],
-      row: leadRowToSanchezValues(row),
+      header: useImplantes ? [...SANCHEZ_IMPLANTES_HEADER] : [...SANCHEZ_SHEET_HEADER],
+      row: useImplantes ? leadRowToImplantesValues(row) : leadRowToSanchezValues(row),
     });
     return undefined;
   },
