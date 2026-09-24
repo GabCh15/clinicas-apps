@@ -1,14 +1,19 @@
 ---
 import ConsentBanner from "../components/ConsentBanner.astro";
 import PixelManager from "../components/PixelManager.astro";
+import "../styles/global.css";
 
 interface Props {
   title: string;
   description: string;
   clinic: string;
   pixelId: string;
+  /** Replica fiel de LP original: sin contenedor estrecho (secciones full-bleed). */
+  bleed?: boolean;
+  /** Override aditivo del fondo del body (p. ej. thank-you navy full-viewport). */
+  bodyClass?: string;
 }
-const { title, description, clinic, pixelId } = Astro.props;
+const { title, description, clinic, pixelId, bleed = false, bodyClass } = Astro.props;
 ---
 <!doctype html>
 <html lang="es" data-clinic={clinic}>
@@ -19,10 +24,8 @@ const { title, description, clinic, pixelId } = Astro.props;
     <meta name="description" content={description} />
     <meta name="robots" content="noindex, nofollow" />
   </head>
-  <body class="min-h-screen bg-white text-slate-900 antialiased">
-    <main class="mx-auto w-full max-w-3xl px-4 py-10">
-      <slot />
-    </main>
+  <body class={bodyClass ?? "min-h-screen bg-white text-slate-900 antialiased"}>
+    {bleed ? <slot /> : <main class="mx-auto w-full max-w-3xl px-4 py-10"><slot /></main>}
     <PixelManager pixelId={pixelId} />
     <ConsentBanner />
   </body>
