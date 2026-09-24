@@ -17,12 +17,35 @@ export interface ClinicConfig {
   noindex: true;
 }
 
-const ALLOWED_CLINICS = ["goi", "fades"] as const;
+const ALLOWED_CLINICS = ["goi", "fades", "sanchez-arranz"] as const;
 export type AllowedClinic = (typeof ALLOWED_CLINICS)[number];
+
+/**
+ * Slugs del lote sanchez-arranz que SOLO existen bajo CLINIC=sanchez-arranz.
+ * `implantes` convive: cada clínica resuelve su propio copy (router por CLINIC).
+ * Cualquier otro slug mantiene el comportamiento legacy (ruta genérica).
+ */
+export const SANCHEZ_ONLY_SLUGS = [
+  "lp-a1-no-esperes-a-que-empeore",
+  "lp-a2-vuelve-a-sonreir",
+  "lp-a3-solucion-rapida",
+  "lp-a4-especialista-que-acompana",
+  "vuelta-cole",
+  "tkp-jornada-infantil",
+] as const;
+
+export function isSlugAllowed(clinic: string, slug: string | undefined): boolean {
+  if (!slug) return false;
+  if ((SANCHEZ_ONLY_SLUGS as readonly string[]).includes(slug)) {
+    return clinic === "sanchez-arranz";
+  }
+  return true;
+}
 
 const PIXEL_IDS: Record<AllowedClinic, string> = {
   goi: process.env.PIXEL_ID_GOI ?? "1004549135289397",
   fades: process.env.PIXEL_ID_FADES ?? "PIXEL_FADES_PLACEHOLDER",
+  "sanchez-arranz": process.env.PIXEL_ID_SANCHEZ_ARRANZ ?? "1937574170277776",
 };
 
 export function isAllowedClinic(clinic: string): clinic is AllowedClinic {

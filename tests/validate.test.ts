@@ -95,3 +95,42 @@ describe("validateLead", () => {
     }
   });
 });
+
+describe("validateLead sanchez-arranz (jornada infantil)", () => {
+  const sanchez = {
+    clinic: "sanchez-arranz",
+    nombre: "Lucía Gil",
+    telefono: "612345678",
+    email: "lucia@example.com",
+    consent: true as const,
+    utms: {},
+  };
+
+  it("accepts a sanchez lead without hijo (optional) and without horario", () => {
+    const r = validateLead({ ...sanchez });
+    expect(r.ok).toBe(true);
+  });
+
+  it("persists hijo on the row when provided", () => {
+    const r = validateLead({ ...sanchez, hijo: "Hugo, 6 años" });
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.row.hijo).toBe("Hugo, 6 años");
+  });
+
+  it("rejects a sanchez lead without email (invalid_email)", () => {
+    const { email: _e, ...noEmail } = sanchez;
+    const missing = validateLead({ ...noEmail });
+    expect(missing.ok).toBe(false);
+    if (!missing.ok) expect(missing.error).toBe("invalid_email");
+    const empty = validateLead({ ...sanchez, email: "" });
+    expect(empty.ok).toBe(false);
+    if (!empty.ok) expect(empty.error).toBe("invalid_email");
+  });
+
+  it("rejects hijo longer than 120 chars (invalid_hijo)", () => {
+    const r = validateLead({ ...sanchez, hijo: "x".repeat(121) });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toBe("invalid_hijo");
+  });
+});
+

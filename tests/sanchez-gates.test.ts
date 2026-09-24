@@ -1,0 +1,87 @@
+import { describe, expect, it, vi } from "vitest";
+import { handleLeadRequest } from "../functions/api/lead";
+import { shouldFireLead } from "../src/lib/lead";
+import { getClinicConfig, isAllowedClinic } from "../src/config/clinic";
+
+/**
+ * PR3 (sanchez-arranz-jornada, Phase 3.1 + 3.3):
+ * gates unitarios — redirect TKP, 500 PII-free sanchez,
+ * shouldFireLead acepta /tkp-implantes, goi (/gracias) intacto.
+ * Pixel directo intacto: sin gate de consentimiento aquí (decisión usuario).
+ */
+
+const sanchezBody = {
+  clinic: "sanchez-arranz",
+  nombre: "Lucía Gil",
+  telefono: "612345678",
+  email: "lucia@example.com",
+  hijo: "Hugo, 6 años",
+  consent: true,
+  hp: "",
+  utms: { utm_source: "meta" },
+};
+
+describe("sanchez gates: redirect + 500 PII-free", () => {
+  it("POST válido sanchez → 200 redirect /tkp-implantes (no /gracias)", async () => {
+    const persistLead = vi.fn().mockResolvedValue(undefined);
+    const res = await handleLeadRequest(
+      sanchezBody,
+      { CLINIC: "sanchez-arranz", SHEET_ID_SANCHEZ_ARRANZ: "sheet-x" },
+      { persistLead },
+      { ip: "10.9.0.1" },
+    );
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual({ ok: true, redirect: "/tkp-implantes" });
+    expect(persistLead).toHaveBeenCalledTimes(1);
+  });
+
+  it("adapter caído (sin SHEET_ID) → 500 persist_failed sin PII sanchez", async () => {
+    const persistLead = vi.fn().mockRejectedValue(new Error("missing SHEET_ID_SANCHEZ_ARRANZ"));
+    const res = await handleLeadRequest(sanchezBody, { CLINIC: "sanchez-arranz" }, { persistLead }, {
+      ip: "10.9.0.2",
+    });
+    expect(res.status).toBe(500);
+    expect(res.json).toEqual({ ok: false, error: "persist_failed" });
+    const blob = JSON.stringify(res.json);
+    expect(blob).not.toContain("612345678");
+    expect(blob).not.toContain("Lucía");
+    expect(blob).not.toContain("lucia@example.com");
+    expect(blob).not.toContain("Hugo");
+  });
+
+  it("goi intacto: redirect sigue siendo /gracias", async () => {
+    const persistLead = vi.fn().mockResolvedValue(undefined);
+    const res = await handleLeadRequest(
+      { ...sanchezBody, clinic: "goi", horario: "manana" },
+      { CLINIC: "goi", SHEET_ID_GOI: "sheet-goi" },
+      { persistLead },
+      { ip: "10.9.0.3" },
+    );
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual({ ok: true, redirect: "/gracias" });
+  });
+});
+
+describe("sanchez gates: shouldFireLead + aislamiento CLINIC", () => {
+  it("dispara en /tkp-implantes solo tras ok backend y 1x", () => {
+    expect(shouldFireLead({ path: "/tkp-implantes", leadOk: true, alreadyFired: false })).toBe(true);
+    // Acceso directo sin lead → NO dispara
+    expect(shouldFireLead({ path: "/tkp-implantes", leadOk: false, alreadyFired: false })).toBe(false);
+    // Re-visita → NO re-dispara
+    expect(shouldFireLead({ path: "/tkp-implantes", leadOk: true, alreadyFired: true })).toBe(false);
+    // Otras rutas nunca
+    expect(shouldFireLead({ path: "/jornada-infantil", leadOk: true, alreadyFired: false })).toBe(false);
+  });
+
+  it("goi intacto: /gracias sigue disparando tras ok", () => {
+    expect(shouldFireLead({ path: "/gracias", leadOk: true, alreadyFired: false })).toBe(true);
+    expect(shouldFireLead({ path: "/gracias", leadOk: false, alreadyFired: false })).toBe(false);
+  });
+
+  it("allowlist incluye sanchez-arranz con pixel propio; goi sin cambios", () => {
+    expect(isAllowedClinic("sanchez-arranz")).toBe(true);
+    expect(isAllowedClinic("goi")).toBe(true);
+    expect(getClinicConfig("sanchez-arranz").pixelId).toBe("1937574170277776");
+    expect(getClinicConfig("goi").pixelId).toBe("1004549135289397");
+  });
+});

@@ -1,0 +1,257 @@
+---
+interface Props {
+  clinic: string;
+  /** Texto del botón de envío. Por defecto el del original WP jornada. */
+  submitLabel?: string;
+  /** Sufijo para ids cuando hay 2 instancias en la misma página (f68/f12). */
+  instanceId?: string;
+  /**
+   * Variante del formulario.
+   * - "medio": orden nombre/teléfono/email/hijo (form del medio, por defecto).
+   * - "superior": orden hijo/nombre/teléfono/email (hero navy, original WP).
+   * Los `name` de los campos NO cambian: el mapeo backend (hijo←campo1,
+   * nombre←campo2, telefono←campo3, email←campo4) se mantiene vía `name`.
+   */
+  variant?: "medio" | "superior";
+  /** Slug de la landing (familia implantes): se envía como `slug` en el payload. */
+  slug?: string;
+  /** Texto de privacidad propio de la familia (WP). Si se omite, usa el de jornada. */
+  consentText?: string;
+  /**
+   * Campos extra por familia (lote implantes, agosto extendido).
+   * - `horario`: radios Mañana/Mediodía/Tarde (LP a1-a4 + agosto).
+   * - `situacion`: textarea libre (solo agosto).
+   * - `documento`: radios DNI/NIE/Otro (solo agosto).
+   * Por defecto todo apagado (jornada intacta).
+   */
+  fields?: { horario?: boolean; situacion?: boolean; documento?: boolean };
+}
+const { clinic, submitLabel = "QUIERO QUE ME LLAMEN…", instanceId = "a", variant = "medio", slug, consentText, fields } = Astro.props;
+const fid = (base: string) => `${base}-${instanceId}`;
+const isSuperior = variant === "superior";
+const inputCls =
+  "w-full rounded-2xl border border-[#1a4a5e]/15 bg-white px-4 py-3 text-[#1a4a5e] placeholder:text-[#7a7a7a] focus:outline-none";
+const btnCls =
+  "block w-full rounded-full bg-[#f5c800] px-6 py-4 text-center text-[0.95rem] font-extrabold uppercase tracking-wide text-[#1a4a5e] shadow-[0_16px_36px_rgba(245,200,0,0.4)] transition hover:-translate-y-0.5 hover:bg-[#f1c800]";
+---
+<form
+  id={fid("lead-form-sanchez")}
+  data-clinic={clinic}
+  data-slug={slug}
+  data-instance={instanceId} method="post" action="/api/lead" class="sanchez-form space-y-3" novalidate>
+  {isSuperior ? (
+    <div>
+      <label for={fid("lead-hijo")} class="sr-only">Nombre completo y edad de tu peque</label>
+      <input
+        id={fid("lead-hijo")}
+        name="hijo"
+        type="text"
+        maxlength="120"
+        autocomplete="off"
+        placeholder="Nombre completo y edad de tu peque"
+        class={inputCls}
+      />
+    </div>
+  ) : null}
+  <div>
+    <label for={fid("lead-nombre")} class="sr-only">{isSuperior ? "Tu nombre" : "Tu nombre"}</label>
+    <input
+      id={fid("lead-nombre")}
+      name="nombre"
+      type="text"
+      required
+      autocomplete="name"
+      placeholder="Tu nombre"
+      class={inputCls}
+    />
+  </div>
+  <div>
+    <label for={fid("lead-telefono")} class="sr-only">Tu teléfono</label>
+    <input
+      id={fid("lead-telefono")}
+      name="telefono"
+      type="tel"
+      required
+      autocomplete="tel"
+      placeholder="Tu teléfono"
+      class={inputCls}
+    />
+  </div>
+  <div>
+    <label for={fid("lead-email")} class="sr-only">Tu email</label>
+    <input
+      id={fid("lead-email")}
+      name="email"
+      type="email"
+      required
+      autocomplete="email"
+      placeholder="Tu email"
+      class={inputCls}
+    />
+  </div>
+  {isSuperior ? null : (
+  <div>
+    <label for={fid("lead-hijo")} class="sr-only">Nombre y edad de tu hijo</label>
+    <input
+      id={fid("lead-hijo")}
+      name="hijo"
+      type="text"
+      maxlength="120"
+      autocomplete="off"
+      placeholder="Nombre y edad de tu hijo"
+      class={inputCls}
+    />
+  </div>
+  )}
+  {(fields?.situacion) && (
+  <div>
+    <label for={fid("lead-situacion")} class="mb-1 block text-sm font-semibold text-[#1a4a5e]">Cuéntanos un poco tu situación</label>
+    <textarea
+      id={fid("lead-situacion")}
+      name="situacion"
+      rows="3"
+      maxlength="2000"
+      placeholder="ej: me faltan varios dientes, llevo una prótesis que se mueve..."
+      class={inputCls}
+    ></textarea>
+  </div>
+  )}
+  {(fields?.horario) && (
+  <fieldset>
+    <legend class="mb-1 text-sm font-semibold text-[#1a4a5e]">¿En qué horario te llamamos?</legend>
+    <div class="flex flex-wrap gap-2">
+      <label class="flex cursor-pointer items-center gap-2 rounded-2xl border border-[#1a4a5e]/15 bg-white px-4 py-2.5 text-sm font-medium text-[#1a4a5e]">
+        <input id={fid("lead-horario-manana")} name="horario" type="radio" value="manana" class="h-4 w-4 shrink-0 accent-[#1a4a5e]" /> Mañana
+      </label>
+      <label class="flex cursor-pointer items-center gap-2 rounded-2xl border border-[#1a4a5e]/15 bg-white px-4 py-2.5 text-sm font-medium text-[#1a4a5e]">
+        <input id={fid("lead-horario-mediodia")} name="horario" type="radio" value="mediodia" class="h-4 w-4 shrink-0 accent-[#1a4a5e]" /> Mediodía
+      </label>
+      <label class="flex cursor-pointer items-center gap-2 rounded-2xl border border-[#1a4a5e]/15 bg-white px-4 py-2.5 text-sm font-medium text-[#1a4a5e]">
+        <input id={fid("lead-horario-tarde")} name="horario" type="radio" value="tarde" class="h-4 w-4 shrink-0 accent-[#1a4a5e]" /> Tarde
+      </label>
+    </div>
+  </fieldset>
+  )}
+  {(fields?.documento) && (
+  <fieldset>
+    <legend class="mb-1 text-sm font-semibold text-[#1a4a5e]">¿Tienes alguno de estos documentos?</legend>
+    <div class="flex flex-wrap gap-2">
+      <label class="flex cursor-pointer items-center gap-2 rounded-2xl border border-[#1a4a5e]/15 bg-white px-4 py-2.5 text-sm font-medium text-[#1a4a5e]">
+        <input id={fid("lead-documento-dni")} name="documento" type="radio" value="DNI" class="h-4 w-4 shrink-0 accent-[#1a4a5e]" /> DNI
+      </label>
+      <label class="flex cursor-pointer items-center gap-2 rounded-2xl border border-[#1a4a5e]/15 bg-white px-4 py-2.5 text-sm font-medium text-[#1a4a5e]">
+        <input id={fid("lead-documento-nie")} name="documento" type="radio" value="NIE" class="h-4 w-4 shrink-0 accent-[#1a4a5e]" /> NIE
+      </label>
+      <label class="flex cursor-pointer items-center gap-2 rounded-2xl border border-[#1a4a5e]/15 bg-white px-4 py-2.5 text-sm font-medium text-[#1a4a5e]">
+        <input id={fid("lead-documento-otro")} name="documento" type="radio" value="Otro" class="h-4 w-4 shrink-0 accent-[#1a4a5e]" /> Otro
+      </label>
+    </div>
+  </fieldset>
+  )}
+  <div class="flex items-start gap-2">
+    <input id={fid("lead-consent")} name="consent" type="checkbox" required class={isSuperior ? "mt-[3px] h-3 w-3 shrink-0 accent-white opacity-60" : "mt-1 h-4 w-4 shrink-0 accent-[#1a4a5e]"} />
+    {consentText ? (
+    <label for={fid("lead-consent")} class="text-[11px] font-medium leading-snug text-[#406579]">
+      {consentText}
+    </label>
+    ) : isSuperior ? (
+    <label for={fid("lead-consent")} class="text-[11px] font-medium leading-snug text-white/90">
+      Al enviar este formulario aceptas nuestra <a href="https://sanchezarranz.com/politica-de-privacidad/" target="_blank" rel="noopener" class="underline">política de privacidad</a> y aceptas que podamos llamarte para agendar una valoración infantil.
+    </label>
+    ) : (
+    <label for={fid("lead-consent")} class="text-[11px] font-medium leading-snug text-[#406579]">
+      Acepto la <a href="https://sanchezarranz.com/politica-de-privacidad/" target="_blank" rel="noopener" class="underline">política de privacidad</a> y quiero que se comuniquen conmigo para la <strong>Jornada Infantil</strong> (RGPD).
+    </label>
+    )}
+  </div>
+  <div class="hidden" aria-hidden="true">
+    <label for={fid("lead-hp")}>No rellenar</label>
+    <input id={fid("lead-hp")} name="hp" type="text" tabindex="-1" autocomplete="off" />
+  </div>
+  <p id={fid("lead-error")} role="alert" class="hidden text-sm text-red-600"></p>
+  <button type="submit" class={btnCls}>
+    {submitLabel}
+  </button>
+</form>
+
+<script>
+  import { buildLeadPayload, leadErrorMessage } from "../lib/lead";
+
+  // Soporta doble instancia en la misma página (f68 topbar + f12 hero).
+  const forms = document.querySelectorAll<HTMLFormElement>("form[data-clinic].sanchez-form");
+
+  function showError(form: HTMLFormElement, message: string) {
+    const errorEl = form.querySelector('[id^="lead-error-"]');
+    if (!errorEl) return;
+    errorEl.textContent = message;
+    errorEl.classList.remove("hidden");
+  }
+
+  forms.forEach((form) => {
+    // El <script> se ejecuta una vez por instancia del componente: evitar doble bind.
+    if (form.dataset.sanchezBound === "1") return;
+    form.dataset.sanchezBound = "1";
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      form.querySelector('[id^="lead-error-"]')?.classList.add("hidden");
+      const data = new FormData(form);
+      const consent = data.get("consent") === "on";
+      if (!consent) {
+        showError(form, "Necesitamos tu consentimiento para contactarte.");
+        return;
+      }
+      const telefono = String(data.get("telefono") ?? "").trim();
+      if (!telefono) {
+        showError(form, "Indica un teléfono válido.");
+        return;
+      }
+      const email = String(data.get("email") ?? "").trim();
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+        showError(form, leadErrorMessage("invalid_email"));
+        return;
+      }
+    const payload = buildLeadPayload({
+      clinic: form.dataset.clinic ?? "",
+      slug: form.dataset.slug || undefined,
+      nombre: String(data.get("nombre") ?? ""),
+      telefono,
+      email,
+      hijo: String(data.get("hijo") ?? ""),
+      horario: (String(data.get("horario") ?? "") || undefined) as "manana" | "mediodia" | "tarde" | undefined,
+      situacion: String(data.get("situacion") ?? "") || undefined,
+      documento: (String(data.get("documento") ?? "") || undefined) as "DNI" | "NIE" | "Otro" | undefined,
+      consent,
+      hp: String(data.get("hp") ?? ""),
+      query: window.location.search,
+      cookieHeader: document.cookie,
+    });
+    try {
+      const res = await fetch("/api/lead", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        let code: string | undefined;
+        try {
+          code = ((await res.json()) as { error?: string }).error;
+        } catch {
+          code = undefined;
+        }
+        showError(form, leadErrorMessage(code));
+        return;
+      }
+      const body = (await res.json()) as { ok: boolean; redirect?: string; error?: string };
+      if (!body.ok) {
+        showError(form, leadErrorMessage(body.error));
+        return;
+      }
+      // Lead event fires ONLY from /tkp-implantes after this backend ok.
+      sessionStorage.setItem("lead_ok", "1");
+      window.location.href = body.redirect ?? "/tkp-implantes";
+    } catch {
+      showError(form, "Sin conexión. Inténtalo de nuevo.");
+    }
+    });
+  });
+</script>

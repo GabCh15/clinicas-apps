@@ -1,0 +1,320 @@
+---
+export const prerender = false;
+
+import FormLeadSanchez from "../components/FormLeadSanchez.astro";
+import LandingLayout from "../layouts/LandingLayout.astro";
+import { getClinicConfig } from "../config/clinic";
+
+const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+const config = getClinicConfig(clinic);
+
+const WA_LINK =
+  "https://wa.me/34683265008?text=Hola%2C%20quiero%20agendar%20una%20visita%20para%20mi%20hijo%20en%20la%20Jornada%20Infantil";
+
+const SYMPTOMS = [
+  { icon: "/img/sanchez-arranz/1f9b6.svg", alt: "Postura", text: "Mala postura, espalda encorvada" },
+  { icon: "/img/sanchez-arranz/1f634.svg", alt: "Sueño", text: "Ronquidos o boca abierta al dormir" },
+  { icon: "/img/sanchez-arranz/1f62e-200d-1f4a8.svg", alt: "Cansancio", text: "Cansancio aunque haya dormido sus horas" },
+  { icon: "/img/sanchez-arranz/1f4f7.svg", alt: "Habla", text: "Habla nasal, voz diferente" },
+  { icon: "/img/sanchez-arranz/1f4da.svg", alt: "Concentración", text: "Le cuesta concentrarse o rinde menos en el cole" },
+  { icon: "/img/sanchez-arranz/1f9b7.svg", alt: "Dientes", text: "Dientes que empiezan a salir torcidos" },
+];
+
+const FAQS = [
+  {
+    q: "¿Realmente es completamente gratuito?",
+    a: "Sí. La revisión incluye la valoración de odontopediatra, análisis de marcha y radiografía sin ningún coste. Es una iniciativa de la clínica para que más familias puedan acceder a información preventiva.",
+  },
+  {
+    q: "¿Para qué edades es la jornada?",
+    a: "Para niños y niñas de 5 a 13 años. Es el período de mayor desarrollo craneofacial, donde las intervenciones son más eficaces y menos invasivas.",
+  },
+  {
+    q: "¿Cuánto dura la visita?",
+    a: "Aproximadamente entre 45 y 60 minutos, incluyendo las exploraciones y la explicación de los resultados a los padres.",
+  },
+  {
+    q: "Si detectan algo, ¿me obligarán a contratar un tratamiento?",
+    a: "En absoluto. La revisión es informativa. Si se detecta algo, os lo explicamos con claridad y podéis decidir con calma qué hacer. Sin presiones.",
+  },
+  {
+    q: "¿Dónde está la clínica?",
+    a: "Clínica Dental Sanchez Arranz se encuentra en Burgos, Calle del Progreso 10, Burgos.",
+  },
+];
+---
+
+<LandingLayout
+  title="Jornada Infantil · Sonrisas que Crecen Felices — Clínica Dental Sanchez Arranz"
+  description="Jornada Sonrisas que Crecen Felices en Burgos: valoración infantil completa sin coste para niños de 5 a 13 años. Reserva tu plaza, Mayo 2025."
+  clinic={clinic}
+  pixelId={config.pixelId}
+  bleed
+>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800;900&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap"
+    rel="stylesheet"
+  />
+  <div class="sanchez-lp font-[Montserrat,sans-serif] text-[#1a4a5e]">
+    <!-- 1. TOPBAR con mini-form f68 -->
+    <section id="topbar" class="bg-[#1e2068] px-6 py-6 text-white">
+      <div class="mx-auto max-w-[1160px]">
+        <div class="mt-4 max-w-[560px]">
+          <FormLeadSanchez clinic={clinic} instanceId="f68" variant="superior" submitLabel="QUIERO QUE ME LLAMEN" />
+        </div>
+      </div>
+    </section>
+
+    <!-- 2. HERO #registro con form f12 -->
+    <section id="registro" class="bg-[#eaf6f9] px-6 py-12">
+      <div class="mx-auto max-w-[1160px]">
+        <div class="text-center">
+          <p class="inline-flex items-center rounded-full bg-white px-4 py-1.5 text-sm font-bold uppercase tracking-[0.16em] text-[#1a4a5e]">
+            Jornada · Sonrisas que Crecen Felices
+          </p>
+        </div>
+        <p class="mx-auto mt-4 max-w-[820px] text-center text-xl font-semibold leading-snug text-[#406579] md:text-2xl">
+          Una valoración completa para saber cómo está creciendo tu hijo
+        </p>
+        <h1 class="mx-auto mt-3 max-w-[820px] text-center text-[28px] font-extrabold leading-tight tracking-tight md:text-6xl">
+          La forma en que tu hijo <span class="text-[#5e9fbe]">respira</span>
+        </h1>
+        <div class="mt-6 max-w-[820px] space-y-3 text-[1.08rem] leading-[1.72] text-[#406579]">
+          <p>
+            La forma en que tu hijo respira influye en su
+            desarrollo facial, su postura y la calidad de su descanso.
+          </p>
+          <p>
+            Y se puede detectar <strong class="text-[#1a4a5e]">y corregir</strong> a tiempo.
+          </p>
+          <p>Si tienes hijos, sobrinos o nietos de 5 a 13 años, esto te interesa.</p>
+        </div>
+        <div class="mt-6 max-w-[560px]">
+          <FormLeadSanchez
+            clinic={clinic}
+            instanceId="f12"
+            variant="medio"
+            submitLabel="QUIERO QUE ME LLAMEN PARA LA JORNADA INFANTIL"
+          />
+        </div>
+        <ul class="mt-6 flex max-w-[820px] flex-col gap-2 text-[0.95rem] font-bold text-[#1a4a5e] md:flex-row md:gap-6">
+          <li>Sin coste · Sin compromiso</li>
+          <li>Para niños de 5 a 13 años</li>
+          <li>Valoración de odontopediatra, derivación al ortodoncista según el caso, análisis de marcha y radiografía</li>
+        </ul>
+        <div class="mt-7">
+          <img
+            src="/img/sanchez-arranz/Noticia-Virginia-y-Olga-1.png"
+            alt="Equipo de Clínica Dental Sanchez Arranz"
+            class="block h-auto w-full"
+            loading="lazy"
+          />
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. STRIP navy NAP -->
+    <section class="bg-[#1a4a5e] px-6 py-8 text-white">
+      <div class="mx-auto max-w-[1160px]">
+        <p class="leading-[1.7] text-white/90">
+          <strong class="font-extrabold text-white">Clínica Dental Sanchez Arranz</strong> · Burgos, Calle
+          del Progreso 10, Burgos · Jornada "Sonrisas que Crecen Felices"
+        </p>
+      </div>
+    </section>
+
+    <!-- 4. SÍNTOMAS 6 cards -->
+    <section class="bg-white px-6 py-14">
+      <div class="mx-auto max-w-[1160px]">
+        <h2 class="max-w-[780px] text-3xl font-extrabold tracking-tight md:text-5xl">
+          ¿Lo reconoces? Hay síntomas que ves cada día y nunca imaginas que están conectados
+        </h2>
+        <p class="mt-4 max-w-[700px] text-lg leading-relaxed text-[#406579]">
+          Muchos padres y madres los normalizan porque parecen cosas sin relación. No lo son.
+        </p>
+        <div class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {SYMPTOMS.map((s) => (
+            <article class="rounded-3xl bg-[#eaf6f9] p-6">
+              <img src={s.icon} alt={s.alt} class="h-10 w-10" loading="lazy" />
+              <p class="mt-3 font-bold text-[#1a4a5e]">{s.text}</p>
+            </article>
+          ))}
+        </div>
+        <div class="mt-6 max-w-[820px] space-y-3 text-[1.08rem] leading-[1.72] text-[#406579]">
+          <p>Parecen cosas sin relación. <strong class="text-[#1a4a5e]">No lo son.</strong></p>
+          <p>La raíz puede estar en <strong class="text-[#1a4a5e]">cómo respira</strong>.</p>
+        </div>
+        <div class="mt-6">
+          <a
+            href="#registro"
+            class="inline-flex w-full items-center justify-center rounded-full bg-[#f5c800] px-6 py-[18px] text-base font-extrabold text-[#1a4a5e] shadow-[0_16px_36px_rgba(245,200,0,0.4)] transition hover:-translate-y-0.5 hover:bg-[#f1c800] md:w-auto md:min-w-[300px]"
+          >
+            Quiero agendar una visita para mi hijo
+          </a>
+        </div>
+        <p class="mt-3 text-sm text-[#406579]">Sin coste, sin esperas</p>
+      </div>
+    </section>
+
+    <!-- 5. CÓMO FUNCIONA 3 pasos + incluye -->
+    <section class="bg-[#eaf6f9] px-6 py-14">
+      <div class="mx-auto max-w-[1160px]">
+        <h2 class="max-w-[780px] text-3xl font-extrabold tracking-tight md:text-5xl">
+          ¿Cómo funciona la jornada?
+        </h2>
+        <p class="mt-4 max-w-[820px] text-[1.08rem] leading-[1.72] text-[#406579]">
+          En una sola visita, nuestro equipo especializado evalúa el desarrollo facial y la
+          respiración de tu hijo. Lo que en un niño se ajusta en meses, en un adulto puede tomar
+          años — o nunca corregirse del todo.
+        </p>
+        <ol class="mt-8 grid gap-4 md:grid-cols-3">
+          <li class="rounded-3xl bg-white p-6">
+            <p class="text-3xl font-extrabold text-[#1a4a5e]">1</p>
+            <p class="mt-2 font-extrabold text-[#1a4a5e]">Reserva tu plaza</p>
+            <p class="mt-2 text-[#406579]">Rellena el formulario — es rápido y gratuito. Te confirmamos fecha y hora.</p>
+          </li>
+          <li class="rounded-3xl bg-white p-6">
+            <p class="text-3xl font-extrabold text-[#1a4a5e]">2</p>
+            <p class="mt-2 font-extrabold text-[#1a4a5e]">Revisión completa</p>
+            <p class="mt-2 text-[#406579]">Valoración de odontopediatra, derivación al ortodoncista según el caso, análisis de marcha y radiografía.</p>
+          </li>
+          <li class="rounded-3xl bg-white p-6">
+            <p class="text-3xl font-extrabold text-[#1a4a5e]">3</p>
+            <p class="mt-2 font-extrabold text-[#1a4a5e]">Informe personalizado</p>
+            <p class="mt-2 text-[#406579]">Te explicamos qué detectamos y qué pasos —si hacen falta— se pueden dar.</p>
+          </li>
+        </ol>
+        <p class="mt-8 font-extrabold text-[#1a4a5e]">✓ Sin coste — Incluye (sin coste):</p>
+        <p class="mt-2 text-[#406579]">Todo lo que necesitas para saber cómo está creciendo tu hijo.</p>
+        <ul class="mt-4 grid gap-3 sm:grid-cols-2">
+          <li class="rounded-2xl bg-white px-5 py-4 font-bold text-[#1a4a5e]">Valoración odontopediatra</li>
+          <li class="rounded-2xl bg-white px-5 py-4 font-bold text-[#1a4a5e]">Análisis postural</li>
+          <li class="rounded-2xl bg-white px-5 py-4 font-bold text-[#1a4a5e]">Análisis de marcha</li>
+          <li class="rounded-2xl bg-white px-5 py-4 font-bold text-[#1a4a5e]">Radiografía</li>
+        </ul>
+      </div>
+    </section>
+
+    <!-- 6. VENTANA de oportunidad -->
+    <section class="bg-white px-6 py-14">
+      <div class="mx-auto max-w-[1160px]">
+        <h2 class="max-w-[780px] text-3xl font-extrabold tracking-tight md:text-5xl">
+          La ventana de oportunidad — Lo que detectamos hoy puede evitar años de tratamiento mañana
+        </h2>
+        <div class="mt-6 max-w-[820px] space-y-3 text-[1.08rem] leading-[1.72] text-[#406579]">
+          <p>Durante la infancia, los huesos están en formación. Los cambios son más rápidos, más naturales y menos invasivos.</p>
+          <p>Una respiración bucal mantenida cambia el desarrollo de la cara, la mandíbula y la postura de forma permanente.</p>
+          <p>Detectarlo a tiempo marca la diferencia entre meses de seguimiento o años de ortodoncia compleja.</p>
+        </div>
+        <dl class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+          <div class="rounded-3xl bg-[#eaf6f9] p-6 text-center">
+            <dt class="order-2 mt-2 block text-sm text-[#406579]">años: la franja de mayor impacto del desarrollo facial</dt>
+            <dd class="text-4xl font-extrabold text-[#1a4a5e]">5–13</dd>
+          </div>
+          <div class="rounded-3xl bg-[#eaf6f9] p-6 text-center">
+            <dt class="mt-2 block text-sm text-[#406579]">coste de la revisión completa</dt>
+            <dd class="text-4xl font-extrabold text-[#1a4a5e]">0€</dd>
+          </div>
+          <div class="rounded-3xl bg-[#eaf6f9] p-6 text-center">
+            <dt class="mt-2 block text-sm text-[#406579]">valoraciones incluidas en una sola visita</dt>
+            <dd class="text-4xl font-extrabold text-[#1a4a5e]">5</dd>
+          </div>
+          <div class="rounded-3xl bg-[#eaf6f9] p-6 text-center">
+            <dt class="mt-2 block text-sm text-[#406579]">lo que puede tardar en ajustarse ahora vs. años en la adultez</dt>
+            <dd class="text-4xl font-extrabold text-[#1a4a5e]">1 mes</dd>
+          </div>
+        </dl>
+      </div>
+    </section>
+
+    <!-- 7. FAQ acordeón single-open -->
+    <section class="bg-[#eaf6f9] px-6 py-14">
+      <div class="mx-auto max-w-[820px]">
+        <h2 class="text-3xl font-extrabold tracking-tight md:text-5xl">Preguntas frecuentes</h2>
+        <div id="faq-list" class="mt-8 space-y-3">
+          {FAQS.map((f) => (
+            <details name="faq-sanchez" class="faq-item group rounded-2xl bg-white px-5 py-4">
+              <summary class="cursor-pointer list-none font-bold text-[#1a4a5e] [&::-webkit-details-marker]:hidden">
+                {f.q}
+              </summary>
+              <p class="mt-3 leading-relaxed text-[#406579]">{f.a}</p>
+            </details>
+          ))}
+        </div>
+      </div>
+    </section>
+
+    <!-- 8. FOOTER CTA + NAP -->
+    <section class="bg-[#1a4a5e] px-6 py-12 text-white">
+      <div class="mx-auto max-w-[1160px] text-center">
+        <h2 class="text-3xl font-extrabold tracking-tight md:text-5xl">Cuidar hoy es ahorrar mañana</h2>
+        <p class="mx-auto mt-4 max-w-[700px] text-lg text-white/90">
+          Las plazas de mayo son limitadas. No lo dejes para después.
+        </p>
+        <div class="mx-auto mt-6 max-w-[460px]">
+          <a
+            href="#registro"
+            class="inline-flex w-full items-center justify-center rounded-full bg-[#f5c800] px-6 py-[18px] text-base font-extrabold text-[#1a4a5e] transition hover:bg-[#f1c800]"
+          >
+            Quiero agendar una visita para mi hijo
+          </a>
+        </div>
+        <p class="mt-8 text-sm leading-relaxed text-white/80">
+          Clínica Dental Sanchez Arranz · Burgos, Calle del Progreso 10, Burgos<br />
+          Jornada "Sonrisas que Crecen Felices" · Mayo 2025 · Plazas limitadas
+        </p>
+      </div>
+    </section>
+  </div>
+
+  <!-- WA flotante: visible solo en mobile -->
+  <a
+    id="whatsapp-float"
+    href={WA_LINK}
+    target="_blank"
+    rel="noopener noreferrer"
+    aria-label="Escribir por WhatsApp"
+    class="fixed bottom-[18px] left-[18px] z-30 inline-flex items-center gap-2.5 rounded-full bg-[#25d366] px-[18px] py-[14px] text-[0.92rem] font-extrabold text-white opacity-0 shadow-[0_14px_30px_rgba(37,211,102,0.28)] transition-all duration-200 translate-y-[14px] pointer-events-none data-[visible=true]:translate-y-0 data-[visible=true]:opacity-100 data-[visible=true]:pointer-events-auto md:hidden"
+  >
+    <svg viewBox="0 0 24 24" aria-hidden="true" class="h-[18px] w-[18px] fill-current">
+      <path
+        d="M20.52 3.48A11.86 11.86 0 0 0 12.06 0C5.5 0 .14 5.34.14 11.92c0 2.1.55 4.15 1.6 5.96L0 24l6.3-1.65a11.9 11.9 0 0 0 5.74 1.46h.01c6.56 0 11.91-5.35 11.91-11.92 0-3.18-1.24-6.17-3.44-8.41Zm-8.46 18.3h-.01a9.87 9.87 0 0 1-5.03-1.38l-.36-.21-3.74.98 1-3.65-.24-.38a9.86 9.86 0 0 1-1.52-5.22c0-5.45 4.44-9.89 9.9-9.89 2.64 0 5.12 1.03 6.99 2.9a9.8 9.8 0 0 1 2.9 6.99c0 5.46-4.44 9.9-9.89 9.9Zm5.42-7.4c-.3-.15-1.78-.88-2.06-.98-.28-.1-.48-.15-.69.15-.2.3-.79.98-.97 1.18-.18.2-.36.23-.66.08-.3-.15-1.28-.47-2.43-1.5-.9-.8-1.5-1.8-1.68-2.1-.17-.3-.02-.46.13-.61.14-.14.3-.36.45-.54.15-.18.2-.3.3-.5.1-.2.05-.38-.03-.54-.08-.15-.69-1.66-.94-2.27-.25-.6-.5-.52-.69-.53h-.58c-.2 0-.53.07-.8.38-.28.3-1.05 1.03-1.05 2.52s1.08 2.93 1.23 3.14c.15.2 2.12 3.23 5.13 4.53.72.31 1.29.5 1.73.64.73.23 1.39.2 1.91.12.58-.09 1.78-.73 2.03-1.44.25-.71.25-1.32.18-1.44-.08-.12-.28-.2-.58-.35Z"
+      ></path>
+    </svg>
+    <span>WhatsApp</span>
+  </a>
+  <script>
+    // FAQ single-open fallback (navegadores sin soporte de `details[name]`) + aria-expanded.
+    (function () {
+      var items = document.querySelectorAll<HTMLDetailsElement>("details.faq-item");
+      function syncAria(item: HTMLDetailsElement) {
+        var summary = item.querySelector("summary");
+        if (summary) summary.setAttribute("aria-expanded", item.open ? "true" : "false");
+      }
+      items.forEach(function (item) {
+        syncAria(item);
+        item.addEventListener("toggle", function () {
+          if (item.open) {
+            items.forEach(function (other) {
+              if (other !== item && other.open) other.open = false;
+            });
+          }
+          syncAria(item);
+        });
+      });
+      var trigger = document.getElementById("whatsapp-float");
+      if (!trigger) return;
+      function toggle() {
+        var top = window.pageYOffset || document.documentElement.scrollTop || 0;
+        var scrollable = Math.max(document.documentElement.scrollHeight - window.innerHeight, 0);
+        var show = top >= scrollable * 0.1;
+        if (show) trigger.setAttribute("data-visible", "true");
+        else trigger.removeAttribute("data-visible");
+      }
+      window.addEventListener("scroll", toggle, { passive: true });
+      window.addEventListener("load", toggle);
+      toggle();
+    })();
+  </script>
+</LandingLayout>

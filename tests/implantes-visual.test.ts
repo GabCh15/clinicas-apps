@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 
-const page = readFileSync(join(__dirname, "../src/pages/implantes.astro"), "utf8");
+const page = readFileSync(join(__dirname, "../src/clinics/goi/implantes.astro"), "utf8");
 const form = readFileSync(join(__dirname, "../src/components/FormLead.astro"), "utf8");
 
 describe("implantes visual fiel (contrato WP)", () => {
