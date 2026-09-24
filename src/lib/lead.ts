@@ -45,6 +45,7 @@ export interface LeadFormInput {
   nombre: string;
   telefono: string;
   email?: string;
+  hijo?: string;
   horario?: HorarioSlot;
   consent: boolean;
   hp?: string;
@@ -59,6 +60,7 @@ export interface LeadPayload {
   nombre: string;
   telefono: string;
   email?: string;
+  hijo?: string;
   horario?: HorarioSlot;
   consent: boolean;
   hp: string;
@@ -77,6 +79,7 @@ export function buildLeadPayload(input: LeadFormInput): LeadPayload {
     utms: collectUtms(input.query),
   };
   if (input.email?.trim()) payload.email = input.email.trim();
+  if (input.hijo?.trim()) payload.hijo = input.hijo.trim();
   if (input.horario) payload.horario = input.horario;
   const fbc = readCookie(input.cookieHeader, "_fbc");
   const fbp = readCookie(input.cookieHeader, "_fbp");

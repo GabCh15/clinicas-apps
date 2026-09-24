@@ -6,6 +6,7 @@ export interface LeadInput {
   nombre: string;
   telefono: string;
   email?: string;
+  hijo?: string;
   horario?: string;
   consent: unknown;
   hp?: string;
@@ -64,9 +65,16 @@ export function validateLead(input: LeadInput): ValidateResult {
     return { ok: false, error: "invalid_email" };
   }
   const HORARIOS = ["manana", "mediodia", "tarde"] as const;
-  if (typeof input.horario !== "string" || !(HORARIOS as readonly string[]).includes(input.horario)) {
+  const isSanchez = input.clinic === "sanchez-arranz";
+  if (typeof input.horario === "string" && input.horario.length > 0) {
+    if (!(HORARIOS as readonly string[]).includes(input.horario)) {
+      return { ok: false, error: "invalid_horario" };
+    }
+  } else if (!isSanchez) {
     return { ok: false, error: "invalid_horario" };
   }
+  const hijo = typeof input.hijo === "string" ? input.hijo.trim() : "";
+  if (hijo.length > 120) return { ok: false, error: "invalid_hijo" };
   const row: LeadRow = {
     nombre,
     telefono: tel,
@@ -75,7 +83,10 @@ export function validateLead(input: LeadInput): ValidateResult {
     utms: sanitizeUtms((input.utms ?? {}) as Record<string, unknown>),
   };
   row.email = email;
-  row.horario = input.horario as (typeof HORARIOS)[number];
+  if (hijo) row.hijo = hijo;
+  if (typeof input.horario === "string" && (HORARIOS as readonly string[]).includes(input.horario)) {
+    row.horario = input.horario as (typeof HORARIOS)[number];
+  }
   if (typeof input.fbc === "string" && input.fbc) row.fbc = input.fbc;
   if (typeof input.fbp === "string" && input.fbp) row.fbp = input.fbp;
   if (typeof input.lead_id === "string" && input.lead_id) row.lead_id = input.lead_id;

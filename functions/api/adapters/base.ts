@@ -4,6 +4,7 @@ export interface LeadRow {
   nombre: string;
   telefono: string;
   email?: string;
+  hijo?: string;
   horario?: HorarioSlot;
   consent: true;
   clinic: string;

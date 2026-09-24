@@ -119,6 +119,36 @@ describe("buildLeadPayload horario", () => {
   });
 });
 
+describe("buildLeadPayload hijo (sanchez-arranz)", () => {
+  it("passes through hijo when provided", () => {
+    const payload = buildLeadPayload({
+      clinic: "sanchez-arranz",
+      nombre: "Lucía Gil",
+      telefono: "612345678",
+      email: "lucia@example.com",
+      hijo: "Hugo, 6 años",
+      consent: true,
+      query: "",
+      cookieHeader: "",
+    });
+    expect(payload.hijo).toBe("Hugo, 6 años");
+  });
+
+  it("omits hijo when absent or blank", () => {
+    const base = {
+      clinic: "sanchez-arranz",
+      nombre: "Lucía Gil",
+      telefono: "612345678",
+      email: "lucia@example.com",
+      consent: true,
+      query: "",
+      cookieHeader: "",
+    } as const;
+    expect(buildLeadPayload({ ...base }).hijo).toBeUndefined();
+    expect(buildLeadPayload({ ...base, hijo: "   " }).hijo).toBeUndefined();
+  });
+});
+
 describe("shouldFireLead", () => {
   it("fires Lead only on /gracias after a backend-ok redirect", () => {
     expect(shouldFireLead({ path: "/gracias", leadOk: true, alreadyFired: false })).toBe(true);
