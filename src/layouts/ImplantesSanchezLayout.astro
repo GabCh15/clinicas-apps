@@ -1,0 +1,273 @@
+---
+import FormLeadSanchez from "../components/FormLeadSanchez.astro";
+import LandingLayout from "./LandingLayout.astro";
+import { getClinicConfig } from "../config/clinic";
+import { SANCHEZ_IMPLANTES_COPY, type ImplanteVariant } from "../content/sanchez-implantes";
+
+interface Props {
+  variant: ImplanteVariant;
+}
+
+const { variant } = Astro.props;
+const copy = SANCHEZ_IMPLANTES_COPY[variant];
+const clinic = "sanchez-arranz";
+const config = getClinicConfig(clinic);
+
+const ctaCls =
+  "inline-block rounded-full bg-[#f5c800] px-8 py-4 text-center text-[0.95rem] font-extrabold uppercase tracking-wide text-[#1a4a5e] shadow-[0_16px_36px_rgba(245,200,0,0.4)] transition hover:-translate-y-0.5 hover:bg-[#f1c800]";
+---
+
+<LandingLayout
+  title={copy.title}
+  description={copy.description}
+  clinic={clinic}
+  pixelId={config.pixelId}
+  bleed
+>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <div class="sanchez-implantes font-[Inter,sans-serif] text-[#1a4a5e]">
+    <!-- HERO con form -->
+    <section id="formulario" class="bg-[#eaf6f9] px-6 py-12">
+      <div class="mx-auto max-w-[1160px]">
+        <p class="text-sm font-bold uppercase tracking-[0.16em] text-[#5e9fbe]">{copy.eyebrow}</p>
+        <h1 class="mt-3 max-w-[820px] font-[Fraunces,serif] text-[28px] font-semibold leading-tight tracking-tight md:text-6xl">
+          {copy.h1}
+        </h1>
+        <p class="mt-4 max-w-[820px] text-xl font-medium leading-snug text-[#406579]">{copy.heroSub}</p>
+        <div class="mt-6 max-w-[560px] rounded-3xl bg-white p-6 shadow-[0_20px_50px_rgba(26,74,94,0.12)]">
+          <FormLeadSanchez
+            clinic={clinic}
+            instanceId={`impl-${variant}`}
+            slug={copy.slug}
+            submitLabel={copy.form.submit}
+            consentText={copy.form.consent}
+            fields={{ horario: copy.form.horario, situacion: copy.form.situacion, documento: copy.form.documento }}
+          />
+        </div>
+      </div>
+    </section>
+
+    <!-- STRIP navy NAP -->
+    <section class="bg-[#1a4a5e] px-6 py-8 text-white">
+      <div class="mx-auto max-w-[1160px]">
+        <p class="leading-[1.7] text-white/90">
+          <strong class="font-extrabold text-white">Clínica Dental Sanchez Arranz</strong> · Burgos, Calle del Progreso 10, Burgos
+        </p>
+      </div>
+    </section>
+
+    {copy.sections.map((s) => (
+      <>
+        {s.kind === "offer" && (
+          <section class="bg-white px-6 py-14">
+            <div class="mx-auto max-w-[1160px]">
+              <h2 class="max-w-[780px] font-[Fraunces,serif] text-3xl font-semibold tracking-tight md:text-5xl">{s.title}</h2>
+              <ul class="mt-6 max-w-[820px] space-y-3">
+                {s.items.map((item) => (
+                  <li class="flex items-start gap-3 text-[1.05rem] leading-relaxed text-[#406579]">
+                    <span aria-hidden="true" class="mt-0.5 font-extrabold text-[#5e9fbe]">✓</span>
+                    <span>{item}</span>
+                  </li>
+                ))}
+              </ul>
+              <div class="mt-8">
+                <a href="#formulario" class={ctaCls}>{s.cta}</a>
+              </div>
+            </div>
+          </section>
+        )}
+        {s.kind === "bullets3" && (
+          <section class="bg-[#eaf6f9] px-6 py-12">
+            <div class="mx-auto max-w-[1160px]">
+              <ul class="grid max-w-[1000px] gap-4 md:grid-cols-3">
+                {s.items.map((item) => (
+                  <li class="rounded-2xl bg-white p-6 text-[1rem] font-medium leading-relaxed text-[#1a4a5e] shadow-[0_12px_30px_rgba(26,74,94,0.08)]">
+                    {item}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          </section>
+        )}
+        {s.kind === "trust" && (
+          <section class="bg-white px-6 py-14">
+            <div class="mx-auto max-w-[1160px]">
+              <h2 class="max-w-[780px] font-[Fraunces,serif] text-3xl font-semibold tracking-tight md:text-5xl">{s.title}</h2>
+              <p class="mt-4 max-w-[820px] text-[1.08rem] leading-[1.72] text-[#406579]">{s.body}</p>
+              {s.bullets.length > 0 && (
+                <ul class="mt-6 max-w-[820px] space-y-3">
+                  {s.bullets.map((item) => (
+                    <li class="flex items-start gap-3 text-[1.05rem] font-bold leading-relaxed text-[#1a4a5e]">
+                      <span aria-hidden="true" class="mt-0.5 text-[#5e9fbe]">✓</span>
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          </section>
+        )}
+        {s.kind === "problem" && (
+          <section class="bg-[#fdf3ec] px-6 py-14">
+            <div class="mx-auto max-w-[1160px]">
+              <h2 class="max-w-[780px] font-[Fraunces,serif] text-3xl font-semibold tracking-tight md:text-5xl">{s.title}</h2>
+              {s.intro && (
+                <p class="mt-4 max-w-[820px] text-[1.08rem] leading-[1.72] text-[#406579]">{s.intro}</p>
+              )}
+              {s.bullets.length > 0 && (
+                <ul class="mt-6 max-w-[820px] space-y-3">
+                  {s.bullets.map((item) => (
+                    <li class="flex items-start gap-3 text-[1.05rem] leading-relaxed text-[#406579]">
+                      <span aria-hidden="true" class="mt-0.5 font-extrabold text-[#c2542b]">✓</span>
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {s.close && (
+                <p class="mt-6 max-w-[820px] text-[1.1rem] font-bold leading-relaxed text-[#1a4a5e]">{s.close}</p>
+              )}
+            </div>
+          </section>
+        )}
+        {s.kind === "reviews" && (
+          <section class="bg-white px-6 py-14">
+            <div class="mx-auto max-w-[1160px]">
+              <h2 class="max-w-[780px] font-[Fraunces,serif] text-3xl font-semibold tracking-tight md:text-5xl">{s.title}</h2>
+              <div class="mt-8 grid gap-4 md:grid-cols-2">
+                {s.quotes.map((q) => (
+                  <figure class="rounded-2xl bg-[#eaf6f9] p-6">
+                    <blockquote class="text-[0.98rem] leading-[1.7] text-[#406579]">“{q}”</blockquote>
+                    <figcaption class="mt-3 flex items-center gap-1 text-[#f5c800]" aria-label="5 estrellas">
+                      ★★★★★
+                    </figcaption>
+                  </figure>
+                ))}
+              </div>
+            </div>
+          </section>
+        )}
+        {s.kind === "doctor" && (
+          <section class="bg-[#eaf6f9] px-6 py-14">
+            <div class="mx-auto grid max-w-[1160px] items-center gap-8 md:grid-cols-2">
+              <div>
+                <h2 class="font-[Fraunces,serif] text-3xl font-semibold tracking-tight md:text-5xl">{s.title}</h2>
+                {s.body.map((p) => (
+                  <p class="mt-4 text-[1.05rem] leading-[1.72] text-[#406579]">{p}</p>
+                ))}
+              </div>
+              <img
+                src="/img/sanchez-arranz/Noticia-Virginia-y-Olga-1.png"
+                alt="Equipo de Clínica Dental Sanchez Arranz, Burgos"
+                class="block h-auto w-full rounded-3xl"
+                loading="lazy"
+              />
+            </div>
+          </section>
+        )}
+        {s.kind === "invite" && (
+          <section class="bg-white px-6 py-14">
+            <div class="mx-auto max-w-[820px] rounded-3xl border border-[#5e9fbe]/20 bg-[#f4fbff] p-8 text-center">
+              <h2 class="font-[Fraunces,serif] text-2xl font-semibold tracking-tight md:text-4xl">{s.title}</h2>
+              <p class="mt-4 text-[1.05rem] leading-[1.72] text-[#406579]">{s.body}</p>
+            </div>
+          </section>
+        )}
+        {s.kind === "closing" && (
+          <section class="bg-[#1a4a5e] px-6 py-14 text-white">
+            <div class="mx-auto max-w-[820px] text-center">
+              <h2 class="font-[Fraunces,serif] text-3xl font-semibold tracking-tight md:text-5xl">{s.title}</h2>
+              {s.body.map((p) => (
+                <p class="mt-4 text-[1.05rem] leading-[1.72] text-white/90">{p}</p>
+              ))}
+              <div class="mt-8">
+                <a href="#formulario" class={ctaCls}>{s.cta}</a>
+              </div>
+            </div>
+          </section>
+        )}
+        {s.kind === "acid" && (
+          <section class="bg-white px-6 py-14">
+            <div class="mx-auto max-w-[1160px]">
+              <h2 class="max-w-[780px] font-[Fraunces,serif] text-3xl font-semibold tracking-tight md:text-5xl">{s.title}</h2>
+              <p class="mt-4 max-w-[820px] text-[1.08rem] leading-[1.72] text-[#406579]">{s.lead}</p>
+              <ul class="mt-6 max-w-[820px] space-y-2">
+                {s.items.map((item) => (
+                  <li class="text-[1.05rem] leading-relaxed text-[#406579]">· {item}</li>
+                ))}
+              </ul>
+              <p class="mt-6 max-w-[820px] text-[1.15rem] font-extrabold leading-relaxed text-[#1a4a5e]">{s.highlight}</p>
+              <div class="mt-8">
+                <a href="#formulario" class={ctaCls}>{s.cta}</a>
+              </div>
+            </div>
+          </section>
+        )}
+        {s.kind === "numbered" && (
+          <section class="bg-[#eaf6f9] px-6 py-14">
+            <div class="mx-auto max-w-[1160px]">
+              <h2 class="max-w-[780px] font-[Fraunces,serif] text-3xl font-semibold tracking-tight md:text-5xl">{s.title}</h2>
+              <p class="mt-4 max-w-[820px] text-[1.08rem] leading-[1.72] text-[#406579]">{s.lead}</p>
+              <ol class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+                {s.items.map((item, i) => (
+                  <li class="rounded-2xl bg-white p-6 shadow-[0_12px_30px_rgba(26,74,94,0.08)]">
+                    <span aria-hidden="true" class="font-[Fraunces,serif] text-4xl font-semibold text-[#5e9fbe]">{i + 1}</span>
+                    <p class="mt-2 text-[1.02rem] font-bold leading-snug text-[#1a4a5e]">{item}</p>
+                  </li>
+                ))}
+              </ol>
+              <div class="mt-8">
+                <a href="#formulario" class={ctaCls}>{s.cta}</a>
+              </div>
+            </div>
+          </section>
+        )}
+        {s.kind === "soft" && (
+          <section class="bg-white px-6 py-14">
+            <div class="mx-auto max-w-[820px] text-center">
+              <h2 class="font-[Fraunces,serif] text-3xl font-semibold tracking-tight md:text-5xl">{s.title}</h2>
+              {s.body.map((p) => (
+                <p class="mt-4 text-[1.08rem] leading-[1.72] text-[#406579]">{p}</p>
+              ))}
+              <div class="mt-8">
+                <a href="#formulario" class={ctaCls}>{s.cta}</a>
+              </div>
+            </div>
+          </section>
+        )}
+      </>
+    ))}
+
+    <!-- FOOTER -->
+    <footer class="bg-[#102f3d] px-6 py-10 text-white">
+      <div class="mx-auto max-w-[1160px] text-center text-sm leading-relaxed text-white/80">
+        <p class="font-extrabold text-white">Clínica Sánchez Arranz · Burgos</p>
+        <p class="mt-2">
+          <a href="https://sanchezarranz.com/politica-de-privacidad/" target="_blank" rel="noopener" class="underline">Política de privacidad</a>
+          {" · "}
+          <a href="https://sanchezarranz.com/aviso-legal/" target="_blank" rel="noopener" class="underline">Aviso legal</a>
+          {" · "}
+          <a href="https://sanchezarranz.com/politica-de-cookies/" target="_blank" rel="noopener" class="underline">Política de cookies</a>
+        </p>
+        <p class="mt-2">© 2026 Clínica Sánchez Arranz. Todos los derechos reservados.</p>
+      </div>
+    </footer>
+
+    <!-- WA flotante -->
+    <a
+      href={copy.waPrefill}
+      target="_blank"
+      rel="noopener"
+      aria-label="Hablar por WhatsApp"
+      class="fixed bottom-5 right-5 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-[#25d366] shadow-[0_12px_30px_rgba(37,211,102,0.45)] transition hover:-translate-y-0.5"
+    >
+      <svg viewBox="0 0 32 32" class="h-7 w-7 fill-white" aria-hidden="true">
+        <path d="M16 3C9.4 3 4 8.4 4 15c0 2.4.7 4.6 1.9 6.5L4 29l7.7-1.8c1.8 1 3.9 1.6 6.1 1.6h.2c6.6 0 12-5.4 12-12S22.6 3 16 3zm0 21.8h-.2c-2 0-3.9-.5-5.5-1.5l-.4-.2-4.6 1.1 1.2-4.4-.3-.4c-1.1-1.7-1.7-3.7-1.7-5.7C4.5 8.9 10 4.5 16.2 4.5S27.5 9 27.5 15 22.6 24.8 16 24.8zm6.6-8.9c-.4-.2-2.2-1.1-2.5-1.2-.3-.1-.6-.2-.8.2-.2.4-.9 1.2-1.1 1.4-.2.2-.4.3-.8.1-.4-.2-1.6-.6-3-1.9-1.1-1-1.9-2.2-2.1-2.6-.2-.4 0-.6.2-.8l1.1-1.4c.4-.4.5-.7.8-.4l1.5 3.6c.1.3.2.6 0 .9l-1 1.2c-.3.3-.6.7-.3 1.2.4.5 1.6 2.1 3.4 3.2 2.1 1.4 2.6 1.1 3 .9l1.9-2.2c.4-.5.7-.4 1.2-.2l2.4 1.1c.4.2.6.3.7.4.1.2.1.7-.3 1.4z" />
+      </svg>
+    </a>
+  </div>
+</LandingLayout>

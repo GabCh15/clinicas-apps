@@ -1,30 +1,9 @@
 ---
 export const prerender = false;
 
-import FormLeadSanchez from "../../components/FormLeadSanchez.astro";
-import LandingLayout from "../../layouts/LandingLayout.astro";
-import { getClinicConfig } from "../../config/clinic";
+import ImplantesSanchezLayout from "../../../layouts/ImplantesSanchezLayout.astro";
 
-// STUB PR1 (sanchez-arranz-lote): solo resolución por CLINIC + form base.
-// PR2 lo viste con ImplantesSanchezLayout + copy por variant.
-const clinic = "sanchez-arranz";
-const config = getClinicConfig(clinic);
+// Familia implantes SA (sanchez-arranz-lote PR2): variant agosto, copy en content map.
 ---
 
-<LandingLayout
-  title="Implantes dentales — Clínica Sánchez-Arranz"
-  description="Recupera tu sonrisa en Clínica Sánchez-Arranz. Déjanos tus datos y te llamamos."
-  clinic={clinic}
-  pixelId={config.pixelId}
-  bleed
->
-  <section class="px-6 py-7">
-    <div class="mx-auto max-w-[720px]">
-      <h1 class="text-3xl font-extrabold">Implantes dentales</h1>
-      <p class="mt-2 text-sm leading-snug">Déjanos tus datos y te llamamos.</p>
-      <div class="mt-4">
-        <FormLeadSanchez clinic={clinic} />
-      </div>
-    </div>
-  </section>
-</LandingLayout>
+<ImplantesSanchezLayout variant="agosto" />
