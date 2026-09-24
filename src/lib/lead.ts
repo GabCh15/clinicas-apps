@@ -45,17 +45,21 @@ export interface LeadFormInput {
   nombre: string;
   telefono: string;
   email?: string;
+  horario?: HorarioSlot;
   consent: boolean;
   hp?: string;
   query: string;
   cookieHeader: string;
 }
 
+export type HorarioSlot = "manana" | "mediodia" | "tarde";
+
 export interface LeadPayload {
   clinic: string;
   nombre: string;
   telefono: string;
   email?: string;
+  horario?: HorarioSlot;
   consent: boolean;
   hp: string;
   utms: Utms;
@@ -73,11 +77,31 @@ export function buildLeadPayload(input: LeadFormInput): LeadPayload {
     utms: collectUtms(input.query),
   };
   if (input.email?.trim()) payload.email = input.email.trim();
+  if (input.horario) payload.horario = input.horario;
   const fbc = readCookie(input.cookieHeader, "_fbc");
   const fbp = readCookie(input.cookieHeader, "_fbp");
   if (fbc) payload.fbc = fbc;
   if (fbp) payload.fbp = fbp;
   return payload;
+}
+
+export function leadErrorMessage(code: string | undefined): string {
+  switch (code) {
+    case "invalid_nombre":
+      return "Indica tu nombre (mínimo 2 letras).";
+    case "invalid_telefono":
+      return "Revisa el teléfono: usamos móvil español de 9 dígitos.";
+    case "invalid_email":
+      return "Revisa el email, parece incompleto.";
+    case "invalid_consent":
+      return "Necesitamos tu consentimiento para contactarte.";
+    case "invalid_horario":
+      return "Elige en qué horario prefieres que te llamemos.";
+    case "rate_limited":
+      return "Demasiados intentos. Espera un minuto e inténtalo de nuevo.";
+    default:
+      return "No pudimos enviar tu solicitud. Inténtalo de nuevo.";
+  }
 }
 
 export function getConsent(stored: string | null): ConsentState {

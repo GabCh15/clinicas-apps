@@ -6,6 +6,8 @@ const base = {
   clinic: "goi",
   nombre: "María López",
   telefono: "+34612345678",
+  email: "maria@example.com",
+  horario: "tarde" as const,
   consent: true as const,
   utms: { utm_source: "meta", utm_medium: "cpc" },
 };
@@ -57,8 +59,39 @@ describe("validateLead", () => {
     expect(utms).toEqual({ utm_source: "meta", utm_campaign: "imp" });
   });
 
-  it("rejects bad email when present but allows missing email", () => {
+  it("rejects bad email (email is required since goi-implantes)", () => {
     expect(validateLead({ ...base, email: "not-an-email" }).ok).toBe(false);
     expect(validateLead({ ...base, email: "a@b.es" }).ok).toBe(true);
+  });
+
+  it("requires email (missing or empty is invalid_email)", () => {
+    const { email: _e, ...noEmail } = base;
+    const missing = validateLead({ ...noEmail });
+    expect(missing.ok).toBe(false);
+    if (!missing.ok) expect(missing.error).toBe("invalid_email");
+    const empty = validateLead({ ...base, email: "" });
+    expect(empty.ok).toBe(false);
+    if (!empty.ok) expect(empty.error).toBe("invalid_email");
+    const bad = validateLead({ ...base, email: "not-an-email" });
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(bad.error).toBe("invalid_email");
+  });
+
+  it("requires horario (missing or unknown is invalid_horario)", () => {
+    const { horario: _h, ...noHorario } = base;
+    const missing = validateLead({ ...noHorario });
+    expect(missing.ok).toBe(false);
+    if (!missing.ok) expect(missing.error).toBe("invalid_horario");
+    const bad = validateLead({ ...base, horario: "noche" });
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(bad.error).toBe("invalid_horario");
+  });
+
+  it("accepts each HorarioSlot and persists it on the row", () => {
+    for (const horario of ["manana", "mediodia", "tarde"] as const) {
+      const r = validateLead({ ...base, email: "a@b.es", horario });
+      expect(r.ok).toBe(true);
+      if (r.ok) expect(r.row.horario).toBe(horario);
+    }
   });
 });

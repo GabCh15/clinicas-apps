@@ -1,7 +1,10 @@
+import type { HorarioSlot } from "../../../src/lib/lead";
+
 export interface LeadRow {
   nombre: string;
   telefono: string;
   email?: string;
+  horario?: HorarioSlot;
   consent: true;
   clinic: string;
   utms: Record<string, string>;

@@ -35,6 +35,7 @@ const postBody = {
   nombre: "Ana Ruiz",
   telefono: "612 345 678",
   email: "ana@example.com",
+  horario: "manana",
   consent: true,
   hp: "",
   utms: {
@@ -62,6 +63,8 @@ describe("POST /api/lead integration (mock adapter)", () => {
     expect(sheet).toHaveLength(1);
     const row = sheet[0];
     expect(row.telefono).toBe("+34612345678");
+    expect(row.email).toBe("ana@example.com");
+    expect(row.horario).toBe("manana");
     expect(row.utms).toEqual({
       utm_source: "meta",
       utm_medium: "cpc",

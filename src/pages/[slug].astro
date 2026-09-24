@@ -1,7 +1,9 @@
 ---
-import FormLead from "../../components/FormLead.astro";
-import LandingLayout from "../../layouts/LandingLayout.astro";
-import { getClinicConfig } from "../../config/clinic";
+export const prerender = false;
+
+import FormLead from "../components/FormLead.astro";
+import LandingLayout from "../layouts/LandingLayout.astro";
+import { getClinicConfig } from "../config/clinic";
 
 const { slug } = Astro.params;
 const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";

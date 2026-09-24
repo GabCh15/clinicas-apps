@@ -1,0 +1,82 @@
+---
+export const prerender = false;
+
+import FormLead from "../components/FormLead.astro";
+import LandingLayout from "../layouts/LandingLayout.astro";
+import { getClinicConfig } from "../config/clinic";
+
+const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+const config = getClinicConfig(clinic);
+const copy = config.copy.implantes;
+---
+
+<LandingLayout
+  title="Implantes dentales en Ciudad Real — Revisión gratuita | Clínica Dental Goi"
+  description="Recupera tu sonrisa en Clínica Dental Goi (Ciudad Real, Calle Alamillo Alto 4). Revisión gratuita de implantes. Déjanos tus datos y te llamamos en tu horario."
+  clinic={clinic}
+  pixelId={config.pixelId}
+>
+  <section class="space-y-4">
+    <p class="text-sm font-semibold uppercase tracking-wide text-emerald-700">
+      {copy?.heroEyebrow ?? "Clínica Dental Goi — Ciudad Real"}
+    </p>
+    <h1 class="text-3xl font-bold">{copy?.heroTitle ?? "Implantes dentales en Ciudad Real"}</h1>
+    <p class="text-slate-600">{copy?.heroSubtitle ?? "Déjanos tus datos y te llamamos hoy mismo."}</p>
+    <img
+      src="/img/goi-implantes/equipo-goi.png"
+      alt="Equipo de Clínica Dental Goi"
+      class="w-full rounded-lg"
+      loading="eager"
+    />
+    <a
+      href="#formulario"
+      class="inline-block rounded bg-emerald-600 px-6 py-3 font-semibold text-white"
+    >
+      Quiero que me llamen
+    </a>
+  </section>
+
+  <section class="mt-10 space-y-3">
+    <h2 class="text-2xl font-bold">Hay molestias que hoy cargas y empezaron como algo pequeño</h2>
+    <p class="text-slate-600">
+      Un diente que molesta. Masticar siempre del mismo lado. Dolores de cabeza frecuentes.
+      Alimentos que has dejado de comer. Durante más de 11 años hemos visto cómo esas pequeñas
+      molestias, con el tiempo, se convierten en grandes problemas.
+    </p>
+  </section>
+
+  <section class="mt-10 space-y-3">
+    <h2 class="text-2xl font-bold">Perder un diente no es solo perder la masticación</h2>
+    <p class="text-slate-600">
+      Es dejar de disfrutar el pan, las tostadas, la manzana, las croquetas, los churros… y
+      acostumbrarte tanto que dejas de verlo como un problema, aunque lo sigues sufriendo.
+    </p>
+    <img
+      src="/img/goi-implantes/clinica-fachada.png"
+      alt="Clínica Dental Goi en Ciudad Real"
+      class="w-full rounded-lg"
+      loading="lazy"
+    />
+  </section>
+
+  <section class="mt-10 space-y-3 rounded-lg bg-emerald-50 p-6">
+    <h2 class="text-2xl font-bold">{copy?.offerTitle ?? "Revisión gratuita"}</h2>
+    <p class="text-slate-600">
+      {copy?.offerBody ?? "Pide tu revisión gratuita y te llamamos en el horario que elijas."}
+    </p>
+    <p class="text-sm text-slate-500">
+      Clínica Dental Goi — Ciudad Real, Calle Alamillo Alto 4, local 2.
+    </p>
+  </section>
+
+  <section id="formulario" class="mt-10">
+    <h2 class="text-2xl font-bold">Pide tu revisión gratuita</h2>
+    <p class="mt-2 text-slate-600">
+      Acepta la política de privacidad y te contactamos para agendar tu revisión gratuita.
+      Haremos 3 intentos en el horario que elijas.
+    </p>
+    <div class="mt-6">
+      <FormLead clinic={clinic} />
+    </div>
+  </section>
+</LandingLayout>

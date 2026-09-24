@@ -29,15 +29,30 @@ const { clinic } = Astro.props;
     />
   </div>
   <div>
-    <label for="lead-email" class="block text-sm font-medium">Email (opcional)</label>
+    <label for="lead-email" class="block text-sm font-medium">Email</label>
     <input
       id="lead-email"
       name="email"
       type="email"
+      required
       autocomplete="email"
       class="mt-1 w-full rounded border px-3 py-2"
     />
   </div>
+  <fieldset>
+    <legend class="block text-sm font-medium">¿En qué horario te llamamos?</legend>
+    <div class="mt-1 flex gap-4">
+      <label class="flex items-center gap-1 text-sm">
+        <input type="radio" name="horario" value="manana" required /> Mañana
+      </label>
+      <label class="flex items-center gap-1 text-sm">
+        <input type="radio" name="horario" value="mediodia" required /> Mediodía
+      </label>
+      <label class="flex items-center gap-1 text-sm">
+        <input type="radio" name="horario" value="tarde" required /> Tarde
+      </label>
+    </div>
+  </fieldset>
   <div class="flex items-start gap-2">
     <input id="lead-consent" name="consent" type="checkbox" required class="mt-1" />
     <label for="lead-consent" class="text-sm">
@@ -55,7 +70,8 @@ const { clinic } = Astro.props;
 </form>
 
 <script>
-  import { buildLeadPayload } from "../lib/lead";
+  import { buildLeadPayload, leadErrorMessage } from "../lib/lead";
+  import type { HorarioSlot } from "../lib/lead";
 
   const form = document.getElementById("lead-form") as HTMLFormElement | null;
   const errorEl = document.getElementById("lead-error");
@@ -80,11 +96,22 @@ const { clinic } = Astro.props;
       showError("Indica un teléfono válido.");
       return;
     }
+    const email = String(data.get("email") ?? "").trim();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+      showError(leadErrorMessage("invalid_email"));
+      return;
+    }
+    const horario = String(data.get("horario") ?? "");
+    if (horario !== "manana" && horario !== "mediodia" && horario !== "tarde") {
+      showError(leadErrorMessage("invalid_horario"));
+      return;
+    }
     const payload = buildLeadPayload({
       clinic: form.dataset.clinic ?? "",
       nombre: String(data.get("nombre") ?? ""),
       telefono,
-      email: String(data.get("email") ?? "") || undefined,
+      email,
+      horario: horario as HorarioSlot,
       consent,
       hp: String(data.get("hp") ?? ""),
       query: window.location.search,
@@ -97,12 +124,18 @@ const { clinic } = Astro.props;
         body: JSON.stringify(payload),
       });
       if (!res.ok) {
-        showError("No pudimos enviar tu solicitud. Inténtalo de nuevo.");
+        let code: string | undefined;
+        try {
+          code = ((await res.json()) as { error?: string }).error;
+        } catch {
+          code = undefined;
+        }
+        showError(leadErrorMessage(code));
         return;
       }
-      const body = (await res.json()) as { ok: boolean; redirect?: string };
+      const body = (await res.json()) as { ok: boolean; redirect?: string; error?: string };
       if (!body.ok) {
-        showError("No pudimos enviar tu solicitud. Inténtalo de nuevo.");
+        showError(leadErrorMessage(body.error));
         return;
       }
       // Lead event fires ONLY from /gracias after this backend ok.

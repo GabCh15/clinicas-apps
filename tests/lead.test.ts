@@ -5,6 +5,8 @@ const validBody = {
   clinic: "goi",
   nombre: "María López",
   telefono: "+34612345678",
+  email: "maria@example.com",
+  horario: "tarde",
   consent: true,
   utms: { utm_source: "meta" },
 };

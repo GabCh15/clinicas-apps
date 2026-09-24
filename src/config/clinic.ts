@@ -1,7 +1,19 @@
+export interface ClinicCopy {
+  headline: string;
+  cta: string;
+  implantes?: {
+    heroEyebrow: string;
+    heroTitle: string;
+    heroSubtitle: string;
+    offerTitle: string;
+    offerBody: string;
+  };
+}
+
 export interface ClinicConfig {
   clinic: string;
   pixelId: string;
-  copy: { headline: string; cta: string };
+  copy: ClinicCopy;
   noindex: true;
 }
 
@@ -9,7 +21,7 @@ const ALLOWED_CLINICS = ["goi", "fades"] as const;
 export type AllowedClinic = (typeof ALLOWED_CLINICS)[number];
 
 const PIXEL_IDS: Record<AllowedClinic, string> = {
-  goi: process.env.PIXEL_ID_GOI ?? "PIXEL_GOI_PLACEHOLDER",
+  goi: process.env.PIXEL_ID_GOI ?? "1004549135289397",
   fades: process.env.PIXEL_ID_FADES ?? "PIXEL_FADES_PLACEHOLDER",
 };
 
@@ -22,7 +34,23 @@ export function getClinicConfig(clinic: string): ClinicConfig {
   return {
     clinic,
     pixelId: PIXEL_IDS[clinic],
-    copy: { headline: `${clinic} — implantes`, cta: "Pedir cita" },
+    copy: {
+      headline: `${clinic} — implantes`,
+      cta: "Pedir cita",
+      ...(clinic === "goi"
+        ? {
+            implantes: {
+              heroEyebrow: "Vecino de Ciudad Real",
+              heroTitle: "Ciudad Real sin personas sufriendo por su boca",
+              heroSubtitle:
+                "Déjanos tus datos y dinos en qué horario prefieres que te llamemos. Revisión gratuita en Clínica Dental Goi.",
+              offerTitle: "Revisión gratuita",
+              offerBody:
+                "Durante más de 11 años hemos visto cómo pequeñas molestias se convierten en grandes problemas. Te llamamos en el horario que elijas — hacemos 3 intentos de contactarte.",
+            },
+          }
+        : {}),
+    },
     noindex: true,
   };
 }

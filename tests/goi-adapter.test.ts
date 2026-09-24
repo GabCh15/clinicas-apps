@@ -1,9 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { goiAdapter } from "../functions/api/adapters/goi";
+import { goiAdapter, leadRowToSheetValues } from "../functions/api/adapters/goi";
 
 const row = {
   nombre: "María López",
   telefono: "+34612345678",
+  email: "maria@example.com",
+  horario: "tarde" as const,
   consent: true as const,
   clinic: "goi",
   utms: { utm_source: "meta" },
@@ -21,5 +23,17 @@ describe("goiAdapter", () => {
     } catch (e) {
       expect(String(e)).not.toContain("612345678");
     }
+  });
+
+  it("maps horario to its own Sheet column", () => {
+    const values = leadRowToSheetValues(row);
+    expect(values.horario).toBe("tarde");
+    expect(values.email).toBe("maria@example.com");
+    expect(values.consent).toBe("TRUE");
+  });
+
+  it("leaves horario empty when the row has none", () => {
+    const { horario: _h, ...noHorario } = row;
+    expect(leadRowToSheetValues(noHorario).horario).toBe("");
   });
 });

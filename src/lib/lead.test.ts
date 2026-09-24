@@ -3,6 +3,7 @@ import {
   buildLeadPayload,
   collectUtms,
   getConsent,
+  leadErrorMessage,
   readCookie,
   shouldFireLead,
 } from "./lead";
@@ -86,6 +87,38 @@ describe("buildLeadPayload", () => {
   });
 });
 
+describe("buildLeadPayload horario", () => {
+  it("passes through a valid HorarioSlot", () => {
+    const payload = buildLeadPayload({
+      clinic: "goi",
+      nombre: "Ana",
+      telefono: "612345678",
+      email: "ana@example.com",
+      horario: "tarde",
+      consent: true,
+      query: "",
+      cookieHeader: "",
+    });
+    expect(payload.horario).toBe("tarde");
+  });
+
+  it("passes through each HorarioSlot value", () => {
+    for (const horario of ["manana", "mediodia", "tarde"] as const) {
+      const payload = buildLeadPayload({
+        clinic: "goi",
+        nombre: "Ana",
+        telefono: "612345678",
+        email: "ana@example.com",
+        horario,
+        consent: true,
+        query: "",
+        cookieHeader: "",
+      });
+      expect(payload.horario).toBe(horario);
+    }
+  });
+});
+
 describe("shouldFireLead", () => {
   it("fires Lead only on /gracias after a backend-ok redirect", () => {
     expect(shouldFireLead({ path: "/gracias", leadOk: true, alreadyFired: false })).toBe(true);
@@ -95,6 +128,21 @@ describe("shouldFireLead", () => {
     expect(shouldFireLead({ path: "/gracias", leadOk: true, alreadyFired: true })).toBe(false);
     expect(shouldFireLead({ path: "/", leadOk: true, alreadyFired: false })).toBe(false);
     expect(shouldFireLead({ path: "/gracias", leadOk: false, alreadyFired: false })).toBe(false);
+  });
+});
+
+describe("leadErrorMessage", () => {
+  it("maps backend error codes to friendly messages", () => {
+    expect(leadErrorMessage("invalid_telefono")).toMatch(/teléfono/i);
+    expect(leadErrorMessage("invalid_nombre")).toMatch(/nombre/i);
+    expect(leadErrorMessage("invalid_email")).toMatch(/email/i);
+    expect(leadErrorMessage("invalid_consent")).toMatch(/consentimiento/i);
+    expect(leadErrorMessage("invalid_horario")).toMatch(/horario/i);
+  });
+
+  it("falls back to a generic message for unknown codes", () => {
+    expect(leadErrorMessage("whatever")).toMatch(/inténtalo/i);
+    expect(leadErrorMessage(undefined)).toMatch(/inténtalo/i);
   });
 });
 

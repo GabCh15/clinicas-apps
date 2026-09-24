@@ -35,6 +35,8 @@ test("submit válido → /gracias + Lead 1x", async ({ page }) => {
   const started = Date.now();
   await page.getByLabel(/nombre/i).fill("E2E Piloto");
   await page.getByLabel(/teléfono|telefono/i).fill("612345678");
+  await page.getByLabel(/email/i).fill("e2e@example.com");
+  await page.getByLabel(/mañana/i).check();
   await page.getByLabel(/rgpd/i).check();
   await page.locator('#lead-form button[type="submit"]').click();
   await page.waitForURL("**/gracias", { timeout: 10_000 });
@@ -51,4 +53,39 @@ test("submit válido → /gracias + Lead 1x", async ({ page }) => {
   await page.waitForTimeout(1500);
   expect(await page.evaluate(() => sessionStorage.getItem("lead_fired"))).toBe("1");
   void metaReqs;
+});
+
+test("/implantes: email vacío bloquea sin POST", async ({ page }) => {
+  let posted = false;
+  page.on("request", (req) => {
+    if (req.url().includes("/api/lead") && req.method() === "POST") posted = true;
+  });
+  await page.goto("/implantes?utm_source=meta&utm_medium=cpc&utm_campaign=implantes-goi");
+  await expect(page.locator("#lead-form")).toBeVisible();
+  await page.getByLabel(/nombre/i).fill("E2E Implantes");
+  await page.getByLabel(/teléfono|telefono/i).fill("612345678");
+  await page.getByLabel(/tarde/i).check();
+  await page.getByLabel(/rgpd/i).check();
+  // Email vacío → bloqueo inline, cero POST
+  await page.locator('#lead-form button[type="submit"]').click();
+  await page.waitForTimeout(800);
+  expect(posted).toBe(false);
+  await expect(page.locator("#lead-error")).toBeVisible();
+  expect(page.url()).toContain("/implantes");
+});
+
+test("/implantes: submit válido → /gracias", async ({ page }) => {
+  await page.goto("/implantes?utm_source=meta&utm_medium=cpc");
+  await page.evaluate(() => localStorage.setItem("cookie_consent", "granted"));
+  await page.reload();
+  await page.getByLabel(/nombre/i).fill("E2E Implantes");
+  await page.getByLabel(/teléfono|telefono/i).fill("612345678");
+  await page.getByLabel(/email/i).fill("e2e-implantes@example.com");
+  await page.getByLabel(/mediodía/i).check();
+  await page.getByLabel(/rgpd/i).check();
+  await page.locator('#lead-form button[type="submit"]').click();
+  await page.waitForURL("**/gracias", { timeout: 10_000 });
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem("lead_fired")), { timeout: 10_000 })
+    .toBe("1");
 });
