@@ -17,12 +17,13 @@ export interface ClinicConfig {
   noindex: true;
 }
 
-const ALLOWED_CLINICS = ["goi", "fades"] as const;
+const ALLOWED_CLINICS = ["goi", "fades", "sanchez-arranz"] as const;
 export type AllowedClinic = (typeof ALLOWED_CLINICS)[number];
 
 const PIXEL_IDS: Record<AllowedClinic, string> = {
   goi: process.env.PIXEL_ID_GOI ?? "1004549135289397",
   fades: process.env.PIXEL_ID_FADES ?? "PIXEL_FADES_PLACEHOLDER",
+  "sanchez-arranz": process.env.PIXEL_ID_SANCHEZ_ARRANZ ?? "1937574170277776",
 };
 
 export function isAllowedClinic(clinic: string): clinic is AllowedClinic {

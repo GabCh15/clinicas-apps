@@ -14,6 +14,14 @@ describe("ClinicConfig", () => {
     expect(isAllowedClinic("unknown-xxx")).toBe(false);
   });
 
+  it("resolves sanchez-arranz with its Meta pixel id", () => {
+    expect(isAllowedClinic("sanchez-arranz")).toBe(true);
+    const cfg = getClinicConfig("sanchez-arranz");
+    expect(cfg.clinic).toBe("sanchez-arranz");
+    expect(cfg.pixelId).toBe("1937574170277776");
+    expect(cfg.noindex).toBe(true);
+  });
+
   it("never exposes server secrets in client config", () => {
     const cfg = getClinicConfig("goi");
     expect(JSON.stringify(cfg).toLowerCase()).not.toContain("sheet");

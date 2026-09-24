@@ -1,6 +1,7 @@
 import type { APIRoute } from "astro";
 import { handleLeadRequest } from "../../../functions/api/lead";
 import { goiAdapter } from "../../../functions/api/adapters/goi";
+import { sanchezArranzAdapter } from "../../../functions/api/adapters/sanchez-arranz";
 import type { Env, LeadAdapter, LeadRow } from "../../../functions/api/adapters/base";
 import { isAllowedClinic } from "../../config/clinic";
 
@@ -18,6 +19,7 @@ const genericSheetAdapter: LeadAdapter = {
 
 const ADAPTERS: Record<string, LeadAdapter> = {
   goi: goiAdapter,
+  "sanchez-arranz": sanchezArranzAdapter,
 };
 
 function adapterFor(clinic: string): LeadAdapter | undefined {

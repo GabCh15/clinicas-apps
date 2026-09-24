@@ -1,0 +1,144 @@
+---
+interface Props {
+  clinic: string;
+  /** Texto del botón de envío. Por defecto el del original WP jornada. */
+  submitLabel?: string;
+}
+const { clinic, submitLabel = "QUIERO QUE ME LLAMEN…" } = Astro.props;
+---
+<form id="lead-form-sanchez" data-clinic={clinic} method="post" action="/api/lead" class="sanchez-form space-y-3" novalidate>
+  <div>
+    <label for="lead-nombre" class="sr-only">Nombre</label>
+    <input
+      id="lead-nombre"
+      name="nombre"
+      type="text"
+      required
+      autocomplete="name"
+      placeholder="Nombre completo"
+      class="w-full rounded-2xl border border-[#1f516f]/15 bg-white px-4 py-3 text-[#1f516f] placeholder:text-[#7a7a7a] focus:outline-none"
+    />
+  </div>
+  <div>
+    <label for="lead-telefono" class="sr-only">Teléfono</label>
+    <input
+      id="lead-telefono"
+      name="telefono"
+      type="tel"
+      required
+      autocomplete="tel"
+      placeholder="¿A qué número te llamamos?"
+      class="w-full rounded-2xl border border-[#1f516f]/15 bg-white px-4 py-3 text-[#1f516f] placeholder:text-[#7a7a7a] focus:outline-none"
+    />
+  </div>
+  <div>
+    <label for="lead-email" class="sr-only">Email</label>
+    <input
+      id="lead-email"
+      name="email"
+      type="email"
+      required
+      autocomplete="email"
+      placeholder="Correo electrónico"
+      class="w-full rounded-2xl border border-[#1f516f]/15 bg-white px-4 py-3 text-[#1f516f] placeholder:text-[#7a7a7a] focus:outline-none"
+    />
+  </div>
+  <div>
+    <label for="lead-hijo" class="sr-only">Nombre y edad del niño/a (opcional)</label>
+    <input
+      id="lead-hijo"
+      name="hijo"
+      type="text"
+      maxlength="120"
+      autocomplete="off"
+      placeholder="Nombre y edad del niño/a (opcional)"
+      class="w-full rounded-2xl border border-[#1f516f]/15 bg-white px-4 py-3 text-[#1f516f] placeholder:text-[#7a7a7a] focus:outline-none"
+    />
+  </div>
+  <div class="flex items-start gap-2">
+    <input id="lead-consent" name="consent" type="checkbox" required class="mt-1 h-4 w-4 shrink-0 accent-[#1f516f]" />
+    <label for="lead-consent" class="text-[11px] font-medium leading-snug text-[#406579]">
+      Acepto la <a href="https://sanchezarranz.com/politica-de-privacidad/" target="_blank" rel="noopener" class="underline">política de privacidad</a> y quiero que se comuniquen conmigo para la <strong>Jornada Infantil</strong> (RGPD).
+    </label>
+  </div>
+  <div class="hidden" aria-hidden="true">
+    <label for="lead-hp">No rellenar</label>
+    <input id="lead-hp" name="hp" type="text" tabindex="-1" autocomplete="off" />
+  </div>
+  <p id="lead-error" role="alert" class="hidden text-sm text-red-600"></p>
+  <button type="submit" class="block w-full rounded-full bg-[#1f516f] px-6 py-4 text-center text-[0.95rem] font-extrabold uppercase tracking-wide text-white shadow-[0_16px_36px_rgba(31,81,111,0.22)] transition hover:bg-[#163d54]">
+    {submitLabel}
+  </button>
+</form>
+
+<script>
+  import { buildLeadPayload, leadErrorMessage } from "../lib/lead";
+
+  const form = document.getElementById("lead-form-sanchez") as HTMLFormElement | null;
+  const errorEl = document.getElementById("lead-error");
+
+  function showError(message: string) {
+    if (!errorEl) return;
+    errorEl.textContent = message;
+    errorEl.classList.remove("hidden");
+  }
+
+  form?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    errorEl?.classList.add("hidden");
+    const data = new FormData(form);
+    const consent = data.get("consent") === "on";
+    if (!consent) {
+      showError("Necesitamos tu consentimiento para contactarte.");
+      return;
+    }
+    const telefono = String(data.get("telefono") ?? "").trim();
+    if (!telefono) {
+      showError("Indica un teléfono válido.");
+      return;
+    }
+    const email = String(data.get("email") ?? "").trim();
+    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+      showError(leadErrorMessage("invalid_email"));
+      return;
+    }
+    const payload = buildLeadPayload({
+      clinic: form.dataset.clinic ?? "",
+      nombre: String(data.get("nombre") ?? ""),
+      telefono,
+      email,
+      hijo: String(data.get("hijo") ?? ""),
+      consent,
+      hp: String(data.get("hp") ?? ""),
+      query: window.location.search,
+      cookieHeader: document.cookie,
+    });
+    try {
+      const res = await fetch("/api/lead", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        let code: string | undefined;
+        try {
+          code = ((await res.json()) as { error?: string }).error;
+        } catch {
+          code = undefined;
+        }
+        showError(leadErrorMessage(code));
+        return;
+      }
+      const body = (await res.json()) as { ok: boolean; redirect?: string; error?: string };
+      if (!body.ok) {
+        showError(leadErrorMessage(body.error));
+        return;
+      }
+      // Lead event fires ONLY from /tkp-implantes after this backend ok.
+      sessionStorage.setItem("lead_ok", "1");
+      window.location.href = body.redirect ?? "/tkp-implantes";
+    } catch {
+      showError("Sin conexión. Inténtalo de nuevo.");
+    }
+  });
+</script>

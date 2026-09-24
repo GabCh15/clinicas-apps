@@ -1,0 +1,67 @@
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  SANCHEZ_SHEET_HEADER,
+  SANCHEZ_SHEET_TAB_DEFAULT,
+  leadRowToSanchezValues,
+  resetSanchezFetch,
+  sanchezArranzAdapter,
+  setSanchezFetch,
+} from "../functions/api/adapters/sanchez-arranz";
+
+const row = {
+  nombre: "Lucía Gil",
+  telefono: "+34612345678",
+  email: "lucia@example.com",
+  hijo: "Hugo, 6 años",
+  consent: true as const,
+  clinic: "sanchez-arranz",
+  utms: { utm_source: "meta" },
+};
+
+describe("sanchezArranzAdapter", () => {
+  afterEach(() => resetSanchezFetch());
+
+  it("targets the LEADS_JORNADA tab with a 5-col header ending in HIJO", () => {
+    expect(SANCHEZ_SHEET_TAB_DEFAULT).toBe("LEADS_JORNADA");
+    expect(SANCHEZ_SHEET_HEADER).toEqual(["FECHA", "NOMBRE", "MÓVIL", "EMAIL", "HIJO"]);
+  });
+
+  it("maps hijo into the HIJO column in header order", () => {
+    expect(leadRowToSanchezValues(row, "2025-05-01T00:00:00.000Z")).toEqual([
+      "2025-05-01T00:00:00.000Z",
+      "Lucía Gil",
+      "+34612345678",
+      "lucia@example.com",
+      "Hugo, 6 años",
+    ]);
+  });
+
+  it("leaves HIJO empty when hijo is absent", () => {
+    const { hijo: _h, ...noHijo } = row;
+    expect(leadRowToSanchezValues(noHijo, "f")[4]).toBe("");
+  });
+
+  it("throws a PII-free error when the secret is missing", async () => {
+    await expect(sanchezArranzAdapter.persistLead(row, {})).rejects.toThrow(
+      /SHEET_ID_SANCHEZ_ARRANZ/,
+    );
+    try {
+      await sanchezArranzAdapter.persistLead(row, {});
+    } catch (e) {
+      expect(String(e)).not.toContain("612345678");
+      expect(String(e)).not.toContain("Lucía");
+    }
+  });
+
+  it("no-ops without touching Google when SHEETS_MOCK=1 (local/dev)", async () => {
+    let calls = 0;
+    setSanchezFetch(async () => {
+      calls += 1;
+      return Response.json({});
+    });
+    await expect(
+      sanchezArranzAdapter.persistLead(row, { SHEETS_MOCK: "1" }),
+    ).resolves.toBeUndefined();
+    expect(calls).toBe(0);
+  });
+});

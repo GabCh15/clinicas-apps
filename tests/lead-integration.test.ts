@@ -101,6 +101,53 @@ describe("POST /api/lead integration (mock adapter)", () => {
     expect(primary[1].lead_id).toBeUndefined();
   });
 
+  it("sanchez lead without horario persists hijo and redirects to /tkp-implantes", async () => {
+    clearRateLimit();
+    const sheet: LeadRow[] = [];
+    const res = await handleLeadRequest(
+      {
+        clinic: "sanchez-arranz",
+        nombre: "Lucía Gil",
+        telefono: "612345678",
+        email: "lucia@example.com",
+        hijo: "Hugo, 6 años",
+        consent: true,
+        hp: "",
+        utms: { utm_source: "meta" },
+      },
+      env,
+      memorySheetAdapter(sheet),
+      { ip: "10.0.0.50" },
+    );
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual({ ok: true, redirect: "/tkp-implantes" });
+    expect(sheet).toHaveLength(1);
+    expect(sheet[0].hijo).toBe("Hugo, 6 años");
+    expect(sheet[0].horario).toBeUndefined();
+  });
+
+  it("sanchez lead without hijo is accepted (hijo optional)", async () => {
+    clearRateLimit();
+    const sheet: LeadRow[] = [];
+    const res = await handleLeadRequest(
+      {
+        clinic: "sanchez-arranz",
+        nombre: "Lucía Gil",
+        telefono: "612345678",
+        email: "lucia@example.com",
+        consent: true,
+        hp: "",
+        utms: {},
+      },
+      env,
+      memorySheetAdapter(sheet),
+      { ip: "10.0.0.51" },
+    );
+    expect(res.status).toBe(200);
+    expect(sheet).toHaveLength(1);
+    expect(sheet[0].hijo).toBeUndefined();
+  });
+
   it("honeypot responde 200 falso sin escribir; error sin PII", async () => {
     clearRateLimit();
     const sheet: LeadRow[] = [];

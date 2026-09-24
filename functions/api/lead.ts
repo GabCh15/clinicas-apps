@@ -21,6 +21,10 @@ export function clearRateLimit(): void {
   hits.clear();
 }
 
+function redirectFor(clinic: string): string {
+  return clinic === "sanchez-arranz" ? "/tkp-implantes" : "/gracias";
+}
+
 export async function handleLeadRequest(
   body: LeadInput,
   env: Env,
@@ -30,12 +34,12 @@ export async function handleLeadRequest(
   if (opts.ip && isRateLimited(opts.ip)) return { status: 429, json: { ok: false, error: "rate_limited" } };
   const v = validateLead(body);
   if (!v.ok) return { status: 400, json: { ok: false, error: v.error } };
-  if (v.spam) return { status: 200, json: { ok: true, redirect: "/gracias" } };
+  if (v.spam) return { status: 200, json: { ok: true, redirect: redirectFor(body.clinic) } };
   const row: LeadRow = v.row;
   try {
     await adapter.persistLead(row, env);
   } catch {
     return { status: 500, json: { ok: false, error: "persist_failed" } };
   }
-  return { status: 200, json: { ok: true, redirect: "/gracias" } };
+  return { status: 200, json: { ok: true, redirect: redirectFor(body.clinic) } };
 }
