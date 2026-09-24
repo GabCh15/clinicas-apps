@@ -87,3 +87,34 @@ test("/tkp-implantes directo sin lead → contenido visible pero Lead NO dispara
   await page.waitForTimeout(1500);
   expect(await page.evaluate(() => sessionStorage.getItem("lead_fired"))).toBeNull();
 });
+
+test("/vuelta-cole: triple form + submit válido (f12) → /tkp-implantes", async ({ page }) => {
+  await page.goto("/vuelta-cole?utm_source=meta&utm_medium=cpc");
+  // Triple form: f68 (topbar) + f12 (hero) + f13 (cierre)
+  await expect(page.locator("#lead-form-sanchez-f68")).toBeVisible();
+  await expect(page.locator("#lead-form-sanchez-f12")).toBeVisible();
+  await expect(page.locator("#lead-form-sanchez-f13")).toBeVisible();
+  // Submit WP original + assets locales (cero hotlink visual)
+  await expect(page.locator("#lead-form-sanchez-f12 button[type='submit']")).toContainText(
+    "QUIERO QUE ME LLAMEN",
+  );
+  await page.locator("#lead-form-sanchez-f12 input[name='nombre']").fill("E2E Vuelta");
+  await page.locator("#lead-form-sanchez-f12 input[name='telefono']").fill("612345678");
+  await page.locator("#lead-form-sanchez-f12 input[name='email']").fill("e2e-vuelta@example.com");
+  // kid-name opcional: se envía sin rellenar
+  await page.locator("#lead-form-sanchez-f12 input[name='consent']").check();
+  await page.locator("#lead-form-sanchez-f12 button[type='submit']").click();
+  // Redirect unificado lote (NO /gracias)
+  await page.waitForURL("**/tkp-implantes", { timeout: 10_000 });
+  await expect(page.locator('[data-testid="tkp-card"]')).toBeVisible();
+});
+
+test("/tkp-jornada-infantil directo sin lead → contenido visible pero Lead NO dispara", async ({
+  page,
+}) => {
+  await page.goto("/tkp-jornada-infantil");
+  await expect(page.locator('[data-testid="tkp-jornada-card"]')).toBeVisible();
+  await expect(page.locator("h1")).toContainText("Tu solicitud se ha enviado correctamente");
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => sessionStorage.getItem("lead_fired"))).toBeNull();
+});

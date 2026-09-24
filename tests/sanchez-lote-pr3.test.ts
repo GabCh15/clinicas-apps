@@ -1,0 +1,150 @@
+import { describe, expect, it } from "vitest";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { shouldFireLead } from "../src/lib/lead";
+import { isSlugAllowed } from "../src/config/clinic";
+import { resolveSanchezTab, SANCHEZ_TAB_IMPLANTES, SANCHEZ_TAB_INFANTIL } from "../functions/api/adapters/sanchez-arranz";
+
+const root = join(__dirname, "..");
+const read = (p: string) => readFileSync(join(root, p), "utf8");
+
+describe("PR3 vuelta-cole dedicada fiel (orden WP, kid-name sin horario)", () => {
+  it("existe la pagina dedicada", () => {
+    expect(existsSync(join(root, "src/pages/vuelta-cole.astro"))).toBe(true);
+  });
+
+  it("H1 + submits originales WP", () => {
+    const src = read("src/pages/vuelta-cole.astro");
+    expect(src).toContain("Que tu peque empiece el curso con la mejor de las sonrisas");
+    expect(src.match(/QUIERO QUE ME LLAMEN/g)?.length).toBeGreaterThanOrEqual(3);
+  });
+
+  it("triple form por familia: f68 superior + f12/f13 medio, slug vuelta-cole, kid-name sin campos implantes", () => {
+    const src = read("src/pages/vuelta-cole.astro");
+    for (const inst of ['instanceId="f68"', 'instanceId="f12"', 'instanceId="f13"']) {
+      expect(src).toContain(inst);
+    }
+    expect(src).toContain('slug="vuelta-cole"');
+    expect(src).toContain('variant="superior"');
+    // kid-name via FormLeadSanchez base (name="hijo"); sin horario/consulta/situacion/documento
+    expect(src).not.toContain("fields=");
+    expect(src).not.toMatch(/name="horario"|name="situacion"|name="documento"/);
+    // consent propio WP vuelta-cole (valoración infantil)
+    expect(src).toContain("agendar una valoraci");
+  });
+
+  it("10+ secciones en orden WP con assets locales (cero hotlink)", () => {
+    const src = read("src/pages/vuelta-cole.astro");
+    expect(src.match(/<section/g)?.length).toBeGreaterThanOrEqual(10);
+    for (const h2 of [
+      "Lo que cuentan otras familias",
+      "¿Has visto alguna de estas cosas",
+      "Una valoración completa",
+      "el cuidado continúe en casa",
+      "Septiembre es un buen momento",
+      "pensada también para las familias",
+      "suficiente con la vuelta al cole",
+      "Primero lo vemos",
+    ]) {
+      expect(src).toContain(h2);
+    }
+    for (const img of [
+      "/img/sanchez-arranz/Foto-1.png",
+      "/img/sanchez-arranz/Foto-2.png",
+      "/img/sanchez-arranz/Kit.png",
+      "/img/sanchez-arranz/Manchas.png",
+      "/img/sanchez-arranz/Torcidos.png",
+      "/img/sanchez-arranz/Caries.jpg",
+      "/img/sanchez-arranz/Definitivos-y-leche.jpg",
+      "/img/sanchez-arranz/Reviews.png",
+    ]) {
+      expect(src).toContain(img);
+    }
+    expect(src).not.toMatch(/clinicasanchezarranz\.com\/wp-content/);
+    // WA prefill propio vuelta-cole
+    expect(src).toMatch(/wa\.me\/34683265008\?text=[^"]*Vuelta%20al%20Cole/);
+  });
+});
+
+describe("PR3 tkp-jornada-infantil estatica + Lead con lead_ok", () => {
+  it("existe, H1 confirmacion WP, sin form", () => {
+    expect(existsSync(join(root, "src/pages/tkp-jornada-infantil.astro"))).toBe(true);
+    const src = read("src/pages/tkp-jornada-infantil.astro");
+    expect(src).toContain("Tu solicitud se ha enviado correctamente.");
+    expect(src).not.toMatch(/<form|<FormLead/);
+    expect(src).toContain('data-testid="tkp-jornada-card"');
+  });
+
+  it("WA exacto WP jornada + pixel via LandingLayout", () => {
+    const src = read("src/pages/tkp-jornada-infantil.astro");
+    expect(src).toContain("confirmar%20mi%20plaza%20para%20la%20jornada%20infantil");
+    expect(src).toContain("LandingLayout");
+    expect(src).not.toMatch(/clinicasanchezarranz\.com\/wp-content/);
+  });
+
+  it("PixelManager dispara Lead tambien en /tkp-jornada-infantil", () => {
+    const pm = read("src/components/PixelManager.astro");
+    expect(pm).toContain("/tkp-jornada-infantil");
+    expect(pm).toContain("/tkp-implantes");
+    expect(pm).toContain("/gracias");
+  });
+
+  it("shouldFireLead acepta /tkp-jornada-infantil solo tras ok y 1x; resto intacto", () => {
+    expect(shouldFireLead({ path: "/tkp-jornada-infantil", leadOk: true, alreadyFired: false })).toBe(true);
+    expect(shouldFireLead({ path: "/tkp-jornada-infantil", leadOk: false, alreadyFired: false })).toBe(false);
+    expect(shouldFireLead({ path: "/tkp-jornada-infantil", leadOk: true, alreadyFired: true })).toBe(false);
+    // goi + implantes intactos
+    expect(shouldFireLead({ path: "/gracias", leadOk: true, alreadyFired: false })).toBe(true);
+    expect(shouldFireLead({ path: "/tkp-implantes", leadOk: true, alreadyFired: false })).toBe(true);
+    expect(shouldFireLead({ path: "/jornada-infantil", leadOk: true, alreadyFired: false })).toBe(false);
+    expect(shouldFireLead({ path: "/vuelta-cole", leadOk: true, alreadyFired: false })).toBe(false);
+  });
+});
+
+describe("PR3 verify lote: tabs con slugs WP completos + assets + aislamiento", () => {
+  it("slugs WP completos LP mapean a LEADS_IMPLANTES (no caen a infantil)", () => {
+    for (const slug of [
+      "implantes",
+      "lp-a1-no-esperes-a-que-empeore",
+      "lp-a2-vuelve-a-sonreir",
+      "lp-a3-solucion-rapida",
+      "lp-a4-especialista-que-acompana",
+    ]) {
+      expect(resolveSanchezTab({ slug })).toBe(SANCHEZ_TAB_IMPLANTES);
+    }
+    expect(resolveSanchezTab({ slug: "vuelta-cole" })).toBe(SANCHEZ_TAB_INFANTIL);
+    expect(resolveSanchezTab({ slug: "jornada-infantil" })).toBe(SANCHEZ_TAB_INFANTIL);
+    expect(resolveSanchezTab({ slug: undefined })).toBe(SANCHEZ_TAB_INFANTIL);
+  });
+
+  it("assets restantes vendored en public/ (locales, sin hotlink)", () => {
+    for (const f of [
+      "Foto-1.png",
+      "Foto-2.png",
+      "Kit.png",
+      "Manchas.png",
+      "Torcidos.png",
+      "Caries.jpg",
+      "Definitivos-y-leche.jpg",
+      "Reviews.png",
+      "Reviews-2.png",
+    ]) {
+      expect(existsSync(join(root, "public/img/sanchez-arranz", f)), f).toBe(true);
+    }
+  });
+
+  it("gates aislamiento goi: parcial intacto, slug ajeno 404, SA habilitado", () => {
+    expect(existsSync(join(root, "src/clinics/goi/implantes.astro"))).toBe(true);
+    expect(isSlugAllowed("goi", "lp-a1-no-esperes-a-que-empeore")).toBe(false);
+    expect(isSlugAllowed("goi", "vuelta-cole")).toBe(false);
+    expect(isSlugAllowed("sanchez-arranz", "vuelta-cole")).toBe(true);
+    expect(isSlugAllowed("sanchez-arranz", "tkp-jornada-infantil")).toBe(true);
+  });
+
+  it("los 7 submits del lote redirigen a /tkp-implantes (form base unificado)", () => {
+    const form = read("src/components/FormLeadSanchez.astro");
+    expect(form).toMatch(/\/tkp-implantes/);
+    const vuelta = read("src/pages/vuelta-cole.astro");
+    expect(vuelta).toContain("FormLeadSanchez");
+  });
+});
