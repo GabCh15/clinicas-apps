@@ -56,33 +56,37 @@ const FAQS = [
     href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800;900&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap"
     rel="stylesheet"
   />
-  <div class="sanchez-lp font-[Montserrat,sans-serif] text-[#1f516f]">
+  <div class="sanchez-lp font-[Montserrat,sans-serif] text-[#1a4a5e]">
     <!-- 1. TOPBAR con mini-form f68 -->
-    <section id="topbar" class="bg-[#1f516f] px-6 py-6 text-white">
+    <section id="topbar" class="bg-[#1e2068] px-6 py-6 text-white">
       <div class="mx-auto max-w-[1160px]">
-        <h2 class="text-xl font-extrabold tracking-tight">Datos de tu peque</h2>
         <div class="mt-4 max-w-[560px]">
-          <FormLeadSanchez clinic={clinic} instanceId="f68" submitLabel="QUIERO QUE ME LLAMEN" />
+          <FormLeadSanchez clinic={clinic} instanceId="f68" variant="superior" submitLabel="QUIERO QUE ME LLAMEN" />
         </div>
       </div>
     </section>
 
     <!-- 2. HERO #registro con form f12 -->
-    <section id="registro" class="bg-[#eaf7ff] px-6 py-12">
+    <section id="registro" class="bg-[#eaf6f9] px-6 py-12">
       <div class="mx-auto max-w-[1160px]">
-        <p class="text-sm font-bold uppercase tracking-[0.16em] text-[#406579]">
-          Jornada · Sonrisas que Crecen Felices
-        </p>
-        <h1 class="mt-3 max-w-[820px] text-4xl font-extrabold leading-tight tracking-tight md:text-6xl">
+        <div class="text-center">
+          <p class="inline-flex items-center rounded-full bg-white px-4 py-1.5 text-sm font-bold uppercase tracking-[0.16em] text-[#1a4a5e]">
+            Jornada · Sonrisas que Crecen Felices
+          </p>
+        </div>
+        <p class="mx-auto mt-4 max-w-[820px] text-center text-xl font-semibold leading-snug text-[#406579] md:text-2xl">
           Una valoración completa para saber cómo está creciendo tu hijo
+        </p>
+        <h1 class="mx-auto mt-3 max-w-[820px] text-center text-[28px] font-extrabold leading-tight tracking-tight md:text-6xl">
+          La forma en que tu hijo <span class="text-[#5e9fbe]">respira</span>
         </h1>
         <div class="mt-6 max-w-[820px] space-y-3 text-[1.08rem] leading-[1.72] text-[#406579]">
           <p>
-            La forma en que tu hijo <strong class="text-[#1f516f]">respira</strong> influye en su
+            La forma en que tu hijo respira influye en su
             desarrollo facial, su postura y la calidad de su descanso.
           </p>
           <p>
-            Y se puede detectar <strong class="text-[#1f516f]">y corregir</strong> a tiempo.
+            Y se puede detectar <strong class="text-[#1a4a5e]">y corregir</strong> a tiempo.
           </p>
           <p>Si tienes hijos, sobrinos o nietos de 5 a 13 años, esto te interesa.</p>
         </div>
@@ -90,10 +94,11 @@ const FAQS = [
           <FormLeadSanchez
             clinic={clinic}
             instanceId="f12"
+            variant="medio"
             submitLabel="QUIERO QUE ME LLAMEN PARA LA JORNADA INFANTIL"
           />
         </div>
-        <ul class="mt-6 flex max-w-[820px] flex-col gap-2 text-[0.95rem] font-bold text-[#1f516f] md:flex-row md:gap-6">
+        <ul class="mt-6 flex max-w-[820px] flex-col gap-2 text-[0.95rem] font-bold text-[#1a4a5e] md:flex-row md:gap-6">
           <li>Sin coste · Sin compromiso</li>
           <li>Para niños de 5 a 13 años</li>
           <li>Valoración de odontopediatra, derivación al ortodoncista según el caso, análisis de marcha y radiografía</li>
@@ -110,7 +115,7 @@ const FAQS = [
     </section>
 
     <!-- 3. STRIP navy NAP -->
-    <section class="bg-[#1f516f] px-6 py-8 text-white">
+    <section class="bg-[#1a4a5e] px-6 py-8 text-white">
       <div class="mx-auto max-w-[1160px]">
         <p class="leading-[1.7] text-white/90">
           <strong class="font-extrabold text-white">Clínica Dental Sanchez Arranz</strong> · Burgos, Calle
@@ -130,20 +135,20 @@ const FAQS = [
         </p>
         <div class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {SYMPTOMS.map((s) => (
-            <article class="rounded-3xl bg-[#eaf7ff] p-6">
+            <article class="rounded-3xl bg-[#eaf6f9] p-6">
               <img src={s.icon} alt={s.alt} class="h-10 w-10" loading="lazy" />
-              <p class="mt-3 font-bold text-[#1f516f]">{s.text}</p>
+              <p class="mt-3 font-bold text-[#1a4a5e]">{s.text}</p>
             </article>
           ))}
         </div>
         <div class="mt-6 max-w-[820px] space-y-3 text-[1.08rem] leading-[1.72] text-[#406579]">
-          <p>Parecen cosas sin relación. <strong class="text-[#1f516f]">No lo son.</strong></p>
-          <p>La raíz puede estar en <strong class="text-[#1f516f]">cómo respira</strong>.</p>
+          <p>Parecen cosas sin relación. <strong class="text-[#1a4a5e]">No lo son.</strong></p>
+          <p>La raíz puede estar en <strong class="text-[#1a4a5e]">cómo respira</strong>.</p>
         </div>
         <div class="mt-6">
           <a
             href="#registro"
-            class="inline-flex w-full items-center justify-center rounded-full bg-[#ffde59] px-6 py-[18px] text-base font-extrabold text-[#1f516f] shadow-[0_16px_36px_rgba(255,222,89,0.4)] transition hover:-translate-y-0.5 hover:bg-[#f1c800] md:w-auto md:min-w-[300px]"
+            class="inline-flex w-full items-center justify-center rounded-full bg-[#f5c800] px-6 py-[18px] text-base font-extrabold text-[#1a4a5e] shadow-[0_16px_36px_rgba(245,200,0,0.4)] transition hover:-translate-y-0.5 hover:bg-[#f1c800] md:w-auto md:min-w-[300px]"
           >
             Quiero agendar una visita para mi hijo
           </a>
@@ -153,7 +158,7 @@ const FAQS = [
     </section>
 
     <!-- 5. CÓMO FUNCIONA 3 pasos + incluye -->
-    <section class="bg-[#eaf7ff] px-6 py-14">
+    <section class="bg-[#eaf6f9] px-6 py-14">
       <div class="mx-auto max-w-[1160px]">
         <h2 class="max-w-[780px] text-3xl font-extrabold tracking-tight md:text-5xl">
           ¿Cómo funciona la jornada?
@@ -165,28 +170,28 @@ const FAQS = [
         </p>
         <ol class="mt-8 grid gap-4 md:grid-cols-3">
           <li class="rounded-3xl bg-white p-6">
-            <p class="text-3xl font-extrabold text-[#1f516f]">1</p>
-            <p class="mt-2 font-extrabold text-[#1f516f]">Reserva tu plaza</p>
+            <p class="text-3xl font-extrabold text-[#1a4a5e]">1</p>
+            <p class="mt-2 font-extrabold text-[#1a4a5e]">Reserva tu plaza</p>
             <p class="mt-2 text-[#406579]">Rellena el formulario — es rápido y gratuito. Te confirmamos fecha y hora.</p>
           </li>
           <li class="rounded-3xl bg-white p-6">
-            <p class="text-3xl font-extrabold text-[#1f516f]">2</p>
-            <p class="mt-2 font-extrabold text-[#1f516f]">Revisión completa</p>
+            <p class="text-3xl font-extrabold text-[#1a4a5e]">2</p>
+            <p class="mt-2 font-extrabold text-[#1a4a5e]">Revisión completa</p>
             <p class="mt-2 text-[#406579]">Valoración de odontopediatra, derivación al ortodoncista según el caso, análisis de marcha y radiografía.</p>
           </li>
           <li class="rounded-3xl bg-white p-6">
-            <p class="text-3xl font-extrabold text-[#1f516f]">3</p>
-            <p class="mt-2 font-extrabold text-[#1f516f]">Informe personalizado</p>
+            <p class="text-3xl font-extrabold text-[#1a4a5e]">3</p>
+            <p class="mt-2 font-extrabold text-[#1a4a5e]">Informe personalizado</p>
             <p class="mt-2 text-[#406579]">Te explicamos qué detectamos y qué pasos —si hacen falta— se pueden dar.</p>
           </li>
         </ol>
-        <p class="mt-8 font-extrabold text-[#1f516f]">✓ Sin coste — Incluye (sin coste):</p>
+        <p class="mt-8 font-extrabold text-[#1a4a5e]">✓ Sin coste — Incluye (sin coste):</p>
         <p class="mt-2 text-[#406579]">Todo lo que necesitas para saber cómo está creciendo tu hijo.</p>
         <ul class="mt-4 grid gap-3 sm:grid-cols-2">
-          <li class="rounded-2xl bg-white px-5 py-4 font-bold text-[#1f516f]">Valoración odontopediatra</li>
-          <li class="rounded-2xl bg-white px-5 py-4 font-bold text-[#1f516f]">Análisis postural</li>
-          <li class="rounded-2xl bg-white px-5 py-4 font-bold text-[#1f516f]">Análisis de marcha</li>
-          <li class="rounded-2xl bg-white px-5 py-4 font-bold text-[#1f516f]">Radiografía</li>
+          <li class="rounded-2xl bg-white px-5 py-4 font-bold text-[#1a4a5e]">Valoración odontopediatra</li>
+          <li class="rounded-2xl bg-white px-5 py-4 font-bold text-[#1a4a5e]">Análisis postural</li>
+          <li class="rounded-2xl bg-white px-5 py-4 font-bold text-[#1a4a5e]">Análisis de marcha</li>
+          <li class="rounded-2xl bg-white px-5 py-4 font-bold text-[#1a4a5e]">Radiografía</li>
         </ul>
       </div>
     </section>
@@ -203,34 +208,34 @@ const FAQS = [
           <p>Detectarlo a tiempo marca la diferencia entre meses de seguimiento o años de ortodoncia compleja.</p>
         </div>
         <dl class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div class="rounded-3xl bg-[#eaf7ff] p-6 text-center">
+          <div class="rounded-3xl bg-[#eaf6f9] p-6 text-center">
             <dt class="order-2 mt-2 block text-sm text-[#406579]">años: la franja de mayor impacto del desarrollo facial</dt>
-            <dd class="text-4xl font-extrabold text-[#1f516f]">5–13</dd>
+            <dd class="text-4xl font-extrabold text-[#1a4a5e]">5–13</dd>
           </div>
-          <div class="rounded-3xl bg-[#eaf7ff] p-6 text-center">
+          <div class="rounded-3xl bg-[#eaf6f9] p-6 text-center">
             <dt class="mt-2 block text-sm text-[#406579]">coste de la revisión completa</dt>
-            <dd class="text-4xl font-extrabold text-[#1f516f]">0€</dd>
+            <dd class="text-4xl font-extrabold text-[#1a4a5e]">0€</dd>
           </div>
-          <div class="rounded-3xl bg-[#eaf7ff] p-6 text-center">
+          <div class="rounded-3xl bg-[#eaf6f9] p-6 text-center">
             <dt class="mt-2 block text-sm text-[#406579]">valoraciones incluidas en una sola visita</dt>
-            <dd class="text-4xl font-extrabold text-[#1f516f]">5</dd>
+            <dd class="text-4xl font-extrabold text-[#1a4a5e]">5</dd>
           </div>
-          <div class="rounded-3xl bg-[#eaf7ff] p-6 text-center">
+          <div class="rounded-3xl bg-[#eaf6f9] p-6 text-center">
             <dt class="mt-2 block text-sm text-[#406579]">lo que puede tardar en ajustarse ahora vs. años en la adultez</dt>
-            <dd class="text-4xl font-extrabold text-[#1f516f]">1 mes</dd>
+            <dd class="text-4xl font-extrabold text-[#1a4a5e]">1 mes</dd>
           </div>
         </dl>
       </div>
     </section>
 
     <!-- 7. FAQ acordeón single-open -->
-    <section class="bg-[#eaf7ff] px-6 py-14">
+    <section class="bg-[#eaf6f9] px-6 py-14">
       <div class="mx-auto max-w-[820px]">
         <h2 class="text-3xl font-extrabold tracking-tight md:text-5xl">Preguntas frecuentes</h2>
         <div id="faq-list" class="mt-8 space-y-3">
           {FAQS.map((f) => (
             <details name="faq-sanchez" class="faq-item group rounded-2xl bg-white px-5 py-4">
-              <summary class="cursor-pointer list-none font-bold text-[#1f516f] [&::-webkit-details-marker]:hidden">
+              <summary class="cursor-pointer list-none font-bold text-[#1a4a5e] [&::-webkit-details-marker]:hidden">
                 {f.q}
               </summary>
               <p class="mt-3 leading-relaxed text-[#406579]">{f.a}</p>
@@ -241,7 +246,7 @@ const FAQS = [
     </section>
 
     <!-- 8. FOOTER CTA + NAP -->
-    <section class="bg-[#1f516f] px-6 py-12 text-white">
+    <section class="bg-[#1a4a5e] px-6 py-12 text-white">
       <div class="mx-auto max-w-[1160px] text-center">
         <h2 class="text-3xl font-extrabold tracking-tight md:text-5xl">Cuidar hoy es ahorrar mañana</h2>
         <p class="mx-auto mt-4 max-w-[700px] text-lg text-white/90">
@@ -250,7 +255,7 @@ const FAQS = [
         <div class="mx-auto mt-6 max-w-[460px]">
           <a
             href="#registro"
-            class="inline-flex w-full items-center justify-center rounded-full bg-[#ffde59] px-6 py-[18px] text-base font-extrabold text-[#1f516f] transition hover:bg-[#f1c800]"
+            class="inline-flex w-full items-center justify-center rounded-full bg-[#f5c800] px-6 py-[18px] text-base font-extrabold text-[#1a4a5e] transition hover:bg-[#f1c800]"
           >
             Quiero agendar una visita para mi hijo
           </a>

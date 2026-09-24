@@ -114,7 +114,7 @@ test("/tkp-jornada-infantil directo sin lead → contenido visible pero Lead NO 
 }) => {
   await page.goto("/tkp-jornada-infantil");
   await expect(page.locator('[data-testid="tkp-jornada-card"]')).toBeVisible();
-  await expect(page.locator("h1")).toContainText("Tu solicitud se ha enviado correctamente");
+  await expect(page.locator('[data-testid="tkp-jornada-card"] h1')).toContainText("Tu solicitud se ha enviado correctamente");
   await page.waitForTimeout(1500);
   expect(await page.evaluate(() => sessionStorage.getItem("lead_fired"))).toBeNull();
 });

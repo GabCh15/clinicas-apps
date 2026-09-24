@@ -38,6 +38,56 @@ describe("sanchez jornada visual fiel (contrato export WP)", () => {
     expect(jornada).toMatch(/Calle del Progreso 10/);
   });
 
+  it("hero: eyebrow badge, subtítulo y H1 grande 'La forma en que tu hijo respira' (respira celeste)", () => {
+    expect(jornada).toMatch(/JORNADA · SONRISAS QUE CRECEN FELICES/i);
+    expect(jornada).toMatch(/Una valoraci[oó]n completa para saber c[oó]mo est[aá] creciendo tu hijo/);
+    const h1 = jornada.match(/<h1[^>]*>([\s\S]*?)<\/h1>/);
+    expect(h1, "H1 presente").not.toBeNull();
+    expect(h1![1]).toMatch(/La forma en que tu hijo/);
+    expect(h1![1]).toMatch(/respira/);
+    expect(h1![1]).toMatch(/5e9fbe/i);
+    // orden/jerarquía: eyebrow → subtítulo → H1
+    const eyebrow = jornada.search(/JORNADA · SONRISAS QUE CRECEN FELICES/i);
+    const subt = jornada.indexOf("Una valoraci");
+    const h1idx = jornada.indexOf("<h1");
+    expect(eyebrow).toBeGreaterThan(-1);
+    expect(subt).toBeGreaterThan(eyebrow);
+    expect(h1idx).toBeGreaterThan(subt);
+  });
+
+  it("form superior (f68): campos WP en orden hijo/nombre/teléfono/email + privacidad WP + botón amarillo", () => {
+    expect(jornada).toMatch(/instanceId="f68"/);
+    expect(jornada).toMatch(/variant="superior"/);
+    expect(form).toMatch(/Nombre completo y edad de tu peque/);
+    expect(form).toMatch(/Tu nombre/);
+    expect(form).toMatch(/Tu tel[eé]fono/);
+    expect(form).toMatch(/Tu email/);
+    // orden visual superior: hijo antes que nombre antes que teléfono antes que email
+    const hijo = form.indexOf("Nombre completo y edad de tu peque");
+    const nombre = form.indexOf('placeholder="Tu nombre"');
+    const tel = form.indexOf('placeholder="Tu tel');
+    const email = form.indexOf('placeholder="Tu email"');
+    expect(hijo).toBeGreaterThan(-1);
+    expect(nombre).toBeGreaterThan(hijo);
+    expect(tel).toBeGreaterThan(nombre);
+    expect(email).toBeGreaterThan(tel);
+    expect(form).toMatch(/aceptas que podamos llamarte para agendar una valoraci[oó]n infantil/);
+    expect(form).toMatch(/f5c800/);
+    // mapeo backend intacto: mismos name (hijo/nombre/telefono/email) + consent + redirect TKP
+    expect(form).toMatch(/name="hijo"/);
+    expect(form).toMatch(/name="nombre"/);
+    expect(form).toMatch(/name="telefono"/);
+    expect(form).toMatch(/name="email"/);
+    expect(form).toMatch(/name="consent"/);
+    expect(form).toMatch(/\/tkp-implantes/);
+  });
+
+  it("form medio (f12): campos Tu nombre/teléfono/email + Nombre y edad de tu hijo, botón amarillo", () => {
+    expect(jornada).toMatch(/instanceId="f12"/);
+    expect(jornada).toMatch(/QUIERO QUE ME LLAMEN PARA LA JORNADA INFANTIL/);
+    expect(form).toMatch(/Nombre y edad de tu hijo/);
+  });
+
   it("doble form sanchez: f68 topbar + f12 hero, submits originales, ids únicos", () => {
     expect(jornada).toMatch(/instanceId="f68"/);
     expect(jornada).toMatch(/instanceId="f12"/);
