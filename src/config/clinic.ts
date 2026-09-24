@@ -25,7 +25,14 @@ export type AllowedClinic = (typeof ALLOWED_CLINICS)[number];
  * `implantes` convive: cada clínica resuelve su propio copy (router por CLINIC).
  * Cualquier otro slug mantiene el comportamiento legacy (ruta genérica).
  */
-export const SANCHEZ_ONLY_SLUGS = ["lp-a1", "lp-a2", "lp-a3", "lp-a4", "vuelta-cole", "tkp-jornada-infantil"] as const;
+export const SANCHEZ_ONLY_SLUGS = [
+  "lp-a1-no-esperes-a-que-empeore",
+  "lp-a2-vuelve-a-sonreir",
+  "lp-a3-solucion-rapida",
+  "lp-a4-especialista-que-acompana",
+  "vuelta-cole",
+  "tkp-jornada-infantil",
+] as const;
 
 export function isSlugAllowed(clinic: string, slug: string | undefined): boolean {
   if (!slug) return false;

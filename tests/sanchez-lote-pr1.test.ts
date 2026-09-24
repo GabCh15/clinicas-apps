@@ -188,10 +188,10 @@ describe("page-resolution por CLINIC (contrato archivo)", () => {
     expect(goi).toMatch(/<FormLead/);
   });
 
-  it("stub SA existe y usa FormLeadSanchez con su clínica (PR2 lo viste)", () => {
+  it("SA implantes viste stub con layout variant agosto (PR2)", () => {
     const sa = read("src/clinics/sanchez-arranz/implantes.astro");
-    expect(sa).toMatch(/FormLeadSanchez/);
-    expect(sa).toMatch(/sanchez-arranz/);
+    expect(sa).toMatch(/ImplantesSanchezLayout/);
+    expect(sa).toContain('variant="agosto"');
   });
 
   it("[slug].astro aplica allowlist por CLINIC con 404 a slug ajeno", () => {
@@ -202,8 +202,11 @@ describe("page-resolution por CLINIC (contrato archivo)", () => {
 });
 describe("isSlugAllowed (router por CLINIC)", () => {
   it("404 slug ajeno: lp-a* solo existe en sanchez-arranz", () => {
-    expect(isSlugAllowed("goi", "lp-a1")).toBe(false);
-    expect(isSlugAllowed("sanchez-arranz", "lp-a1")).toBe(true);
+    expect(isSlugAllowed("goi", "lp-a1-no-esperes-a-que-empeore")).toBe(false);
+    expect(isSlugAllowed("sanchez-arranz", "lp-a1-no-esperes-a-que-empeore")).toBe(true);
+    expect(isSlugAllowed("sanchez-arranz", "lp-a2-vuelve-a-sonreir")).toBe(true);
+    expect(isSlugAllowed("sanchez-arranz", "lp-a3-solucion-rapida")).toBe(true);
+    expect(isSlugAllowed("sanchez-arranz", "lp-a4-especialista-que-acompana")).toBe(true);
     expect(isSlugAllowed("sanchez-arranz", "vuelta-cole")).toBe(true);
     expect(isSlugAllowed("goi", "vuelta-cole")).toBe(false);
   });
