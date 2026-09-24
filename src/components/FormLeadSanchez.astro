@@ -3,14 +3,20 @@ interface Props {
   clinic: string;
   /** Texto del botón de envío. Por defecto el del original WP jornada. */
   submitLabel?: string;
+  /** Sufijo para ids cuando hay 2 instancias en la misma página (f68/f12). */
+  instanceId?: string;
 }
-const { clinic, submitLabel = "QUIERO QUE ME LLAMEN…" } = Astro.props;
+const { clinic, submitLabel = "QUIERO QUE ME LLAMEN…", instanceId = "a" } = Astro.props;
+const fid = (base: string) => `${base}-${instanceId}`;
 ---
-<form id="lead-form-sanchez" data-clinic={clinic} method="post" action="/api/lead" class="sanchez-form space-y-3" novalidate>
+<form
+  id={fid("lead-form-sanchez")}
+  data-clinic={clinic}
+  data-instance={instanceId} method="post" action="/api/lead" class="sanchez-form space-y-3" novalidate>
   <div>
-    <label for="lead-nombre" class="sr-only">Nombre</label>
+    <label for={fid("lead-nombre")} class="sr-only">Nombre</label>
     <input
-      id="lead-nombre"
+      id={fid("lead-nombre")}
       name="nombre"
       type="text"
       required
@@ -20,9 +26,9 @@ const { clinic, submitLabel = "QUIERO QUE ME LLAMEN…" } = Astro.props;
     />
   </div>
   <div>
-    <label for="lead-telefono" class="sr-only">Teléfono</label>
+    <label for={fid("lead-telefono")} class="sr-only">Teléfono</label>
     <input
-      id="lead-telefono"
+      id={fid("lead-telefono")}
       name="telefono"
       type="tel"
       required
@@ -32,9 +38,9 @@ const { clinic, submitLabel = "QUIERO QUE ME LLAMEN…" } = Astro.props;
     />
   </div>
   <div>
-    <label for="lead-email" class="sr-only">Email</label>
+    <label for={fid("lead-email")} class="sr-only">Email</label>
     <input
-      id="lead-email"
+      id={fid("lead-email")}
       name="email"
       type="email"
       required
@@ -44,9 +50,9 @@ const { clinic, submitLabel = "QUIERO QUE ME LLAMEN…" } = Astro.props;
     />
   </div>
   <div>
-    <label for="lead-hijo" class="sr-only">Nombre y edad del niño/a (opcional)</label>
+    <label for={fid("lead-hijo")} class="sr-only">Nombre y edad del niño/a (opcional)</label>
     <input
-      id="lead-hijo"
+      id={fid("lead-hijo")}
       name="hijo"
       type="text"
       maxlength="120"
@@ -56,16 +62,16 @@ const { clinic, submitLabel = "QUIERO QUE ME LLAMEN…" } = Astro.props;
     />
   </div>
   <div class="flex items-start gap-2">
-    <input id="lead-consent" name="consent" type="checkbox" required class="mt-1 h-4 w-4 shrink-0 accent-[#1f516f]" />
-    <label for="lead-consent" class="text-[11px] font-medium leading-snug text-[#406579]">
+    <input id={fid("lead-consent")} name="consent" type="checkbox" required class="mt-1 h-4 w-4 shrink-0 accent-[#1f516f]" />
+    <label for={fid("lead-consent")} class="text-[11px] font-medium leading-snug text-[#406579]">
       Acepto la <a href="https://sanchezarranz.com/politica-de-privacidad/" target="_blank" rel="noopener" class="underline">política de privacidad</a> y quiero que se comuniquen conmigo para la <strong>Jornada Infantil</strong> (RGPD).
     </label>
   </div>
   <div class="hidden" aria-hidden="true">
-    <label for="lead-hp">No rellenar</label>
-    <input id="lead-hp" name="hp" type="text" tabindex="-1" autocomplete="off" />
+    <label for={fid("lead-hp")}>No rellenar</label>
+    <input id={fid("lead-hp")} name="hp" type="text" tabindex="-1" autocomplete="off" />
   </div>
-  <p id="lead-error" role="alert" class="hidden text-sm text-red-600"></p>
+  <p id={fid("lead-error")} role="alert" class="hidden text-sm text-red-600"></p>
   <button type="submit" class="block w-full rounded-full bg-[#1f516f] px-6 py-4 text-center text-[0.95rem] font-extrabold uppercase tracking-wide text-white shadow-[0_16px_36px_rgba(31,81,111,0.22)] transition hover:bg-[#163d54]">
     {submitLabel}
   </button>
@@ -74,34 +80,39 @@ const { clinic, submitLabel = "QUIERO QUE ME LLAMEN…" } = Astro.props;
 <script>
   import { buildLeadPayload, leadErrorMessage } from "../lib/lead";
 
-  const form = document.getElementById("lead-form-sanchez") as HTMLFormElement | null;
-  const errorEl = document.getElementById("lead-error");
+  // Soporta doble instancia en la misma página (f68 topbar + f12 hero).
+  const forms = document.querySelectorAll<HTMLFormElement>("form[data-clinic].sanchez-form");
 
-  function showError(message: string) {
+  function showError(form: HTMLFormElement, message: string) {
+    const errorEl = form.querySelector('[id^="lead-error-"]');
     if (!errorEl) return;
     errorEl.textContent = message;
     errorEl.classList.remove("hidden");
   }
 
-  form?.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    errorEl?.classList.add("hidden");
-    const data = new FormData(form);
-    const consent = data.get("consent") === "on";
-    if (!consent) {
-      showError("Necesitamos tu consentimiento para contactarte.");
-      return;
-    }
-    const telefono = String(data.get("telefono") ?? "").trim();
-    if (!telefono) {
-      showError("Indica un teléfono válido.");
-      return;
-    }
-    const email = String(data.get("email") ?? "").trim();
-    if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
-      showError(leadErrorMessage("invalid_email"));
-      return;
-    }
+  forms.forEach((form) => {
+    // El <script> se ejecuta una vez por instancia del componente: evitar doble bind.
+    if (form.dataset.sanchezBound === "1") return;
+    form.dataset.sanchezBound = "1";
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      form.querySelector('[id^="lead-error-"]')?.classList.add("hidden");
+      const data = new FormData(form);
+      const consent = data.get("consent") === "on";
+      if (!consent) {
+        showError(form, "Necesitamos tu consentimiento para contactarte.");
+        return;
+      }
+      const telefono = String(data.get("telefono") ?? "").trim();
+      if (!telefono) {
+        showError(form, "Indica un teléfono válido.");
+        return;
+      }
+      const email = String(data.get("email") ?? "").trim();
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+        showError(form, leadErrorMessage("invalid_email"));
+        return;
+      }
     const payload = buildLeadPayload({
       clinic: form.dataset.clinic ?? "",
       nombre: String(data.get("nombre") ?? ""),
@@ -126,19 +137,20 @@ const { clinic, submitLabel = "QUIERO QUE ME LLAMEN…" } = Astro.props;
         } catch {
           code = undefined;
         }
-        showError(leadErrorMessage(code));
+        showError(form, leadErrorMessage(code));
         return;
       }
       const body = (await res.json()) as { ok: boolean; redirect?: string; error?: string };
       if (!body.ok) {
-        showError(leadErrorMessage(body.error));
+        showError(form, leadErrorMessage(body.error));
         return;
       }
       // Lead event fires ONLY from /tkp-implantes after this backend ok.
       sessionStorage.setItem("lead_ok", "1");
       window.location.href = body.redirect ?? "/tkp-implantes";
     } catch {
-      showError("Sin conexión. Inténtalo de nuevo.");
+      showError(form, "Sin conexión. Inténtalo de nuevo.");
     }
+    });
   });
 </script>
