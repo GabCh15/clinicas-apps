@@ -3,10 +3,14 @@ export const prerender = false;
 
 import FormLead from "../components/FormLead.astro";
 import LandingLayout from "../layouts/LandingLayout.astro";
-import { getClinicConfig } from "../config/clinic";
+import { getClinicConfig, isSlugAllowed } from "../config/clinic";
 
 const { slug } = Astro.params;
 const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+// Allowlist por CLINIC (sanchez-arranz-lote PR1): slug de otra clínica → 404.
+if (!isSlugAllowed(clinic, slug)) {
+  return new Response("Not found", { status: 404 });
+}
 const config = getClinicConfig(clinic);
 const headline = slug ? `${config.copy.headline} — ${slug}` : config.copy.headline;
 ---
