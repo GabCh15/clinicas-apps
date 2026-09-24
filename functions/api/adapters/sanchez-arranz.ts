@@ -18,7 +18,18 @@ export const SANCHEZ_SHEET_TAB_DEFAULT = "LEADS_JORNADA";
 export const SANCHEZ_TAB_IMPLANTES = "LEADS_IMPLANTES";
 export const SANCHEZ_TAB_INFANTIL = "LEADS_JORNADA";
 
-const IMPLANTES_SLUGS = ["implantes", "lp-a1", "lp-a2", "lp-a3", "lp-a4"] as const;
+// Slugs cortos (compat) + completos WP (lote PR2: las LP viven en sus paths WP).
+const IMPLANTES_SLUGS = [
+  "implantes",
+  "lp-a1",
+  "lp-a2",
+  "lp-a3",
+  "lp-a4",
+  "lp-a1-no-esperes-a-que-empeore",
+  "lp-a2-vuelve-a-sonreir",
+  "lp-a3-solucion-rapida",
+  "lp-a4-especialista-que-acompana",
+] as const;
 
 /** Familia implantes → LEADS_IMPLANTES; resto (infantil/sin slug) → LEADS_JORNADA. */
 export function resolveSanchezTab(row: { slug?: string }): string {

@@ -137,5 +137,9 @@ export function shouldFireLead(args: {
   leadOk: boolean;
   alreadyFired: boolean;
 }): boolean {
-  return (args.path === "/gracias" || args.path === "/tkp-implantes") && args.leadOk && !args.alreadyFired;
+  return (
+    (args.path === "/gracias" || args.path === "/tkp-implantes" || args.path === "/tkp-jornada-infantil") &&
+    args.leadOk &&
+    !args.alreadyFired
+  );
 }
