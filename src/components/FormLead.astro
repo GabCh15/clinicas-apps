@@ -1,0 +1,115 @@
+---
+interface Props {
+  clinic: string;
+}
+const { clinic } = Astro.props;
+---
+<form id="lead-form" data-clinic={clinic} method="post" action="/api/lead" class="space-y-4" novalidate>
+  <div>
+    <label for="lead-nombre" class="block text-sm font-medium">Nombre</label>
+    <input
+      id="lead-nombre"
+      name="nombre"
+      type="text"
+      required
+      autocomplete="name"
+      class="mt-1 w-full rounded border px-3 py-2"
+    />
+  </div>
+  <div>
+    <label for="lead-telefono" class="block text-sm font-medium">Teléfono</label>
+    <input
+      id="lead-telefono"
+      name="telefono"
+      type="tel"
+      required
+      autocomplete="tel"
+      placeholder="612 345 678"
+      class="mt-1 w-full rounded border px-3 py-2"
+    />
+  </div>
+  <div>
+    <label for="lead-email" class="block text-sm font-medium">Email (opcional)</label>
+    <input
+      id="lead-email"
+      name="email"
+      type="email"
+      autocomplete="email"
+      class="mt-1 w-full rounded border px-3 py-2"
+    />
+  </div>
+  <div class="flex items-start gap-2">
+    <input id="lead-consent" name="consent" type="checkbox" required class="mt-1" />
+    <label for="lead-consent" class="text-sm">
+      Acepto que la clínica me contacte sobre este tratamiento (RGPD).
+    </label>
+  </div>
+  <div class="hidden" aria-hidden="true">
+    <label for="lead-hp">No rellenar</label>
+    <input id="lead-hp" name="hp" type="text" tabindex="-1" autocomplete="off" />
+  </div>
+  <p id="lead-error" role="alert" class="hidden text-sm text-red-600"></p>
+  <button type="submit" class="w-full rounded bg-emerald-600 px-4 py-2 font-semibold text-white">
+    Pedir cita
+  </button>
+</form>
+
+<script>
+  import { buildLeadPayload } from "../lib/lead";
+
+  const form = document.getElementById("lead-form") as HTMLFormElement | null;
+  const errorEl = document.getElementById("lead-error");
+
+  function showError(message: string) {
+    if (!errorEl) return;
+    errorEl.textContent = message;
+    errorEl.classList.remove("hidden");
+  }
+
+  form?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    errorEl?.classList.add("hidden");
+    const data = new FormData(form);
+    const consent = data.get("consent") === "on";
+    if (!consent) {
+      showError("Necesitamos tu consentimiento para contactarte.");
+      return;
+    }
+    const telefono = String(data.get("telefono") ?? "").trim();
+    if (!telefono) {
+      showError("Indica un teléfono válido.");
+      return;
+    }
+    const payload = buildLeadPayload({
+      clinic: form.dataset.clinic ?? "",
+      nombre: String(data.get("nombre") ?? ""),
+      telefono,
+      email: String(data.get("email") ?? "") || undefined,
+      consent,
+      hp: String(data.get("hp") ?? ""),
+      query: window.location.search,
+      cookieHeader: document.cookie,
+    });
+    try {
+      const res = await fetch("/api/lead", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        showError("No pudimos enviar tu solicitud. Inténtalo de nuevo.");
+        return;
+      }
+      const body = (await res.json()) as { ok: boolean; redirect?: string };
+      if (!body.ok) {
+        showError("No pudimos enviar tu solicitud. Inténtalo de nuevo.");
+        return;
+      }
+      // Lead event fires ONLY from /gracias after this backend ok.
+      sessionStorage.setItem("lead_ok", "1");
+      window.location.href = body.redirect ?? "/gracias";
+    } catch {
+      showError("Sin conexión. Inténtalo de nuevo.");
+    }
+  });
+</script>

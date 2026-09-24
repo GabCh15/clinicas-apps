@@ -1,0 +1,60 @@
+---
+---
+<div
+  id="consent-banner"
+  class="fixed inset-x-0 bottom-0 z-50 hidden border-t bg-white/95 p-4 shadow-lg"
+  role="dialog"
+  aria-live="polite"
+  aria-label="Aviso de cookies"
+>
+  <div class="mx-auto flex max-w-3xl flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+    <p class="text-sm">
+      Usamos cookies de medición (Meta) solo si las aceptas. Puedes cambiarlo cuando quieras.
+    </p>
+    <div class="flex gap-2">
+      <button
+        id="consent-accept"
+        type="button"
+        class="rounded bg-emerald-600 px-4 py-2 text-sm font-semibold text-white"
+      >
+        Aceptar
+      </button>
+      <button
+        id="consent-reject"
+        type="button"
+        class="rounded border px-4 py-2 text-sm font-semibold"
+      >
+        Rechazar
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+  const KEY = "cookie_consent";
+  const banner = document.getElementById("consent-banner");
+
+  function current() {
+    try {
+      return localStorage.getItem(KEY);
+    } catch {
+      return null;
+    }
+  }
+  function set(value: "granted" | "denied") {
+    try {
+      localStorage.setItem(KEY, value);
+    } catch {}
+    document.dispatchEvent(new CustomEvent("cookie-consent-changed", { detail: value }));
+  }
+
+  if (banner && !current()) banner.classList.remove("hidden");
+  document.getElementById("consent-accept")?.addEventListener("click", () => {
+    set("granted");
+    banner?.classList.add("hidden");
+  });
+  document.getElementById("consent-reject")?.addEventListener("click", () => {
+    set("denied");
+    banner?.classList.add("hidden");
+  });
+</script>

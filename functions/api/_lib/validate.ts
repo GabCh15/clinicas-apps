@@ -1,0 +1,78 @@
+import { isAllowedClinic } from "../../../src/config/clinic";
+import type { LeadRow } from "../adapters/base";
+
+export interface LeadInput {
+  clinic: string;
+  nombre: string;
+  telefono: string;
+  email?: string;
+  consent: unknown;
+  hp?: string;
+  utms?: Record<string, unknown>;
+  fbc?: string;
+  fbp?: string;
+  lead_id?: string;
+  step?: number;
+  estado?: string;
+}
+
+export type ValidateResult =
+  | { ok: true; spam: boolean; row: LeadRow }
+  | { ok: false; error: string };
+
+const UTM_ALLOW = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"] as const;
+
+export function sanitizeUtms(raw: Record<string, unknown> = {}): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const k of UTM_ALLOW) {
+    const v = raw[k];
+    if (typeof v === "string" && v.length > 0 && v.length <= 300) out[k] = v;
+  }
+  return out;
+}
+
+export function normalizePhoneEs(input: string): string | null {
+  const digits = input.replace(/[^\d+]/g, "");
+  let d = digits;
+  if (d.startsWith("+")) {
+    if (!d.startsWith("+34")) return null;
+    d = d.slice(3);
+  } else if (d.startsWith("0034")) {
+    d = d.slice(4);
+  } else if (d.startsWith("34") && d.length === 11) {
+    d = d.slice(2);
+  }
+  if (!/^[6789]\d{8}$/.test(d)) return null;
+  return `+34${d}`;
+}
+
+function isEmail(v: string): boolean {
+  return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
+}
+
+export function validateLead(input: LeadInput): ValidateResult {
+  if (!isAllowedClinic(input.clinic)) return { ok: false, error: "invalid_clinic" };
+  const spam = typeof input.hp === "string" && input.hp.trim().length > 0;
+  const nombre = (input.nombre ?? "").trim();
+  if (nombre.length < 2 || nombre.length > 120) return { ok: false, error: "invalid_nombre" };
+  const tel = normalizePhoneEs(String(input.telefono ?? ""));
+  if (!tel) return { ok: false, error: "invalid_telefono" };
+  if (input.consent !== true) return { ok: false, error: "invalid_consent" };
+  if (input.email !== undefined && input.email !== "" && !isEmail(String(input.email))) {
+    return { ok: false, error: "invalid_email" };
+  }
+  const row: LeadRow = {
+    nombre,
+    telefono: tel,
+    consent: true,
+    clinic: input.clinic,
+    utms: sanitizeUtms((input.utms ?? {}) as Record<string, unknown>),
+  };
+  if (input.email) row.email = String(input.email);
+  if (typeof input.fbc === "string" && input.fbc) row.fbc = input.fbc;
+  if (typeof input.fbp === "string" && input.fbp) row.fbp = input.fbp;
+  if (typeof input.lead_id === "string" && input.lead_id) row.lead_id = input.lead_id;
+  if (typeof input.step === "number" && Number.isFinite(input.step)) row.step = input.step;
+  if (typeof input.estado === "string" && input.estado) row.estado = input.estado;
+  return { ok: true, spam, row };
+}

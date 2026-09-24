@@ -1,0 +1,95 @@
+// Pure client helpers for FormLead / PixelManager.
+// Injectable (query string / cookie header / stored consent value) so they
+// stay unit-testable in plain vitest (no jsdom, no browser globals).
+
+export const UTM_ALLOWLIST = [
+  "utm_source",
+  "utm_medium",
+  "utm_campaign",
+  "utm_content",
+  "utm_term",
+] as const;
+
+export type Utms = Record<string, string>;
+export type ConsentState = "granted" | "denied" | "unknown";
+
+export const CONSENT_KEY = "cookie_consent";
+export const LEAD_OK_KEY = "lead_ok";
+export const LEAD_FIRED_KEY = "lead_fired";
+
+export function collectUtms(query: string): Utms {
+  const params = new URLSearchParams(query.startsWith("?") ? query : `?${query}`);
+  const out: Utms = {};
+  for (const key of UTM_ALLOWLIST) {
+    const value = params.get(key);
+    if (value) out[key] = value;
+  }
+  return out;
+}
+
+export function readCookie(cookieHeader: string, name: string): string | undefined {
+  if (!cookieHeader) return undefined;
+  for (const part of cookieHeader.split(";")) {
+    const idx = part.indexOf("=");
+    if (idx < 0) continue;
+    if (part.slice(0, idx).trim() === name) {
+      const value = part.slice(idx + 1).trim();
+      return value || undefined;
+    }
+  }
+  return undefined;
+}
+
+export interface LeadFormInput {
+  clinic: string;
+  nombre: string;
+  telefono: string;
+  email?: string;
+  consent: boolean;
+  hp?: string;
+  query: string;
+  cookieHeader: string;
+}
+
+export interface LeadPayload {
+  clinic: string;
+  nombre: string;
+  telefono: string;
+  email?: string;
+  consent: boolean;
+  hp: string;
+  utms: Utms;
+  fbc?: string;
+  fbp?: string;
+}
+
+export function buildLeadPayload(input: LeadFormInput): LeadPayload {
+  const payload: LeadPayload = {
+    clinic: input.clinic,
+    nombre: input.nombre.trim(),
+    telefono: input.telefono.trim(),
+    consent: input.consent,
+    hp: input.hp ?? "",
+    utms: collectUtms(input.query),
+  };
+  if (input.email?.trim()) payload.email = input.email.trim();
+  const fbc = readCookie(input.cookieHeader, "_fbc");
+  const fbp = readCookie(input.cookieHeader, "_fbp");
+  if (fbc) payload.fbc = fbc;
+  if (fbp) payload.fbp = fbp;
+  return payload;
+}
+
+export function getConsent(stored: string | null): ConsentState {
+  if (stored === "granted") return "granted";
+  if (stored === "denied") return "denied";
+  return "unknown";
+}
+
+export function shouldFireLead(args: {
+  path: string;
+  leadOk: boolean;
+  alreadyFired: boolean;
+}): boolean {
+  return args.path === "/gracias" && args.leadOk && !args.alreadyFired;
+}

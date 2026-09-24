@@ -1,0 +1,20 @@
+---
+import FormLead from "../components/FormLead.astro";
+import LandingLayout from "../layouts/LandingLayout.astro";
+import { getClinicConfig } from "../config/clinic";
+
+const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+const config = getClinicConfig(clinic);
+---
+<LandingLayout
+  title={`${config.copy.headline} — ${clinic}`}
+  description={`${config.copy.headline}. Pide tu cita.`}
+  clinic={clinic}
+  pixelId={config.pixelId}
+>
+  <h1 class="text-3xl font-bold">{config.copy.headline}</h1>
+  <p class="mt-2 text-slate-600">Déjanos tus datos y te llamamos hoy mismo.</p>
+  <div class="mt-6">
+    <FormLead clinic={clinic} />
+  </div>
+</LandingLayout>

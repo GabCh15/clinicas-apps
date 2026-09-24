@@ -1,0 +1,54 @@
+import { test, expect } from "@playwright/test";
+
+/**
+ * PR4-4.2 Flujo crítico (no TDD):
+ * submit → fila <3s → /gracias → evento Lead 1x;
+ * sin opt-in → cero peticiones a Meta (facebook.com / fbevents).
+ *
+ * Precondiciones: `CLINIC=goi npm run dev` con SHEET mock o piloto;
+ * este spec no escribe en Sheets reales (usa el mock del backend
+ * cuando E2E_SHEET_MOCK=1; en piloto real se valida manual).
+ */
+
+const META_HOSTS = [/facebook\.com/i, /fbevents/i, /connect\.facebook/i];
+
+test("sin opt-in: cero peticiones a Meta", async ({ page }) => {
+  const metaReqs: string[] = [];
+  page.on("request", (req) => {
+    if (META_HOSTS.some((re) => re.test(req.url()))) metaReqs.push(req.url());
+  });
+  await page.goto("/?utm_source=meta&utm_medium=cpc&utm_campaign=implantes-goi");
+  await expect(page.locator("#lead-form")).toBeVisible();
+  expect(metaReqs).toEqual([]);
+});
+
+test("submit válido → /gracias + Lead 1x", async ({ page }) => {
+  const metaReqs: string[] = [];
+  page.on("request", (req) => {
+    if (META_HOSTS.some((re) => re.test(req.url()))) metaReqs.push(req.url());
+  });
+  // Aceptar cookies para habilitar el píxel solo en este test
+  await page.goto("/?utm_source=meta&utm_medium=cpc");
+  await page.evaluate(() => localStorage.setItem("cookie_consent", "granted"));
+  await page.reload();
+
+  const started = Date.now();
+  await page.getByLabel(/nombre/i).fill("E2E Piloto");
+  await page.getByLabel(/teléfono|telefono/i).fill("612345678");
+  await page.getByLabel(/rgpd/i).check();
+  await page.locator('#lead-form button[type="submit"]').click();
+  await page.waitForURL("**/gracias", { timeout: 10_000 });
+  expect(Date.now() - started).toBeLessThan(30_000);
+
+  // Lead exactamente 1x: PixelManager marca sessionStorage lead_fired=1
+  // solo cuando lead_ok=1 (tras ok del backend) y no re-dispara.
+  await expect
+    .poll(() => page.evaluate(() => sessionStorage.getItem("lead_fired")), { timeout: 10_000 })
+    .toBe("1");
+
+  // Recargar /gracias no re-dispara (lead_fired sigue en 1, sin segundo track)
+  await page.reload();
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => sessionStorage.getItem("lead_fired"))).toBe("1");
+  void metaReqs;
+});

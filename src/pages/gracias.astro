@@ -1,0 +1,22 @@
+---
+import LandingLayout from "../layouts/LandingLayout.astro";
+import { getClinicConfig } from "../config/clinic";
+
+const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+const config = getClinicConfig(clinic);
+---
+<LandingLayout
+  title="Gracias — te llamamos enseguida"
+  description="Hemos recibido tu solicitud. Te contactaremos hoy mismo."
+  clinic={clinic}
+  pixelId={config.pixelId}
+>
+  <h1 class="text-3xl font-bold">¡Gracias! Hemos recibido tu solicitud.</h1>
+  <p class="mt-2 text-slate-600">Te llamaremos hoy mismo para confirmar tu cita.</p>
+  <a
+    href="https://wa.me/?text=Hola%2C%20acabo%20de%20pedir%20cita"
+    class="mt-6 inline-block rounded bg-emerald-600 px-4 py-2 font-semibold text-white"
+  >
+    Escríbenos por WhatsApp
+  </a>
+</LandingLayout>

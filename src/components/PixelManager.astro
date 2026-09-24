@@ -1,0 +1,62 @@
+---
+interface Props {
+  pixelId: string;
+}
+const { pixelId } = Astro.props;
+---
+<script is:inline define:vars={{ pixelId }}>
+  (function () {
+    function consent() {
+      try {
+        return localStorage.getItem("cookie_consent");
+      } catch {
+        return null;
+      }
+    }
+    function fired() {
+      try {
+        return sessionStorage.getItem("lead_fired") === "1";
+      } catch {
+        return false;
+      }
+    }
+    function leadOk() {
+      try {
+        return sessionStorage.getItem("lead_ok") === "1";
+      } catch {
+        return false;
+      }
+    }
+    function loadPixel() {
+      if (window.fbq) return;
+      var s = document.createElement("script");
+      s.async = true;
+      s.src = "https://connect.facebook.net/en_US/fbevents.js";
+      document.head.appendChild(s);
+      window.fbq = window.fbq || function () {
+        (window.fbq.q = window.fbq.q || []).push(arguments);
+      };
+      window.fbq("init", pixelId);
+      window.fbq("track", "PageView");
+    }
+    function maybeFireLead() {
+      if (window.location.pathname !== "/gracias") return;
+      if (!leadOk() || fired()) return;
+      window.fbq("track", "Lead");
+      try {
+        sessionStorage.setItem("lead_fired", "1");
+      } catch {}
+    }
+    function boot() {
+      if (consent() !== "granted") return; // sin opt-in: cero peticiones a Meta
+      loadPixel();
+      maybeFireLead();
+    }
+    document.addEventListener("cookie-consent-changed", boot);
+    if (document.readyState === "loading") {
+      document.addEventListener("DOMContentLoaded", boot);
+    } else {
+      boot();
+    }
+  })();
+</script>
