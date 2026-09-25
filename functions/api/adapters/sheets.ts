@@ -254,24 +254,169 @@ export async function getRowValues(args: {
   return Array.from({ length: headerLength }, (_, i) => String(raw[i] ?? ""));
 }
 
-/** Sobrescribe la fila completa (rango A{row}:{lastCol}{row}, USER_ENTERED). */
-export async function updateRowValues(args: {
+/* ------------------------------------------------------------------ *
+ * Escritura dentalara en UN único batchUpdate (valores + formato).
+ *
+ * El batch anterior sacó el formateo del camino crítico vía tarea
+ * diferida a waitUntil, pero en prod el formato NO se aplica nunca
+ * (sin waitUntil disponible la tarea se omite en silencio). Solución:
+ * cada escritura lleva sus 10 valores Y su cellFormat embebido en el
+ * MISMO spreadsheets.batchUpdate — cero llamadas extra, formato "a la
+ * primera", sin fetchings adicionales ni mecanismo diferido.
+ *
+ * - Paso 1: AppendCellsRequest (valores + userEnteredFormat embebido).
+ * - Paso 2: UpdateCellsRequest sobre el rango exacto de la fila
+ *   (valores mergeados + mismo formato embebido).
+ * - Todo como stringValue: el teléfono/ID se preserva exacto (sin
+ *   reinterpretación numérica) y la FECHA ENTRADA ISO ordena igual.
+ * - Fallo del batchUpdate → lanza sheets_append_failed /
+ *   sheets_update_failed con sufijo útil (no hay ok silencioso: el
+ *   formato viaja DENTRO de la escritura, no es cosmética aparte).
+ * - El gid del tab se resuelve UNA vez por isolate (caché en memoria
+ *   keyed por spreadsheet+tab) vía spreadsheets.get de solo-metadatos;
+ *   en caliente, cero llamadas extra.
+ * ------------------------------------------------------------------ */
+
+/** Fuente legible del formato embebido (patrón ya conocido: 10-11pt). */
+export const DENTALARA_CELL_FONT_SIZE = 11;
+
+/** Formato de celda embebido: fondo blanco, texto oscuro, WRAP, LEFT/MIDDLE. */
+export function buildDentalaraCellFormat(): Record<string, unknown> {
+  return {
+    backgroundColor: { red: 1, green: 1, blue: 1 },
+    textFormat: {
+      fontSize: DENTALARA_CELL_FONT_SIZE,
+      foregroundColor: { red: 0.13, green: 0.13, blue: 0.13 },
+    },
+    wrapStrategy: "WRAP",
+    verticalAlignment: "MIDDLE",
+    horizontalAlignment: "LEFT",
+  };
+}
+
+export interface DentalaraCellData {
+  userEnteredValue: { stringValue: string };
+  userEnteredFormat: Record<string, unknown>;
+}
+
+/** Constructor puro: valores de fila → CellData con formato embebido. */
+export function dentalaraValuesToCellData(values: string[]): DentalaraCellData[] {
+  const format = buildDentalaraCellFormat();
+  return values.map((v) => ({
+    userEnteredValue: { stringValue: v },
+    userEnteredFormat: format,
+  }));
+}
+
+const sheetGidCache = new Map<string, number>();
+
+export function clearDentalaraSheetGidCache(): void {
+  sheetGidCache.clear();
+}
+
+/**
+ * Resuelve el gid numérico del tab (requerido por GridRange/AppendCells).
+ * Solo-metadatos (GET, no escribe) y cacheado por isolate: en caliente
+ * no suma llamadas. Lanza sheets_tab_not_found si el tab no existe.
+ */
+export async function resolveDentalaraSheetGid(args: {
   fetchFn: FetchLike;
   accessToken: string;
   sheetId: string;
   tab: string;
+}): Promise<number> {
+  const { fetchFn, accessToken, sheetId, tab } = args;
+  const key = `${sheetId}::${tab}`;
+  const hit = sheetGidCache.get(key);
+  if (typeof hit === "number") return hit;
+  const url =
+    `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}` +
+    `?fields=${encodeURIComponent("sheets.properties.sheetId,sheets.properties.title")}` +
+    `&ranges=${encodeURIComponent(tab)}`;
+  const res = await fetchFn(url, { headers: { Authorization: `Bearer ${accessToken}` } });
+  if (!res.ok) throw new Error(`sheets_read_failed:${await googleErrorSuffix(res)}`);
+  const json = (await res.json()) as {
+    sheets?: Array<{ properties?: { sheetId?: unknown; title?: unknown } }>;
+  };
+  const sheets = Array.isArray(json?.sheets) ? json.sheets : [];
+  for (const sheet of sheets) {
+    const gid = sheet?.properties?.sheetId;
+    if (sheet?.properties?.title === tab && typeof gid === "number") {
+      sheetGidCache.set(key, gid);
+      return gid;
+    }
+  }
+  throw new Error("sheets_tab_not_found");
+}
+
+/**
+ * Paso 1: UNA sola llamada POST :batchUpdate con AppendCellsRequest —
+ * la fila con sus N valores Y el formato embebido. Lanza
+ * sheets_append_failed:<detalle> si Google la rechaza.
+ */
+export async function appendDentalaraRowWithFormat(args: {
+  fetchFn: FetchLike;
+  accessToken: string;
+  sheetId: string;
+  sheetGid: number;
+  row: string[];
+}): Promise<void> {
+  const { fetchFn, accessToken, sheetId, sheetGid, row } = args;
+  const body = {
+    requests: [
+      {
+        appendCells: {
+          sheetId: sheetGid,
+          rows: [{ values: dentalaraValuesToCellData(row) }],
+          fields: "userEnteredValue,userEnteredFormat",
+        },
+      },
+    ],
+  };
+  const res = await fetchFn(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}:batchUpdate`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`sheets_append_failed:${await googleErrorSuffix(res)}`);
+}
+
+/**
+ * Paso 2: UNA sola llamada POST :batchUpdate con UpdateCellsRequest
+ * sobre el rango exacto de la fila — valores mergeados + formato
+ * embebido. Lanza sheets_update_failed:<detalle> si Google la rechaza.
+ */
+export async function updateDentalaraRowWithFormat(args: {
+  fetchFn: FetchLike;
+  accessToken: string;
+  sheetId: string;
+  sheetGid: number;
   sheetRow: number;
   headerLength: number;
   row: string[];
 }): Promise<void> {
-  const { fetchFn, accessToken, sheetId, tab, sheetRow, headerLength, row } = args;
-  const base = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values`;
-  const lastCol = String.fromCharCode(64 + headerLength);
-  const range = encodeURIComponent(`${tab}!A${sheetRow}:${lastCol}${sheetRow}`);
-  const res = await fetchFn(`${base}/${range}?valueInputOption=USER_ENTERED`, {
-    method: "PUT",
+  const { fetchFn, accessToken, sheetId, sheetGid, sheetRow, headerLength, row } = args;
+  const body = {
+    requests: [
+      {
+        updateCells: {
+          range: {
+            sheetId: sheetGid,
+            startRowIndex: sheetRow - 1,
+            endRowIndex: sheetRow,
+            startColumnIndex: 0,
+            endColumnIndex: headerLength,
+          },
+          rows: [{ values: dentalaraValuesToCellData(row) }],
+          fields: "userEnteredValue,userEnteredFormat",
+        },
+      },
+    ],
+  };
+  const res = await fetchFn(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}:batchUpdate`, {
+    method: "POST",
     headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
-    body: JSON.stringify({ values: [row] }),
+    body: JSON.stringify(body),
   });
   if (!res.ok) throw new Error(`sheets_update_failed:${await googleErrorSuffix(res)}`);
 }
@@ -445,16 +590,4 @@ export async function applyDentalaraRowFormat(args: {
   } catch {
     return false;
   }
-}
-
-/**
- * Extrae el número de fila (1-based) de un updatedRange tipo
- * "LEADS_RRHH_TCAE!A5:J5". Null si no se puede parsear.
- */
-export function parseSheetRowFromRange(range: string | null): number | null {
-  if (!range) return null;
-  const m = /!?.*[A-Z]+(\d+):[A-Z]+(\d+)\s*$/.exec(range);
-  if (!m) return null;
-  const row = Number(m[1]);
-  return Number.isInteger(row) && row > 0 ? row : null;
 }

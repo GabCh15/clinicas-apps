@@ -1,15 +1,13 @@
 import type { Env, LeadAdapter, LeadRow } from "./base";
 import {
-  applyDentalaraRowFormat,
+  appendDentalaraRowWithFormat,
   createServiceAccountJwt,
-  ensureHeaderAndAppend,
   findRowIndexById,
   getRowValues,
-  parseSheetRowFromRange,
-  readDentalaraRowPattern,
   requestAccessTokenCached,
+  resolveDentalaraSheetGid,
   resolveSheetsFetch,
-  updateRowValues,
+  updateDentalaraRowWithFormat,
 } from "./sheets";
 
 export const DENTALARA_SHEET_ID_DEFAULT = "1TaTVk-G-WGbAHD_JEVXnxX68ukNaJeNFxYJN-gm9MxU";
@@ -160,59 +158,11 @@ export function generateDentalaraLeadId(): string {
 }
 
 /**
- * Formato legible best-effort de la fila recién escrita: lee el patrón
- * de una fila "buena" (GET solo-lectura) y aplica wrap WRAP + MIDDLE +
- * fuente legible vía batchUpdate. Si TODO falla (sin gid, GET/POST con
- * error), el lead IGUAL queda registrado: jamás lanza. Retorna true si
- * Google aceptó el batchUpdate, false en cualquier otro caso.
+ * Escritura con formato "a la primera": UN solo spreadsheets.batchUpdate
+ * por persist, con valores Y formato embebidos (ver sheets.ts). Sin tarea
+ * diferida, sin waitUntil, sin GET de patrón en caliente: la fila nace
+ * formateada en la misma llamada que la escribe.
  */
-async function formatDentalaraRowBestEffort(args: {
-  fetchFn: (url: string, init?: RequestInit) => Promise<Response>;
-  accessToken: string;
-  sheetId: string;
-  tab: string;
-  sheetRow: number;
-  headerLength: number;
-}): Promise<boolean> {
-  try {
-    const { fetchFn, accessToken, sheetId, tab, sheetRow, headerLength } = args;
-    const pattern = await readDentalaraRowPattern({ fetchFn, accessToken, sheetId, tab });
-    if (pattern.sheetGid === undefined) return false;
-    return await applyDentalaraRowFormat({
-      fetchFn,
-      accessToken,
-      sheetId,
-      sheetGid: pattern.sheetGid,
-      sheetRow,
-      headerLength,
-      pattern,
-    });
-  } catch {
-    // Best-effort: fallo cosmético, el lead ya quedó registrado.
-    return false;
-  }
-}
-
-/**
- * Encola la tarea de formato diferida (FUERA del camino crítico).
- *
- * El persist resuelve tras confirmar la escritura (APPEND paso 1 /
- * GET fila + UPDATE paso 2); el formateo cosmético queda encolado aquí
- * y el endpoint `src/pages/api/lead.ts` lo enchufa a `waitUntil` del
- * runtime Cloudflare cuando existe (respuesta inmediata al usuario).
- * Sin `waitUntil`, el endpoint OMITE el formateo en caliente: la fila
- * queda registrada sin formato hasta un batch posterior (documentado
- * en el endpoint). Fallo cosmético jamás rompe el persist.
- * Cola de UNA sola tarea: cada persist sobrescribe la anterior; el
- * endpoint la drena tras cada request, así que no se acumula.
- */
-let pendingFormatTask: (() => Promise<boolean>) | null = null;
-
-export function takePendingDentalaraFormatTask(): (() => Promise<boolean>) | null {
-  const task = pendingFormatTask;
-  pendingFormatTask = null;
-  return task;
-}
 /** Mock en memoria keyed por tab (dev/test con SHEETS_MOCK=1). */
 const dentalaraMockStore = new Map<string, LeadRow[]>();
 
@@ -282,39 +232,15 @@ export const dentalaraAdapter: LeadAdapter = {
     if (step === 1) {
       // El ID se genera ANTES de serializar: lo escrito en col A (ID)
       // es exactamente el mismo lead_id devuelto al cliente.
+      // UNA sola llamada batchUpdate (AppendCells): valores + formato
+      // juntos, fila formateada "a la primera". Los tabs de prod ya
+      // traen su header de 10 columnas: no hay bootstrap de header
+      // (tradeoff documentado por la escritura en una sola llamada).
       const leadId = generateDentalaraLeadId();
       row.lead_id = leadId;
       const values = leadRowToDentalaraValues(row, header);
-      const updatedRange = await ensureHeaderAndAppend({
-        fetchFn,
-        accessToken,
-        sheetId,
-        tab,
-        header,
-        row: values,
-      });
-      // Formato legible: FUERA del camino crítico. La respuesta al
-      // usuario solo espera el APPEND confirmado; el patrón GET +
-      // batchUpdate va por detrás vía tarea diferida (waitUntil) o se
-      // omite en caliente sin waitUntil. La resolución de la fila por
-      // ID (fallback cuando Google no devuelve updatedRange) también
-      // viaja dentro de la tarea para no sumar un GET al paso 1.
-      const parsedRow = parseSheetRowFromRange(updatedRange);
-      pendingFormatTask = () =>
-        (async () => {
-          const sheetRow =
-            parsedRow ??
-            (await findRowIndexById({ fetchFn, accessToken, sheetId, tab, leadId }).catch(() => null));
-          if (!sheetRow) return false;
-          return formatDentalaraRowBestEffort({
-            fetchFn,
-            accessToken,
-            sheetId,
-            tab,
-            sheetRow,
-            headerLength: header.length,
-          });
-        })();
+      const sheetGid = await resolveDentalaraSheetGid({ fetchFn, accessToken, sheetId, tab });
+      await appendDentalaraRowWithFormat({ fetchFn, accessToken, sheetId, sheetGid, row: values });
       return undefined;
     }
     const sheetRow = await findRowIndexById({
@@ -345,28 +271,19 @@ export const dentalaraAdapter: LeadAdapter = {
     }
     const fechaIdx = header.indexOf("FECHA ENTRADA");
     const fechaPaso1 = (oldValues[fechaIdx] ?? "").trim();
-    await updateRowValues({
+    // UNA sola llamada batchUpdate (UpdateCells): valores mergeados +
+    // formato embebido sobre el rango exacto de la fila. Fallo de la
+    // llamada → error útil (el formato viaja dentro de la escritura).
+    const sheetGid = await resolveDentalaraSheetGid({ fetchFn, accessToken, sheetId, tab });
+    await updateDentalaraRowWithFormat({
       fetchFn,
       accessToken,
       sheetId,
-      tab,
+      sheetGid,
       sheetRow,
       headerLength: header.length,
       row: leadRowToDentalaraValues(merged, header, fechaPaso1 || new Date().toISOString()),
     });
-    // Formato legible: FUERA del camino crítico. La respuesta al
-    // usuario solo espera GET fila + UPDATE confirmados; el patrón GET
-    // + batchUpdate va por detrás vía tarea diferida (waitUntil) o se
-    // omite en caliente sin waitUntil.
-    pendingFormatTask = () =>
-      formatDentalaraRowBestEffort({
-        fetchFn,
-        accessToken,
-        sheetId,
-        tab,
-        sheetRow,
-        headerLength: header.length,
-      });
     return undefined;
   },
 };

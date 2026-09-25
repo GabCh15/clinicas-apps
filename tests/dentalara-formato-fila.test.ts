@@ -5,8 +5,8 @@ import {
   readDentalaraRowPattern,
   DENTALARA_LEGIBLE_MIN_FONT_SIZE,
 } from "../functions/api/adapters/sheets";
-import { dentalaraAdapter } from "../functions/api/adapters/dentalara";
-import { resetSheetsFetch, setSheetsFetch } from "../functions/api/adapters/sheets";
+import { dentalaraAdapter, DENTALARA_TAB_TCAE } from "../functions/api/adapters/dentalara";
+import { resetSheetsFetch, setSheetsFetch, clearDentalaraSheetGidCache } from "../functions/api/adapters/sheets";
 
 function jsonResponse(payload: unknown, status = 200): Response {
   return new Response(JSON.stringify(payload), { status });
@@ -32,7 +32,10 @@ async function ephemeralSaJson(): Promise<string> {
  * + fuente legible (mínimo ~10-11pt). Fallo cosmético NUNCA rompe persist.
  */
 describe("formato legible fila dentalara (batchUpdate best-effort)", () => {
-  beforeEach(() => resetSheetsFetch());
+  beforeEach(() => {
+    resetSheetsFetch();
+    clearDentalaraSheetGidCache();
+  });
 
   it("buildDentalaraRowFormatRequest: rango correcto + wrap WRAP + MIDDLE + fuente legible", () => {
     const req = buildDentalaraRowFormatRequest({
@@ -131,66 +134,67 @@ describe("formato legible fila dentalara (batchUpdate best-effort)", () => {
     expect(body.requests[0].repeatCell.range.endRowIndex).toBe(3);
   });
 
-  it("fallo de formato NO rompe el persist (best-effort paso 1)", async () => {
+  it("fallo del batchUpdate del paso 1 → error útil, no ok silencioso", async () => {
     const saJson = await ephemeralSaJson();
-    let batchCalls = 0;
-    setSheetsFetch(async (url: string, init?: RequestInit) => {
+    setSheetsFetch(async (url: string) => {
       if (url === "https://oauth2.googleapis.com/token") return jsonResponse({ access_token: "tok" });
-      if (url.includes("%3Aappend") || url.includes(":append")) {
-        return jsonResponse({ updates: { updatedRange: "LEADS_RRHH_TCAE!A2:J2" } });
-      }
       if (url.includes(":batchUpdate")) {
-        batchCalls += 1;
         return jsonResponse({ error: { status: "PERMISSION_DENIED" } }, 403);
+      }
+      if (url.includes("/spreadsheets/")) {
+        return jsonResponse({ sheets: [{ properties: { sheetId: 7, title: DENTALARA_TAB_TCAE } }] });
       }
       return jsonResponse({ values: [] });
     });
-    const res = await dentalaraAdapter.persistLead(
-      {
-        nombre: "Prueba Borrar",
-        telefono: "612345678",
-        email: "p@example.com",
-        consent: true,
-        clinic: "dentalara",
-        utms: {},
-        slug: "reclutamiento-tcae",
-        step: 1,
-      } as never,
-      { GOOGLE_SA_JSON: saJson },
-    );
-    // El lead queda registrado aunque el formateo falle.
-    expect(res).toBeUndefined();
-    expect(batchCalls).toBeGreaterThanOrEqual(0);
+    // El formato viaja DENTRO de la escritura: si el batch falla, el
+    // persist lanza con detalle en vez de devolver ok silencioso.
+    await expect(
+      dentalaraAdapter.persistLead(
+        {
+          nombre: "Prueba Borrar",
+          telefono: "612345678",
+          email: "p@example.com",
+          consent: true,
+          clinic: "dentalara",
+          utms: {},
+          slug: "reclutamiento-tcae",
+          step: 1,
+        } as never,
+        { GOOGLE_SA_JSON: saJson },
+      ),
+    ).rejects.toThrow("sheets_append_failed");
     resetSheetsFetch();
   });
 
-  it("fallo de formato NO rompe el persist (best-effort paso 2)", async () => {
+  it("fallo del batchUpdate del paso 2 → error útil, no ok silencioso", async () => {
     const saJson = await ephemeralSaJson();
     const leadId = "lead_fmt2";
     const filaPaso1 = [leadId, "2026-09-20T10:00:00.000Z", "Prueba Borrar", "+34612345678", "p@example.com", "", "", "", "", ""];
-    setSheetsFetch(async (url: string, init?: RequestInit) => {
+    setSheetsFetch(async (url: string) => {
       if (url === "https://oauth2.googleapis.com/token") return jsonResponse({ access_token: "tok" });
       if (url.includes("A%3AA")) return jsonResponse({ values: [["ID"], [leadId]] });
-      if (url.includes("%3A2") && (init?.method ?? "GET") === "GET") return jsonResponse({ values: [filaPaso1] });
       if (url.includes(":batchUpdate")) return jsonResponse({ error: { status: "INTERNAL" } }, 500);
-      if ((init?.method ?? "GET") === "PUT") return jsonResponse({});
+      if (url.includes("/spreadsheets/")) {
+        return jsonResponse({ sheets: [{ properties: { sheetId: 7, title: DENTALARA_TAB_TCAE } }] });
+      }
       return jsonResponse({ values: [filaPaso1] });
     });
-    const res = await dentalaraAdapter.persistLead(
-      {
-        nombre: "Prueba Borrar",
-        telefono: "612345678",
-        consent: true,
-        clinic: "dentalara",
-        utms: {},
-        slug: "reclutamiento-tcae",
-        step: 2,
-        lead_id: leadId,
-        titulacion: "Sí",
-      } as never,
-      { GOOGLE_SA_JSON: saJson },
-    );
-    expect(res).toBeUndefined();
+    await expect(
+      dentalaraAdapter.persistLead(
+        {
+          nombre: "Prueba Borrar",
+          telefono: "612345678",
+          consent: true,
+          clinic: "dentalara",
+          utms: {},
+          slug: "reclutamiento-tcae",
+          step: 2,
+          lead_id: leadId,
+          titulacion: "Sí",
+        } as never,
+        { GOOGLE_SA_JSON: saJson },
+      ),
+    ).rejects.toThrow("sheets_update_failed");
     resetSheetsFetch();
   });
 });

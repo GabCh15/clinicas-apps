@@ -6,7 +6,7 @@ import {
   dentalaraAdapter,
   shouldUseDentalaraMock,
 } from "../functions/api/adapters/dentalara";
-import { setSheetsFetch, resetSheetsFetch } from "../functions/api/adapters/sheets";
+import { setSheetsFetch, resetSheetsFetch, clearDentalaraSheetGidCache } from "../functions/api/adapters/sheets";
 import { handleLeadRequest, clearRateLimit } from "../functions/api/lead";
 
 /**
@@ -51,7 +51,17 @@ describe("paso 1 plano dentalara llega al Sheet real (bug: 200 sin fila)", () =>
     clearDentalaraMock();
     clearRateLimit();
     resetSheetsFetch();
+    clearDentalaraSheetGidCache();
   });
+
+  function gidMetadataBoth(): unknown {
+    return {
+      sheets: [
+        { properties: { sheetId: 21, title: DENTALARA_TAB_COMERCIAL } },
+        { properties: { sheetId: 22, title: DENTALARA_TAB_TCAE } },
+      ],
+    };
+  }
 
   it("payload plano TCAE con credenciales toca el Sheet real (tab TCAE)", async () => {
     const saJson = await ephemeralSaJson();
@@ -59,7 +69,7 @@ describe("paso 1 plano dentalara llega al Sheet real (bug: 200 sin fila)", () =>
     setSheetsFetch(async (url: string) => {
       urls.push(url);
       if (url === "https://oauth2.googleapis.com/token") return jsonResponse({ access_token: "tok" });
-      if (url.includes("/values/") && !url.includes(":append")) return jsonResponse({ values: [] });
+      if (url.includes("/spreadsheets/") && !url.includes(":batchUpdate")) return jsonResponse(gidMetadataBoth());
       return jsonResponse({});
     });
     const r = await handleLeadRequest(paso1PlanoTcae(), { GOOGLE_SA_JSON: saJson }, dentalaraAdapter);
@@ -76,7 +86,7 @@ describe("paso 1 plano dentalara llega al Sheet real (bug: 200 sin fila)", () =>
     setSheetsFetch(async (url: string) => {
       urls.push(url);
       if (url === "https://oauth2.googleapis.com/token") return jsonResponse({ access_token: "tok" });
-      if (url.includes("/values/") && !url.includes(":append")) return jsonResponse({ values: [] });
+      if (url.includes("/spreadsheets/") && !url.includes(":batchUpdate")) return jsonResponse(gidMetadataBoth());
       return jsonResponse({});
     });
     const r = await handleLeadRequest(

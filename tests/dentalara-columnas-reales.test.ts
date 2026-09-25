@@ -11,6 +11,7 @@ import {
   leadRowToDentalaraValues,
 } from "../functions/api/adapters/dentalara";
 import {
+  clearDentalaraSheetGidCache,
   resetSheetsFetch,
   setSheetsFetch,
 } from "../functions/api/adapters/sheets";
@@ -248,9 +249,10 @@ describe("round-trip paso1→paso2 conserva paso 1 (update real con merge)", () 
     clearDentalaraMock();
     clearRateLimit();
     resetSheetsFetch();
+    clearDentalaraSheetGidCache();
   });
 
-  it("el PUT del paso 2 lleva 10 columnas con los datos del paso 1 intactos", async () => {
+  it("el batchUpdate del paso 2 lleva 10 columnas con los datos del paso 1 intactos", async () => {
     const saJson = await ephemeralSaJson();
     const leadId = "lead_merge1";
     const fechaPaso1 = "2026-09-20T10:00:00.000Z";
@@ -270,12 +272,16 @@ describe("round-trip paso1→paso2 conserva paso 1 (update real con merge)", () 
     setSheetsFetch(async (url: string, init?: RequestInit) => {
       if (url === "https://oauth2.googleapis.com/token") return jsonResponse({ access_token: "tok" });
       if (url.includes("A%3AA")) return jsonResponse({ values: [["ID"], [leadId]] });
-      if (url.includes("%3A2") && (init?.method ?? "GET") === "GET") {
-        return jsonResponse({ values: [filaPaso1] });
+      if (url.includes("/spreadsheets/") && !url.includes("/values/") && !url.includes(":batchUpdate")) {
+        return jsonResponse({ sheets: [{ properties: { sheetId: 22, title: DENTALARA_TAB_TCAE } }] });
       }
-      if ((init?.method ?? "GET") === "PUT") {
-        const body = JSON.parse(String(init?.body ?? "{}")) as { values?: string[][] };
-        updatedRow = body.values?.[0] ?? [];
+      if (url.includes(":batchUpdate")) {
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          requests: Array<{
+            updateCells: { rows: Array<{ values: Array<{ userEnteredValue: { stringValue: string } }> }> };
+          }>;
+        };
+        updatedRow = body.requests[0].updateCells.rows[0].values.map((c) => c.userEnteredValue.stringValue);
         return jsonResponse({});
       }
       return jsonResponse({ values: [filaPaso1] });

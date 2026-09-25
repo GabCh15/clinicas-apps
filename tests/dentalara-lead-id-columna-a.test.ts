@@ -8,6 +8,7 @@ import {
   leadRowToDentalaraValues,
 } from "../functions/api/adapters/dentalara";
 import {
+  clearDentalaraSheetGidCache,
   findRowIndexById,
   resetSheetsFetch,
   setSheetsFetch,
@@ -61,7 +62,17 @@ describe("columna A nunca vacía en paso 1 dentalara", () => {
     clearDentalaraMock();
     clearRateLimit();
     resetSheetsFetch();
+    clearDentalaraSheetGidCache();
   });
+
+  function gidMetadataBoth(): unknown {
+    return {
+      sheets: [
+        { properties: { sheetId: 21, title: DENTALARA_TAB_COMERCIAL } },
+        { properties: { sheetId: 22, title: "LEADS_RRHH_TCAE" } },
+      ],
+    };
+  }
 
   it("serializar sin lead_id falla en voz alta en vez de escribir ID vacío", () => {
     expect(() =>
@@ -124,10 +135,14 @@ describe("columna A nunca vacía en paso 1 dentalara", () => {
     const appended: unknown[][] = [];
     setSheetsFetch(async (url: string, init?: RequestInit) => {
       if (url === "https://oauth2.googleapis.com/token") return jsonResponse({ access_token: "tok" });
-      if (url.includes("/values/") && !url.includes(":append")) return jsonResponse({ values: [] });
-      if (url.includes(":append")) {
-        const body = JSON.parse(String(init?.body ?? "{}")) as { values?: unknown[][] };
-        appended.push(...(body.values ?? []));
+      if (url.includes("/spreadsheets/") && !url.includes(":batchUpdate")) return jsonResponse(gidMetadataBoth());
+      if (url.includes(":batchUpdate")) {
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          requests: Array<{
+            appendCells: { rows: Array<{ values: Array<{ userEnteredValue: { stringValue: string } }> }> };
+          }>;
+        };
+        appended.push(body.requests[0].appendCells.rows[0].values.map((c) => c.userEnteredValue.stringValue));
         return jsonResponse({});
       }
       return jsonResponse({});
@@ -150,10 +165,14 @@ describe("columna A nunca vacía en paso 1 dentalara", () => {
     // Ronda 1: paso 1 → captura lo escrito.
     setSheetsFetch(async (url: string, init?: RequestInit) => {
       if (url === "https://oauth2.googleapis.com/token") return jsonResponse({ access_token: "tok" });
-      if (url.includes("/values/") && !url.includes(":append")) return jsonResponse({ values: [] });
-      if (url.includes(":append")) {
-        const body = JSON.parse(String(init?.body ?? "{}")) as { values?: string[][] };
-        appended.push(...(body.values ?? []));
+      if (url.includes("/spreadsheets/") && !url.includes(":batchUpdate")) return jsonResponse(gidMetadataBoth());
+      if (url.includes(":batchUpdate")) {
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          requests: Array<{
+            appendCells: { rows: Array<{ values: Array<{ userEnteredValue: { stringValue: string } }> }> };
+          }>;
+        };
+        appended.push(body.requests[0].appendCells.rows[0].values.map((c) => c.userEnteredValue.stringValue));
         return jsonResponse({});
       }
       return jsonResponse({});
@@ -163,18 +182,26 @@ describe("columna A nunca vacía en paso 1 dentalara", () => {
     expect(appended).toHaveLength(1);
 
     // Ronda 2: el Sheet ahora tiene header + la fila del paso 1;
-    // el lookup de columna A debe devolver la fila 2 y el update, 200.
-    let updatedRange = "";
+    // el lookup de columna A debe devolver la fila 2 y el batchUpdate, 200.
+    let updatedStartRow = -1;
     let updatedRow: string[] = [];
     setSheetsFetch(async (url: string, init?: RequestInit) => {
       if (url === "https://oauth2.googleapis.com/token") return jsonResponse({ access_token: "tok" });
       if (url.includes("A%3AA") || url.includes("!A%3AA") || url.endsWith("A%3AA")) {
         return jsonResponse({ values: [["ID"], [leadId]] });
       }
-      if (url.includes("/values/") && (init?.method ?? "GET") === "PUT") {
-        updatedRange = url;
-        const body = JSON.parse(String(init?.body ?? "{}")) as { values?: string[][] };
-        updatedRow = body.values?.[0] ?? [];
+      if (url.includes("/spreadsheets/") && !url.includes("/values/") && !url.includes(":batchUpdate")) return jsonResponse(gidMetadataBoth());
+      if (url.includes(":batchUpdate")) {
+        const body = JSON.parse(String(init?.body ?? "{}")) as {
+          requests: Array<{
+            updateCells: {
+              range: { startRowIndex: number };
+              rows: Array<{ values: Array<{ userEnteredValue: { stringValue: string } }> }>;
+            };
+          }>;
+        };
+        updatedStartRow = body.requests[0].updateCells.range.startRowIndex;
+        updatedRow = body.requests[0].updateCells.rows[0].values.map((c) => c.userEnteredValue.stringValue);
         return jsonResponse({});
       }
       if (url.includes("/values/")) return jsonResponse({ values: [["ID"], [leadId]] });
@@ -205,7 +232,7 @@ describe("columna A nunca vacía en paso 1 dentalara", () => {
       dentalaraAdapter,
     );
     expect(r2.status).toBe(200);
-    expect(updatedRange).toContain("A2%3A");
+    expect(updatedStartRow).toBe(1);
     expect(updatedRow[0]).toBe(leadId);
     resetSheetsFetch();
   });

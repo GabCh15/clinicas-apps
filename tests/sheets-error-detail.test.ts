@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
+  clearDentalaraSheetGidCache,
   ensureHeaderAndAppend,
   requestAccessToken,
   resetSheetsFetch,
@@ -40,6 +41,7 @@ describe("sheets propaga el detalle de Google sin secretos (RED→GREEN)", () =>
     resetSheetsFetch();
     clearRateLimit();
     clearDentalaraMock();
+    clearDentalaraSheetGidCache();
   });
 
   it("append 403 PERMISSION_DENIED → error con código+status de Google", async () => {
@@ -98,8 +100,10 @@ describe("sheets propaga el detalle de Google sin secretos (RED→GREEN)", () =>
     setSheetsFetch(async (url: string, init?: RequestInit) => {
       if (url === "https://oauth2.googleapis.com/token")
         return Response.json({ access_token: "tok-test" });
-      if ((init?.method ?? "GET") === "GET") return Response.json({ values: [HEADER] });
-      if (url.includes(":append")) return googleErrorResponse(403, "PERMISSION_DENIED");
+      if (url.includes(":batchUpdate")) return googleErrorResponse(403, "PERMISSION_DENIED");
+      if ((init?.method ?? "GET") === "GET") {
+        return Response.json({ sheets: [{ properties: { sheetId: 22, title: "LEADS_RRHH_TCAE" } }] });
+      }
       return Response.json({});
     });
     const r = await handleLeadRequest(

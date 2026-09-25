@@ -5,7 +5,7 @@ import {
   clearDentalaraMock,
   dentalaraAdapter,
 } from "../functions/api/adapters/dentalara";
-import { setSheetsFetch, resetSheetsFetch } from "../functions/api/adapters/sheets";
+import { setSheetsFetch, resetSheetsFetch, clearDentalaraSheetGidCache } from "../functions/api/adapters/sheets";
 import { handleLeadRequest, clearRateLimit } from "../functions/api/lead";
 
 // Env como el .env real de dev: credenciales presentes, sin SHEET_ID_DENTALARA.
@@ -47,6 +47,7 @@ describe("ruta HTTP /api/lead usa dentalaraAdapter (causa real del 500 con crede
     clearDentalaraMock();
     clearRateLimit();
     resetSheetsFetch();
+    clearDentalaraSheetGidCache();
   });
 
   it("adapterFor('dentalara') devuelve dentalaraAdapter, no el genérico", () => {
@@ -61,8 +62,13 @@ describe("ruta HTTP /api/lead usa dentalaraAdapter (causa real del 500 con crede
       if (url === "https://oauth2.googleapis.com/token") {
         return jsonResponse({ access_token: "tok-test" });
       }
-      if (url.includes("/values/") && !url.includes(":append")) {
-        return jsonResponse({ values: [] }); // tab vacío → escribe header + append
+      if (url.includes("/spreadsheets/") && !url.includes(":batchUpdate")) {
+        return jsonResponse({
+          sheets: [
+            { properties: { sheetId: 21, title: "LEADS_RRHH_COMERCIAL" } },
+            { properties: { sheetId: 22, title: "LEADS_RRHH_TCAE" } },
+          ],
+        });
       }
       return jsonResponse({});
     });
@@ -71,12 +77,15 @@ describe("ruta HTTP /api/lead usa dentalaraAdapter (causa real del 500 con crede
     expect(typeof (r.json as { lead_id?: unknown }).lead_id).toBe("string");
     expect(urls.some((u) => u.includes(DENTALARA_SHEET_ID_DEFAULT))).toBe(true);
     expect(urls.some((u) => u.includes("LEADS_RRHH_COMERCIAL"))).toBe(true);
+    // Escritura en UN batchUpdate (valores+formato), sin values.append.
+    expect(urls.some((u) => u.includes(":batchUpdate"))).toBe(true);
+    expect(urls.some((u) => u.includes(":append"))).toBe(false);
     resetSheetsFetch();
   });
 
-  it("paso 2 con credenciales actualiza la misma fila (find+update reales, HTTP mockeado)", async () => {
+  it("paso 2 con credenciales actualiza la misma fila (find+merge+batchUpdate reales, HTTP mockeado)", async () => {
     const saJson = await ephemeralSaJson();
-    const puts: string[] = [];
+    const batches: unknown[] = [];
     setSheetsFetch(async (url: string, init?: RequestInit) => {
       if (url === "https://oauth2.googleapis.com/token") {
         return jsonResponse({ access_token: "tok-test" });
@@ -85,8 +94,16 @@ describe("ruta HTTP /api/lead usa dentalaraAdapter (causa real del 500 con crede
         const isColA = url.includes("A%3AA") || url.includes("A:A");
         return jsonResponse(isColA ? { values: [["ID"], ["lead_abc"]] } : { values: [] });
       }
-      if (init?.method === "PUT") {
-        puts.push(url);
+      if (url.includes("/spreadsheets/") && !url.includes(":batchUpdate")) {
+        return jsonResponse({
+          sheets: [
+            { properties: { sheetId: 21, title: "LEADS_RRHH_COMERCIAL" } },
+            { properties: { sheetId: 22, title: "LEADS_RRHH_TCAE" } },
+          ],
+        });
+      }
+      if (url.includes(":batchUpdate") && init?.method === "POST") {
+        batches.push(init?.body ? JSON.parse(String(init.body)) : null);
         return jsonResponse({});
       }
       return jsonResponse({});
@@ -108,8 +125,21 @@ describe("ruta HTTP /api/lead usa dentalaraAdapter (causa real del 500 con crede
     );
     expect(r.status).toBe(200);
     expect(r.json).toEqual({ ok: true, redirect: "/gracias-reclutamiento?lead_ok=1" });
-    // updateRowValues escribe la fila 2 (header + lead_abc) del tab comercial
-    expect(puts.some((u) => u.includes("LEADS_RRHH_COMERCIAL") && u.includes("A2"))).toBe(true);
+    // UN solo batchUpdate updateCells sobre la fila 2 del tab comercial,
+    // con formato embebido (sin PUT values).
+    expect(batches).toHaveLength(1);
+    const body = batches[0] as {
+      requests: Array<{
+        updateCells: {
+          range: { sheetId: number; startRowIndex: number; endRowIndex: number };
+          rows: Array<{ values: Array<{ userEnteredFormat: unknown }> }>;
+        };
+      }>;
+    };
+    expect(body.requests[0].updateCells.range.sheetId).toBe(21);
+    expect(body.requests[0].updateCells.range.startRowIndex).toBe(1);
+    expect(body.requests[0].updateCells.range.endRowIndex).toBe(2);
+    expect(body.requests[0].updateCells.rows[0].values[0]).toHaveProperty("userEnteredFormat");
     resetSheetsFetch();
   });
 
@@ -119,7 +149,15 @@ describe("ruta HTTP /api/lead usa dentalaraAdapter (causa real del 500 con crede
       if (url === "https://oauth2.googleapis.com/token") {
         return jsonResponse({ access_token: "tok-test" });
       }
-      if (url.includes(":append")) {
+      if (url.includes("/spreadsheets/") && !url.includes(":batchUpdate")) {
+        return jsonResponse({
+          sheets: [
+            { properties: { sheetId: 21, title: "LEADS_RRHH_COMERCIAL" } },
+            { properties: { sheetId: 22, title: "LEADS_RRHH_TCAE" } },
+          ],
+        });
+      }
+      if (url.includes(":batchUpdate")) {
         return jsonResponse({ error: { code: 403 } }, 403); // Sheet no escribible
       }
       return jsonResponse({ values: [] });
