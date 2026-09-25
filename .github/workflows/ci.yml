@@ -1,0 +1,23 @@
+# Red de seguridad: CI mínimo en cada push (solo job `test`).
+# Decisión del usuario (2026-09-25): solo CI en cada push; smoke y gate de
+# deploy aparcados. El pixel queda como núcleo protegido que casi no se toca.
+# Si algún día se quiere smoke/gate, se recupera de git.
+name: CI
+
+on:
+  push:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci
+      - run: npm test
