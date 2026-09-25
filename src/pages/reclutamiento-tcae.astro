@@ -1,0 +1,76 @@
+---
+export const prerender = false;
+
+import FormLeadDentalara from "../components/FormLeadDentalara.astro";
+import LandingLayout from "../layouts/LandingLayout.astro";
+import { getClinicConfig, isSlugAllowed } from "../config/clinic";
+
+const slug = "reclutamiento-tcae";
+const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+if (!isSlugAllowed(clinic, slug)) {
+  return new Response("Not found", { status: 404 });
+}
+const config = getClinicConfig(clinic);
+---
+<LandingLayout
+  title="TCAE con experiencia en clínica dental — Clínica Dental Dentalara"
+  description="Buscamos persona autónoma y resolutiva para equipo estable de 3 gabinetes. Aplica en 1 minuto."
+  clinic={clinic}
+  pixelId={config.pixelId}
+  bleed
+  bodyClass="min-h-screen bg-[#f5efe0] font-[Inter,system-ui,sans-serif] text-[#1a2a2e] antialiased"
+>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <div class="mx-auto max-w-[760px] px-5 py-8 leading-relaxed">
+    <span class="mb-4 inline-block rounded-[20px] bg-[#e6f2f3] px-3 py-1.5 text-[13px] font-bold text-[#0e6b7a]">
+      📍 Oferta de empleo · Clínica Dental Dentalara
+    </span>
+    <h1 class="mb-3 text-[38px] font-extrabold leading-[1.15] tracking-tight">
+      TCAE con experiencia<br />en clínica dental
+    </h1>
+    <p class="mb-6 max-w-[600px] text-lg text-[#4a5a5e]">
+      Buscamos persona autónoma y resolutiva para equipo estable de 3 gabinetes. Si sabes trabajar
+      bajo presión sin que te digan paso a paso qué hacer, este es tu sitio.
+    </p>
+    <a
+      href="#form"
+      class="inline-block rounded-xl bg-[#0e6b7a] px-7 py-4 font-bold text-white shadow-[0_4px_12px_rgba(14,107,122,0.25)]"
+    >
+      Quiero aplicar en 1 minuto ↓
+    </a>
+
+    <div class="my-7 grid grid-cols-1 gap-6 rounded-2xl border border-[#e8ecec] bg-white p-6 sm:grid-cols-2">
+      <div>
+        <h3 class="mb-2 text-base font-bold">¿Qué harás?</h3>
+        <ul class="list-disc pl-4 text-[15px] text-[#333]">
+          <li>Asistencia en gabinete</li>
+          <li>Esterilización y stock</li>
+          <li>Apoyo en recepción (GESDEN)</li>
+          <li>Trato cercano al paciente</li>
+        </ul>
+      </div>
+      <div>
+        <h3 class="mb-2 text-base font-bold">¿Qué ofrecemos?</h3>
+        <ul class="list-disc pl-4 text-[15px] text-[#333]">
+          <li>Equipo estable</li>
+          <li>Formación continua</li>
+          <li>Buen ambiente</li>
+          <li>Contrato según valía</li>
+        </ul>
+      </div>
+    </div>
+
+    <div id="form" class="rounded-2xl border border-[#e8ecec] bg-white p-6">
+      <h2 class="mb-1 text-[22px] font-bold">Envía tu candidatura</h2>
+      <p class="mb-4 text-sm text-[#6a7a7e]">Tardas menos de 1 minuto. Te respondemos en 24-48h.</p>
+      <FormLeadDentalara clinic={clinic} slug="reclutamiento-tcae" />
+    </div>
+    <p class="mt-4 text-center text-xs text-[#9aa8ab]">
+      © Clínica Dental Dentalara — Oferta inclusiva. Datos tratados según política de privacidad.
+    </p>
+  </div>
+</LandingLayout>

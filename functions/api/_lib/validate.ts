@@ -22,6 +22,20 @@ export interface LeadInput {
   lead_id?: string;
   step?: number;
   estado?: string;
+  autonomo?: string;
+  exp_venta?: string;
+  cierre_3k?: string;
+  exp_dental?: string;
+  exp_cierres?: string;
+  titulacion?: string;
+  experiencia?: string;
+  manejo_radio?: string;
+  manejo_orto?: string;
+  manejo_cirugia?: string;
+  manejo_esterilizacion?: string;
+  manejo_gesden?: string;
+  apoyo_recepcion?: string;
+  motivacion?: string;
 }
 
 export type ValidateResult =
@@ -72,6 +86,10 @@ export function validateLead(input: LeadInput): ValidateResult {
   }
   const HORARIOS = ["manana", "mediodia", "tarde"] as const;
   const isSanchez = input.clinic === "sanchez-arranz";
+  const isDentalara = input.clinic === "dentalara";
+  if (isDentalara) {
+    return validateDentalara(input, { nombre, tel, email, spam });
+  }
   if (typeof input.horario === "string" && input.horario.length > 0) {
     if (!(HORARIOS as readonly string[]).includes(input.horario)) {
       return { ok: false, error: "invalid_horario" };
@@ -113,4 +131,74 @@ export function validateLead(input: LeadInput): ValidateResult {
   if (typeof input.step === "number" && Number.isFinite(input.step)) row.step = input.step;
   if (typeof input.estado === "string" && input.estado) row.estado = input.estado;
   return { ok: true, spam, row };
+}
+
+const DENTALARA_MAX_SELECT = 200;
+
+function dentalaraSelect(input: LeadInput, key: keyof LeadInput, code: string): string | { ok: false; error: string } {
+  const v = typeof input[key] === "string" ? (input[key] as string).trim() : "";
+  if (!v || v.length > DENTALARA_MAX_SELECT) return { ok: false, error: code };
+  return v;
+}
+
+/**
+ * Reclutamiento dentalara en 2 pasos (exime `horario`):
+ * paso 1 = nombre+móvil ES+email+consent (crea fila);
+ * paso 2 = selects obligatorios por slug + motivacion ≤2000 (misma fila).
+ */
+function validateDentalara(
+  input: LeadInput,
+  base: { nombre: string; tel: string; email: string; spam: boolean },
+): ValidateResult {
+  const row: LeadRow = {
+    nombre: base.nombre,
+    telefono: base.tel,
+    consent: true,
+    clinic: input.clinic,
+    utms: sanitizeUtms((input.utms ?? {}) as Record<string, unknown>),
+  };
+  row.email = base.email;
+  const slug = typeof input.slug === "string" ? input.slug.trim() : "";
+  if (slug.length > 120) return { ok: false, error: "invalid_slug" };
+  if (slug) row.slug = slug;
+  const step = typeof input.step === "number" && Number.isFinite(input.step) ? input.step : 1;
+  row.step = step;
+  if (typeof input.fbc === "string" && input.fbc) row.fbc = input.fbc;
+  if (typeof input.fbp === "string" && input.fbp) row.fbp = input.fbp;
+  if (step === 1) return { ok: true, spam: base.spam, row };
+  const leadId = typeof input.lead_id === "string" ? input.lead_id.trim() : "";
+  if (!leadId) return { ok: false, error: "missing_lead_id" };
+  row.lead_id = leadId;
+  const motivacion = typeof input.motivacion === "string" ? input.motivacion.trim() : "";
+  if (motivacion.length > 2000) return { ok: false, error: "invalid_motivacion" };
+  if (motivacion) row.motivacion = motivacion;
+  if (slug === "reclutamiento-tcae") {
+    for (const [key, code] of [
+      ["titulacion", "invalid_titulacion"],
+      ["experiencia", "invalid_experiencia"],
+      ["manejo_gesden", "invalid_manejo_gesden"],
+      ["manejo_radio", "invalid_manejo_radio"],
+      ["manejo_esterilizacion", "invalid_manejo_esterilizacion"],
+      ["manejo_cirugia", "invalid_manejo_cirugia"],
+      ["manejo_orto", "invalid_manejo_orto"],
+      ["apoyo_recepcion", "invalid_apoyo_recepcion"],
+    ] as const) {
+      const v = dentalaraSelect(input, key, code);
+      if (typeof v !== "string") return v;
+      (row[key] as string) = v;
+    }
+    return { ok: true, spam: base.spam, row };
+  }
+  for (const [key, code] of [
+    ["autonomo", "invalid_autonomo"],
+    ["exp_venta", "invalid_exp_venta"],
+    ["cierre_3k", "invalid_cierre_3k"],
+    ["exp_dental", "invalid_exp_dental"],
+    ["exp_cierres", "invalid_exp_cierres"],
+  ] as const) {
+    const v = dentalaraSelect(input, key, code);
+    if (typeof v !== "string") return v;
+    (row[key] as string) = v;
+  }
+  return { ok: true, spam: base.spam, row };
 }

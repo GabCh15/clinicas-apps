@@ -119,6 +119,12 @@ export function leadErrorMessage(code: string | undefined): string {
       return "Revisa el motivo de consulta indicado.";
     case "invalid_situacion":
       return "Revisa la situación descrita.";
+    case "missing_lead_id":
+      return "Falta el identificador del primer paso. Vuelve a empezar desde el paso 1.";
+    case "lead_not_found":
+      return "No encontramos tu candidatura. Vuelve a empezar desde el paso 1.";
+    case "invalid_motivacion":
+      return "Tu mensaje supera los 2000 caracteres.";
     case "rate_limited":
       return "Demasiados intentos. Espera un minuto e inténtalo de nuevo.";
     default:

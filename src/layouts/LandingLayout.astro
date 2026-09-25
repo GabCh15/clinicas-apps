@@ -1,6 +1,7 @@
 ---
 import ConsentBanner from "../components/ConsentBanner.astro";
 import PixelManager from "../components/PixelManager.astro";
+import { showsConsentBanner } from "../config/clinic";
 import "../styles/global.css";
 
 interface Props {
@@ -23,10 +24,11 @@ const { title, description, clinic, pixelId, bleed = false, bodyClass } = Astro.
     <title>{title}</title>
     <meta name="description" content={description} />
     <meta name="robots" content="noindex, nofollow" />
+    <link rel="icon" href="/favicon.ico" sizes="16x16" />
   </head>
   <body class={bodyClass ?? "min-h-screen bg-white text-slate-900 antialiased"}>
     {bleed ? <slot /> : <main class="mx-auto w-full max-w-3xl px-4 py-10"><slot /></main>}
     <PixelManager pixelId={pixelId} />
-    <ConsentBanner />
+    {showsConsentBanner(clinic) && <ConsentBanner />}
   </body>
 </html>

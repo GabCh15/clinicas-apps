@@ -22,7 +22,9 @@ export function clearRateLimit(): void {
 }
 
 function redirectFor(clinic: string): string {
-  return clinic === "sanchez-arranz" ? "/tkp-implantes" : "/gracias";
+  if (clinic === "sanchez-arranz") return "/tkp-implantes";
+  if (clinic === "dentalara") return "/gracias-reclutamiento?lead_ok=1";
+  return "/gracias";
 }
 
 export async function handleLeadRequest(
@@ -36,10 +38,37 @@ export async function handleLeadRequest(
   if (!v.ok) return { status: 400, json: { ok: false, error: v.error } };
   if (v.spam) return { status: 200, json: { ok: true, redirect: redirectFor(body.clinic) } };
   const row: LeadRow = v.row;
+  // Errores con código útil en vez de 500 genérico:
+  // - lead_not_found → 404 (paso 2 con ID desconocido)
+  // - fallos upstream de Google (red, permisos, tab) → 502 con el código.
+  //   Los códigos sheets_* pueden traer sufijo de diagnóstico
+  //   (`sheets_append_failed:403:PERMISSION_DENIED`) — el prefijo decide.
+  // - misconfig del servidor (SHEET_ID_*, GOOGLE_SA_JSON) → 500 con el código
+  const isSheetsUpstream = (code: string): boolean => code.startsWith("sheets_");
+  let mocked = false;
   try {
-    await adapter.persistLead(row, env);
-  } catch {
+    const pres = await adapter.persistLead(row, env);
+    mocked = typeof pres === "object" && pres !== null && pres.mocked === true;
+  } catch (err) {
+    const code = err instanceof Error ? err.message : "";
+    if (code === "lead_not_found") {
+      return { status: 404, json: { ok: false, error: "lead_not_found" } };
+    }
+    if (isSheetsUpstream(code)) {
+      return { status: 502, json: { ok: false, error: code } };
+    }
+    if (code.startsWith("missing SHEET_ID_") || code === "missing GOOGLE_SA_JSON" || code === "invalid GOOGLE_SA_JSON") {
+      return { status: 500, json: { ok: false, error: code } };
+    }
     return { status: 500, json: { ok: false, error: "persist_failed" } };
+  }
+  // Reclutamiento dentalara en 2 pasos: paso 1 devuelve el ID para el
+  // hidden+sessionStorage del form; paso 2 redirige al gracias compartido.
+  // `mock: true` solo aparece cuando el adapter resolvió en memoria (dev sin
+  // credenciales o SHEETS_MOCK=1): el form lo ignora, pero en DevTools deja
+  // claro que NADA llegó al Sheet real (diagnóstico del "200 sin fila").
+  if (body.clinic === "dentalara" && (row.step ?? 1) === 1) {
+    return { status: 200, json: mocked ? { ok: true, lead_id: row.lead_id, mock: true } : { ok: true, lead_id: row.lead_id } };
   }
   return { status: 200, json: { ok: true, redirect: redirectFor(body.clinic) } };
 }

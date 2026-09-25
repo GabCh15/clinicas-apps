@@ -26,6 +26,29 @@ export function resolveSheetsFetch(): FetchLike {
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets";
 
+/**
+ * Sufijo de diagnóstico con el detalle de Google (HTTP status + enum).
+ * Solo propaga código numérico y el enum `error.status` sanitizado
+ * ([A-Z0-9_], max 32) — NUNCA el body crudo (puede traer PII o secretos).
+ */
+function sanitizeStatusEnum(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const clean = value.toUpperCase().replace(/[^A-Z0-9_]/g, "").slice(0, 32);
+  return clean.length > 0 ? clean : null;
+}
+
+async function googleErrorSuffix(res: Response): Promise<string> {
+  try {
+    const json = (await res.json()) as { error?: unknown };
+    const err = json?.error;
+    const raw = typeof err === "string" ? err : (err as { status?: unknown } | null)?.status;
+    const clean = sanitizeStatusEnum(raw);
+    return clean ? `${res.status}:${clean}` : `${res.status}`;
+  } catch {
+    return `${res.status}`;
+  }
+}
+
 function base64Url(bytes: Uint8Array): string {
   let bin = "";
   const CHUNK = 0x8000;
@@ -93,7 +116,7 @@ export async function requestAccessToken(
     headers: { "Content-Type": "application/x-www-form-urlencoded" },
     body,
   });
-  if (!res.ok) throw new Error("sheets_token_failed");
+  if (!res.ok) throw new Error(`sheets_token_failed:${await googleErrorSuffix(res)}`);
   const json = (await res.json()) as { access_token?: unknown };
   if (typeof json.access_token !== "string" || !json.access_token) {
     throw new Error("sheets_token_failed");
@@ -110,8 +133,10 @@ export interface AppendArgs {
   row: string[];
 }
 
-/** GET header range → PUT header when empty → POST append row (USER_ENTERED). */
-export async function ensureHeaderAndAppend(args: AppendArgs): Promise<void> {
+/** GET header range → PUT header when empty → POST append row (USER_ENTERED).
+ * Retorna el updatedRange del append ("TAB!A5:J5") o null si Google no lo
+ * devuelve (el llamador puede resolver la fila por ID como fallback). */
+export async function ensureHeaderAndAppend(args: AppendArgs): Promise<string | null> {
   const { fetchFn, accessToken, sheetId, tab, header, row } = args;
   const auth = { Authorization: `Bearer ${accessToken}` };
   const base = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values`;
@@ -119,7 +144,7 @@ export async function ensureHeaderAndAppend(args: AppendArgs): Promise<void> {
   const headerRange = encodeURIComponent(`${tab}!A1:${lastCol}1`);
 
   const getRes = await fetchFn(`${base}/${headerRange}`, { headers: auth });
-  if (!getRes.ok) throw new Error("sheets_append_failed");
+  if (!getRes.ok) throw new Error(`sheets_append_failed:${await googleErrorSuffix(getRes)}`);
   const current = (await getRes.json()) as { values?: unknown };
   const needsHeader =
     !Array.isArray(current.values) ||
@@ -132,7 +157,7 @@ export async function ensureHeaderAndAppend(args: AppendArgs): Promise<void> {
       headers: { ...auth, "Content-Type": "application/json" },
       body: JSON.stringify({ values: [header] }),
     });
-    if (!putRes.ok) throw new Error("sheets_append_failed");
+    if (!putRes.ok) throw new Error(`sheets_append_failed:${await googleErrorSuffix(putRes)}`);
   }
 
   const appendRes = await fetchFn(
@@ -143,5 +168,266 @@ export async function ensureHeaderAndAppend(args: AppendArgs): Promise<void> {
       body: JSON.stringify({ values: [row] }),
     },
   );
-  if (!appendRes.ok) throw new Error("sheets_append_failed");
+  if (!appendRes.ok) throw new Error(`sheets_append_failed:${await googleErrorSuffix(appendRes)}`);
+  try {
+    const json = (await appendRes.json()) as { updates?: { updatedRange?: unknown } };
+    const range = json?.updates?.updatedRange;
+    return typeof range === "string" && range.length > 0 ? range : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Busca la fila (1-based, incluye header) cuyo ID en la columna A coincide.
+ * Retorna el número de fila de la hoja o null si no existe.
+ */
+export async function findRowIndexById(args: {
+  fetchFn: FetchLike;
+  accessToken: string;
+  sheetId: string;
+  tab: string;
+  leadId: string;
+}): Promise<number | null> {
+  const { fetchFn, accessToken, sheetId, tab, leadId } = args;
+  const base = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values`;
+  const res = await fetchFn(`${base}/${encodeURIComponent(`${tab}!A:A`)}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) throw new Error(`sheets_read_failed:${await googleErrorSuffix(res)}`);
+  const json = (await res.json()) as { values?: unknown[][] };
+  const values = Array.isArray(json.values) ? json.values : [];
+  for (let i = 1; i < values.length; i++) {
+    if (Array.isArray(values[i]) && String(values[i][0] ?? "") === leadId) {
+      return i + 1;
+    }
+  }
+  return null;
+}
+
+/** Lee una fila completa (rango A{row}:{lastCol}{row}); rellena con "" hasta headerLength. */
+export async function getRowValues(args: {
+  fetchFn: FetchLike;
+  accessToken: string;
+  sheetId: string;
+  tab: string;
+  sheetRow: number;
+  headerLength: number;
+}): Promise<string[]> {
+  const { fetchFn, accessToken, sheetId, tab, sheetRow, headerLength } = args;
+  const base = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values`;
+  const lastCol = String.fromCharCode(64 + headerLength);
+  const range = encodeURIComponent(`${tab}!A${sheetRow}:${lastCol}${sheetRow}`);
+  const res = await fetchFn(`${base}/${range}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) throw new Error(`sheets_read_failed:${await googleErrorSuffix(res)}`);
+  const json = (await res.json()) as { values?: unknown[][] };
+  const raw = Array.isArray(json.values?.[0]) ? json.values[0] : [];
+  return Array.from({ length: headerLength }, (_, i) => String(raw[i] ?? ""));
+}
+
+/** Sobrescribe la fila completa (rango A{row}:{lastCol}{row}, USER_ENTERED). */
+export async function updateRowValues(args: {
+  fetchFn: FetchLike;
+  accessToken: string;
+  sheetId: string;
+  tab: string;
+  sheetRow: number;
+  headerLength: number;
+  row: string[];
+}): Promise<void> {
+  const { fetchFn, accessToken, sheetId, tab, sheetRow, headerLength, row } = args;
+  const base = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values`;
+  const lastCol = String.fromCharCode(64 + headerLength);
+  const range = encodeURIComponent(`${tab}!A${sheetRow}:${lastCol}${sheetRow}`);
+  const res = await fetchFn(`${base}/${range}?valueInputOption=USER_ENTERED`, {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ values: [row] }),
+  });
+  if (!res.ok) throw new Error(`sheets_update_failed:${await googleErrorSuffix(res)}`);
+}
+
+/* ------------------------------------------------------------------ *
+ * Formato legible de fila (dentalara reclutamiento).
+ *
+ * Problema: la fila appendeada hereda el formato por defecto de la
+ * grilla (fondo negro + texto diminuto cortado). Tras cada escritura el
+ * adapter aplica best-effort vía spreadsheets.batchUpdate un repeatCell
+ * sobre la fila: patrón base de la hoja + wrapStrategy WRAP (MANEJO /
+ * APOYO / MOTIVACION con salto de línea) + vertical MIDDLE + horizontal
+ * LEFT + fuente legible (mínimo DENTALARA_LEGIBLE_MIN_FONT_SIZE = 10pt:
+ * si el patrón de la hoja es diminuto se sube al mínimo y se documenta
+ * aquí; si es mayor se respeta).
+ *
+ * Best-effort: applyDentalaraRowFormat NUNCA lanza (retorna false ante
+ * cualquier fallo) para no convertir un problema cosmético en error del
+ * form. El mock (SHEETS_MOCK=1) no formatea: no hay Sheet real.
+ * ------------------------------------------------------------------ */
+
+/** Mínimo legible documentado: si el patrón de la hoja es menor, se sube. */
+export const DENTALARA_LEGIBLE_MIN_FONT_SIZE = 10;
+
+export interface DentalaraRowPattern {
+  sheetGid?: number;
+  fontFamily?: string;
+  fontSize?: number;
+  bold?: boolean;
+  horizontalAlignment?: string;
+  textColor?: Record<string, number>;
+  backgroundColor?: Record<string, number>;
+}
+
+export interface DentalaraFormatRequestArgs {
+  sheetGid: number;
+  /** Fila 1-based de la hoja (incluye header). */
+  sheetRow: number;
+  headerLength: number;
+  pattern?: DentalaraRowPattern;
+}
+
+/** Constructor puro del payload batchUpdate (fácil de testear sin red). */
+export function buildDentalaraRowFormatRequest(args: DentalaraFormatRequestArgs): {
+  requests: Array<{
+    repeatCell: {
+      range: {
+        sheetId: number;
+        startRowIndex: number;
+        endRowIndex: number;
+        startColumnIndex: number;
+        endColumnIndex: number;
+      };
+      cell: { userEnteredFormat: Record<string, unknown> };
+      fields: string;
+    };
+  }>;
+} {
+  const { sheetGid, sheetRow, headerLength, pattern } = args;
+  const fontSize = Math.max(pattern?.fontSize ?? DENTALARA_LEGIBLE_MIN_FONT_SIZE, DENTALARA_LEGIBLE_MIN_FONT_SIZE);
+  const textFormat: Record<string, unknown> = { fontSize };
+  if (pattern?.fontFamily) textFormat.fontFamily = pattern.fontFamily;
+  if (pattern?.bold !== undefined) textFormat.bold = pattern.bold;
+  if (pattern?.textColor) textFormat.foregroundColor = pattern.textColor;
+  const userEnteredFormat: Record<string, unknown> = {
+    wrapStrategy: "WRAP",
+    verticalAlignment: "MIDDLE",
+    horizontalAlignment: pattern?.horizontalAlignment ?? "LEFT",
+    textFormat,
+  };
+  if (pattern?.backgroundColor) userEnteredFormat.backgroundColor = pattern.backgroundColor;
+  return {
+    requests: [
+      {
+        repeatCell: {
+          range: {
+            sheetId: sheetGid,
+            startRowIndex: sheetRow - 1,
+            endRowIndex: sheetRow,
+            startColumnIndex: 0,
+            endColumnIndex: headerLength,
+          },
+          cell: { userEnteredFormat },
+          fields:
+            "userEnteredFormat.wrapStrategy,userEnteredFormat.verticalAlignment," +
+            "userEnteredFormat.horizontalAlignment,userEnteredFormat.textFormat," +
+            "userEnteredFormat.backgroundColor",
+        },
+      },
+    ],
+  };
+}
+
+/**
+ * Lee el patrón de formato de una fila de datos "buena" existente
+ * (spreadsheets.get con includeGridData, SOLO lectura GET — no escribe).
+ * Retorna el gid del tab + font/alineación/colores de la fila 2.
+ * Si la hoja está vacía o el GET falla, lanza (el llamador lo trata
+ * como best-effort y usa defaults).
+ */
+export async function readDentalaraRowPattern(args: {
+  fetchFn: FetchLike;
+  accessToken: string;
+  sheetId: string;
+  tab: string;
+}): Promise<DentalaraRowPattern> {
+  const { fetchFn, accessToken, sheetId, tab } = args;
+  const url =
+    `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}` +
+    `?includeGridData=true&ranges=${encodeURIComponent(tab)}` +
+    `&fields=sheets.properties.sheetId,sheets.data.rowData.values.userEnteredFormat`;
+  const res = await fetchFn(url, { headers: { Authorization: `Bearer ${accessToken}` } });
+  if (!res.ok) throw new Error(`sheets_format_read_failed:${await googleErrorSuffix(res)}`);
+  const json = (await res.json()) as {
+    sheets?: Array<{
+      properties?: { sheetId?: number };
+      data?: Array<{ rowData?: Array<{ values?: Array<{ userEnteredFormat?: Record<string, unknown> }> }> }>;
+    }>;
+  };
+  const sheet = json?.sheets?.[0];
+  const out: DentalaraRowPattern = {};
+  if (typeof sheet?.properties?.sheetId === "number") out.sheetGid = sheet.properties.sheetId;
+  const rows = sheet?.data?.[0]?.rowData ?? [];
+  // Fila 2 (índice 1) = primera fila de datos "buena"; fallback a la que haya.
+  const goodRow = rows[1] ?? rows[0];
+  const fmt = goodRow?.values?.[0]?.userEnteredFormat as
+    | {
+        textFormat?: { fontFamily?: unknown; fontSize?: unknown; bold?: unknown; foregroundColor?: unknown };
+        horizontalAlignment?: unknown;
+        backgroundColor?: unknown;
+      }
+    | undefined;
+  if (fmt?.textFormat && typeof fmt.textFormat === "object") {
+    if (typeof fmt.textFormat.fontFamily === "string") out.fontFamily = fmt.textFormat.fontFamily;
+    if (typeof fmt.textFormat.fontSize === "number") out.fontSize = fmt.textFormat.fontSize;
+    if (typeof fmt.textFormat.bold === "boolean") out.bold = fmt.textFormat.bold;
+    if (fmt.textFormat.foregroundColor && typeof fmt.textFormat.foregroundColor === "object") {
+      out.textColor = fmt.textFormat.foregroundColor as Record<string, number>;
+    }
+  }
+  if (typeof fmt?.horizontalAlignment === "string") out.horizontalAlignment = fmt.horizontalAlignment;
+  if (fmt?.backgroundColor && typeof fmt.backgroundColor === "object") {
+    out.backgroundColor = fmt.backgroundColor as Record<string, number>;
+  }
+  return out;
+}
+
+/**
+ * Aplica el formato a la fila (POST spreadsheets.batchUpdate).
+ * Best-effort: retorna true si Google aceptó, false ante CUALQUIER
+ * fallo (red, permisos, respuesta inesperada). NUNCA lanza.
+ */
+export async function applyDentalaraRowFormat(args: {
+  fetchFn: FetchLike;
+  accessToken: string;
+  sheetId: string;
+  sheetGid: number;
+  sheetRow: number;
+  headerLength: number;
+  pattern?: DentalaraRowPattern;
+}): Promise<boolean> {
+  try {
+    const { fetchFn, accessToken, sheetId, sheetGid, sheetRow, headerLength, pattern } = args;
+    const body = buildDentalaraRowFormatRequest({ sheetGid, sheetRow, headerLength, pattern });
+    const res = await fetchFn(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}:batchUpdate`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Extrae el número de fila (1-based) de un updatedRange tipo
+ * "LEADS_RRHH_TCAE!A5:J5". Null si no se puede parsear.
+ */
+export function parseSheetRowFromRange(range: string | null): number | null {
+  if (!range) return null;
+  const m = /!?.*[A-Z]+(\d+):[A-Z]+(\d+)\s*$/.exec(range);
+  if (!m) return null;
+  const row = Number(m[1]);
+  return Number.isInteger(row) && row > 0 ? row : null;
 }

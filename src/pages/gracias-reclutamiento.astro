@@ -1,0 +1,43 @@
+---
+export const prerender = false;
+
+import LandingLayout from "../layouts/LandingLayout.astro";
+import { getClinicConfig, isSlugAllowed } from "../config/clinic";
+
+const slug = "gracias-reclutamiento";
+const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+if (!isSlugAllowed(clinic, slug)) {
+  return new Response("Not found", { status: 404 });
+}
+const config = getClinicConfig(clinic);
+---
+<LandingLayout
+  title="Ya tenemos tus datos — Clínica Dental Dentalara"
+  description="Hemos recibido tu candidatura. Te contactaremos en 24-48h si tu perfil encaja."
+  clinic={clinic}
+  pixelId={config.pixelId}
+  bleed
+  bodyClass="min-h-screen bg-[#f5efe0] font-[Inter,system-ui,sans-serif] text-[#1a2a2e] antialiased"
+>
+  <div class="mx-auto max-w-[680px] px-5 py-[60px] text-center">
+    <span class="mb-5 inline-block rounded-[20px] bg-[#e6f2f3] px-4 py-2 text-[13px] font-extrabold tracking-[1.5px] text-[#0e6b7a]">
+      DATOS RECIBIDOS CORRECTAMENTE
+    </span>
+    <h1 class="mb-3 text-[38px] font-extrabold leading-[1.15] text-[#0e3a40]">
+      Ya tenemos tus datos.<br />Gracias por tu candidatura.
+    </h1>
+    <p class="mx-auto mb-6 max-w-[520px] text-[17px] text-[#4a5a5e]">
+      La revisaremos y te contactaremos en 24-48h si tu perfil encaja con lo que buscamos.
+    </p>
+    <p class="mt-4 text-xs text-[#9aa8ab]">
+      © Clínica Dental Dentalara — Oferta de empleo inclusiva.
+    </p>
+  </div>
+  <script>
+    try {
+      if (new URLSearchParams(window.location.search).get("lead_ok") === "1") {
+        sessionStorage.setItem("lead_ok", "1");
+      }
+    } catch {}
+  </script>
+</LandingLayout>

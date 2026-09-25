@@ -17,7 +17,7 @@ export interface ClinicConfig {
   noindex: true;
 }
 
-const ALLOWED_CLINICS = ["goi", "fades", "sanchez-arranz"] as const;
+const ALLOWED_CLINICS = ["goi", "fades", "sanchez-arranz", "dentalara"] as const;
 export type AllowedClinic = (typeof ALLOWED_CLINICS)[number];
 
 /**
@@ -34,18 +34,45 @@ export const SANCHEZ_ONLY_SLUGS = [
   "tkp-jornada-infantil",
 ] as const;
 
+/**
+ * Clínicas exentas del banner de cookies: el píxel dispara directo al cargar
+ * (decisión de negocio "por ahora"; revisar GDPR antes de extender a otras).
+ * Alcance: solo dentalara. goi/fades/sanchez-arranz mantienen el banner.
+ */
+const CONSENT_BANNER_EXEMPT_CLINICS: readonly string[] = ["dentalara"];
+
+export function showsConsentBanner(clinic: string): boolean {
+  return !CONSENT_BANNER_EXEMPT_CLINICS.includes(clinic);
+}
+
 export function isSlugAllowed(clinic: string, slug: string | undefined): boolean {
   if (!slug) return false;
   if ((SANCHEZ_ONLY_SLUGS as readonly string[]).includes(slug)) {
     return clinic === "sanchez-arranz";
   }
+  if ((DENTALARA_ONLY_SLUGS as readonly string[]).includes(slug)) {
+    return clinic === "dentalara";
+  }
+  // CLINIC=dentalara solo sirve sus 3 rutas: cualquier otro slug → 404.
+  if (clinic === "dentalara") return false;
   return true;
 }
+
+/**
+ * Slugs que SOLO existen bajo CLINIC=dentalara (reclutamiento).
+ * Quitar `dentalara` de ALLOWED_CLINICS despublica las 3 rutas (404).
+ */
+export const DENTALARA_ONLY_SLUGS = [
+  "reclutamiento-comercial",
+  "reclutamiento-tcae",
+  "gracias-reclutamiento",
+] as const;
 
 const PIXEL_IDS: Record<AllowedClinic, string> = {
   goi: process.env.PIXEL_ID_GOI ?? "1004549135289397",
   fades: process.env.PIXEL_ID_FADES ?? "PIXEL_FADES_PLACEHOLDER",
   "sanchez-arranz": process.env.PIXEL_ID_SANCHEZ_ARRANZ ?? "1937574170277776",
+  dentalara: process.env.PIXEL_ID_DENTALARA ?? "2534401920409037",
 };
 
 export function isAllowedClinic(clinic: string): clinic is AllowedClinic {

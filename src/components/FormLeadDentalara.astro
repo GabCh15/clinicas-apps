@@ -1,0 +1,389 @@
+---
+/**
+ * Formulario reclutamiento Dentalara en 2 pasos.
+ * Paso 1 (nombre+móvil+email) → POST {step:1} → guarda lead_id (hidden +
+ * sessionStorage). Paso 2 (selects por slug + motivación) → POST {step:2,
+ * lead_id} → redirect /gracias-reclutamiento?lead_ok=1.
+ * Sin lead_id el paso 2 bloquea el envío sin llamar a /api/lead.
+ */
+interface Props {
+  clinic: string;
+  slug: "reclutamiento-comercial" | "reclutamiento-tcae";
+}
+const { clinic, slug } = Astro.props;
+const isComercial = slug === "reclutamiento-comercial";
+const formId = `lead-form-dentalara-${isComercial ? "comercial" : "tcae"}`;
+const inputCls =
+  "w-full rounded-[10px] border border-[#d8e0e2] bg-white px-4 py-3.5 text-[#1a2a2e] placeholder:text-[#9aa8ab] focus:outline-none focus:border-[#0e6b7a]";
+const labelCls = "mb-2 block text-sm font-bold text-[#1a2a2e]";
+const btnNextCls =
+  "w-full rounded-[10px] bg-[#0e6b7a] px-7 py-3.5 font-extrabold text-white transition hover:opacity-95";
+const btnBackCls = "bg-transparent font-bold text-[#0e6b7a] text-sm py-2.5 cursor-pointer";
+---
+<form
+  id={formId}
+  data-clinic={clinic}
+  data-slug={slug}
+  method="post"
+  action="/api/lead"
+  class="dentalara-form space-y-3"
+  novalidate
+>
+  <div class="dentalara-step-1 space-y-3">
+    <div>
+      <label for={`${formId}-nombre`} class="sr-only">Nombre completo</label>
+      <input
+        id={`${formId}-nombre`}
+        name="nombre"
+        type="text"
+        maxlength="120"
+        autocomplete="name"
+        placeholder="Nombre completo *"
+        class={inputCls}
+      />
+    </div>
+    <div>
+      <label for={`${formId}-telefono`} class="sr-only">Teléfono</label>
+      <input
+        id={`${formId}-telefono`}
+        name="telefono"
+        type="tel"
+        autocomplete="tel"
+        placeholder="Teléfono *"
+        class={inputCls}
+      />
+    </div>
+    <div>
+      <label for={`${formId}-email`} class="sr-only">Correo electrónico</label>
+      <input
+        id={`${formId}-email`}
+        name="email"
+        type="email"
+        autocomplete="email"
+        placeholder="Correo electrónico *"
+        class={inputCls}
+      />
+    </div>
+    <p data-err="step1" role="alert" class="hidden text-sm text-red-600"></p>
+    <button type="button" data-next class={btnNextCls}>Siguiente →</button>
+  </div>
+
+  <div class="dentalara-step-2 space-y-3" hidden>
+    <input type="hidden" name="lead_id" data-lead-id value="" />
+    {isComercial ? (
+      <>
+        <div>
+          <label for={`${formId}-autonomo`} class={labelCls}>¿Estás dado/a de alta como autónomo/a? *</label>
+          <select id={`${formId}-autonomo`} name="autonomo" class={inputCls}>
+            <option value="">—Por favor, elige una opción—</option>
+            <option value="Sí, estoy de alta">Sí, estoy de alta</option>
+            <option value="Puedo darme de alta">Puedo darme de alta</option>
+            <option value="No">No</option>
+          </select>
+        </div>
+        <div>
+          <label for={`${formId}-exp_venta`} class={labelCls}>Años de experiencia en venta consultiva *</label>
+          <select id={`${formId}-exp_venta`} name="exp_venta" class={inputCls}>
+            <option value="">—Por favor, elige una opción—</option>
+            <option value="Menos de 1 año">Menos de 1 año</option>
+            <option value="1 a 3 años">1 a 3 años</option>
+            <option value="Más de 3 años">Más de 3 años</option>
+          </select>
+        </div>
+        <div>
+          <label for={`${formId}-cierre_3k`} class={labelCls}>¿Has cerrado presupuestos de más de 3000€? *</label>
+          <select id={`${formId}-cierre_3k`} name="cierre_3k" class={inputCls}>
+            <option value="">—Por favor, elige una opción—</option>
+            <option value="Sí, habitualmente">Sí, habitualmente</option>
+            <option value="Alguna vez">Alguna vez</option>
+            <option value="No">No</option>
+          </select>
+        </div>
+        <div>
+          <label for={`${formId}-exp_dental`} class={labelCls}>¿Tienes experiencia en sector dental o sanitario? *</label>
+          <select id={`${formId}-exp_dental`} name="exp_dental" class={inputCls}>
+            <option value="">—Por favor, elige una opción—</option>
+            <option value="Sí">Sí</option>
+            <option value="No">No</option>
+          </select>
+        </div>
+        <div>
+          <label for={`${formId}-exp_cierres`} class={labelCls}>¿Tienes experiencia en cierres? *</label>
+          <select id={`${formId}-exp_cierres`} name="exp_cierres" class={inputCls}>
+            <option value="">—Por favor, elige una opción—</option>
+            <option value="Sí">Sí</option>
+            <option value="No">No</option>
+          </select>
+        </div>
+        <div>
+          <label for={`${formId}-motivacion`} class="sr-only">Tu experiencia cerrando ventas</label>
+          <textarea
+            id={`${formId}-motivacion`}
+            name="motivacion"
+            rows="4"
+            maxlength="2000"
+            placeholder="Cuéntanos brevemente tu experiencia cerrando ventas (opcional)"
+            class={inputCls}
+          ></textarea>
+        </div>
+      </>
+    ) : (
+      <>
+        <div>
+          <label for={`${formId}-titulacion`} class={labelCls}>¿Tienes titulación TCAE homologada? *</label>
+          <select id={`${formId}-titulacion`} name="titulacion" class={inputCls}>
+            <option value="">—Por favor, elige una opción—</option>
+            <option value="Sí">Sí</option>
+            <option value="No">No</option>
+            <option value="En trámite">En trámite</option>
+          </select>
+        </div>
+        <div>
+          <label for={`${formId}-experiencia`} class={labelCls}>Años de experiencia en clínica dental *</label>
+          <select id={`${formId}-experiencia`} name="experiencia" class={inputCls}>
+            <option value="">—Por favor, elige una opción—</option>
+            <option value="Menos de 1 año">Menos de 1 año</option>
+            <option value="1 a 3 años">1 a 3 años</option>
+            <option value="Más de 3 años">Más de 3 años</option>
+          </select>
+        </div>
+        <div>
+          <label for={`${formId}-manejo_gesden`} class={labelCls}>¿Manejas GESDEN? *</label>
+          <select id={`${formId}-manejo_gesden`} name="manejo_gesden" class={inputCls}>
+            <option value="">—Por favor, elige una opción—</option>
+            <option value="Sí">Sí</option>
+            <option value="No">No</option>
+          </select>
+        </div>
+        <div>
+          <label for={`${formId}-manejo_radio`} class={labelCls}>¿Manejas radiología? *</label>
+          <select id={`${formId}-manejo_radio`} name="manejo_radio" class={inputCls}>
+            <option value="">—Por favor, elige una opción—</option>
+            <option value="Sí">Sí</option>
+            <option value="No">No</option>
+          </select>
+        </div>
+        <div>
+          <label for={`${formId}-manejo_esterilizacion`} class={labelCls}>¿Manejas esterilización y control de stock? *</label>
+          <select id={`${formId}-manejo_esterilizacion`} name="manejo_esterilizacion" class={inputCls}>
+            <option value="">—Por favor, elige una opción—</option>
+            <option value="Sí">Sí</option>
+            <option value="No">No</option>
+          </select>
+        </div>
+        <div>
+          <label for={`${formId}-manejo_cirugia`} class={labelCls}>¿Tienes experiencia en cirugía / implantología? *</label>
+          <select id={`${formId}-manejo_cirugia`} name="manejo_cirugia" class={inputCls}>
+            <option value="">—Por favor, elige una opción—</option>
+            <option value="Sí">Sí</option>
+            <option value="No">No</option>
+          </select>
+        </div>
+        <div>
+          <label for={`${formId}-manejo_orto`} class={labelCls}>¿Tienes experiencia en ortodoncia? *</label>
+          <select id={`${formId}-manejo_orto`} name="manejo_orto" class={inputCls}>
+            <option value="">—Por favor, elige una opción—</option>
+            <option value="Sí">Sí</option>
+            <option value="No">No</option>
+          </select>
+        </div>
+        <div>
+          <label for={`${formId}-apoyo_recepcion`} class={labelCls}>¿Apoyo en recepción? *</label>
+          <select id={`${formId}-apoyo_recepcion`} name="apoyo_recepcion" class={inputCls}>
+            <option value="">—Por favor, elige una opción—</option>
+            <option value="Sí, me desenvuelvo bien en gabinete y recepción">Sí, me desenvuelvo bien en gabinete y recepción</option>
+            <option value="Prefiero gabinete, pero puedo apoyar puntualmente">Prefiero gabinete, pero puedo apoyar puntualmente</option>
+            <option value="No tengo experiencia en recepción">No tengo experiencia en recepción</option>
+          </select>
+        </div>
+        <div>
+          <label for={`${formId}-motivacion`} class="sr-only">Por qué quieres unirte al equipo</label>
+          <textarea
+            id={`${formId}-motivacion`}
+            name="motivacion"
+            rows="4"
+            maxlength="2000"
+            placeholder="Cuéntanos brevemente por qué te gustaría unirte al equipo (opcional)"
+            class={inputCls}
+          ></textarea>
+        </div>
+      </>
+    )}
+    <div class="flex items-start gap-2">
+      <input id={`${formId}-consent`} name="consent" type="checkbox" required class="mt-1 h-4 w-4 shrink-0 accent-[#0e6b7a]" />
+      <label for={`${formId}-consent`} class="text-[11px] font-medium leading-snug text-[#4a5a5e]">
+        Acepto la política de privacidad y consiento que Clínica Dental Dentalara se ponga en contacto conmigo.
+      </label>
+    </div>
+    <div class="hidden" aria-hidden="true">
+      <label>No rellenar<input name="hp" type="text" tabindex="-1" autocomplete="off" /></label>
+    </div>
+    <p data-err="step2" role="alert" class="hidden text-sm text-red-600"></p>
+    <button type="button" data-back class={btnBackCls}>← Atrás</button>
+    <button type="submit" class={btnNextCls}>ENVIAR CANDIDATURA</button>
+  </div>
+</form>
+
+<script>
+  import { buildLeadPayload, leadErrorMessage } from "../lib/lead";
+
+  const forms = document.querySelectorAll<HTMLFormElement>("form.dentalara-form");
+
+  function showError(form: HTMLFormElement, step: "step1" | "step2", message: string) {
+    const el = form.querySelector(`[data-err="${step}"]`);
+    if (!el) return;
+    el.textContent = message;
+    el.classList.remove("hidden");
+  }
+
+  function hideErrors(form: HTMLFormElement) {
+    form.querySelectorAll("[data-err]").forEach((el) => el.classList.add("hidden"));
+  }
+
+  forms.forEach((form) => {
+    if (form.dataset.dentalaraBound === "1") return;
+    form.dataset.dentalaraBound = "1";
+    const step1 = form.querySelector<HTMLElement>(".dentalara-step-1");
+    const step2 = form.querySelector<HTMLElement>(".dentalara-step-2");
+    const leadIdInput = form.querySelector<HTMLInputElement>("[data-lead-id]");
+    const nextBtn = form.querySelector("[data-next]");
+    const backBtn = form.querySelector("[data-back]");
+
+    function goStep2() {
+      if (!step1 || !step2) return;
+      step1.setAttribute("hidden", "");
+      step2.removeAttribute("hidden");
+      step2.scrollIntoView({ block: "start" });
+    }
+
+    nextBtn?.addEventListener("click", async () => {
+      hideErrors(form);
+      const data = new FormData(form);
+      const nombre = String(data.get("nombre") ?? "").trim();
+      const telefono = String(data.get("telefono") ?? "").trim();
+      const email = String(data.get("email") ?? "").trim();
+      if (nombre.length < 2) {
+        showError(form, "step1", "Por favor, rellena este campo.");
+        return;
+      }
+      if (!telefono) {
+        showError(form, "step1", "Por favor, rellena este campo.");
+        return;
+      }
+      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+        showError(form, "step1", "Pon un correo válido.");
+        return;
+      }
+      const payload = {
+        ...buildLeadPayload({
+          clinic: form.dataset.clinic ?? "",
+          slug: form.dataset.slug || undefined,
+          nombre,
+          telefono,
+          email,
+          consent: true,
+          hp: String(data.get("hp") ?? ""),
+          query: window.location.search,
+          cookieHeader: document.cookie,
+        }),
+        step: 1,
+      };
+      try {
+        const res = await fetch("/api/lead", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const body = (await res.json()) as { ok: boolean; lead_id?: string; error?: string };
+        if (!res.ok || !body.ok || !body.lead_id) {
+          showError(form, "step1", leadErrorMessage(body.error));
+          return;
+        }
+        if (leadIdInput) leadIdInput.value = body.lead_id;
+        try {
+          sessionStorage.setItem("dentalara_lead_id", body.lead_id);
+        } catch {}
+        goStep2();
+      } catch {
+        showError(form, "step1", "Sin conexión. Inténtalo de nuevo.");
+      }
+    });
+
+    backBtn?.addEventListener("click", () => {
+      step2?.setAttribute("hidden", "");
+      step1?.removeAttribute("hidden");
+    });
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      hideErrors(form);
+      const leadId =
+        leadIdInput?.value ||
+        (() => {
+          try {
+            return sessionStorage.getItem("dentalara_lead_id") ?? "";
+          } catch {
+            return "";
+          }
+        })();
+      if (!leadId) {
+        showError(form, "step2", leadErrorMessage("missing_lead_id"));
+        return;
+      }
+      const data = new FormData(form);
+      if (data.get("consent") !== "on") {
+        showError(form, "step2", "Necesitamos tu consentimiento para contactarte.");
+        return;
+      }
+      for (const sel of form.querySelectorAll<HTMLSelectElement>(".dentalara-step-2 select")) {
+        if (!sel.value) {
+          showError(form, "step2", "Por favor, elige una opción en todos los campos obligatorios.");
+          sel.focus();
+          return;
+        }
+      }
+      const extra: Record<string, string> = {};
+      for (const sel of form.querySelectorAll<HTMLSelectElement>(".dentalara-step-2 select")) {
+        extra[sel.name] = sel.value;
+      }
+      const motivacion = String(data.get("motivacion") ?? "").trim();
+      if (motivacion.length > 2000) {
+        showError(form, "step2", leadErrorMessage("invalid_motivacion"));
+        return;
+      }
+      if (motivacion) extra.motivacion = motivacion;
+      const payload = {
+        ...buildLeadPayload({
+          clinic: form.dataset.clinic ?? "",
+          slug: form.dataset.slug || undefined,
+          nombre: String(data.get("nombre") ?? ""),
+          telefono: String(data.get("telefono") ?? ""),
+          email: String(data.get("email") ?? ""),
+          consent: true,
+          hp: String(data.get("hp") ?? ""),
+          query: window.location.search,
+          cookieHeader: document.cookie,
+        }),
+        step: 2,
+        lead_id: leadId,
+        ...extra,
+      };
+      try {
+        const res = await fetch("/api/lead", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const body = (await res.json()) as { ok: boolean; redirect?: string; error?: string };
+        if (!res.ok || !body.ok) {
+          showError(form, "step2", leadErrorMessage(body.error));
+          return;
+        }
+        sessionStorage.setItem("lead_ok", "1");
+        window.location.href = body.redirect ?? "/gracias-reclutamiento?lead_ok=1";
+      } catch {
+        showError(form, "step2", "Sin conexión. Inténtalo de nuevo.");
+      }
+    });
+  });
+</script>

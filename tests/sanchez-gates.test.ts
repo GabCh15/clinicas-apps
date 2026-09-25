@@ -35,13 +35,13 @@ describe("sanchez gates: redirect + 500 PII-free", () => {
     expect(persistLead).toHaveBeenCalledTimes(1);
   });
 
-  it("adapter caído (sin SHEET_ID) → 500 persist_failed sin PII sanchez", async () => {
+  it("adapter caído (sin SHEET_ID) → 500 con código útil sin PII sanchez", async () => {
     const persistLead = vi.fn().mockRejectedValue(new Error("missing SHEET_ID_SANCHEZ_ARRANZ"));
     const res = await handleLeadRequest(sanchezBody, { CLINIC: "sanchez-arranz" }, { persistLead }, {
       ip: "10.9.0.2",
     });
     expect(res.status).toBe(500);
-    expect(res.json).toEqual({ ok: false, error: "persist_failed" });
+    expect(res.json).toEqual({ ok: false, error: "missing SHEET_ID_SANCHEZ_ARRANZ" });
     const blob = JSON.stringify(res.json);
     expect(blob).not.toContain("612345678");
     expect(blob).not.toContain("Lucía");
