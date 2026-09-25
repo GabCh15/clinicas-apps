@@ -12,9 +12,31 @@ const { variant } = Astro.props;
 const copy = SANCHEZ_IMPLANTES_COPY[variant];
 const clinic = "sanchez-arranz";
 const config = getClinicConfig(clinic);
+const isAgosto = variant === "agosto";
+const isA3 = variant === "a3";
 
-const ctaCls =
-  "inline-block rounded-full bg-[#f5c800] px-8 py-4 text-center text-[0.95rem] font-extrabold uppercase tracking-wide text-[#1a4a5e] shadow-[0_16px_36px_rgba(245,200,0,0.4)] transition hover:-translate-y-0.5 hover:bg-[#f1c800]";
+// Fiel WP por familia: a1-a4 botón NAVY pill blanco; agosto (post 495)
+// botón AZUL #00a3ff pill blanco.
+const ctaCls = isAgosto
+  ? "inline-block rounded-full bg-[#00a3ff] px-8 py-4 text-center text-[0.92rem] font-bold uppercase tracking-wide text-white shadow-[0_16px_34px_rgba(0,163,255,0.22)] transition hover:-translate-y-0.5 hover:bg-[#008bd9]"
+  : "inline-block rounded-full bg-[#030F27] px-8 py-4 text-center text-[0.92rem] font-bold uppercase tracking-wide text-white shadow-[0_14px_28px_rgba(3,15,39,0.22)] transition hover:-translate-y-0.5 hover:opacity-95";
+
+const offer = copy.sections.find((s) => s.kind === "offer");
+const side = copy.sections.find((s) => s.kind === "bullets3");
+const rest = copy.sections.filter((s) => s.kind !== "offer" && s.kind !== "bullets3");
+
+// WP a1-a4: el MISMO form CF7 repetido 5x por página (o1 hero, o2 tras
+// offer/checklist, o3 tras problem, o4 tras reviews/pre-doctora, o5 cierre).
+// Agosto (form 494) tiene 1 sola instancia. Mismo componente + mismos props,
+// solo cambia instanceId (ids/names sin colisión vía fid(), mismo POST /api/lead).
+const showRepeats = !isAgosto;
+const formCardCls = isAgosto
+  ? "mt-3 rounded-[24px] border border-white/25 bg-white p-[22px] shadow-[0_18px_50px_rgba(23,48,66,0.18)]"
+  : "mt-3 rounded-[14px] border border-dashed border-[#624E42] bg-white p-4 text-center shadow-[0_14px_28px_rgba(3,15,39,0.08)]";
+// Fiel WP (.form-marker): los forms REPETIDOS (o2-o5 en claro) van en bloque
+// beige #EAE4DF + borde dashed #624E42. El o1 del header/topbar es blanco.
+const formRepeatCls =
+  "mt-3 rounded-[16px] border border-dashed border-[#624E42] bg-[#EAE4DF] p-4 text-center shadow-[0_14px_28px_rgba(3,15,39,0.08)]";
 ---
 
 <LandingLayout
@@ -26,83 +48,194 @@ const ctaCls =
 >
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link
-    href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Inter:wght@400;500;600;700&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,500&family=Inter:wght@400;500;600;700&family=Poppins:wght@400;500;600;700&display=swap"
     rel="stylesheet"
   />
-  <div class="sanchez-implantes font-[Inter,sans-serif] text-[#1a4a5e]">
-    <!-- HERO con form -->
-    <section id="formulario" class="bg-[#eaf6f9] px-6 py-12">
-      <div class="mx-auto max-w-[1160px]">
-        <p class="text-sm font-bold uppercase tracking-[0.16em] text-[#5e9fbe]">{copy.eyebrow}</p>
-        <h1 class="mt-3 max-w-[820px] font-[Fraunces,serif] text-[28px] font-semibold leading-tight tracking-tight md:text-6xl">
-          {copy.h1}
-        </h1>
-        <p class="mt-4 max-w-[820px] text-xl font-medium leading-snug text-[#406579]">{copy.heroSub}</p>
-        <div class="mt-6 max-w-[560px] rounded-3xl bg-white p-6 shadow-[0_20px_50px_rgba(26,74,94,0.12)]">
+  <div class={isAgosto ? "sanchez-implantes font-[Poppins,sans-serif] text-[#173042]" : "sanchez-implantes font-[Inter,sans-serif] text-[#030F27]"}>
+    {isAgosto ? (
+      <!-- HERO fiel post 495: H1 + sub + form en la misma sección azul, sin topbar ni header -->
+      <section class="bg-[#00a3ff] px-6 pb-9 pt-7">
+        <div class="mx-auto w-full max-w-[760px]">
+          <div class="text-center">
+            <h1 class="text-[clamp(1.9rem,4vw,2.9rem)] font-bold leading-[1.12] tracking-tight text-white">
+              {copy.h1}
+            </h1>
+            <p class="mx-auto mt-3 max-w-[700px] text-[1rem] leading-[1.55] text-white/90">
+              {copy.heroSub}
+            </p>
+          </div>
+          <div
+            id="formulario"
+            class={formCardCls}
+          >
+            <FormLeadSanchez
+              clinic={clinic}
+              instanceId={`impl-${variant}-o1`}
+              slug={copy.slug}
+              submitLabel={copy.form.submit}
+              consentText={copy.form.consent}
+              nombrePlaceholder={copy.nombrePlaceholder}
+              telefonoPlaceholder="📞 ¿A qué número te llamamos?"
+              emailPlaceholder="Correo electrónico"
+              consultaPlaceholder="Cuéntanos brevemente: si tienes dolor, te faltan dientes..."
+              navySubmit
+              fields={{ hijo: copy.form.hijo, horario: copy.form.horario, situacion: copy.form.situacion, consulta: copy.form.consulta, documento: copy.form.documento }}
+            />
+            <p class="mt-3 text-center text-[11px] leading-snug text-[#4f6776]">
+              Déjanos tus datos y nuestro equipo se pondrá en contacto contigo para conocer tu situación.
+            </p>
+          </div>
+        </div>
+      </section>
+    ) : (
+    <>
+    <!-- Barra superior navy fina: texto de oferta de la variante -->
+    <div class="bg-[#030F27] px-4 py-2.5 text-center text-[0.8rem] leading-snug text-white">
+      <strong class="font-semibold">{copy.oferta}</strong>
+    </div>
+
+    <!-- Header centrado clínica + dirección + card form dashed PRIMERO -->
+    <header class="border-b border-[#E3E6E9] bg-[#F7F9FA] px-4 pb-8 pt-3">
+      <div class="mx-auto w-full max-w-[1120px]">
+        <div class="flex flex-col text-center leading-snug">
+          <span class="font-[Fraunces,serif] text-[1rem] font-semibold tracking-tight text-[#030F27]">
+            Clínica Sánchez Arranz
+          </span>
+          <span class="text-[0.78rem] text-[#030F27]">
+            C/ Progreso, 10 · Burgos
+          </span>
+        </div>
+        <div
+          id="formulario"
+          class={formCardCls}
+        >
           <FormLeadSanchez
             clinic={clinic}
-            instanceId={`impl-${variant}`}
+            instanceId={`impl-${variant}-o1`}
             slug={copy.slug}
             submitLabel={copy.form.submit}
             consentText={copy.form.consent}
-            fields={{ horario: copy.form.horario, situacion: copy.form.situacion, documento: copy.form.documento }}
-          />
+            nombrePlaceholder={copy.nombrePlaceholder}
+            telefonoPlaceholder="📞 ¿A qué número te llamamos?"
+            emailPlaceholder="Correo electrónico"
+            consultaPlaceholder="Cuéntanos brevemente: si tienes dolor, te faltan dientes..."
+            navySubmit
+              fields={{ hijo: copy.form.hijo, horario: copy.form.horario, situacion: copy.form.situacion, consulta: copy.form.consulta, documento: copy.form.documento }}
+            />
+          </div>
         </div>
-      </div>
-    </section>
+      </header>
 
-    <!-- STRIP navy NAP -->
-    <section class="bg-[#1a4a5e] px-6 py-8 text-white">
-      <div class="mx-auto max-w-[1160px]">
-        <p class="leading-[1.7] text-white/90">
-          <strong class="font-extrabold text-white">Clínica Dental Sanchez Arranz</strong> · Burgos, Calle del Progreso 10, Burgos
-        </p>
-      </div>
-    </section>
-
-    {copy.sections.map((s) => (
-      <>
-        {s.kind === "offer" && (
-          <section class="bg-white px-6 py-14">
-            <div class="mx-auto max-w-[1160px]">
-              <h2 class="max-w-[780px] font-[Fraunces,serif] text-3xl font-semibold tracking-tight md:text-5xl">{s.title}</h2>
-              <ul class="mt-6 max-w-[820px] space-y-3">
-                {s.items.map((item) => (
-                  <li class="flex items-start gap-3 text-[1.05rem] leading-relaxed text-[#406579]">
-                    <span aria-hidden="true" class="mt-0.5 font-extrabold text-[#5e9fbe]">✓</span>
+      <!-- H1 + copy + checklist DESPUÉS del form -->
+      <section class="bg-[#F7F9FA] px-4 pb-8">
+        <div class="mx-auto w-full max-w-[1120px]">
+          <h1 class="text-[32px] font-medium leading-[1.14] tracking-[-0.02em] text-[#030F27]">
+            {copy.h1}
+          </h1>
+          <div class="mb-[22px] mt-4 text-[16px] leading-[1.68] text-[#030F27]/70">
+            <p>{copy.heroSub}</p>
+          </div>
+          {offer && offer.kind === "offer" && (
+          <div class="mt-5 flex flex-col gap-5">
+            {isA3 ? (
+            /* A3 fiel WP: UNA sola card blanca con checks ARRIBA y form integrado
+               DEBAJO (.form-marker: fondo #EAE4DF + borde dashed #624E42). */
+            <div class="rounded-[20px] border border-[#E3E6E9] bg-white p-[22px]">
+              <h2 class="font-[Fraunces,serif] text-[22px] font-medium leading-[1.18] text-[#030F27]">
+                {offer.title}
+              </h2>
+              <ul class="mb-5 mt-4 grid gap-3">
+                {offer.items.map((item) => (
+                  <li class="flex items-start gap-3 text-[0.96rem] leading-[1.55] text-[#030F27]">
+                    <span aria-hidden="true" class="mt-[1px] flex h-5 w-5 flex-none items-center justify-center rounded-full bg-[#EAE4DF] text-[0.72rem] font-bold text-[#030F27]">✓</span>
                     <span>{item}</span>
                   </li>
                 ))}
               </ul>
-              <div class="mt-8">
-                <a href="#formulario" class={ctaCls}>{s.cta}</a>
+              <div class="mt-2 rounded-[16px] border border-dashed border-[#624E42] bg-[#EAE4DF] p-4 text-left">
+                <FormLeadSanchez
+                  clinic={clinic}
+                  instanceId={`impl-${variant}-o2`}
+                  slug={copy.slug}
+                  submitLabel={copy.form.submit}
+                  consentText={copy.form.consent}
+                  nombrePlaceholder={copy.nombrePlaceholder}
+                  telefonoPlaceholder="📞 ¿A qué número te llamamos?"
+                  emailPlaceholder="Correo electrónico"
+                  consultaPlaceholder="Cuéntanos brevemente: si tienes dolor, te faltan dientes..."
+                  navySubmit
+                  fields={{ hijo: copy.form.hijo, horario: copy.form.horario, situacion: copy.form.situacion, consulta: copy.form.consulta, documento: copy.form.documento }}
+                />
               </div>
             </div>
-          </section>
-        )}
-        {s.kind === "bullets3" && (
-          <section class="bg-[#eaf6f9] px-6 py-12">
-            <div class="mx-auto max-w-[1160px]">
-              <ul class="grid max-w-[1000px] gap-4 md:grid-cols-3">
-                {s.items.map((item) => (
-                  <li class="rounded-2xl bg-white p-6 text-[1rem] font-medium leading-relaxed text-[#1a4a5e] shadow-[0_12px_30px_rgba(26,74,94,0.08)]">
-                    {item}
+            ) : (
+            <div class="rounded-[20px] border border-[#E3E6E9] bg-white p-[22px]">
+              <h2 class="font-[Fraunces,serif] text-[22px] font-medium leading-[1.18] text-[#030F27]">
+                {offer.title}
+              </h2>
+              <ul class="mb-5 mt-4 grid gap-3">
+                {offer.items.map((item) => (
+                  <li class="flex items-start gap-3 text-[0.96rem] leading-[1.55] text-[#030F27]">
+                    <span aria-hidden="true" class="mt-[1px] flex h-5 w-5 flex-none items-center justify-center rounded-full bg-[#EAE4DF] text-[0.72rem] font-bold text-[#030F27]">✓</span>
+                    <span>{item}</span>
                   </li>
                 ))}
               </ul>
+              <div class="mt-2">
+                <a href="#formulario" class={ctaCls}>RESERVAR MI CITA GRATUITA</a>
+              </div>
             </div>
-          </section>
+            )}
+            {!isA3 && showRepeats && (
+              <div class={formRepeatCls}>
+                <FormLeadSanchez
+                  clinic={clinic}
+                  instanceId={`impl-${variant}-o2`}
+                  slug={copy.slug}
+                  submitLabel={copy.form.submit}
+                  consentText={copy.form.consent}
+                  nombrePlaceholder={copy.nombrePlaceholder}
+                  telefonoPlaceholder="📞 ¿A qué número te llamamos?"
+                  emailPlaceholder="Correo electrónico"
+                  consultaPlaceholder="Cuéntanos brevemente: si tienes dolor, te faltan dientes..."
+                  navySubmit
+                  fields={{ hijo: copy.form.hijo, horario: copy.form.horario, situacion: copy.form.situacion, consulta: copy.form.consulta, documento: copy.form.documento }}
+                />
+              </div>
+            )}
+            {side && side.kind === "bullets3" && (
+              <aside class="rounded-[20px] bg-[#030F27] p-6 text-white">
+                <h2 class="font-[Fraunces,serif] text-[22px] font-medium leading-[1.18]">{offer.cta}</h2>
+                <ul class="mt-4 grid list-none gap-4">
+                  {side.items.map((item) => (
+                    <li class="flex items-start gap-3 text-[0.95rem] leading-[1.6] text-white/85">
+                      <span aria-hidden="true" class="mt-3 h-px w-[14px] flex-none bg-[#B7A79A]"></span>
+                      <span>{item}</span>
+                    </li>
+                  ))}
+                </ul>
+              </aside>
+            )}
+          </div>
         )}
+      </div>
+    </section>
+    </>
+    )}
+
+    {rest.map((s) => (
+      <>
+
         {s.kind === "trust" && (
-          <section class="bg-white px-6 py-14">
-            <div class="mx-auto max-w-[1160px]">
-              <h2 class="max-w-[780px] font-[Fraunces,serif] text-3xl font-semibold tracking-tight md:text-5xl">{s.title}</h2>
-              <p class="mt-4 max-w-[820px] text-[1.08rem] leading-[1.72] text-[#406579]">{s.body}</p>
+          <section class="border-t border-[#E3E6E9] bg-white px-4 py-10">
+            <div class="mx-auto w-full max-w-[1120px]">
+              <h2 class={isAgosto ? "font-[Poppins,sans-serif] text-[1.6rem] font-bold tracking-tight" : "font-[Fraunces,serif] text-[26px] font-medium leading-[1.18] tracking-[-0.01em]"}>{s.title}</h2>
+              <p class="mb-5 mt-3 text-[16px] leading-[1.68] text-[#030F27]/70">{s.body}</p>
               {s.bullets.length > 0 && (
-                <ul class="mt-6 max-w-[820px] space-y-3">
+                <ul class="mt-4 grid max-w-[820px] gap-3">
                   {s.bullets.map((item) => (
-                    <li class="flex items-start gap-3 text-[1.05rem] font-bold leading-relaxed text-[#1a4a5e]">
-                      <span aria-hidden="true" class="mt-0.5 text-[#5e9fbe]">✓</span>
+                    <li class="flex items-start gap-3 text-[1rem] font-semibold leading-relaxed">
+                      <span aria-hidden="true" class="mt-[1px] flex h-5 w-5 flex-none items-center justify-center rounded-full bg-[#EAE4DF] text-[0.72rem] font-bold">✓</span>
                       <span>{item}</span>
                     </li>
                   ))}
@@ -112,37 +245,55 @@ const ctaCls =
           </section>
         )}
         {s.kind === "problem" && (
-          <section class="bg-[#fdf3ec] px-6 py-14">
-            <div class="mx-auto max-w-[1160px]">
-              <h2 class="max-w-[780px] font-[Fraunces,serif] text-3xl font-semibold tracking-tight md:text-5xl">{s.title}</h2>
+          <section class="bg-[#030F27] px-4 py-11 text-white">
+            <div class="mx-auto w-full max-w-[1120px]">
+              <h2 class={isAgosto ? "font-[Poppins,sans-serif] text-[1.6rem] font-bold tracking-tight" : "font-[Fraunces,serif] text-[26px] font-medium leading-[1.18]"}>{s.title}</h2>
               {s.intro && (
-                <p class="mt-4 max-w-[820px] text-[1.08rem] leading-[1.72] text-[#406579]">{s.intro}</p>
+                <p class="mb-5 mt-3 text-[16px] leading-[1.68] text-white/70">{s.intro}</p>
               )}
               {s.bullets.length > 0 && (
-                <ul class="mt-6 max-w-[820px] space-y-3">
+                <ul class="mt-4 grid max-w-[820px] gap-3">
                   {s.bullets.map((item) => (
-                    <li class="flex items-start gap-3 text-[1.05rem] leading-relaxed text-[#406579]">
-                      <span aria-hidden="true" class="mt-0.5 font-extrabold text-[#c2542b]">✓</span>
+                    <li class="flex items-start gap-3 text-[0.96rem] leading-[1.55] text-white/90">
+                      <span aria-hidden="true" class="mt-[1px] flex h-5 w-5 flex-none items-center justify-center rounded-full bg-white/15 text-[0.72rem] font-bold text-white">✓</span>
                       <span>{item}</span>
                     </li>
                   ))}
                 </ul>
               )}
               {s.close && (
-                <p class="mt-6 max-w-[820px] text-[1.1rem] font-bold leading-relaxed text-[#1a4a5e]">{s.close}</p>
+                <p class="mt-5 font-[Fraunces,serif] text-[1.1rem] font-medium italic leading-snug text-[#B7A79A]">{s.close}</p>
+              )}
+              {showRepeats && (
+                <div class="mt-8">
+                  <FormLeadSanchez
+                    clinic={clinic}
+                    instanceId={`impl-${variant}-o3`}
+                    slug={copy.slug}
+                    submitLabel={copy.form.submit}
+                    consentText={copy.form.consent}
+                    nombrePlaceholder={copy.nombrePlaceholder}
+                    telefonoPlaceholder="📞 ¿A qué número te llamamos?"
+                    emailPlaceholder="Correo electrónico"
+                    consultaPlaceholder="Cuéntanos brevemente: si tienes dolor, te faltan dientes..."
+                    navySubmit
+                    dark
+                    fields={{ hijo: copy.form.hijo, horario: copy.form.horario, situacion: copy.form.situacion, consulta: copy.form.consulta, documento: copy.form.documento }}
+                  />
+                </div>
               )}
             </div>
           </section>
         )}
         {s.kind === "reviews" && (
-          <section class="bg-white px-6 py-14">
-            <div class="mx-auto max-w-[1160px]">
-              <h2 class="max-w-[780px] font-[Fraunces,serif] text-3xl font-semibold tracking-tight md:text-5xl">{s.title}</h2>
-              <div class="mt-8 grid gap-4 md:grid-cols-2">
+          <section class="bg-[#F7F9FA] px-4 py-11">
+            <div class="mx-auto w-full max-w-[1120px]">
+              <h2 class={isAgosto ? "font-[Poppins,sans-serif] text-[1.6rem] font-bold tracking-tight" : "font-[Fraunces,serif] text-[26px] font-medium leading-[1.18]"}>{s.title}</h2>
+              <div class="mb-[22px] mt-5 grid gap-4 md:grid-cols-2">
                 {s.quotes.map((q) => (
-                  <figure class="rounded-2xl bg-[#eaf6f9] p-6">
-                    <blockquote class="text-[0.98rem] leading-[1.7] text-[#406579]">“{q}”</blockquote>
-                    <figcaption class="mt-3 flex items-center gap-1 text-[#f5c800]" aria-label="5 estrellas">
+                  <figure class="rounded-[20px] border border-[#E3E6E9] bg-white p-[18px]">
+                    <blockquote class="text-[0.95rem] leading-[1.68] text-[#030F27]/70">“{q}”</blockquote>
+                    <figcaption class="mt-2.5 text-[0.92rem] tracking-[0.08em] text-[#F4B400]" aria-label="5 estrellas">
                       ★★★★★
                     </figcaption>
                   </figure>
@@ -151,56 +302,117 @@ const ctaCls =
             </div>
           </section>
         )}
+        {s.kind === "reviews" && showRepeats && (
+          <section class="bg-[#F7F9FA] px-4 pb-11">
+            <div class="mx-auto w-full max-w-[1120px]">
+              <div class={formRepeatCls}>
+                <FormLeadSanchez
+                  clinic={clinic}
+                  instanceId={`impl-${variant}-o4`}
+                  slug={copy.slug}
+                  submitLabel={copy.form.submit}
+                  consentText={copy.form.consent}
+                  nombrePlaceholder={copy.nombrePlaceholder}
+                  telefonoPlaceholder="📞 ¿A qué número te llamamos?"
+                  emailPlaceholder="Correo electrónico"
+                  consultaPlaceholder="Cuéntanos brevemente: si tienes dolor, te faltan dientes..."
+                  navySubmit
+                  fields={{ hijo: copy.form.hijo, horario: copy.form.horario, situacion: copy.form.situacion, consulta: copy.form.consulta, documento: copy.form.documento }}
+                />
+              </div>
+            </div>
+          </section>
+        )}
         {s.kind === "doctor" && (
-          <section class="bg-[#eaf6f9] px-6 py-14">
-            <div class="mx-auto grid max-w-[1160px] items-center gap-8 md:grid-cols-2">
+          <section class="bg-[#F7F9FA] px-4 pb-11">
+            <div class="mx-auto grid w-full max-w-[1120px] items-center gap-8 md:grid-cols-2">
+              {isA3 ? (
+              /* A3 fiel WP (.team): foto full-width PRIMERO, luego H2 + copy. */
               <div>
-                <h2 class="font-[Fraunces,serif] text-3xl font-semibold tracking-tight md:text-5xl">{s.title}</h2>
+                <img
+                  src="/img/sanchez-arranz/dra-olga-sanchez-arranz.jpg"
+                  alt="Dra. Olga Sánchez Arranz"
+                  class="mb-[22px] block h-auto w-full rounded-[20px] border border-[#E3E6E9]"
+                  loading="lazy"
+                />
+                <h2 class={isAgosto ? "font-[Poppins,sans-serif] text-[1.6rem] font-bold tracking-tight" : "font-[Fraunces,serif] text-[26px] font-medium leading-[1.18]"}>{s.title}</h2>
                 {s.body.map((p) => (
-                  <p class="mt-4 text-[1.05rem] leading-[1.72] text-[#406579]">{p}</p>
+                  <p class="mb-5 mt-3 text-[16px] leading-[1.68] text-[#030F27]/70">{p}</p>
+                ))}
+              </div>
+              ) : (
+              <>
+              <div>
+                <h2 class={isAgosto ? "font-[Poppins,sans-serif] text-[1.6rem] font-bold tracking-tight" : "font-[Fraunces,serif] text-[26px] font-medium leading-[1.18]"}>{s.title}</h2>
+                {s.body.map((p) => (
+                  <p class="mb-5 mt-3 text-[16px] leading-[1.68] text-[#030F27]/70">{p}</p>
                 ))}
               </div>
               <img
                 src="/img/sanchez-arranz/Noticia-Virginia-y-Olga-1.png"
                 alt="Equipo de Clínica Dental Sanchez Arranz, Burgos"
-                class="block h-auto w-full rounded-3xl"
+                class="block h-auto w-full rounded-[20px] border border-[#E3E6E9]"
                 loading="lazy"
               />
+              </>
+              )}
             </div>
           </section>
         )}
         {s.kind === "invite" && (
-          <section class="bg-white px-6 py-14">
-            <div class="mx-auto max-w-[820px] rounded-3xl border border-[#5e9fbe]/20 bg-[#f4fbff] p-8 text-center">
-              <h2 class="font-[Fraunces,serif] text-2xl font-semibold tracking-tight md:text-4xl">{s.title}</h2>
-              <p class="mt-4 text-[1.05rem] leading-[1.72] text-[#406579]">{s.body}</p>
+          <section class="bg-[#F7F9FA] px-4 pb-11">
+            <div class="mx-auto max-w-[820px] rounded-[20px] border border-[#624E42]/30 bg-[#EAE4DF]/40 p-8 text-center">
+              <h2 class="font-[Fraunces,serif] text-[22px] font-medium leading-[1.18]">{s.title}</h2>
+              <p class="mt-3 text-[16px] leading-[1.68] text-[#030F27]/70">{s.body}</p>
             </div>
           </section>
         )}
         {s.kind === "closing" && (
-          <section class="bg-[#1a4a5e] px-6 py-14 text-white">
+          <section class={isAgosto ? "bg-white px-6 py-14" : "bg-[#030F27] px-4 py-11 text-white"}>
             <div class="mx-auto max-w-[820px] text-center">
-              <h2 class="font-[Fraunces,serif] text-3xl font-semibold tracking-tight md:text-5xl">{s.title}</h2>
+              <h2 class={isAgosto ? "font-[Poppins,sans-serif] text-[1.6rem] font-bold tracking-tight text-[#173042]" : "font-[Fraunces,serif] text-[26px] font-medium leading-[1.18]"}>{s.title}</h2>
               {s.body.map((p) => (
-                <p class="mt-4 text-[1.05rem] leading-[1.72] text-white/90">{p}</p>
+                <p class={isAgosto ? "mb-[22px] mt-3 text-[16px] leading-[1.68] text-[#4f6776]" : "mb-[22px] mt-3 text-[16px] leading-[1.68] text-white/75"}>{p}</p>
               ))}
-              <div class="mt-8">
-                <a href="#formulario" class={ctaCls}>{s.cta}</a>
+              <div class="mt-6">
+                {isAgosto ? (
+                  <a href="#formulario" class={ctaCls}>{s.cta}</a>
+                ) : (
+                  <a href="#formulario" class="inline-block rounded-full bg-white px-8 py-4 text-center text-[0.92rem] font-bold uppercase tracking-wide text-[#030F27] transition hover:-translate-y-0.5">{s.cta}</a>
+                )}
               </div>
+              {showRepeats && (
+                <div class={isAgosto ? `${formCardCls} mt-6 text-left` : "mt-6 rounded-[14px] border border-dashed border-white/30 p-4 text-left"}>
+                  <FormLeadSanchez
+                    clinic={clinic}
+                    instanceId={`impl-${variant}-o5`}
+                    slug={copy.slug}
+                    submitLabel={copy.form.submit}
+                    consentText={copy.form.consent}
+                    nombrePlaceholder={copy.nombrePlaceholder}
+                    telefonoPlaceholder="📞 ¿A qué número te llamamos?"
+                    emailPlaceholder="Correo electrónico"
+                    consultaPlaceholder="Cuéntanos brevemente: si tienes dolor, te faltan dientes..."
+                    navySubmit
+                    dark={!isAgosto}
+                    fields={{ hijo: copy.form.hijo, horario: copy.form.horario, situacion: copy.form.situacion, consulta: copy.form.consulta, documento: copy.form.documento }}
+                  />
+                </div>
+              )}
             </div>
           </section>
         )}
         {s.kind === "acid" && (
           <section class="bg-white px-6 py-14">
-            <div class="mx-auto max-w-[1160px]">
-              <h2 class="max-w-[780px] font-[Fraunces,serif] text-3xl font-semibold tracking-tight md:text-5xl">{s.title}</h2>
-              <p class="mt-4 max-w-[820px] text-[1.08rem] leading-[1.72] text-[#406579]">{s.lead}</p>
-              <ul class="mt-6 max-w-[820px] space-y-2">
+            <div class="mx-auto max-w-[1120px]">
+              <h2 class="max-w-[780px] font-[Poppins,sans-serif] text-[1.6rem] font-bold tracking-tight text-[#173042]">{s.title}</h2>
+              <p class="mt-4 max-w-[760px] text-[1.03rem] leading-[1.7] text-[#4f6776]">{s.lead}</p>
+              <div class="mb-[26px] mt-[26px] grid max-w-[680px] gap-[10px]">
                 {s.items.map((item) => (
-                  <li class="text-[1.05rem] leading-relaxed text-[#406579]">· {item}</li>
+                  <p class="rounded-[0_16px_16px_0] border-l-[5px] border-[#00a3ff] bg-white px-[18px] py-[14px] text-[1rem] leading-relaxed text-[#173042] shadow-[0_12px_30px_rgba(23,48,66,0.08)]">{item}</p>
                 ))}
-              </ul>
-              <p class="mt-6 max-w-[820px] text-[1.15rem] font-extrabold leading-relaxed text-[#1a4a5e]">{s.highlight}</p>
+              </div>
+              <p class="mt-6 max-w-[780px] text-[1.15rem] font-bold leading-relaxed text-[#173042]">{s.highlight}</p>
               <div class="mt-8">
                 <a href="#formulario" class={ctaCls}>{s.cta}</a>
               </div>
@@ -208,15 +420,15 @@ const ctaCls =
           </section>
         )}
         {s.kind === "numbered" && (
-          <section class="bg-[#eaf6f9] px-6 py-14">
-            <div class="mx-auto max-w-[1160px]">
-              <h2 class="max-w-[780px] font-[Fraunces,serif] text-3xl font-semibold tracking-tight md:text-5xl">{s.title}</h2>
-              <p class="mt-4 max-w-[820px] text-[1.08rem] leading-[1.72] text-[#406579]">{s.lead}</p>
+          <section class="bg-[#eaf7ff] px-6 py-14">
+            <div class="mx-auto max-w-[1120px]">
+              <h2 class="max-w-[780px] font-[Poppins,sans-serif] text-[1.6rem] font-bold tracking-tight text-[#173042]">{s.title}</h2>
+              <p class="mt-4 max-w-[760px] text-[1.03rem] leading-[1.7] text-[#4f6776]">{s.lead}</p>
               <ol class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
                 {s.items.map((item, i) => (
-                  <li class="rounded-2xl bg-white p-6 shadow-[0_12px_30px_rgba(26,74,94,0.08)]">
-                    <span aria-hidden="true" class="font-[Fraunces,serif] text-4xl font-semibold text-[#5e9fbe]">{i + 1}</span>
-                    <p class="mt-2 text-[1.02rem] font-bold leading-snug text-[#1a4a5e]">{item}</p>
+                  <li class="rounded-2xl bg-white p-6 shadow-[0_12px_30px_rgba(23,48,66,0.08)]">
+                    <span aria-hidden="true" class="font-[Poppins,sans-serif] text-4xl font-bold text-[#00a3ff]">{i + 1}</span>
+                    <p class="mt-2 text-[1.02rem] font-semibold leading-snug text-[#173042]">{item}</p>
                   </li>
                 ))}
               </ol>
@@ -229,9 +441,9 @@ const ctaCls =
         {s.kind === "soft" && (
           <section class="bg-white px-6 py-14">
             <div class="mx-auto max-w-[820px] text-center">
-              <h2 class="font-[Fraunces,serif] text-3xl font-semibold tracking-tight md:text-5xl">{s.title}</h2>
+              <h2 class="font-[Poppins,sans-serif] text-[1.6rem] font-bold tracking-tight text-[#173042]">{s.title}</h2>
               {s.body.map((p) => (
-                <p class="mt-4 text-[1.08rem] leading-[1.72] text-[#406579]">{p}</p>
+                <p class="mt-4 text-[1.05rem] leading-[1.7] text-[#4f6776]">{p}</p>
               ))}
               <div class="mt-8">
                 <a href="#formulario" class={ctaCls}>{s.cta}</a>
@@ -242,32 +454,85 @@ const ctaCls =
       </>
     ))}
 
-    <!-- FOOTER -->
-    <footer class="bg-[#102f3d] px-6 py-10 text-white">
-      <div class="mx-auto max-w-[1160px] text-center text-sm leading-relaxed text-white/80">
-        <p class="font-extrabold text-white">Clínica Sánchez Arranz · Burgos</p>
-        <p class="mt-2">
-          <a href="https://sanchezarranz.com/politica-de-privacidad/" target="_blank" rel="noopener" class="underline">Política de privacidad</a>
+    {isAgosto ? (
+    <>
+    <!-- CONTACTO fiel post 495 -->
+    <section class="bg-[#eaf7ff] px-4 py-8 text-center">
+      <div class="mx-auto w-full max-w-[1120px]">
+        <h3 class="font-[Poppins,sans-serif] text-[1.1rem] font-bold text-[#173042]">Clínica Sánchez Arranz</h3>
+        <p class="mt-1 text-[0.95rem] text-[#4f6776]">Burgos</p>
+      </div>
+    </section>
+    <!-- FOOTER LEGAL fiel post 495 -->
+    <footer class="bg-[#082e4f] px-4 py-8">
+      <div class="mx-auto w-full max-w-[1120px] text-center">
+        <p class="mb-[10px] text-[0.9rem] font-bold text-white">Clínica Sánchez Arranz · Burgos</p>
+        <div class="mb-[11px] flex flex-wrap items-center justify-center gap-2">
+          <a href="https://sanchezarranz.com/politica-de-privacidad/" target="_blank" rel="noopener" class="text-[0.74rem] font-medium text-white/80 underline underline-offset-2 hover:text-white">Política de privacidad</a>
+          <span class="text-[0.7rem] text-white/35">·</span>
+          <a href="https://sanchezarranz.com/aviso-legal/" target="_blank" rel="noopener" class="text-[0.74rem] font-medium text-white/80 underline underline-offset-2 hover:text-white">Aviso legal</a>
+          <span class="text-[0.7rem] text-white/35">·</span>
+          <a href="https://sanchezarranz.com/politica-de-cookies/" target="_blank" rel="noopener" class="text-[0.74rem] font-medium text-white/80 underline underline-offset-2 hover:text-white">Política de cookies</a>
+        </div>
+        <p class="text-[0.68rem] leading-[1.5] text-white/55">© 2026 Clínica Sánchez Arranz. Todos los derechos reservados.</p>
+      </div>
+    </footer>
+    </>
+    ) : (
+    <!-- FOOTER fiel WP: línea clara centrada -->
+    <footer class="border-t border-[#E3E6E9] bg-[#F7F9FA] px-4 py-8">
+      <div class="mx-auto w-full max-w-[1120px] text-center text-[0.84rem] leading-[1.8] text-[#030F27]/50">
+        <p>
+          <strong class="font-bold text-[#030F27]">Clínica Sánchez Arranz · Burgos</strong>
+          {" · C/ Progreso, 10 Burgos 09002 · "}
+          <a href="https://sanchezarranz.com/politica-de-privacidad/" target="_blank" rel="noopener" class="text-[#030F27] underline">Política de privacidad</a>
           {" · "}
-          <a href="https://sanchezarranz.com/aviso-legal/" target="_blank" rel="noopener" class="underline">Aviso legal</a>
+          <a href="https://sanchezarranz.com/aviso-legal/" target="_blank" rel="noopener" class="text-[#030F27] underline">Aviso legal</a>
           {" · "}
-          <a href="https://sanchezarranz.com/politica-de-cookies/" target="_blank" rel="noopener" class="underline">Política de cookies</a>
+          <a href="https://sanchezarranz.com/politica-de-cookies/" target="_blank" rel="noopener" class="text-[#030F27] underline">Política de cookies</a>
         </p>
         <p class="mt-2">© 2026 Clínica Sánchez Arranz. Todos los derechos reservados.</p>
       </div>
     </footer>
+    )}
 
-    <!-- WA flotante -->
+    <!-- WA flotante fiel WP (.whatsapp-float): pill verde con icono + texto,
+         oculto hasta scroll>100 para no tapar contenido (fiel al original). -->
+    <style>
+      .whatsapp-float.is-visible {
+        opacity: 1;
+        visibility: visible;
+        transform: translateY(0);
+      }
+      .whatsapp-float svg {
+        width: 18px;
+        height: 18px;
+        fill: currentColor;
+        flex: none;
+      }
+    </style>
     <a
       href={copy.waPrefill}
       target="_blank"
       rel="noopener"
       aria-label="Hablar por WhatsApp"
-      class="fixed bottom-5 right-5 z-50 flex h-14 w-14 items-center justify-center rounded-full bg-[#25d366] shadow-[0_12px_30px_rgba(37,211,102,0.45)] transition hover:-translate-y-0.5"
+      class="whatsapp-float fixed bottom-[18px] right-4 z-[60] inline-flex translate-y-[14px] items-center gap-[10px] rounded-full bg-[#25D366] px-4 py-3 text-[0.92rem] font-bold text-white opacity-0 shadow-[0_14px_30px_rgba(37,211,102,0.28)] transition-all duration-200 invisible"
     >
-      <svg viewBox="0 0 32 32" class="h-7 w-7 fill-white" aria-hidden="true">
-        <path d="M16 3C9.4 3 4 8.4 4 15c0 2.4.7 4.6 1.9 6.5L4 29l7.7-1.8c1.8 1 3.9 1.6 6.1 1.6h.2c6.6 0 12-5.4 12-12S22.6 3 16 3zm0 21.8h-.2c-2 0-3.9-.5-5.5-1.5l-.4-.2-4.6 1.1 1.2-4.4-.3-.4c-1.1-1.7-1.7-3.7-1.7-5.7C4.5 8.9 10 4.5 16.2 4.5S27.5 9 27.5 15 22.6 24.8 16 24.8zm6.6-8.9c-.4-.2-2.2-1.1-2.5-1.2-.3-.1-.6-.2-.8.2-.2.4-.9 1.2-1.1 1.4-.2.2-.4.3-.8.1-.4-.2-1.6-.6-3-1.9-1.1-1-1.9-2.2-2.1-2.6-.2-.4 0-.6.2-.8l1.1-1.4c.4-.4.5-.7.8-.4l1.5 3.6c.1.3.2.6 0 .9l-1 1.2c-.3.3-.6.7-.3 1.2.4.5 1.6 2.1 3.4 3.2 2.1 1.4 2.6 1.1 3 .9l1.9-2.2c.4-.5.7-.4 1.2-.2l2.4 1.1c.4.2.6.3.7.4.1.2.1.7-.3 1.4z" />
+      <svg viewBox="0 0 24 24" class="h-[18px] w-[18px] flex-none fill-current" aria-hidden="true">
+        <path d="M20.52 3.48A11.82 11.82 0 0 0 12.07 0C5.5 0 .15 5.34.15 11.91c0 2.1.55 4.16 1.59 5.98L0 24l6.28-1.64a11.9 11.9 0 0 0 5.79 1.48h.01c6.57 0 11.92-5.35 11.92-11.92 0-3.18-1.24-6.18-3.48-8.44ZM12.08 21.8h-.01a9.87 9.87 0 0 1-5.03-1.37l-.36-.21-3.73.98 1-3.63-.23-.37a9.86 9.86 0 0 1-1.53-5.29c0-5.45 4.44-9.89 9.9-9.89 2.64 0 5.12 1.03 6.98 2.9a9.8 9.8 0 0 1 2.9 6.99c0 5.46-4.44 9.9-9.89 9.9Zm5.43-7.42c-.3-.15-1.78-.88-2.05-.98-.28-.1-.48-.15-.68.15-.2.3-.78.98-.95 1.18-.18.2-.35.23-.65.08-.3-.15-1.25-.46-2.38-1.46-.88-.78-1.47-1.73-1.65-2.03-.17-.3-.02-.46.13-.61.14-.14.3-.35.45-.53.15-.17.2-.3.3-.5.1-.2.05-.38-.03-.53-.08-.15-.68-1.63-.93-2.23-.24-.58-.49-.5-.68-.5h-.58c-.2 0-.53.08-.8.38-.28.3-1.05 1.03-1.05 2.5 0 1.48 1.08 2.9 1.23 3.1.15.2 2.12 3.24 5.14 4.54.72.31 1.28.5 1.72.64.72.23 1.38.2 1.9.12.58-.09 1.78-.73 2.03-1.43.25-.7.25-1.31.18-1.43-.08-.13-.28-.2-.58-.35Z" />
       </svg>
+      <span>WhatsApp</span>
     </a>
+    <script>
+      (function () {
+        const floatingWhatsapp = document.querySelector('.whatsapp-float');
+        if (!floatingWhatsapp) return;
+        const toggleWhatsapp = () => {
+          floatingWhatsapp.classList.toggle('is-visible', window.scrollY > 100);
+        };
+        toggleWhatsapp();
+        window.addEventListener('scroll', toggleWhatsapp, { passive: true });
+      })();
+    </script>
   </div>
 </LandingLayout>

@@ -29,8 +29,14 @@ export type ImplanteSection =
 export interface ImplanteFormConfig {
   submit: string;
   consent: string;
+  /** hijo SIEMPRE false en familia implantes (campo solo infantil). */
+  hijo: boolean;
   horario: boolean;
+  /** situacion SOLO agosto (form CF7 494). */
   situacion: boolean;
+  /** consulta SOLO lp a1-a4 (forms CF7 343/367/383/396). */
+  consulta: boolean;
+  /** documento SOLO agosto (form CF7 494). */
   documento: boolean;
 }
 
@@ -41,6 +47,10 @@ export interface ImplanteCopy {
   eyebrow: string;
   h1: string;
   heroSub: string;
+  /** Texto de la barra superior navy fina (fiel a .eyebrow-strip WP). */
+  oferta: string;
+  /** Placeholder del campo nombre (fiel a CF7 WP por slug). */
+  nombrePlaceholder: string;
   waPrefill: string;
   form: ImplanteFormConfig;
   consent: string;
@@ -71,29 +81,24 @@ export const SANCHEZ_IMPLANTES_COPY: Record<ImplanteVariant, ImplanteCopy> = {
     eyebrow: "Clínica Sánchez Arranz · Burgos",
     h1: "¿Cuánto tiempo más vas a seguir adaptando tu vida al estado de tus dientes?",
     heroSub: "Cuéntanos tu caso y descubre qué opciones tienes para recuperar dientes fijos.",
+    oferta: "Cuéntanos tu caso y descubre qué opciones tienes para recuperar dientes fijos.",
+    nombrePlaceholder: "Nombre completo",
     waPrefill: `${WA_BASE}Hola%2C%20os%20he%20visto%20y%20quiero%20contar%20mi%20caso%20sobre%20implantes.`,
     form: {
       submit: "QUIERO VISITAROS",
       consent:
         "Acepto la política de privacidad y quiero que se comuniquen conmigo para agendar una Revisión Gratuita en Clínica Dental Sanchez Arranz en Burgos.",
+      hijo: false,
       horario: true,
       situacion: true,
+      consulta: false,
       documento: true,
     },
     consent:
       "Acepto la política de privacidad y quiero que se comuniquen conmigo para agendar una Revisión Gratuita en Clínica Dental Sanchez Arranz en Burgos.",
     submit: "QUIERO VISITAROS",
     sections: [
-      {
-        kind: "offer",
-        title: "Déjanos tus datos y te llamamos",
-        items: [
-          "Cuéntanos un poco tu situación",
-          "Elige en qué horario te llamamos: Mañana, Mediodía o Tarde",
-          "Nuestro equipo se pondrá en contacto contigo para conocer tu situación",
-        ],
-        cta: "QUIERO CONTAR MI CASO",
-      },
+      // Fiel post 495: sin tarjeta oferta — tras el form hero va directo el checklist.
       {
         kind: "acid",
         title: "Puede que ya te hayas acostumbrado.",
@@ -151,8 +156,10 @@ export const SANCHEZ_IMPLANTES_COPY: Record<ImplanteVariant, ImplanteCopy> = {
     h1: "Perder un diente no duele... pero el problema no se detiene.",
     heroSub:
       "Cada mes que pasa sin reponerlo, se pierde más hueso y los dientes vecinos se mueven. Cuanto antes lo revisemos, más sencilla (y económica) es la solución.",
+    oferta: "¿Te falta una pieza dental? No dejes que el problema crezca en silencio.",
+    nombrePlaceholder: "Nombre completo",
     waPrefill: `${WA_BASE}Hola%2C%20os%20he%20visto%20y%20quiero%20una%20valoraci%C3%B3n%20sobre%20una%20pieza%20dental%20que%20me%20falta.`,
-    form: { submit: "PEDIR MI VALORACIÓN GRATUITA", consent: CONSENT_VISITA, horario: true, situacion: false, documento: false },
+    form: { submit: "PEDIR MI VALORACIÓN GRATUITA", consent: CONSENT_VISITA, hijo: false, horario: true, situacion: false, consulta: true, documento: false },
     consent: CONSENT_VISITA,
     submit: "PEDIR MI VALORACIÓN GRATUITA",
     sections: [
@@ -223,8 +230,10 @@ export const SANCHEZ_IMPLANTES_COPY: Record<ImplanteVariant, ImplanteCopy> = {
     h1: "No estarás solo en este proceso",
     heroSub:
       "Ya sea que hayas perdido un diente por fractura, caries o cualquier otra causa, en Clínica Sánchez Arranz te acompañamos con tecnología de última generación y un equipo altamente cualificado desde la primera visita hasta el resultado final.",
+    oferta: "Un equipo especialista que te acompaña en cada paso.",
+    nombrePlaceholder: "Nombre completo",
     waPrefill: `${WA_BASE}Hola%2C%20os%20he%20visto%20y%20me%20gustar%C3%ADa%20pedir%20una%20visita%20para%20volver%20a%20sonre%C3%ADr%20con%20seguridad.`,
-    form: { submit: "PEDIR MI VALORACIÓN GRATUITA", consent: CONSENT_VISITA, horario: true, situacion: false, documento: false },
+    form: { submit: "PEDIR MI VALORACIÓN GRATUITA", consent: CONSENT_VISITA, hijo: false, horario: true, situacion: false, consulta: true, documento: false },
     consent: CONSENT_VISITA,
     submit: "PEDIR MI VALORACIÓN GRATUITA",
     sections: [
@@ -289,8 +298,10 @@ export const SANCHEZ_IMPLANTES_COPY: Record<ImplanteVariant, ImplanteCopy> = {
     h1: "Recupera tu sonrisa sin meses de espera",
     heroSub:
       "Gracias a la tecnología de última generación, en Clínica Sánchez Arranz colocamos implantes dentales en un solo día, con resultados naturales, acompañamiento durante todo el proceso y financiación personalizada.",
+    oferta: "Implantes dentales en un solo día, con opciones de pago a tu medida.",
+    nombrePlaceholder: "Nombre y apellido",
     waPrefill: `${WA_BASE}Hola%2C%20os%20he%20visto%20y%20quiero%20una%20consulta%20sobre%20implantes%20en%20un%20solo%20d%C3%ADa.`,
-    form: { submit: "RESERVAR MI VISITA GRATUITA", consent: CONSENT_VISITA, horario: true, situacion: false, documento: false },
+    form: { submit: "RESERVAR MI VISITA GRATUITA", consent: CONSENT_VISITA, hijo: false, horario: true, situacion: false, consulta: true, documento: false },
     consent: CONSENT_VISITA,
     submit: "RESERVAR MI VISITA GRATUITA",
     sections: [
@@ -357,8 +368,10 @@ export const SANCHEZ_IMPLANTES_COPY: Record<ImplanteVariant, ImplanteCopy> = {
     h1: "“Quiero ayudarte a recuperar tu sonrisa” — Dra. Olga Sánchez Arranz",
     heroSub:
       "Ya sea que hayas perdido un diente por fractura, caries o cualquier otra causa, en Clínica Sánchez Arranz te acompañamos, con tecnología de última generación y un equipo altamente cualificado, desde la primera visita hasta el resultado final.",
+    oferta: "Un equipo especialista que te acompaña en cada paso.",
+    nombrePlaceholder: "Nombre y apellido",
     waPrefill: `${WA_BASE}Hola%2C%20os%20he%20visto%20y%20quiero%20hablar%20con%20la%20cl%C3%ADnica%20sobre%20mi%20caso.`,
-    form: { submit: "AGENDA TU VISITA", consent: CONSENT_VISITA, horario: true, situacion: false, documento: false },
+    form: { submit: "AGENDA TU VISITA", consent: CONSENT_VISITA, hijo: false, horario: true, situacion: false, consulta: true, documento: false },
     consent: CONSENT_VISITA,
     submit: "AGENDA TU VISITA",
     sections: [

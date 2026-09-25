@@ -73,14 +73,24 @@ describe("PR2 content map: 5 variants familia implantes", () => {
     expect(SANCHEZ_IMPLANTES_COPY.agosto.h1).toMatch(/adaptando tu vida/);
   });
 
-  it("cada variant trae secciones no vacias con copy fiel (oferta + cierre)", () => {
+  it("cada variant trae secciones no vacias con copy fiel (oferta solo a1-a4, cierre en todas)", () => {
     for (const v of expected) {
       const c = SANCHEZ_IMPLANTES_COPY[v];
       expect(c.sections.length).toBeGreaterThanOrEqual(4);
       const kinds = c.sections.map((s) => s.kind);
-      expect(kinds).toContain("offer");
       expect(kinds).toContain("closing");
     }
+    // a1-a4 conservan la tarjeta oferta; agosto (post 495) va del form hero al checklist sin oferta
+    for (const v of ["a1", "a2", "a3", "a4"] as const) {
+      expect(SANCHEZ_IMPLANTES_COPY[v].sections.map((s) => s.kind)).toContain("offer");
+    }
+    expect(SANCHEZ_IMPLANTES_COPY.agosto.sections.map((s) => s.kind)).not.toContain("offer");
+    expect(SANCHEZ_IMPLANTES_COPY.agosto.sections.map((s) => s.kind)).toEqual([
+      "acid",
+      "numbered",
+      "soft",
+      "closing",
+    ]);
   });
 
   it("consent WP por familia (agosto revision gratuita / lp reserva visita)", () => {
@@ -139,12 +149,76 @@ describe("PR2 layout + paginas finas (contrato archivo)", () => {
   });
 });
 
+describe("PR2 layout fiel WP: barra oferta + form dashed primero + H1 despues", () => {
+  it("content map trae oferta + placeholder de nombre por slug (fiel CF7)", () => {
+    expect(SANCHEZ_IMPLANTES_COPY.agosto.oferta.length).toBeGreaterThan(10);
+    expect(SANCHEZ_IMPLANTES_COPY.a1.oferta).toMatch(/No dejes que el problema crezca/);
+    expect(SANCHEZ_IMPLANTES_COPY.a2.oferta).toMatch(/acompaña en cada paso/);
+    expect(SANCHEZ_IMPLANTES_COPY.a3.oferta).toMatch(/un solo día/);
+    expect(SANCHEZ_IMPLANTES_COPY.a4.oferta).toMatch(/acompaña en cada paso/);
+    expect(SANCHEZ_IMPLANTES_COPY.agosto.nombrePlaceholder).toBe("Nombre completo");
+    expect(SANCHEZ_IMPLANTES_COPY.a1.nombrePlaceholder).toBe("Nombre completo");
+    expect(SANCHEZ_IMPLANTES_COPY.a2.nombrePlaceholder).toBe("Nombre completo");
+    expect(SANCHEZ_IMPLANTES_COPY.a3.nombrePlaceholder).toBe("Nombre y apellido");
+    expect(SANCHEZ_IMPLANTES_COPY.a4.nombrePlaceholder).toBe("Nombre y apellido");
+  });
+
+  it("el layout renderiza oferta + header centrado + form dashed ANTES del H1 (a1-a4); agosto hero fiel post 495", () => {
+    const layout = read("src/layouts/ImplantesSanchezLayout.astro");
+    for (const needle of [
+      "copy.oferta",
+      "C/ Progreso, 10",
+      "border-dashed",
+      "copy.nombrePlaceholder",
+      "¿A qué número te llamamos?",
+      "Correo electrónico",
+      "navySubmit",
+    ]) {
+      expect(layout).toContain(needle);
+    }
+    // agosto fiel post 495: rama isAgosto con H1 + heroSub + formulario juntos en sección azul,
+    // sin topbar de oferta ni header de clínica
+    expect(layout).toMatch(/isAgosto \? \(/);
+    expect(layout).toMatch(/sin topbar ni header/);
+    const agostoBranch = layout.slice(layout.indexOf("isAgosto ? ("));
+    expect(agostoBranch).toMatch(/copy\.h1/);
+    expect(agostoBranch).toMatch(/copy\.heroSub/);
+    expect(agostoBranch).toMatch(/id="formulario"/);
+    // CTAs agosto azules WP (#00a3ff), cierre en sección blanca y footer contacto + legal navy
+    expect(layout).toMatch(/00a3ff/);
+    expect(layout).toMatch(/bg-\[#082e4f\]/);
+    // a1-a4 intactos: header con form ANTES de la sección del H1
+    const legacyHeader = layout.indexOf("<header");
+    const h1Section = layout.indexOf("DESPUÉS del form");
+    expect(legacyHeader).toBeGreaterThan(-1);
+    expect(h1Section).toBeGreaterThan(legacyHeader);
+  });
+
+  it("el form soporta placeholders exactos + boton navy (jornada intacta por defecto)", () => {
+    const form = read("src/components/FormLeadSanchez.astro");
+    for (const needle of [
+      "nombrePlaceholder",
+      "telefonoPlaceholder",
+      "emailPlaceholder",
+      "navySubmit",
+      "bg-[#030F27]",
+    ]) {
+      expect(form).toContain(needle);
+    }
+    // defaults jornada intactos
+    expect(form).toMatch(/nombrePlaceholder = "Tu nombre"/);
+    expect(form).toMatch(/telefonoPlaceholder = "Tu teléfono"/);
+    expect(form).toMatch(/navySubmit = false/);
+  });
+});
+
 describe("PR2 form por familia: campos agosto + redirect TKP", () => {
-  it("FormLeadSanchez soporta horario/situacion/documento + slug (agosto) sin romper jornada", () => {
+  it("FormLeadSanchez soporta horario/situacion/consulta/documento + slug (agosto) sin romper jornada", () => {
     const form = read("src/components/FormLeadSanchez.astro");
     for (const needle of [
       'name="horario"',
       'name="situacion"',
+      'name="consulta"',
       'name="documento"',
       "data-slug",
       'fields',
@@ -158,5 +232,84 @@ describe("PR2 form por familia: campos agosto + redirect TKP", () => {
     expect(form).toMatch(/name="email"/);
     expect(form).toMatch(/name="consent"/);
     expect(form).toMatch(/buildLeadPayload/);
+    // consulta viaja al backend (payload incluye consulta)
+    expect(form).toMatch(/consulta/);
+  });
+
+  it("mapa campo-por-slug fiel a CF7 WP: hijo solo infantil, situacion+documento solo agosto, consulta solo a1-a4", () => {
+    const { SANCHEZ_IMPLANTES_COPY: copy } = { SANCHEZ_IMPLANTES_COPY };
+    // agosto (form CF7 494): situacion + documento, sin consulta, sin hijo
+    expect(copy.agosto.form).toMatchObject({
+      hijo: false,
+      horario: true,
+      situacion: true,
+      consulta: false,
+      documento: true,
+    });
+    // a1-a4 (forms CF7 343/367/383/396): horario + consulta, sin situacion/documento/hijo
+    for (const v of ["a1", "a2", "a3", "a4"] as const) {
+      expect(copy[v].form, `variant ${v}`).toMatchObject({
+        hijo: false,
+        horario: true,
+        situacion: false,
+        consulta: true,
+        documento: false,
+      });
+    }
+    // el layout propaga el mapa completo al form (hijo apagado en implantes)
+    const layout = read("src/layouts/ImplantesSanchezLayout.astro");
+    expect(layout).toMatch(/hijo: copy\.form\.hijo/);
+    expect(layout).toMatch(/consulta: copy\.form\.consulta/);
+  });
+});
+
+describe("PR2 forms repetidos: conteo de instancias por slug (fiel CF7 WP)", () => {
+  it("layout implantes: 7 usos FormLeadSanchez (o1 y o2 en 2 ramas exclusivas + o3-o5) e instanceIds únicos", () => {
+    const layout = read("src/layouts/ImplantesSanchezLayout.astro");
+    const usages = layout.match(/<FormLeadSanchez/g) ?? [];
+    // o1 vive en 2 ramas mutuamente exclusivas (hero agosto post 495 vs header a1-a4) y o2
+    // también (card unificada a3 vs form separado resto); en runtime cada variant renderiza
+    // o1 y o2 una sola vez: agosto 1 instancia total, a1-a4 5 (o1-o5)
+    expect(usages.length).toBe(7);
+    for (const n of ["o1", "o2", "o3", "o4", "o5"]) {
+      expect(layout).toContain(`impl-\${variant}-${n}`);
+    }
+    // o2-o5 solo fuera de agosto (agosto WP form 494 = 1 sola instancia)
+    expect(layout).toMatch(/showRepeats/);
+    expect(layout).toMatch(/!isAgosto/);
+    const gated = layout.match(/showRepeats && \(/g) ?? [];
+    expect(gated.length).toBeGreaterThanOrEqual(4);
+  });
+
+  it("las instancias comparten props (mismo slug, submit, placeholders, POST /api/lead)", () => {
+    const layout = read("src/layouts/ImplantesSanchezLayout.astro");
+    expect(layout.match(/slug=\{copy\.slug\}/g)?.length).toBe(7);
+    expect(layout.match(/submitLabel=\{copy\.form\.submit\}/g)?.length).toBe(7);
+    expect(layout.match(/nombrePlaceholder=\{copy\.nombrePlaceholder\}/g)?.length).toBe(7);
+    expect(layout.match(/¿A qué número te llamamos\?/g)?.length).toBe(7);
+    const form = read("src/components/FormLeadSanchez.astro");
+    expect(form).toMatch(/action="\/api\/lead"/);
+    expect(form).toMatch(/data-slug/);
+    expect(form).toMatch(/fid = \(base/);
+  });
+
+  it("o2 tras offer, o3 tras problem, o4 tras reviews/pre-doctora, o5 en closing", () => {
+    const layout = read("src/layouts/ImplantesSanchezLayout.astro");
+    expect(layout.indexOf("impl-${variant}-o2")).toBeGreaterThan(layout.indexOf('offer && offer.kind'));
+    expect(layout.indexOf("impl-${variant}-o2")).toBeLessThan(layout.indexOf('side && side.kind'));
+    expect(layout.indexOf("impl-${variant}-o3")).toBeGreaterThan(layout.indexOf('s.kind === "problem"'));
+    expect(layout.indexOf("impl-${variant}-o4")).toBeGreaterThan(layout.indexOf('s.kind === "reviews"'));
+    expect(layout.indexOf("impl-${variant}-o5")).toBeGreaterThan(layout.indexOf('s.kind === "closing"'));
+    expect(layout.indexOf("impl-${variant}-o4")).toBeLessThan(layout.indexOf('s.kind === "doctor"'));
+  });
+
+  it("vuelta-cole: 3 instancias (fiel CF7 f68 x3) y jornada: 2 (f68+f12)", () => {
+    const vuelta = read("src/pages/vuelta-cole.astro");
+    expect(vuelta.match(/<FormLeadSanchez/g)?.length).toBe(3);
+    expect(vuelta).toContain('instanceId="f68"');
+    expect(vuelta).toContain('instanceId="f12"');
+    expect(vuelta).toContain('instanceId="f13"');
+    const jornada = read("src/pages/jornada-infantil.astro");
+    expect(jornada.match(/<FormLeadSanchez/g)?.length).toBe(2);
   });
 });

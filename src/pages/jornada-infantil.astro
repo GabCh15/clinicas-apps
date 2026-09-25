@@ -12,12 +12,20 @@ const WA_LINK =
   "https://wa.me/34683265008?text=Hola%2C%20quiero%20agendar%20una%20visita%20para%20mi%20hijo%20en%20la%20Jornada%20Infantil";
 
 const SYMPTOMS = [
-  { icon: "/img/sanchez-arranz/1f9b6.svg", alt: "Postura", text: "Mala postura, espalda encorvada" },
-  { icon: "/img/sanchez-arranz/1f634.svg", alt: "Sueño", text: "Ronquidos o boca abierta al dormir" },
-  { icon: "/img/sanchez-arranz/1f62e-200d-1f4a8.svg", alt: "Cansancio", text: "Cansancio aunque haya dormido sus horas" },
-  { icon: "/img/sanchez-arranz/1f4f7.svg", alt: "Habla", text: "Habla nasal, voz diferente" },
-  { icon: "/img/sanchez-arranz/1f4da.svg", alt: "Concentración", text: "Le cuesta concentrarse o rinde menos en el cole" },
-  { icon: "/img/sanchez-arranz/1f9b7.svg", alt: "Dientes", text: "Dientes que empiezan a salir torcidos" },
+  // Emojis fieles al export WP (symptom-icon).
+  { icon: "🦶", alt: "Postura", text: "Mala postura, espalda encorvada" },
+  { icon: "😴", alt: "Sueño", text: "Ronquidos o boca abierta al dormir" },
+  { icon: "😮‍💨", alt: "Cansancio", text: "Cansancio aunque haya dormido sus horas" },
+  { icon: "🗣️", alt: "Habla", text: "Habla nasal, voz diferente" },
+  { icon: "📚", alt: "Concentración", text: "Le cuesta concentrarse o rinde menos en el cole" },
+  { icon: "🦷", alt: "Dientes", text: "Dientes que empiezan a salir torcidos" },
+];
+
+const INCLUYE = [
+  { icon: "🦷", text: "Valoración odontopediatra" },
+  { icon: "📏", text: "Análisis postural" },
+  { icon: "👣", text: "Análisis de marcha" },
+  { icon: "📷", text: "Radiografía" },
 ];
 
 const FAQS = [
@@ -124,83 +132,98 @@ const FAQS = [
       </div>
     </section>
 
-    <!-- 4. SÍNTOMAS 6 cards -->
-    <section class="bg-white px-6 py-14">
+    <!-- 4. SÍNTOMAS 6 cards + caja CTA (fiel export WP) -->
+    <section class="bg-[#f4f8fa] px-6 py-14">
       <div class="mx-auto max-w-[1160px]">
-        <h2 class="max-w-[780px] text-3xl font-extrabold tracking-tight md:text-5xl">
-          ¿Lo reconoces? Hay síntomas que ves cada día y nunca imaginas que están conectados
+        <p class="text-sm font-bold uppercase tracking-[0.18em] text-[#5e9fbe]">¿Lo reconoces?</p>
+        <h2 class="mt-2 max-w-[780px] text-3xl font-extrabold tracking-tight md:text-5xl">
+          Hay síntomas que ves cada día y nunca imaginas que están conectados
         </h2>
         <p class="mt-4 max-w-[700px] text-lg leading-relaxed text-[#406579]">
           Muchos padres y madres los normalizan porque parecen cosas sin relación. No lo son.
         </p>
         <div class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {SYMPTOMS.map((s) => (
-            <article class="rounded-3xl bg-[#eaf6f9] p-6">
-              <img src={s.icon} alt={s.alt} class="h-10 w-10" loading="lazy" />
-              <p class="mt-3 font-bold text-[#1a4a5e]">{s.text}</p>
+            <article class="flex items-start gap-4 rounded-[20px] border-l-4 border-[#8cc3d9] bg-white p-6 shadow-[0_2px_12px_rgba(0,0,0,0.06)]">
+              <span aria-hidden="true" class="text-3xl leading-none">{s.icon}</span>
+              <p class="font-bold text-[#1a4a5e]">{s.text}</p>
             </article>
           ))}
         </div>
-        <div class="mt-6 max-w-[820px] space-y-3 text-[1.08rem] leading-[1.72] text-[#406579]">
-          <p>Parecen cosas sin relación. <strong class="text-[#1a4a5e]">No lo son.</strong></p>
-          <p>La raíz puede estar en <strong class="text-[#1a4a5e]">cómo respira</strong>.</p>
-        </div>
-        <div class="mt-6">
+        <div class="mt-12 flex flex-wrap items-center justify-between gap-6 rounded-[20px] bg-gradient-to-br from-[#1a4a5e] to-[#5e9fbe] p-8 md:p-12">
+          <p class="max-w-[560px] text-lg font-semibold leading-relaxed text-white">
+            Parecen cosas sin relación. <em class="text-[#f5c800] not-italic font-extrabold">No lo son.</em>
+            <br />La raíz puede estar en <strong>cómo respira</strong>.
+          </p>
           <a
             href="#registro"
-            class="inline-flex w-full items-center justify-center rounded-full bg-[#f5c800] px-6 py-[18px] text-base font-extrabold text-[#1a4a5e] shadow-[0_16px_36px_rgba(245,200,0,0.4)] transition hover:-translate-y-0.5 hover:bg-[#f1c800] md:w-auto md:min-w-[300px]"
+            class="inline-flex items-center justify-center rounded-full bg-[#f5c800] px-6 py-[18px] text-base font-extrabold text-[#1a4a5e] shadow-[0_16px_36px_rgba(245,200,0,0.4)] transition hover:-translate-y-0.5 hover:bg-[#f1c800]"
           >
             Quiero agendar una visita para mi hijo
           </a>
         </div>
-        <p class="mt-3 text-sm text-[#406579]">Sin coste, sin esperas</p>
       </div>
     </section>
 
-    <!-- 5. CÓMO FUNCIONA 3 pasos + incluye -->
+    <!-- 5. CÓMO FUNCIONA: párrafo + 3 pasos + caja celeste incluye (fiel export WP) -->
+    <section class="bg-white px-6 py-14">
+      <div class="mx-auto grid max-w-[1160px] items-center gap-10 lg:grid-cols-2 lg:gap-20">
+        <div>
+          <p class="text-sm font-bold uppercase tracking-[0.18em] text-[#5e9fbe]">Sin coste, sin esperas</p>
+          <h2 class="mt-2 max-w-[780px] text-3xl font-extrabold tracking-tight md:text-5xl">
+            ¿Cómo funciona la jornada?
+          </h2>
+          <p class="mt-4 max-w-[820px] text-[1.08rem] leading-[1.72] text-[#406579]">
+            En una sola visita, nuestro equipo especializado evalúa el desarrollo facial y la
+            respiración de tu hijo. Lo que en un niño se ajusta en meses, en un adulto puede tomar
+            años — o nunca corregirse del todo.
+          </p>
+          <ol class="mt-8 space-y-6">
+            <li class="flex items-start gap-4">
+              <span aria-hidden="true" class="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-[#8cc3d9] text-[0.95rem] font-bold text-white">1</span>
+              <div>
+                <p class="font-extrabold text-[#1a4a5e]">Reserva tu plaza</p>
+                <p class="mt-1 text-[#406579]">Rellena el formulario — es rápido y gratuito. Te confirmamos fecha y hora.</p>
+              </div>
+            </li>
+            <li class="flex items-start gap-4">
+              <span aria-hidden="true" class="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-[#8cc3d9] text-[0.95rem] font-bold text-white">2</span>
+              <div>
+                <p class="font-extrabold text-[#1a4a5e]">Revisión completa</p>
+                <p class="mt-1 text-[#406579]">Valoración de odontopediatra, derivación al ortodoncista según el caso, análisis de marcha y radiografía.</p>
+              </div>
+            </li>
+            <li class="flex items-start gap-4">
+              <span aria-hidden="true" class="flex h-10 w-10 flex-none items-center justify-center rounded-full bg-[#8cc3d9] text-[0.95rem] font-bold text-white">3</span>
+              <div>
+                <p class="font-extrabold text-[#1a4a5e]">Informe personalizado</p>
+                <p class="mt-1 text-[#406579]">Te explicamos qué detectamos y qué pasos —si hacen falta— se pueden dar.</p>
+              </div>
+            </li>
+          </ol>
+        </div>
+        <aside class="rounded-[20px] bg-[#8cc3d9] p-8 text-white md:p-10">
+          <p class="inline-block rounded-full bg-white/25 px-3 py-1 text-xs font-extrabold uppercase tracking-[0.14em]">✓ Sin coste</p>
+          <h3 class="mt-3 text-2xl font-extrabold tracking-tight">Incluye (sin coste):</h3>
+          <p class="mt-2 text-white/90">Todo lo que necesitas para saber cómo está creciendo tu hijo.</p>
+          <ul class="mt-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2">
+            {INCLUYE.map((inc) => (
+              <li class="flex items-center gap-3 rounded-2xl bg-white/15 px-4 py-3 font-bold">
+                <span aria-hidden="true" class="text-2xl leading-none">{inc.icon}</span>
+                <span>{inc.text}</span>
+              </li>
+            ))}
+          </ul>
+        </aside>
+      </div>
+    </section>
+
+    <!-- 6. VENTANA de oportunidad (fiel export WP: eyebrow + H2 + 3 párrafos + 4 stats) -->
     <section class="bg-[#eaf6f9] px-6 py-14">
       <div class="mx-auto max-w-[1160px]">
-        <h2 class="max-w-[780px] text-3xl font-extrabold tracking-tight md:text-5xl">
-          ¿Cómo funciona la jornada?
-        </h2>
-        <p class="mt-4 max-w-[820px] text-[1.08rem] leading-[1.72] text-[#406579]">
-          En una sola visita, nuestro equipo especializado evalúa el desarrollo facial y la
-          respiración de tu hijo. Lo que en un niño se ajusta en meses, en un adulto puede tomar
-          años — o nunca corregirse del todo.
-        </p>
-        <ol class="mt-8 grid gap-4 md:grid-cols-3">
-          <li class="rounded-3xl bg-white p-6">
-            <p class="text-3xl font-extrabold text-[#1a4a5e]">1</p>
-            <p class="mt-2 font-extrabold text-[#1a4a5e]">Reserva tu plaza</p>
-            <p class="mt-2 text-[#406579]">Rellena el formulario — es rápido y gratuito. Te confirmamos fecha y hora.</p>
-          </li>
-          <li class="rounded-3xl bg-white p-6">
-            <p class="text-3xl font-extrabold text-[#1a4a5e]">2</p>
-            <p class="mt-2 font-extrabold text-[#1a4a5e]">Revisión completa</p>
-            <p class="mt-2 text-[#406579]">Valoración de odontopediatra, derivación al ortodoncista según el caso, análisis de marcha y radiografía.</p>
-          </li>
-          <li class="rounded-3xl bg-white p-6">
-            <p class="text-3xl font-extrabold text-[#1a4a5e]">3</p>
-            <p class="mt-2 font-extrabold text-[#1a4a5e]">Informe personalizado</p>
-            <p class="mt-2 text-[#406579]">Te explicamos qué detectamos y qué pasos —si hacen falta— se pueden dar.</p>
-          </li>
-        </ol>
-        <p class="mt-8 font-extrabold text-[#1a4a5e]">✓ Sin coste — Incluye (sin coste):</p>
-        <p class="mt-2 text-[#406579]">Todo lo que necesitas para saber cómo está creciendo tu hijo.</p>
-        <ul class="mt-4 grid gap-3 sm:grid-cols-2">
-          <li class="rounded-2xl bg-white px-5 py-4 font-bold text-[#1a4a5e]">Valoración odontopediatra</li>
-          <li class="rounded-2xl bg-white px-5 py-4 font-bold text-[#1a4a5e]">Análisis postural</li>
-          <li class="rounded-2xl bg-white px-5 py-4 font-bold text-[#1a4a5e]">Análisis de marcha</li>
-          <li class="rounded-2xl bg-white px-5 py-4 font-bold text-[#1a4a5e]">Radiografía</li>
-        </ul>
-      </div>
-    </section>
-
-    <!-- 6. VENTANA de oportunidad -->
-    <section class="bg-white px-6 py-14">
-      <div class="mx-auto max-w-[1160px]">
-        <h2 class="max-w-[780px] text-3xl font-extrabold tracking-tight md:text-5xl">
-          La ventana de oportunidad — Lo que detectamos hoy puede evitar años de tratamiento mañana
+        <p class="text-sm font-bold uppercase tracking-[0.18em] text-[#5e9fbe]">La ventana de oportunidad</p>
+        <h2 class="mt-2 max-w-[780px] text-3xl font-extrabold tracking-tight md:text-5xl">
+          Lo que detectamos hoy puede evitar años de tratamiento mañana
         </h2>
         <div class="mt-6 max-w-[820px] space-y-3 text-[1.08rem] leading-[1.72] text-[#406579]">
           <p>Durante la infancia, los huesos están en formación. Los cambios son más rápidos, más naturales y menos invasivos.</p>
@@ -208,21 +231,21 @@ const FAQS = [
           <p>Detectarlo a tiempo marca la diferencia entre meses de seguimiento o años de ortodoncia compleja.</p>
         </div>
         <dl class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <div class="rounded-3xl bg-[#eaf6f9] p-6 text-center">
-            <dt class="order-2 mt-2 block text-sm text-[#406579]">años: la franja de mayor impacto del desarrollo facial</dt>
+          <div class="rounded-[20px] bg-white p-6 text-center shadow-[0_2px_12px_rgba(0,0,0,0.06)]">
             <dd class="text-4xl font-extrabold text-[#1a4a5e]">5–13</dd>
+            <dt class="mt-2 block text-sm text-[#406579]">años: la franja de mayor impacto del desarrollo facial</dt>
           </div>
-          <div class="rounded-3xl bg-[#eaf6f9] p-6 text-center">
-            <dt class="mt-2 block text-sm text-[#406579]">coste de la revisión completa</dt>
+          <div class="rounded-[20px] bg-white p-6 text-center shadow-[0_2px_12px_rgba(0,0,0,0.06)]">
             <dd class="text-4xl font-extrabold text-[#1a4a5e]">0€</dd>
+            <dt class="mt-2 block text-sm text-[#406579]">coste de la revisión completa</dt>
           </div>
-          <div class="rounded-3xl bg-[#eaf6f9] p-6 text-center">
-            <dt class="mt-2 block text-sm text-[#406579]">valoraciones incluidas en una sola visita</dt>
+          <div class="rounded-[20px] bg-white p-6 text-center shadow-[0_2px_12px_rgba(0,0,0,0.06)]">
             <dd class="text-4xl font-extrabold text-[#1a4a5e]">5</dd>
+            <dt class="mt-2 block text-sm text-[#406579]">valoraciones incluidas en una sola visita</dt>
           </div>
-          <div class="rounded-3xl bg-[#eaf6f9] p-6 text-center">
-            <dt class="mt-2 block text-sm text-[#406579]">lo que puede tardar en ajustarse ahora vs. años en la adultez</dt>
+          <div class="rounded-[20px] bg-white p-6 text-center shadow-[0_2px_12px_rgba(0,0,0,0.06)]">
             <dd class="text-4xl font-extrabold text-[#1a4a5e]">1 mes</dd>
+            <dt class="mt-2 block text-sm text-[#406579]">lo que puede tardar en ajustarse ahora vs. años en la adultez</dt>
           </div>
         </dl>
       </div>

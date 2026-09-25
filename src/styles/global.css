@@ -1,3 +1,33 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+/* Tema oscuro del form Sanchez sobre secciones navy (o3 "Lo que le ocurre").
+   Solo visual: los inputs/botón Tailwind del componente se sobrescriben aquí. */
+.sanchez-dark input:not([type="checkbox"]):not([type="radio"]),
+.sanchez-dark textarea {
+  background: rgba(255, 255, 255, 0.08);
+  border-color: rgba(255, 255, 255, 0.28);
+  color: #fff;
+}
+.sanchez-dark input::placeholder,
+.sanchez-dark textarea::placeholder {
+  color: rgba(255, 255, 255, 0.55);
+}
+.sanchez-dark button[type="submit"] {
+  background: #fff;
+  color: #030f27;
+  box-shadow: 0 14px 28px rgba(0, 0, 0, 0.25);
+}
+.sanchez-dark legend,
+.sanchez-dark p,
+.sanchez-dark span {
+  color: rgba(255, 255, 255, 0.92);
+}
+.sanchez-dark label {
+  color: rgba(255, 255, 255, 0.92);
+}
+/* Píldoras de radio: fondo blanco → texto navy (no heredan el blanco). */
+.sanchez-dark label:has(input[type="radio"]) {
+  color: #030f27;
+}

@@ -17,29 +17,55 @@ interface Props {
   slug?: string;
   /** Texto de privacidad propio de la familia (WP). Si se omite, usa el de jornada. */
   consentText?: string;
+   /**
+    * Campos por familia (fiel a los forms CF7 WP en _migrar/sanchez1 + sanchez2).
+    * - `hijo`: input "Nombre y edad de tu hijo" (SOLO infantil: jornada/vuelta-cole).
+    *   Por defecto true (jornada intacta); la familia implantes lo pasa en false.
+    * - `horario`: radios Mañana/Mediodía/Tarde (implantes + a1-a4).
+    * - `situacion`: textarea libre (SOLO implantes/agosto, form 494).
+    * - `consulta`: textarea libre (SOLO lp a1-a4, forms 343/367/383/396).
+    * - `documento`: radios DNI/NIE/Otro (SOLO implantes/agosto, form 494).
+    */
+   fields?: { hijo?: boolean; horario?: boolean; situacion?: boolean; consulta?: boolean; documento?: boolean };
   /**
-   * Campos extra por familia (lote implantes, agosto extendido).
-   * - `horario`: radios Mañana/Mediodía/Tarde (LP a1-a4 + agosto).
-   * - `situacion`: textarea libre (solo agosto).
-   * - `documento`: radios DNI/NIE/Otro (solo agosto).
-   * Por defecto todo apagado (jornada intacta).
+   * Placeholders fieles al CF7 WP por slug (familia implantes).
+   * Por defecto los de jornada (intactos).
    */
-  fields?: { horario?: boolean; situacion?: boolean; documento?: boolean };
+  nombrePlaceholder?: string;
+  telefonoPlaceholder?: string;
+  emailPlaceholder?: string;
+  consultaPlaceholder?: string;
+  /**
+   * Tema implantes (fiel WP lp/ Touch): inputs radius 14, radios en línea,
+   * botón NAVY pill con texto blanco. Por defecto false (jornada intacta).
+   */
+  navySubmit?: boolean;
+  /**
+   * Tema oscuro para instancias sobre sección navy (ej. o3 "Lo que le ocurre").
+   * Inputs translúcidos + botón blanco. Solo visual; lógica intacta.
+   */
+  dark?: boolean;
 }
-const { clinic, submitLabel = "QUIERO QUE ME LLAMEN…", instanceId = "a", variant = "medio", slug, consentText, fields } = Astro.props;
+const { clinic, submitLabel = "QUIERO QUE ME LLAMEN…", instanceId = "a", variant = "medio", slug, consentText, fields, nombrePlaceholder = "Tu nombre", telefonoPlaceholder = "Tu teléfono", emailPlaceholder = "Tu email", consultaPlaceholder = "Cuéntanos brevemente: si tienes dolor, te faltan dientes...", navySubmit = false, dark = false } = Astro.props;
+const showHijo = fields?.hijo ?? true;
 const fid = (base: string) => `${base}-${instanceId}`;
 const isSuperior = variant === "superior";
-const inputCls =
-  "w-full rounded-2xl border border-[#1a4a5e]/15 bg-white px-4 py-3 text-[#1a4a5e] placeholder:text-[#7a7a7a] focus:outline-none";
-const btnCls =
-  "block w-full rounded-full bg-[#f5c800] px-6 py-4 text-center text-[0.95rem] font-extrabold uppercase tracking-wide text-[#1a4a5e] shadow-[0_16px_36px_rgba(245,200,0,0.4)] transition hover:-translate-y-0.5 hover:bg-[#f1c800]";
+const inputCls = navySubmit
+  ? "w-full rounded-[14px] border border-[#030F27]/15 bg-white px-4 py-3 text-[#030F27] placeholder:text-[#7a7a7a] focus:outline-none"
+  : "w-full rounded-2xl border border-[#1a4a5e]/15 bg-white px-4 py-3 text-[#1a4a5e] placeholder:text-[#7a7a7a] focus:outline-none";
+const btnCls = navySubmit
+  ? "block w-full rounded-full bg-[#030F27] px-6 py-4 text-center text-[0.95rem] font-bold uppercase tracking-wide text-white shadow-[0_14px_28px_rgba(3,15,39,0.22)] transition hover:-translate-y-0.5 hover:opacity-95"
+  : "block w-full rounded-full bg-[#f5c800] px-6 py-4 text-center text-[0.95rem] font-extrabold uppercase tracking-wide text-[#1a4a5e] shadow-[0_16px_36px_rgba(245,200,0,0.4)] transition hover:-translate-y-0.5 hover:bg-[#f1c800]";
+const radioCls = navySubmit
+  ? "flex cursor-pointer items-center gap-2 rounded-[14px] border border-[#030F27]/15 bg-white px-4 py-2.5 text-sm font-medium text-[#030F27]"
+  : "flex cursor-pointer items-center gap-2 rounded-2xl border border-[#1a4a5e]/15 bg-white px-4 py-2.5 text-sm font-medium text-[#1a4a5e]";
 ---
 <form
   id={fid("lead-form-sanchez")}
   data-clinic={clinic}
   data-slug={slug}
-  data-instance={instanceId} method="post" action="/api/lead" class="sanchez-form space-y-3" novalidate>
-  {isSuperior ? (
+  data-instance={instanceId} method="post" action="/api/lead" class:list={["sanchez-form space-y-3", dark && "sanchez-dark"]} novalidate>
+  {isSuperior && showHijo ? (
     <div>
       <label for={fid("lead-hijo")} class="sr-only">Nombre completo y edad de tu peque</label>
       <input
@@ -61,7 +87,7 @@ const btnCls =
       type="text"
       required
       autocomplete="name"
-      placeholder="Tu nombre"
+      placeholder={nombrePlaceholder}
       class={inputCls}
     />
   </div>
@@ -73,7 +99,7 @@ const btnCls =
       type="tel"
       required
       autocomplete="tel"
-      placeholder="Tu teléfono"
+      placeholder={telefonoPlaceholder}
       class={inputCls}
     />
   </div>
@@ -85,11 +111,11 @@ const btnCls =
       type="email"
       required
       autocomplete="email"
-      placeholder="Tu email"
+      placeholder={emailPlaceholder}
       class={inputCls}
     />
   </div>
-  {isSuperior ? null : (
+  {!isSuperior && showHijo ? (
   <div>
     <label for={fid("lead-hijo")} class="sr-only">Nombre y edad de tu hijo</label>
     <input
@@ -102,7 +128,7 @@ const btnCls =
       class={inputCls}
     />
   </div>
-  )}
+  ) : null}
   {(fields?.situacion) && (
   <div>
     <label for={fid("lead-situacion")} class="mb-1 block text-sm font-semibold text-[#1a4a5e]">Cuéntanos un poco tu situación</label>
@@ -116,34 +142,47 @@ const btnCls =
     ></textarea>
   </div>
   )}
+  {(fields?.consulta) && (
+  <div>
+    <label for={fid("lead-consulta")} class="sr-only">Cuéntanos brevemente tu caso</label>
+    <textarea
+      id={fid("lead-consulta")}
+      name="consulta"
+      rows="3"
+      maxlength="2000"
+      placeholder={consultaPlaceholder}
+      class={inputCls}
+    ></textarea>
+  </div>
+  )}
   {(fields?.horario) && (
   <fieldset>
-    <legend class="mb-1 text-sm font-semibold text-[#1a4a5e]">¿En qué horario te llamamos?</legend>
-    <div class="flex flex-wrap gap-2">
-      <label class="flex cursor-pointer items-center gap-2 rounded-2xl border border-[#1a4a5e]/15 bg-white px-4 py-2.5 text-sm font-medium text-[#1a4a5e]">
-        <input id={fid("lead-horario-manana")} name="horario" type="radio" value="manana" class="h-4 w-4 shrink-0 accent-[#1a4a5e]" /> Mañana
+    <legend class="mb-1 block text-[0.82rem] font-semibold leading-snug text-[#030F27]">¿En qué horario te llamamos?</legend>
+    <div class="flex flex-row flex-wrap items-center gap-2">
+      <label class={radioCls}>
+        <input id={fid("lead-horario-manana")} name="horario" type="radio" value="manana" class="h-4 w-4 shrink-0 accent-[#030F27]" /> Mañana
       </label>
-      <label class="flex cursor-pointer items-center gap-2 rounded-2xl border border-[#1a4a5e]/15 bg-white px-4 py-2.5 text-sm font-medium text-[#1a4a5e]">
-        <input id={fid("lead-horario-mediodia")} name="horario" type="radio" value="mediodia" class="h-4 w-4 shrink-0 accent-[#1a4a5e]" /> Mediodía
+      <label class={radioCls}>
+        <input id={fid("lead-horario-mediodia")} name="horario" type="radio" value="mediodia" class="h-4 w-4 shrink-0 accent-[#030F27]" /> Mediodía
       </label>
-      <label class="flex cursor-pointer items-center gap-2 rounded-2xl border border-[#1a4a5e]/15 bg-white px-4 py-2.5 text-sm font-medium text-[#1a4a5e]">
-        <input id={fid("lead-horario-tarde")} name="horario" type="radio" value="tarde" class="h-4 w-4 shrink-0 accent-[#1a4a5e]" /> Tarde
+      <label class={radioCls}>
+        <input id={fid("lead-horario-tarde")} name="horario" type="radio" value="tarde" class="h-4 w-4 shrink-0 accent-[#030F27]" /> Tarde
       </label>
     </div>
   </fieldset>
   )}
   {(fields?.documento) && (
   <fieldset>
-    <legend class="mb-1 text-sm font-semibold text-[#1a4a5e]">¿Tienes alguno de estos documentos?</legend>
-    <div class="flex flex-wrap gap-2">
-      <label class="flex cursor-pointer items-center gap-2 rounded-2xl border border-[#1a4a5e]/15 bg-white px-4 py-2.5 text-sm font-medium text-[#1a4a5e]">
-        <input id={fid("lead-documento-dni")} name="documento" type="radio" value="DNI" class="h-4 w-4 shrink-0 accent-[#1a4a5e]" /> DNI
+    <legend class="mb-1 block text-[0.82rem] font-semibold leading-snug text-[#030F27]">¿Tienes alguno de estos documentos?</legend>
+    <div class="flex flex-row flex-wrap items-center gap-2">
+      <label class={radioCls}>
+        <input id={fid("lead-documento-dni")} name="documento" type="radio" value="DNI" class="h-4 w-4 shrink-0 accent-[#030F27]" /> DNI
       </label>
-      <label class="flex cursor-pointer items-center gap-2 rounded-2xl border border-[#1a4a5e]/15 bg-white px-4 py-2.5 text-sm font-medium text-[#1a4a5e]">
-        <input id={fid("lead-documento-nie")} name="documento" type="radio" value="NIE" class="h-4 w-4 shrink-0 accent-[#1a4a5e]" /> NIE
+      <label class={radioCls}>
+        <input id={fid("lead-documento-nie")} name="documento" type="radio" value="NIE" class="h-4 w-4 shrink-0 accent-[#030F27]" /> NIE
       </label>
-      <label class="flex cursor-pointer items-center gap-2 rounded-2xl border border-[#1a4a5e]/15 bg-white px-4 py-2.5 text-sm font-medium text-[#1a4a5e]">
-        <input id={fid("lead-documento-otro")} name="documento" type="radio" value="Otro" class="h-4 w-4 shrink-0 accent-[#1a4a5e]" /> Otro
+      <label class={radioCls}>
+        <input id={fid("lead-documento-otro")} name="documento" type="radio" value="Otro" class="h-4 w-4 shrink-0 accent-[#030F27]" /> Otro
       </label>
     </div>
   </fieldset>
@@ -218,6 +257,7 @@ const btnCls =
       email,
       hijo: String(data.get("hijo") ?? ""),
       horario: (String(data.get("horario") ?? "") || undefined) as "manana" | "mediodia" | "tarde" | undefined,
+      consulta: String(data.get("consulta") ?? "") || undefined,
       situacion: String(data.get("situacion") ?? "") || undefined,
       documento: (String(data.get("documento") ?? "") || undefined) as "DNI" | "NIE" | "Otro" | undefined,
       consent,

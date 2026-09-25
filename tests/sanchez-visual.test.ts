@@ -63,10 +63,11 @@ describe("sanchez jornada visual fiel (contrato export WP)", () => {
     expect(form).toMatch(/Tu tel[eé]fono/);
     expect(form).toMatch(/Tu email/);
     // orden visual superior: hijo antes que nombre antes que teléfono antes que email
-    const hijo = form.indexOf("Nombre completo y edad de tu peque");
-    const nombre = form.indexOf('placeholder="Tu nombre"');
-    const tel = form.indexOf('placeholder="Tu tel');
-    const email = form.indexOf('placeholder="Tu email"');
+    // (names en el fuente; los placeholders viajan por props con defaults jornada)
+    const hijo = form.indexOf('name="hijo"');
+    const nombre = form.indexOf('name="nombre"');
+    const tel = form.indexOf('name="telefono"');
+    const email = form.indexOf('name="email"');
     expect(hijo).toBeGreaterThan(-1);
     expect(nombre).toBeGreaterThan(hijo);
     expect(tel).toBeGreaterThan(nombre);
@@ -105,7 +106,7 @@ describe("sanchez jornada visual fiel (contrato export WP)", () => {
     expect(form).toMatch(/sanchezBound/);
   });
 
-  it("síntomas 6 cards + cómo 3 pasos + incluye 4 items + ventana stats", () => {
+  it("síntomas: eyebrow + H2 separados, 6 cards con emoji WP y caja CTA con el cierre", () => {
     for (const s of [
       "Mala postura, espalda encorvada",
       "Ronquidos o boca abierta al dormir",
@@ -116,9 +117,35 @@ describe("sanchez jornada visual fiel (contrato export WP)", () => {
     ]) {
       expect(jornada).toContain(s);
     }
+    // eyebrow separado del H2 (fiel export WP)
+    const eyebrow = jornada.indexOf("¿Lo reconoces?");
+    const h2 = jornada.indexOf("Hay síntomas que ves cada día");
+    expect(eyebrow).toBeGreaterThan(-1);
+    expect(h2).toBeGreaterThan(eyebrow);
+    // emojis del export, no SVGs inventados
+    for (const e of ["🦶", "😴", "🗣️", "📚", "🦷"]) {
+      expect(jornada).toContain(e);
+    }
+    expect(jornada).not.toMatch(/\/img\/sanchez-arranz\/1f9b6\.svg/);
+    // cierre dentro de la caja CTA degradada + CTA amarilla (sin caption suelto)
+    expect(jornada).toMatch(/Parecen cosas sin relaci/);
+    expect(jornada).toMatch(/c.mo respira/);
+    expect(jornada).toMatch(/from-\[#1a4a5e\] to-\[#5e9fbe\]/);
+    expect(jornada).toMatch(/Quiero agendar una visita para mi hijo/);
+  });
+
+  it("cómo funciona: eyebrow + párrafo + 3 pasos + caja celeste incluye (sin coste)", () => {
+    // "Sin coste, sin esperas" es el eyebrow de esta sección, no un caption bajo síntomas
+    const eyebrow = jornada.indexOf("Sin coste, sin esperas");
+    const h2 = jornada.indexOf("¿Cómo funciona la jornada?");
+    expect(eyebrow).toBeGreaterThan(-1);
+    expect(h2).toBeGreaterThan(eyebrow);
     expect(jornada).toMatch(/Reserva tu plaza/);
     expect(jornada).toMatch(/Revisi[oó]n completa/);
     expect(jornada).toMatch(/Informe personalizado/);
+    // caja celeste con tag + título + 4 items con emoji WP
+    expect(jornada).toMatch(/bg-\[#8cc3d9\]/);
+    expect(jornada).toMatch(/Incluye \(sin coste\):/);
     for (const inc of [
       "Valoración odontopediatra",
       "Análisis postural",
@@ -127,10 +154,19 @@ describe("sanchez jornada visual fiel (contrato export WP)", () => {
     ]) {
       expect(jornada).toContain(inc);
     }
+    for (const e of ["📏", "👣", "📷"]) {
+      expect(jornada).toContain(e);
+    }
+  });
+
+  it("ventana: eyebrow + H2 + stats del export (5–13, 0€, 5, 1 mes)", () => {
+    const eyebrow = jornada.indexOf("La ventana de oportunidad");
+    const h2 = jornada.indexOf("Lo que detectamos hoy");
+    expect(eyebrow).toBeGreaterThan(-1);
+    expect(h2).toBeGreaterThan(eyebrow);
     expect(jornada).toMatch(/5–13/);
     expect(jornada).toMatch(/0€/);
     expect(jornada).toMatch(/Quiero agendar una visita para mi hijo/);
-    expect(jornada).toMatch(/Sin coste, sin esperas/);
   });
 
   it("FAQ single-open: 5 items con details name + fallback JS + aria-expanded", () => {
