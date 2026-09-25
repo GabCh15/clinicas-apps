@@ -226,6 +226,7 @@ const btnBackCls = "bg-transparent font-bold text-[#0e6b7a] text-sm py-2.5 curso
 
 <script>
   import { buildLeadPayload, leadErrorMessage } from "../lib/lead";
+  import { navigate } from "astro:transitions/client";
 
   const forms = document.querySelectorAll<HTMLFormElement>("form.dentalara-form");
 
@@ -302,7 +303,7 @@ const btnBackCls = "bg-transparent font-bold text-[#0e6b7a] text-sm py-2.5 curso
         }),
         step: 1,
       };
-      setLoading(nextBtn, true);
+      setLoading(nextBtn, true, "Cargando…");
       try {
         const res = await fetch("/api/lead", {
           method: "POST",
@@ -399,7 +400,12 @@ const btnBackCls = "bg-transparent font-bold text-[#0e6b7a] text-sm py-2.5 curso
           return;
         }
         sessionStorage.setItem("lead_ok", "1");
-        window.location.href = body.redirect ?? "/gracias-reclutamiento?lead_ok=1";
+        const target = body.redirect ?? "/gracias-reclutamiento?lead_ok=1";
+        try {
+          await navigate(target);
+        } catch {
+          window.location.href = target;
+        }
       } catch {
         showError(form, "step2", "Sin conexión. Inténtalo de nuevo.");
       } finally {

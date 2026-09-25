@@ -15,33 +15,55 @@ const { pixelId } = Astro.props;
     }
     function leadOk() {
       try {
-        return sessionStorage.getItem("lead_ok") === "1";
+        if (sessionStorage.getItem("lead_ok") === "1") return true;
+        // Con View Transitions el script de gracias puede ejecutarse después
+        // de este listener: leer también el query param directo como respaldo.
+        return new URLSearchParams(window.location.search).get("lead_ok") === "1";
       } catch {
         return false;
       }
     }
+    function isLeadPath(path) {
+      var clean = path.split("?")[0];
+      if (clean.length > 1 && clean.charAt(clean.length - 1) === "/") {
+        clean = clean.slice(0, -1);
+      }
+      return (
+        clean === "/gracias" ||
+        clean === "/gracias-reclutamiento" ||
+        clean === "/tkp-implantes" ||
+        clean === "/tkp-jornada-infantil"
+      );
+    }
+    var pixelInited = false;
     function loadPixel() {
       // Snippet oficial de Meta (verbatim): stub con queue/version/_fbq/callMethod
       // e inserción antes del primer script. Guarda anti-doble-carga incluida.
       !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
+      if (pixelInited) return;
+      pixelInited = true;
       window.fbq("init", pixelId);
+    }
+    function trackPageView() {
+      loadPixel();
       window.fbq("track", "PageView");
     }
     function maybeFireLead() {
-      var path = window.location.pathname;
-      if (path !== "/gracias" && path !== "/tkp-implantes" && path !== "/tkp-jornada-infantil") return;
+      if (!isLeadPath(window.location.pathname + window.location.search)) return;
       if (!leadOk() || fired()) return;
       window.fbq("track", "Lead");
       try {
         sessionStorage.setItem("lead_fired", "1");
       } catch {}
     }
-    function boot() {
+    function onPageLoad() {
       // Direct mode (user decision, no consent gate): pixel loads always.
       // NOTE: firing Meta tracking without prior consent breaches EU GDPR.
-      loadPixel();
+      // Se ejecuta en cada vista (carga inicial + astro:page-load tras transición).
+      trackPageView();
       maybeFireLead();
     }
-    boot();
+    document.addEventListener("astro:page-load", onPageLoad);
+    onPageLoad();
   })();
 </script>

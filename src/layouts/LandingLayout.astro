@@ -1,6 +1,7 @@
 ---
 import ConsentBanner from "../components/ConsentBanner.astro";
 import PixelManager from "../components/PixelManager.astro";
+import { ViewTransitions } from "astro:transitions";
 import { showsConsentBanner } from "../config/clinic";
 import "../styles/global.css";
 
@@ -24,6 +25,7 @@ const { title, description, clinic, pixelId, bleed = false, bodyClass } = Astro.
     <title>{title}</title>
     <meta name="description" content={description} />
     <meta name="robots" content="noindex, nofollow" />
+    <ViewTransitions fallback="none" />
     <link rel="icon" href="/favicon.ico" sizes="16x16" />
   </head>
   <body class={bodyClass ?? "min-h-screen bg-white text-slate-900 antialiased"}>
