@@ -27,6 +27,33 @@ const TOKEN_URL = "https://oauth2.googleapis.com/token";
 const SHEETS_SCOPE = "https://www.googleapis.com/auth/spreadsheets";
 
 /**
+ * Caché en memoria del access token por isolate (Cloudflare workerd
+ * reutiliza el isolate entre requests: evita refirmar JWT + POST token
+ * en cada llamada). TTL 55 min con margen de 60 s; keyed por
+ * clientEmail (el JWT cambia en cada firma por iat/exp, así que keyear
+ * por JWT nunca acertaría). Solo guarda el token opaco, nunca secretos.
+ */
+const tokenCache = new Map<string, { token: string; expSec: number }>();
+const TOKEN_CACHE_TTL_SEC = 3300;
+
+export function clearAccessTokenCache(): void {
+  tokenCache.clear();
+}
+
+export async function requestAccessTokenCached(
+  fetchFn: FetchLike,
+  jwt: string,
+  cacheKey = jwt,
+  nowSec = Math.floor(Date.now() / 1000),
+): Promise<string> {
+  const hit = tokenCache.get(cacheKey);
+  if (hit && hit.expSec > nowSec + 60) return hit.token;
+  const token = await requestAccessToken(fetchFn, jwt);
+  tokenCache.set(cacheKey, { token, expSec: nowSec + TOKEN_CACHE_TTL_SEC });
+  return token;
+}
+
+/**
  * Sufijo de diagnóstico con el detalle de Google (HTTP status + enum).
  * Solo propaga código numérico y el enum `error.status` sanitizado
  * ([A-Z0-9_], max 32) — NUNCA el body crudo (puede traer PII o secretos).

@@ -2,7 +2,7 @@ import type { APIRoute } from "astro";
 import { handleLeadRequest } from "../../../functions/api/lead";
 import { goiAdapter } from "../../../functions/api/adapters/goi";
 import { sanchezArranzAdapter } from "../../../functions/api/adapters/sanchez-arranz";
-import { dentalaraAdapter } from "../../../functions/api/adapters/dentalara";
+import { dentalaraAdapter, takePendingDentalaraFormatTask } from "../../../functions/api/adapters/dentalara";
 import type { Env, LeadAdapter, LeadRow } from "../../../functions/api/adapters/base";
 import { isAllowedClinic } from "../../config/clinic";
 
@@ -70,5 +70,25 @@ export const POST: APIRoute = async ({ request, locals, clientAddress }) => {
     adapter,
     { ip: clientAddress },
   );
+  // Formateo cosmético dentalara FUERA del camino crítico: la respuesta
+  // al usuario solo esperó validate + escritura confirmada en Sheet.
+  // Si el runtime Cloudflare expone waitUntil, el formato va por detrás
+  // (fire-and-forget con catch silencioso + log); sin waitUntil se OMITE
+  // en caliente y la fila queda registrada sin formato hasta un batch
+  // posterior — jamás se bloquea ni se rompe la respuesta por cosmética.
+  const formatTask = takePendingDentalaraFormatTask();
+  if (formatTask) {
+    const waitUntil = (locals as { runtime?: { waitUntil?: (p: Promise<unknown>) => void } } | undefined)
+      ?.runtime?.waitUntil;
+    if (typeof waitUntil === "function") {
+      try {
+        waitUntil.call((locals as { runtime?: unknown } | undefined)?.runtime, formatTask().catch(() => false));
+      } catch (err) {
+        console.warn("[lead] formato diferido descartado (waitUntil lanzó):", err instanceof Error ? err.message : err);
+      }
+    } else {
+      console.info("[lead] formato cosmético omitido en caliente (sin waitUntil): fila registrada sin formato");
+    }
+  }
   return Response.json(result.json, { status: result.status });
 };
