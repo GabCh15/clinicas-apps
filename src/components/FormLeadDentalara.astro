@@ -226,6 +226,11 @@ const btnBackCls = "bg-transparent font-bold text-[#0e6b7a] text-sm py-2.5 curso
 
 <script>
   import { buildLeadPayload, leadErrorMessage } from "../lib/lead";
+  import {
+    REDIRECT_TIMEOUT_MS,
+    STEP1_PENDING_ERROR,
+    raceWithTimeout,
+  } from "../lib/optimistic-submit";
   import { navigate } from "astro:transitions/client";
 
   const forms = document.querySelectorAll<HTMLFormElement>("form.dentalara-form");
@@ -271,6 +276,18 @@ const btnBackCls = "bg-transparent font-bold text-[#0e6b7a] text-sm py-2.5 curso
       step2.scrollIntoView({ block: "start" });
     }
 
+    // UX optimista: el POST del paso 1 viaja en segundo plano una vez que
+    // la validación cliente pasó y ya avanzamos al paso 2. El submit del
+    // paso 2 ESPERA esta promesa antes de mandar lo suyo.
+    let step1Pending: Promise<{ ok: boolean; lead_id?: string; error?: string }> | null = null;
+
+    function storeLeadId(leadId: string) {
+      if (leadIdInput) leadIdInput.value = leadId;
+      try {
+        sessionStorage.setItem("dentalara_lead_id", leadId);
+      } catch {}
+    }
+
     nextBtn?.addEventListener("click", async () => {
       hideErrors(form);
       const data = new FormData(form);
@@ -304,7 +321,11 @@ const btnBackCls = "bg-transparent font-bold text-[#0e6b7a] text-sm py-2.5 curso
         step: 1,
       };
       setLoading(nextBtn, true, "Cargando…");
-      try {
+      // Avance instantáneo tras validación cliente: el botón vuelve a su
+      // estado normal de inmediato, el POST viaja por detrás.
+      goStep2();
+      setLoading(nextBtn, false);
+      step1Pending = (async () => {
         const res = await fetch("/api/lead", {
           method: "POST",
           headers: { "content-type": "application/json" },
@@ -312,19 +333,15 @@ const btnBackCls = "bg-transparent font-bold text-[#0e6b7a] text-sm py-2.5 curso
         });
         const body = (await res.json()) as { ok: boolean; lead_id?: string; error?: string };
         if (!res.ok || !body.ok || !body.lead_id) {
-          showError(form, "step1", leadErrorMessage(body.error));
-          return;
+          throw new Error(body.error ?? "step1_failed");
         }
-        if (leadIdInput) leadIdInput.value = body.lead_id;
-        try {
-          sessionStorage.setItem("dentalara_lead_id", body.lead_id);
-        } catch {}
-        goStep2();
-      } catch {
-        showError(form, "step1", "Sin conexión. Inténtalo de nuevo.");
-      } finally {
-        setLoading(nextBtn, false);
-      }
+        return body;
+      })();
+      // Poblar lead_id en cuanto llegue; si falla, el submit del paso 2
+      // lo detecta al esperar la promesa (sin rejection sin manejar aquí).
+      step1Pending.then((body) => {
+        if (body.lead_id) storeLeadId(body.lead_id);
+      }).catch(() => {});
     });
 
     backBtn?.addEventListener("click", () => {
@@ -335,7 +352,7 @@ const btnBackCls = "bg-transparent font-bold text-[#0e6b7a] text-sm py-2.5 curso
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       hideErrors(form);
-      const leadId =
+      let leadId =
         leadIdInput?.value ||
         (() => {
           try {
@@ -344,6 +361,20 @@ const btnBackCls = "bg-transparent font-bold text-[#0e6b7a] text-sm py-2.5 curso
             return "";
           }
         })();
+      // El paso 1 viaja en segundo plano: esperar su promesa pendiente
+      // antes de mandar el paso 2. Si falló, error sin navegar.
+      if (!leadId && step1Pending) {
+        try {
+          const step1 = await step1Pending;
+          if (step1.lead_id) {
+            leadId = step1.lead_id;
+            storeLeadId(leadId);
+          }
+        } catch {
+          showError(form, "step2", STEP1_PENDING_ERROR);
+          return;
+        }
+      }
       if (!leadId) {
         showError(form, "step2", leadErrorMessage("missing_lead_id"));
         return;
@@ -389,11 +420,28 @@ const btnBackCls = "bg-transparent font-bold text-[#0e6b7a] text-sm py-2.5 curso
       const submitBtn = form.querySelector('button[type="submit"]');
       setLoading(submitBtn, true);
       try {
-        const res = await fetch("/api/lead", {
+        // Carrera respuesta-vs-timeout: si gana el timeout se navega igual
+        // y el fetch termina por detrás (keepalive: no lo cancela el navegador).
+        const request = fetch("/api/lead", {
           method: "POST",
           headers: { "content-type": "application/json" },
           body: JSON.stringify(payload),
+          keepalive: true,
         });
+        const raced = await raceWithTimeout(request, REDIRECT_TIMEOUT_MS);
+        if (raced.winner === "timeout") {
+          try {
+            sessionStorage.setItem("lead_ok", "1");
+          } catch {}
+          const fallback = "/gracias-reclutamiento?lead_ok=1";
+          try {
+            await navigate(fallback);
+          } catch {
+            window.location.href = fallback;
+          }
+          return;
+        }
+        const res = await raced.value;
         const body = (await res.json()) as { ok: boolean; redirect?: string; error?: string };
         if (!res.ok || !body.ok) {
           showError(form, "step2", leadErrorMessage(body.error));
