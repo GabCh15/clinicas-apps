@@ -21,14 +21,9 @@ const { pixelId } = Astro.props;
       }
     }
     function loadPixel() {
-      if (window.fbq) return;
-      var s = document.createElement("script");
-      s.async = true;
-      s.src = "https://connect.facebook.net/en_US/fbevents.js";
-      document.head.appendChild(s);
-      window.fbq = window.fbq || function () {
-        (window.fbq.q = window.fbq.q || []).push(arguments);
-      };
+      // Snippet oficial de Meta (verbatim): stub con queue/version/_fbq/callMethod
+      // e inserción antes del primer script. Guarda anti-doble-carga incluida.
+      !function(f,b,e,v,n,t,s){if(f.fbq)return;n=f.fbq=function(){n.callMethod?n.callMethod.apply(n,arguments):n.queue.push(arguments)};if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';n.queue=[];t=b.createElement(e);t.async=!0;t.src=v;s=b.getElementsByTagName(e)[0];s.parentNode.insertBefore(t,s)}(window,document,'script','https://connect.facebook.net/en_US/fbevents.js');
       window.fbq("init", pixelId);
       window.fbq("track", "PageView");
     }

@@ -36,6 +36,28 @@ describe("pixel directo dentalara (sin banner/gateo de consentimiento)", () => {
     expect(pixel).not.toMatch(/cookie_consent/);
     expect(pixel).not.toMatch(/getConsent/);
   });
+
+  it("PixelManager usa el snippet oficial de Meta (stub con queue/version/_fbq/callMethod)", () => {
+    expect(pixel).toMatch(/n\.version='2\.0'/);
+    expect(pixel).toMatch(/\.queue\.push/);
+    expect(pixel).toMatch(/_fbq/);
+    expect(pixel).toMatch(/callMethod/);
+    expect(pixel).toMatch(/getElementsByTagName/);
+    expect(pixel).toMatch(/if\(f\.fbq\)return/);
+  });
+
+  it("PixelManager no usa el stub casero (fbq.q con append al head)", () => {
+    expect(pixel).not.toMatch(/fbq\.q/);
+    expect(pixel).not.toMatch(/document\.head\.appendChild/);
+  });
+
+  it("PixelManager mantiene contrato: init con pixelId + PageView + Lead 1x con lead_ok", () => {
+    expect(pixel).toMatch(/"init", pixelId/);
+    expect(pixel).toMatch(/"track", "PageView"/);
+    expect(pixel).toMatch(/"track", "Lead"/);
+    expect(pixel).toMatch(/lead_ok/);
+    expect(pixel).toMatch(/lead_fired/);
+  });
 });
 
 describe("fondo crema dentalara (WP #f5efe0, cards blancas)", () => {
