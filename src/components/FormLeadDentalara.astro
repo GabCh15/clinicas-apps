@@ -240,6 +240,20 @@ const btnBackCls = "bg-transparent font-bold text-[#0e6b7a] text-sm py-2.5 curso
     form.querySelectorAll("[data-err]").forEach((el) => el.classList.add("hidden"));
   }
 
+  function setLoading(btn: Element | null, loading: boolean, label = "Enviando…") {
+    if (!(btn instanceof HTMLButtonElement)) return;
+    if (loading) {
+      if (!btn.dataset.label) btn.dataset.label = btn.textContent ?? "";
+      btn.disabled = true;
+      btn.textContent = label;
+      btn.classList.add("opacity-70");
+    } else {
+      btn.disabled = false;
+      if (btn.dataset.label) btn.textContent = btn.dataset.label;
+      btn.classList.remove("opacity-70");
+    }
+  }
+
   forms.forEach((form) => {
     if (form.dataset.dentalaraBound === "1") return;
     form.dataset.dentalaraBound = "1";
@@ -288,6 +302,7 @@ const btnBackCls = "bg-transparent font-bold text-[#0e6b7a] text-sm py-2.5 curso
         }),
         step: 1,
       };
+      setLoading(nextBtn, true);
       try {
         const res = await fetch("/api/lead", {
           method: "POST",
@@ -306,6 +321,8 @@ const btnBackCls = "bg-transparent font-bold text-[#0e6b7a] text-sm py-2.5 curso
         goStep2();
       } catch {
         showError(form, "step1", "Sin conexión. Inténtalo de nuevo.");
+      } finally {
+        setLoading(nextBtn, false);
       }
     });
 
@@ -368,6 +385,8 @@ const btnBackCls = "bg-transparent font-bold text-[#0e6b7a] text-sm py-2.5 curso
         lead_id: leadId,
         ...extra,
       };
+      const submitBtn = form.querySelector('button[type="submit"]');
+      setLoading(submitBtn, true);
       try {
         const res = await fetch("/api/lead", {
           method: "POST",
@@ -383,6 +402,8 @@ const btnBackCls = "bg-transparent font-bold text-[#0e6b7a] text-sm py-2.5 curso
         window.location.href = body.redirect ?? "/gracias-reclutamiento?lead_ok=1";
       } catch {
         showError(form, "step2", "Sin conexión. Inténtalo de nuevo.");
+      } finally {
+        setLoading(submitBtn, false);
       }
     });
   });
