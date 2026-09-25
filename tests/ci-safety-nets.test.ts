@@ -4,18 +4,39 @@ import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
 
 /**
- * Red de seguridad: CI mínimo en cada push (solo job `test`).
- * Decisión del usuario (2026-09-25): solo CI en cada push; smoke programado
- * y gate de deploy aparcados. El pixel queda como núcleo protegido.
- * Si algún día se quiere smoke/gate, se recupera de git.
+ * Gate de deploy: NADA se despliega a Cloudflare si el CI está en rojo.
+ * Decisión firme del usuario (2026-09-25) + simplificación máxima:
  *
- * Guard estructural: si alguien borra o vacía ci.yml, o rompe el job test,
- * la suite falla en rojo en lugar de quedarse sin red de seguridad.
+ * - Job `deploy` con `needs: test` + solo en `main`.
+ * - Deploy secuencial explícito por clínica (goi, sanchez-arranz,
+ *   dentalara) vía wrangler-action, sin wrangler local ni package.json.
+ *   fades NO se despliega: figura en ALLOWED_CLINICS del código pero no
+ *   está implementada como clínica (sin páginas propias, píxel placeholder).
+ * - Nombre de proyecto Pages DERIVADO: `clinica-$CLINIC` (convención
+ *   `clinica-<clinic>`). Sin vars CLOUDFLARE_PROJECT_*.
+ * - El píxel se resuelve desde el código (src/config/clinic.ts PIXEL_IDS):
+ *   sin secrets PIXEL_ID_* en el workflow.
+ * - Únicos secrets necesarios: CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID.
+ * - Runtime (SHEET_ID_*, GOOGLE_SA_JSON) queda en el dashboard de Pages.
+ * - Cero secretos literales en el repo.
  */
 const ROOT = process.cwd();
 
+const CLINICS = ["goi", "sanchez-arranz", "dentalara"] as const;
+
 function read(rel: string): string {
   return readFileSync(join(ROOT, rel), "utf8");
+}
+
+interface CiDoc {
+  jobs?: Record<
+    string,
+    {
+      needs?: string | string[];
+      if?: string;
+      steps?: Array<Record<string, unknown>>;
+    }
+  >;
 }
 
 describe("red de seguridad: CI mínimo en cada push", () => {
@@ -34,25 +55,85 @@ describe("red de seguridad: CI mínimo en cada push", () => {
   });
 
   it("el job test existe y corre npm test (rojo si la suite falla)", () => {
-    const doc = parseYaml(read(CI)) as {
-      jobs?: Record<string, { steps?: Array<Record<string, unknown>> }>;
-    };
+    const doc = parseYaml(read(CI)) as CiDoc;
     const test = doc.jobs?.["test"];
     expect(test).toBeDefined();
     const steps = test?.steps ?? [];
     const runs = steps.map((s) => String(s.run ?? "")).join("\n");
     expect(runs).toMatch(/npm test/);
   });
+});
 
-  it("no hay job de deploy (aparcado: se recupera de git si se quiere)", () => {
-    const doc = parseYaml(read(CI)) as {
-      jobs?: Record<string, unknown>;
-    };
-    expect(doc.jobs?.["deploy"]).toBeUndefined();
+describe("gate de deploy: solo verde a main llega a Cloudflare", () => {
+  const CI = ".github/workflows/ci.yml";
+
+  function doc(): CiDoc {
+    return parseYaml(read(CI)) as CiDoc;
+  }
+
+  function deployText(): string {
+    const deploy = doc().jobs?.["deploy"];
+    expect(deploy).toBeDefined();
+    return JSON.stringify(deploy);
+  }
+
+  it("existe el job deploy", () => {
+    expect(doc().jobs?.["deploy"]).toBeDefined();
   });
 
-  it("no hay smoke programado (aparcado: se recupera de git si se quiere)", () => {
-    expect(() => read(".github/workflows/smoke.yml")).toThrow();
-    expect(() => read("tests/e2e/smoke-prod.spec.ts")).toThrow();
+  it("deploy depende del job test (needs: test)", () => {
+    const deploy = doc().jobs?.["deploy"];
+    const needs = deploy?.needs;
+    const list = Array.isArray(needs) ? needs : [needs];
+    expect(list).toContain("test");
+  });
+
+  it("deploy solo corre en main", () => {
+    const deploy = doc().jobs?.["deploy"];
+    expect(String(deploy?.if ?? "")).toMatch(/refs\/heads\/main/);
+  });
+
+  it("despliega las 3 clínicas en pasos secuenciales explícitos (goi, sanchez-arranz, dentalara) y fades queda fuera del deploy", () => {
+    const text = deployText();
+    for (const clinic of CLINICS) {
+      expect(text).toMatch(new RegExp(`CLINIC[^\\n]*${clinic}`));
+    }
+    // fades figura en ALLOWED_CLINICS del código pero no está implementada:
+    // no se compila ni se despliega hasta que tenga páginas propias.
+    expect(text).not.toMatch(/fades/);
+    // Sin matrix dinámica: el despliegue es explícito por clínica.
+    expect(text).not.toMatch(/matrix/);
+  });
+
+  it("deriva el proyecto Pages como clinica-<clinic> (sin vars CLOUDFLARE_PROJECT_*)", () => {
+    const text = deployText();
+    for (const clinic of CLINICS) {
+      expect(text).toMatch(new RegExp(`clinica-${clinic}`));
+    }
+    expect(text).not.toMatch(/clinica-fades/);
+    expect(text).not.toMatch(/vars\.CLOUDFLARE_PROJECT_/);
+  });
+
+  it("el píxel viene del código: sin secrets PIXEL_ID_* en el workflow", () => {
+    const text = deployText();
+    expect(text).not.toMatch(/secrets\.PIXEL_ID_/);
+  });
+
+  it("solo necesita 2 secrets: CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID", () => {
+    const yml = read(CI);
+    const refs = [...yml.matchAll(/secrets\.([A-Z0-9_]+)/g)].map((m) => m[1]);
+    const unique = [...new Set(refs)].sort();
+    expect(unique).toEqual(["CLOUDFLARE_ACCOUNT_ID", "CLOUDFLARE_API_TOKEN"]);
+  });
+
+  it("sin secretos literales en el repo (solo referencias secrets.*)", () => {
+    const yml = read(CI);
+    // Prohíbe patrones típicos de secreto hardcodeado; las referencias
+    // ${{ secrets.X }} están permitidas.
+    expect(yml).not.toMatch(/eyJ[A-Za-z0-9_-]{10,}/); // JWT / SA JSON
+    expect(yml).not.toMatch(/AIza[A-Za-z0-9_-]{10,}/); // Google API key
+    expect(yml).not.toMatch(/ghp_[A-Za-z0-9]{10,}/); // GitHub PAT
+    expect(yml).not.toMatch(/CLOUDFLARE_API_TOKEN\s*:\s*[^$\s]/);
+    expect(yml).not.toMatch(/GOOGLE_SA_JSON\s*:\s*["'{]/);
   });
 });
