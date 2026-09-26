@@ -8,10 +8,13 @@ import { parse as parseYaml } from "yaml";
  * Decisión firme del usuario (2026-09-25) + simplificación máxima:
  *
  * - Job `deploy` con `needs: test` + solo en `main`.
- * - Deploy secuencial explícito por clínica (goi, sanchez-arranz,
- *   dentalara) vía wrangler-action, sin wrangler local ni package.json.
- *   fades NO se despliega: figura en ALLOWED_CLINICS del código pero no
- *   está implementada como clínica (sin páginas propias, píxel placeholder).
+ * - Deploy secuencial explícito por clínica (goi, dentalara)
+ *   vía wrangler-action, sin wrangler local ni package.json.
+ *   fades y sanchez-arranz NO se despliegan: figuran en ALLOWED_CLINICS
+ *   del código pero no tienen proyecto Pages (sanchez-arranz ni siquiera
+ *   existe en Cloudflare — Project not found [8000007]; fades no está
+ *   implementada como clínica, sin páginas propias, píxel placeholder).
+ *   Se agrega su bloque Build/Deploy cuando exista el proyecto.
  * - Nombre de proyecto Pages DERIVADO: `clinica-$CLINIC` (convención
  *   `clinica-<clinic>`). Sin vars CLOUDFLARE_PROJECT_*.
  * - El píxel se resuelve desde el código (src/config/clinic.ts PIXEL_IDS):
@@ -22,7 +25,10 @@ import { parse as parseYaml } from "yaml";
  */
 const ROOT = process.cwd();
 
-const CLINICS = ["goi", "sanchez-arranz", "dentalara"] as const;
+const CLINICS = ["goi", "dentalara"] as const;
+
+// Clínicas presentes en el código pero SIN proyecto Pages: no se despliegan.
+const NOT_DEPLOYED = ["sanchez-arranz", "fades"] as const;
 
 function read(rel: string): string {
   return readFileSync(join(ROOT, rel), "utf8");
@@ -93,14 +99,16 @@ describe("gate de deploy: solo verde a main llega a Cloudflare", () => {
     expect(String(deploy?.if ?? "")).toMatch(/refs\/heads\/main/);
   });
 
-  it("despliega las 3 clínicas en pasos secuenciales explícitos (goi, sanchez-arranz, dentalara) y fades queda fuera del deploy", () => {
+  it("despliega goi y dentalara en pasos secuenciales explícitos; sanchez-arranz y fades quedan fuera del deploy", () => {
     const text = deployText();
     for (const clinic of CLINICS) {
       expect(text).toMatch(new RegExp(`CLINIC[^\\n]*${clinic}`));
     }
-    // fades figura en ALLOWED_CLINICS del código pero no está implementada:
-    // no se compila ni se despliega hasta que tenga páginas propias.
-    expect(text).not.toMatch(/fades/);
+    // sanchez-arranz y fades figuran en ALLOWED_CLINICS del código pero no
+    // tienen proyecto Pages: no se compilan ni se despliegan hasta que exista.
+    for (const clinic of NOT_DEPLOYED) {
+      expect(text).not.toMatch(new RegExp(`CLINIC[^\\n]*${clinic}`));
+    }
     // Sin matrix dinámica: el despliegue es explícito por clínica.
     expect(text).not.toMatch(/matrix/);
   });
@@ -110,7 +118,9 @@ describe("gate de deploy: solo verde a main llega a Cloudflare", () => {
     for (const clinic of CLINICS) {
       expect(text).toMatch(new RegExp(`clinica-${clinic}`));
     }
-    expect(text).not.toMatch(/clinica-fades/);
+    for (const clinic of NOT_DEPLOYED) {
+      expect(text).not.toMatch(new RegExp(`clinica-${clinic}`));
+    }
     expect(text).not.toMatch(/vars\.CLOUDFLARE_PROJECT_/);
   });
 

@@ -8,9 +8,13 @@
 #   UNA vez por clínica (CLINIC=xxx npm run build) y se publica con
 #   `wrangler pages deploy dist` al proyecto Pages correspondiente.
 # - Nombre de proyecto DERIVADO por convención `clinica-<clinic>`
-#   (clinica-goi, clinica-dentalara, clinica-sanchez-arranz):
-#   sin vars CLOUDFLARE_PROJECT_*. CLINIC es literal público (ya vive en
-#   src/config/clinic.ts y en los scripts dev:*).
+#   (clinica-goi, clinica-dentalara): sin vars CLOUDFLARE_PROJECT_*.
+#   CLINIC es literal público (ya vive en src/config/clinic.ts
+#   y en los scripts dev:*).
+# - sanchez-arranz NO se despliega: no existe el proyecto Pages en
+#   Cloudflare (el deploy fallaba con `Project not found [8000007]` y
+#   frenaba el job antes de dentalara). Se agrega su bloque Build/Deploy
+#   cuando se cree el proyecto.
 # - fades NO se despliega: figura en ALLOWED_CLINICS del código pero no está
 #   implementada como clínica (sin páginas propias, píxel placeholder).
 #   Se agrega su bloque Build/Deploy cuando se implemente.
@@ -20,7 +24,7 @@
 #   Runtime (SHEET_ID_*, GOOGLE_SA_JSON) se configura en el dashboard de
 #   cada proyecto Pages y NO se toca desde este repo.
 # - REQUISITO para que el gate sea real: desactivar los auto-deploys de
-#   producción en los 3 proyectos Pages (ver reporte de la fase apply).
+#   producción en los 2 proyectos Pages (ver reporte de la fase apply).
 name: CI
 
 on:
@@ -61,15 +65,6 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy dist --project-name clinica-goi
-
-      - name: Build sanchez-arranz
-        run: CLINIC=sanchez-arranz npm run build
-      - name: Deploy sanchez-arranz a Pages
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist --project-name clinica-sanchez-arranz
 
       - name: Build dentalara
         run: CLINIC=dentalara npm run build
