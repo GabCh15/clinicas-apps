@@ -13,6 +13,21 @@ function sheetIdFor(clinic: string, env: Env): string | undefined {
   return env[`SHEET_ID_${clinic.toUpperCase()}`];
 }
 
+/** Max length for the CAMPAÑA column (utm_campaign, sanitized). */
+export const GOI_CAMPAIGN_MAX_LENGTH = 120;
+
+/**
+ * Resolves the CAMPAÑA cell from a lead row. Pure: never throws, never
+ * blocks the lead — absent/invalid utm_campaign resolves to "".
+ */
+export function resolveGoiCampaign(row: LeadRow): string {
+  const raw = row.utms?.["utm_campaign"];
+  if (typeof raw !== "string") return "";
+  const trimmed = raw.trim();
+  if (!trimmed) return "";
+  return trimmed.slice(0, GOI_CAMPAIGN_MAX_LENGTH);
+}
+
 /** Exact column order of the LEADS_IMPLANTES sheet tab (user-owned header). */
 export const GOI_SHEET_HEADER = [
   "FECHA",
@@ -20,17 +35,19 @@ export const GOI_SHEET_HEADER = [
   "NOMBRE",
   "MÓVIL",
   "EMAIL",
+  "CAMPAÑA",
 ];
 
 export const GOI_SHEET_TAB_DEFAULT = "LEADS_IMPLANTES";
 
-/** Row values in GOI_SHEET_HEADER order. */
+/** Row values in GOI_SHEET_HEADER order. Campaign never blocks: "" when absent. */
 export function leadRowToAppendValues(row: LeadRow, fechaISO = new Date().toISOString()): string[] {  return [
     fechaISO,
     row.horario ?? "",
     row.nombre,
     row.telefono,
     row.email ?? "",
+    resolveGoiCampaign(row),
   ];
 }
 

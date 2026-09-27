@@ -15,6 +15,7 @@ const EXPECTED_HEADER = [
   "NOMBRE",
   "MÓVIL",
   "EMAIL",
+  "CAMPAÑA",
 ];
 
 const row: LeadRow = {
@@ -101,6 +102,7 @@ describe("sheets append (RED→GREEN)", () => {
       "María López",
       "+34612345678",
       "maria@example.com",
+      "implantes-goi",
     ]);
   });
 
@@ -112,7 +114,7 @@ describe("sheets append (RED→GREEN)", () => {
       clinic: "goi",
       utms: {},
     };
-    expect(leadRowToAppendValues(minimal).slice(1)).toEqual(["", "A", "+34600111222", ""]);
+    expect(leadRowToAppendValues(minimal).slice(1)).toEqual(["", "A", "+34600111222", "", ""]);
   });
 
   it("throws PII-free errors for missing SHEET_ID / SA JSON / invalid JSON", async () => {
@@ -152,7 +154,8 @@ describe("sheets append (RED→GREEN)", () => {
     expect(append!.url).toContain("LEADS_IMPLANTES");
     const payload = JSON.parse(String(append!.init?.body)) as { values: string[][] };
     expect(payload.values[0][2]).toBe("María López");
-    expect(payload.values[0]).toHaveLength(5);
+    expect(payload.values[0]).toHaveLength(6);
+    expect(payload.values[0][5]).toBe("implantes-goi");
   });
 
   it("writes the header row when the sheet is empty, skips it when present", async () => {
