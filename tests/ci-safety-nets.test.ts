@@ -8,12 +8,10 @@ import { parse as parseYaml } from "yaml";
  * Decisión firme del usuario (2026-09-25) + simplificación máxima:
  *
  * - Job `deploy` con `needs: test` + solo en `main`.
- * - Deploy secuencial explícito por clínica (goi, dentalara)
+ * - Deploy secuencial explícito por clínica (goi, dentalara, sanchez-arranz)
  *   vía wrangler-action, sin wrangler local ni package.json.
- *   fades y sanchez-arranz NO se despliegan: figuran en ALLOWED_CLINICS
- *   del código pero no tienen proyecto Pages (sanchez-arranz ni siquiera
- *   existe en Cloudflare — Project not found [8000007]; fades no está
- *   implementada como clínica, sin páginas propias, píxel placeholder).
+ *   fades NO se despliega: figura en ALLOWED_CLINICS del código pero no
+ *   está implementada como clínica (sin páginas propias, píxel placeholder).
  *   Se agrega su bloque Build/Deploy cuando exista el proyecto.
  * - Nombre de proyecto Pages DERIVADO: `clinica-$CLINIC` (convención
  *   `clinica-<clinic>`). Sin vars CLOUDFLARE_PROJECT_*.
@@ -25,10 +23,10 @@ import { parse as parseYaml } from "yaml";
  */
 const ROOT = process.cwd();
 
-const CLINICS = ["goi", "dentalara"] as const;
+const CLINICS = ["goi", "dentalara", "sanchez-arranz"] as const;
 
 // Clínicas presentes en el código pero SIN proyecto Pages: no se despliegan.
-const NOT_DEPLOYED = ["sanchez-arranz", "fades"] as const;
+const NOT_DEPLOYED = ["fades"] as const;
 
 function read(rel: string): string {
   return readFileSync(join(ROOT, rel), "utf8");
@@ -99,13 +97,13 @@ describe("gate de deploy: solo verde a main llega a Cloudflare", () => {
     expect(String(deploy?.if ?? "")).toMatch(/refs\/heads\/main/);
   });
 
-  it("despliega goi y dentalara en pasos secuenciales explícitos; sanchez-arranz y fades quedan fuera del deploy", () => {
+  it("despliega goi, dentalara y sanchez-arranz en pasos secuenciales explícitos; fades queda fuera del deploy", () => {
     const text = deployText();
     for (const clinic of CLINICS) {
       expect(text).toMatch(new RegExp(`CLINIC[^\\n]*${clinic}`));
     }
-    // sanchez-arranz y fades figuran en ALLOWED_CLINICS del código pero no
-    // tienen proyecto Pages: no se compilan ni se despliegan hasta que exista.
+    // fades figura en ALLOWED_CLINICS del código pero no tiene proyecto
+    // Pages: no se compila ni se despliega hasta que exista.
     for (const clinic of NOT_DEPLOYED) {
       expect(text).not.toMatch(new RegExp(`CLINIC[^\\n]*${clinic}`));
     }
