@@ -8,17 +8,16 @@ import { getClinicConfig } from "../config/clinic";
 const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
 const config = getClinicConfig(clinic);
 
-// SA (sanchez-arranz-lote PR3): faithful replica of WP vuelta-cole (live verified 2026-09-28).
-// Order WP: topbar(f68) → hero #registro(f12) → strip → reviews → senales →
-// valoracion → kit → septiembre → clinica → vuelta-facil → proceso → cierre(f13) → footer.
-// Forms keep POST /api/lead → /tkp-implantes (unified base component).
+// Clon visual de https://www.lp.clinicasanchezarranz.com/vuelta-cole/ (verificado 2026-09-28).
+// Orden live: topbar(f68) → hero #registro(f12) → strip → reviews → symptoms →
+// visit → care-kit → september → clinic → parents → process → footer-cta(f13) → footer.
+// Los 3 forms usan el componente base sin reescribirlo (slug vuelta-cole, f68/f12/f13).
 const WA_LINK =
   "https://api.whatsapp.com/send?phone=34683265008&text=Hola%2C%20he%20visto%20la%20campa%C3%B1a%20de%20vuelta%20al%20cole%20de%20Cl%C3%ADnica%20S%C3%A1nchez%20Arranz%20y%20me%20gustar%C3%ADa%20reservar%20una%20revisi%C3%B3n%20para%20mi%20peque";
 
 const CONSENT_VUELTA_COLE =
   "Al enviar este formulario aceptas nuestra política de privacidad y aceptas que podamos llamarte para agendar una valoración infantil.";
 
-// Card copy has no trailing periods (faithful to live).
 const SENALES = [
   {
     img: "/img/sanchez-arranz/Manchas.png",
@@ -109,61 +108,795 @@ const SCHEDULE_ITEMS = [
 >
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link
-    href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800;900&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap"
+    href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Montserrat:wght@400;600;700;800;900&display=swap"
     rel="stylesheet"
   />
   <style>
-    /* Live palette (T11). */
-    .sanchez-lp {
-      --navy: #1a4a5e;
-      --yellow: #f5c800;
-      --soft-blue: #eef7fb;
-      --off: #f4f9fb;
-      --muted: #5a7a8a;
+    :root {
       --teal: #8cc3d9;
       --teal-dark: #5e9fbe;
+      --navy: #1a4a5e;
+      --yellow: #f5c800;
+      --yellow-dark: #d4a900;
+      --white: #ffffff;
+      --off: #f4f9fb;
+      --soft-blue: #eef7fb;
+      --text: #1a2e3b;
+      --muted: #5a7a8a;
+      --green: #25d366;
+      --radius: 20px;
     }
-    .sanchez-lp .eyebrow {
-      display: inline-block;
-      font-size: 0.85rem;
+    .vc {
+      font-family: "DM Sans", sans-serif;
+      color: var(--text);
+      background: var(--white);
+    }
+    .vc h1,
+    .vc h2,
+    .vc h3,
+    .vc h4 {
+      font-family: "Montserrat", sans-serif;
+      letter-spacing: -0.025em;
+    }
+    .vc-container {
+      max-width: 1140px;
+      margin: 0 auto;
+    }
+    /* Eyebrow live */
+    .vc-eyebrow {
+      color: var(--teal-dark);
+      font-size: 12px;
       font-weight: 800;
-      letter-spacing: 0.12em;
+      letter-spacing: 0.13em;
       text-transform: uppercase;
+      font-family: "Montserrat", sans-serif;
+    }
+    /* H2 de sección live */
+    .vc-h2 {
+      font-size: clamp(32px, 3.2vw, 50px);
+      line-height: 1.08;
+      font-weight: 900;
+      color: var(--navy);
+      margin-top: 14px;
+    }
+    .vc-h2 em {
       color: var(--teal-dark);
     }
-    .sanchez-lp .cta-yellow {
+    .vc-lead {
+      margin-top: 16px;
+      font-size: 17px;
+      line-height: 1.65;
+      color: var(--muted);
+      max-width: 820px;
+    }
+    .vc-lead strong {
+      color: var(--navy);
+    }
+    /* CTA amarilla live */
+    .section-cta {
       display: inline-flex;
       align-items: center;
       justify-content: center;
-      width: 100%;
-      border-radius: 9999px;
+      min-height: 54px;
+      padding: 15px 26px;
+      border-radius: 999px;
       background: var(--yellow);
       color: var(--navy);
-      font-weight: 800;
-      padding: 18px 24px;
-      font-size: 1rem;
-      box-shadow: 0 16px 36px rgba(245, 200, 0, 0.4);
-      transition: transform 0.15s ease, background 0.15s ease;
+      font-family: "DM Sans", sans-serif;
+      font-size: 14px;
+      font-weight: 900;
+      box-shadow: 0 9px 24px rgba(245, 200, 0, 0.22);
+      text-decoration: none;
+      transition: background 0.15s ease, transform 0.15s ease;
     }
-    .sanchez-lp .cta-yellow:hover {
+    .section-cta:hover {
+      background: #ffd51c;
       transform: translateY(-2px);
-      background: #f1c800;
     }
-    @media (min-width: 768px) {
-      .sanchez-lp .cta-yellow {
-        width: auto;
-        min-width: 300px;
+    .vc-cta-wrap {
+      margin-top: 38px;
+      text-align: center;
+    }
+    .vc-cta-pre {
+      max-width: 580px;
+      margin: 0 auto 18px;
+      color: var(--muted);
+      font-size: 14px;
+      line-height: 1.6;
+    }
+    /* ---------- TOPBAR ---------- */
+    .vc-topbar {
+      background: #1e2068;
+      padding: 26px 30px;
+    }
+    .vc-topbar-inner {
+      max-width: 1140px;
+      margin: 0 auto;
+    }
+    .vc-topbar-form {
+      max-width: 560px;
+    }
+    /* ---------- HERO ---------- */
+    .vc-hero {
+      background: var(--soft-blue);
+    }
+    .vc-hero-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      min-height: 100vh;
+      max-width: 1140px;
+      margin: 0 auto;
+    }
+    .vc-hero-copy {
+      padding: 70px 55px 60px 70px;
+      display: flex;
+      flex-direction: column;
+      justify-content: center;
+    }
+    .vc-hero-badge {
+      display: inline-block;
+      align-self: flex-start;
+      background: var(--white);
+      color: var(--navy);
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      padding: 10px 18px;
+      border-radius: 999px;
+      box-shadow: 0 6px 18px rgba(26, 74, 94, 0.1);
+    }
+    .vc-hero-sub {
+      margin-top: 16px;
+      font-size: 18px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .vc-hero h1 {
+      font-size: clamp(38px, 4.2vw, 65px);
+      line-height: 1.03;
+      font-weight: 700;
+      max-width: 680px;
+      color: var(--navy);
+      margin-top: 14px;
+    }
+    .vc-hero h1 strong {
+      display: block;
+      margin-top: 4px;
+      color: var(--teal-dark);
+      font-weight: 900;
+    }
+    .vc-hero-clinic {
+      margin-top: 16px;
+      font-size: 17px;
+      line-height: 1.6;
+      color: var(--muted);
+    }
+    .vc-hero-clinic strong {
+      color: var(--navy);
+    }
+    .vc-benefits {
+      list-style: none;
+      margin: 22px 0 0;
+      padding: 0;
+      display: grid;
+      gap: 10px;
+      font-weight: 700;
+      font-size: 16px;
+      color: var(--navy);
+    }
+    .vc-benefits span {
+      color: var(--teal-dark);
+      font-weight: 900;
+      margin-right: 8px;
+    }
+    .vc-form-intro {
+      margin-top: 26px;
+      font-size: 17px;
+      font-weight: 800;
+      color: var(--navy);
+    }
+    .vc-hero-form {
+      margin-top: 14px;
+      max-width: 560px;
+    }
+    .vc-hero-media img {
+      display: block;
+      width: 100%;
+      height: 100%;
+      min-height: 100vh;
+      object-fit: cover;
+    }
+    /* ---------- STRIP ---------- */
+    .vc-strip {
+      background: var(--navy);
+      color: var(--white);
+      font-size: 15px;
+      line-height: 1.5;
+      padding: 18px 24px;
+      text-align: center;
+    }
+    .vc-strip strong {
+      color: var(--yellow);
+    }
+    /* ---------- REVIEWS ---------- */
+    .vc-reviews {
+      background: var(--white);
+      padding: 85px 30px;
+    }
+    .vc-reviews-inner {
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+    .vc-reviews-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 24px;
+      margin-top: 34px;
+    }
+    .vc-reviews-grid img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: var(--radius);
+      box-shadow: 0 10px 30px rgba(26, 74, 94, 0.08);
+    }
+    /* ---------- SYMPTOMS ---------- */
+    .vc-symptoms {
+      background: var(--soft-blue);
+      padding: 95px 30px;
+    }
+    .vc-symptoms-inner {
+      max-width: 1160px;
+      margin: 0 auto;
+    }
+    .vc-symptom-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 22px;
+      margin-top: 36px;
+    }
+    .vc-symptom-card {
+      background: var(--white);
+      border: 1px solid rgba(140, 195, 217, 0.18);
+      border-radius: 22px;
+      box-shadow: 0 10px 30px rgba(26, 74, 94, 0.06);
+      padding: 18px 18px 24px;
+    }
+    .vc-symptom-card img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: 14px;
+    }
+    .vc-symptom-card h3 {
+      margin-top: 16px;
+      font-size: 17px;
+      font-weight: 800;
+      color: var(--navy);
+      line-height: 1.3;
+    }
+    .vc-symptom-card p {
+      margin-top: 8px;
+      font-size: 14px;
+      line-height: 1.6;
+      color: var(--muted);
+    }
+    .vc-symptom-box {
+      margin-top: 30px;
+      background: var(--white);
+      border: 1px solid rgba(140, 195, 217, 0.18);
+      border-radius: 22px;
+      box-shadow: 0 10px 30px rgba(26, 74, 94, 0.06);
+      padding: 30px 34px;
+      text-align: center;
+    }
+    .vc-symptom-box p {
+      font-size: 15px;
+      line-height: 1.65;
+      color: var(--muted);
+      max-width: 760px;
+      margin: 0 auto;
+    }
+    .vc-symptom-box strong {
+      color: var(--navy);
+    }
+    /* ---------- VISIT ---------- */
+    .vc-visit {
+      background: var(--white);
+      padding: 95px 30px;
+    }
+    .vc-visit-inner {
+      max-width: 1080px;
+      margin: 0 auto;
+    }
+    .vc-visit-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 22px;
+      margin-top: 36px;
+    }
+    .vc-visit-card {
+      background: var(--soft-blue);
+      border-radius: 22px;
+      padding: 28px 26px;
+    }
+    .vc-visit-num {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 44px;
+      height: 44px;
+      border-radius: 50%;
+      background: var(--navy);
+      color: var(--white);
+      font-family: "Montserrat", sans-serif;
+      font-weight: 800;
+      font-size: 18px;
+    }
+    .vc-visit-card h3 {
+      margin-top: 16px;
+      font-size: 19px;
+      font-weight: 800;
+      color: var(--navy);
+    }
+    .vc-visit-card p {
+      margin-top: 8px;
+      font-size: 14px;
+      line-height: 1.6;
+      color: var(--muted);
+    }
+    .vc-visit-note {
+      margin-top: 24px;
+      background: var(--off);
+      border-radius: 16px;
+      padding: 18px 22px;
+      font-size: 14px;
+      line-height: 1.65;
+      color: var(--muted);
+    }
+    .vc-visit-note strong {
+      color: var(--navy);
+    }
+    /* ---------- CARE KIT (navy) ---------- */
+    .vc-kit {
+      background: var(--navy);
+      padding: 85px 30px;
+      color: var(--white);
+    }
+    .vc-kit-inner {
+      max-width: 1080px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 50px;
+      align-items: center;
+    }
+    .vc-kit-badge {
+      display: inline-block;
+      background: rgba(255, 255, 255, 0.12);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      color: var(--white);
+      font-size: 13px;
+      font-weight: 800;
+      letter-spacing: 0.04em;
+      padding: 10px 18px;
+      border-radius: 999px;
+    }
+    .vc-kit h2 {
+      font-size: clamp(32px, 3.2vw, 50px);
+      line-height: 1.08;
+      font-weight: 900;
+      color: var(--white);
+      margin-top: 16px;
+    }
+    .vc-kit h2 strong {
+      color: var(--yellow);
+    }
+    .vc-kit p {
+      margin-top: 16px;
+      font-size: 16px;
+      line-height: 1.65;
+      color: rgba(255, 255, 255, 0.88);
+    }
+    .vc-kit .vc-cta-wrap {
+      text-align: left;
+    }
+    .vc-kit-media img {
+      display: block;
+      width: 100%;
+      height: auto;
+      border-radius: var(--radius);
+    }
+    .vc-kit-box {
+      margin-top: 20px;
+      background: var(--white);
+      color: var(--text);
+      border-radius: var(--radius);
+      padding: 24px 26px;
+    }
+    .vc-kit-box h3 {
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--navy);
+    }
+    .vc-kit-box ul {
+      list-style: none;
+      margin: 12px 0 0;
+      padding: 0;
+      display: grid;
+      gap: 8px;
+      font-size: 15px;
+      font-weight: 600;
+      color: var(--navy);
+    }
+    .vc-kit-box li span {
+      color: var(--teal-dark);
+      font-weight: 900;
+      margin-right: 8px;
+    }
+    /* ---------- SEPTEMBER ---------- */
+    .vc-september {
+      background: var(--white);
+      padding: 95px 30px;
+    }
+    .vc-september-inner {
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+    .vc-september-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 22px;
+      margin-top: 36px;
+      max-width: 1100px;
+    }
+    .vc-september-card {
+      background: var(--soft-blue);
+      border-radius: 22px;
+      padding: 26px 24px;
+    }
+    .vc-september-card .vc-ico {
+      font-size: 34px;
+      line-height: 1;
+    }
+    .vc-september-card h3 {
+      margin-top: 14px;
+      font-size: 17px;
+      font-weight: 800;
+      color: var(--navy);
+    }
+    .vc-september-card p {
+      margin-top: 8px;
+      font-size: 14px;
+      line-height: 1.6;
+      color: var(--muted);
+    }
+    /* ---------- CLINIC ---------- */
+    .vc-clinic {
+      background: var(--off);
+      padding: 100px 30px;
+    }
+    .vc-clinic-inner {
+      max-width: 1180px;
+      margin: 0 auto;
+    }
+    .vc-clinic-cols {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 50px;
+      align-items: center;
+      margin-top: 10px;
+    }
+    .vc-family-list {
+      list-style: none;
+      margin: 24px 0 0;
+      padding: 0;
+      display: grid;
+      gap: 12px;
+      font-size: 16px;
+      font-weight: 600;
+      color: var(--navy);
+    }
+    .vc-family-list span {
+      color: var(--teal-dark);
+      font-weight: 900;
+      margin-right: 8px;
+    }
+    .vc-clinic-cols .vc-cta-wrap {
+      text-align: left;
+    }
+    .vc-clinic-card {
+      position: relative;
+      border-radius: 28px;
+      min-height: 580px;
+      overflow: hidden;
+      background: url("/img/sanchez-arranz/Foto-2.png") center / cover no-repeat;
+      box-shadow: 0 20px 50px rgba(26, 74, 94, 0.13);
+    }
+    .vc-clinic-card::after {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(to top, rgba(26, 74, 94, 0.78), transparent 58%);
+    }
+    .vc-clinic-caption {
+      position: absolute;
+      left: 28px;
+      right: 28px;
+      bottom: 28px;
+      z-index: 1;
+      color: var(--white);
+      font-family: "Montserrat", sans-serif;
+      font-size: 19px;
+      font-weight: 800;
+      line-height: 1.4;
+    }
+    /* ---------- PARENTS ---------- */
+    .vc-parents {
+      background: #eaf6f9;
+      padding: 100px 30px;
+    }
+    .vc-parents-inner {
+      max-width: 1100px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 50px;
+      align-items: center;
+    }
+    .vc-parents-list {
+      list-style: none;
+      margin: 24px 0 0;
+      padding: 0;
+      display: grid;
+      gap: 10px;
+      font-size: 16px;
+      line-height: 1.6;
+      color: var(--muted);
+    }
+    .vc-parents-list li {
+      background: rgba(255, 255, 255, 0.65);
+      border-radius: 12px;
+      padding: 10px 16px;
+    }
+    .vc-parents .vc-cta-wrap {
+      text-align: left;
+    }
+    .vc-schedule-box {
+      background: var(--white);
+      border-radius: 26px;
+      box-shadow: 0 10px 30px rgba(26, 74, 94, 0.08);
+      padding: 34px 32px;
+    }
+    .vc-schedule-box h3 {
+      font-size: 21px;
+      font-weight: 800;
+      color: var(--navy);
+    }
+    .vc-schedule-item {
+      display: grid;
+      grid-template-columns: 44px 1fr;
+      gap: 14px;
+      margin-top: 20px;
+      align-items: start;
+    }
+    .vc-schedule-item .vc-ico {
+      font-size: 30px;
+      line-height: 1.2;
+    }
+    .vc-schedule-item strong {
+      display: block;
+      font-size: 15px;
+      font-weight: 800;
+      color: var(--navy);
+    }
+    .vc-schedule-item p {
+      margin-top: 4px;
+      font-size: 14px;
+      line-height: 1.6;
+      color: var(--muted);
+    }
+    /* ---------- PROCESS ---------- */
+    .vc-process {
+      background: var(--white);
+      padding: 100px 30px;
+    }
+    .vc-process-inner {
+      max-width: 1080px;
+      margin: 0 auto;
+    }
+    .vc-process-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 22px;
+      margin-top: 36px;
+    }
+    .vc-process-card {
+      background: var(--soft-blue);
+      border-radius: 22px;
+      padding: 28px 26px;
+      text-align: center;
+    }
+    .vc-process-card h3 {
+      margin-top: 14px;
+      font-size: 18px;
+      font-weight: 800;
+      color: var(--navy);
+    }
+    .vc-process-card p {
+      margin-top: 8px;
+      font-size: 14px;
+      line-height: 1.6;
+      color: var(--muted);
+    }
+    /* ---------- FOOTER CTA ---------- */
+    .vc-footer-cta {
+      background: linear-gradient(135deg, #5e9fbe, #8cc3d9);
+      padding: 90px 30px;
+      text-align: center;
+    }
+    .vc-footer-cta-inner {
+      max-width: 760px;
+      margin: 0 auto;
+    }
+    .vc-footer-cta h2 {
+      font-size: clamp(34px, 3.7vw, 52px);
+      line-height: 1.1;
+      font-weight: 900;
+      color: var(--white);
+    }
+    .vc-footer-cta p {
+      margin-top: 16px;
+      font-size: 17px;
+      line-height: 1.65;
+      color: rgba(255, 255, 255, 0.91);
+    }
+    .vc-footer-cta p strong {
+      color: var(--white);
+    }
+    .vc-footer-form-embed {
+      max-width: 660px;
+      margin: 30px auto 0;
+      padding: 24px;
+      background: rgba(255, 255, 255, 0.13);
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 24px;
+      text-align: left;
+    }
+    /* ---------- SITE FOOTER ---------- */
+    .vc-footer {
+      background: var(--navy);
+      color: rgba(255, 255, 255, 0.58);
+      padding: 30px 25px;
+      font-size: 13px;
+      line-height: 1.7;
+      text-align: center;
+    }
+    .vc-footer strong {
+      color: var(--white);
+    }
+    .vc-footer a {
+      color: var(--white);
+      text-decoration: underline;
+      text-underline-offset: 2px;
+    }
+    /* ---------- CF7-look sobre el componente base (sin tocarlo) ---------- */
+    .vc-form form.sanchez-form input[type="text"],
+    .vc-form form.sanchez-form input[type="tel"],
+    .vc-form form.sanchez-form input[type="email"] {
+      min-height: 50px;
+      padding: 14px 15px;
+      background: var(--white);
+      border: 1.5px solid #cfdbe7;
+      border-radius: 13px;
+      font-family: "DM Sans", sans-serif;
+      font-size: 15px;
+      color: var(--text);
+      width: 100%;
+    }
+    .vc-form form.sanchez-form input:focus {
+      border-color: var(--teal);
+      box-shadow: 0 0 0 4px rgba(140, 195, 217, 0.18);
+      outline: none;
+    }
+    .vc-form form.sanchez-form button[type="submit"] {
+      width: 100%;
+      min-height: 58px;
+      padding: 17px 22px;
+      border-radius: 999px;
+      background: var(--yellow);
+      color: var(--navy);
+      font-family: "DM Sans", sans-serif;
+      font-size: 15px;
+      font-weight: 900;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      box-shadow: 0 9px 24px rgba(245, 200, 0, 0.22);
+    }
+    .vc-form form.sanchez-form button[type="submit"]:hover {
+      background: #ffd51c;
+      transform: translateY(-2px);
+    }
+    /* ---------- WHATSAPP flotante (siempre visible) ---------- */
+    .vc-wa {
+      position: fixed;
+      right: 18px;
+      bottom: 18px;
+      width: 60px;
+      height: 60px;
+      background: #25d366;
+      border-radius: 50%;
+      box-shadow: 0 12px 30px rgba(0, 0, 0, 0.23);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 50;
+    }
+    .vc-wa svg {
+      width: 31px;
+      height: 31px;
+      fill: #ffffff;
+    }
+    /* ---------- MÓVIL ---------- */
+    @media (max-width: 650px) {
+      .vc-reviews,
+      .vc-symptoms,
+      .vc-visit,
+      .vc-kit,
+      .vc-september,
+      .vc-clinic,
+      .vc-parents,
+      .vc-process,
+      .vc-footer-cta {
+        padding: 58px 18px;
+      }
+      .vc-topbar {
+        padding: 22px 18px;
+      }
+      .vc-hero-grid,
+      .vc-kit-inner,
+      .vc-clinic-cols,
+      .vc-parents-inner {
+        grid-template-columns: 1fr;
+      }
+      .vc-hero-grid {
+        min-height: 0;
+      }
+      .vc-hero-copy {
+        padding: 58px 18px;
+      }
+      .vc-hero-media img {
+        min-height: 0;
+        max-height: 420px;
+      }
+      .vc-reviews-grid,
+      .vc-visit-grid,
+      .vc-process-grid {
+        grid-template-columns: 1fr;
+      }
+      .vc-symptom-grid,
+      .vc-september-grid {
+        grid-template-columns: 1fr 1fr;
+      }
+      .vc-clinic-card {
+        min-height: 420px;
+      }
+      .vc-kit .vc-cta-wrap,
+      .vc-clinic-cols .vc-cta-wrap,
+      .vc-parents .vc-cta-wrap {
+        text-align: center;
+      }
+      .vc-wa {
+        width: 54px;
+        height: 54px;
       }
     }
-    .sanchez-lp .closing-gradient {
-      background: linear-gradient(135deg, var(--teal-dark) 0%, var(--teal) 60%, var(--soft-blue) 130%);
-    }
   </style>
-  <div class="sanchez-lp font-[Montserrat,sans-serif] text-[#1a4a5e]">
+  <div class="vc">
     <!-- 1. TOPBAR con mini-form f68 -->
-    <section id="topbar" class="bg-[#1e2068] px-6 py-6 text-white">
-      <div class="mx-auto max-w-[1160px]">
-        <div class="mt-4 max-w-[560px]">
+    <section id="topbar" class="vc-topbar">
+      <div class="vc-topbar-inner">
+        <div class="vc-topbar-form vc-form">
           <FormLeadSanchez
             clinic={clinic}
             instanceId="f68"
@@ -176,29 +909,24 @@ const SCHEDULE_ITEMS = [
       </div>
     </section>
 
-    <!-- 2. HERO #registro con form f12 (2-col: texto+form izq, foto der) -->
-    <section id="registro" class="bg-[#eef7fb] px-6 py-12">
-      <div class="mx-auto grid max-w-[1160px] items-center gap-10 lg:grid-cols-2">
-        <div>
-          <p class="inline-block rounded-full bg-white px-4 py-2 text-sm font-extrabold tracking-wide text-[#1a4a5e] shadow-sm">
-            Campaña vuelta al cole · Burgos
+    <!-- 2. HERO #registro con form f12 -->
+    <section id="registro" class="vc-hero">
+      <div class="vc-hero-grid">
+        <div class="vc-hero-copy">
+          <p class="vc-hero-badge">Campaña vuelta al cole · Burgos</p>
+          <p class="vc-hero-sub">Este septiembre queremos ponértelo fácil</p>
+          <h1>Que tu peque empiece el curso <strong>con la mejor de las sonrisas</strong></h1>
+          <p class="vc-hero-clinic">
+            Aprovecha la vuelta a la rutina para revisar también su sonrisa en
+            <strong>Clínica Dental Sánchez Arranz, en Burgos</strong>
           </p>
-          <p class="mt-3 text-lg font-semibold text-[#5a7a8a]">
-            Este septiembre queremos ponértelo fácil
-          </p>
-          <h1 class="mt-4 text-[28px] font-extrabold leading-tight tracking-tight md:text-6xl">
-            Que tu peque empiece el curso <strong>con la mejor de las sonrisas</strong>
-          </h1>
-          <p class="mt-4 text-xl font-medium leading-snug text-[#406579] md:text-2xl">
-            Aprovecha la vuelta a la rutina para revisar también su sonrisa en <strong>Clínica Dental Sánchez Arranz, en Burgos</strong>
-          </p>
-          <ul class="mt-6 space-y-2 text-[1.05rem] font-semibold leading-relaxed text-[#1a4a5e]">
-            <li>✓ Para niños de 7 a 14 años</li>
-            <li>✓ Horarios pensados para familias</li>
-            <li>✓ Condiciones especiales si necesita tratamiento</li>
+          <ul class="vc-benefits">
+            <li><span>✓</span>Para niños de 7 a 14 años</li>
+            <li><span>✓</span>Horarios pensados para familias</li>
+            <li><span>✓</span>Condiciones especiales si necesita tratamiento</li>
           </ul>
-          <p class="mt-6 text-lg font-bold text-[#1a4a5e]">Déjanos tus datos y te llamamos</p>
-          <div class="mt-3 max-w-[560px]">
+          <p class="vc-form-intro">Déjanos tus datos y te llamamos</p>
+          <div class="vc-hero-form vc-form">
             <FormLeadSanchez
               clinic={clinic}
               instanceId="f12"
@@ -209,11 +937,10 @@ const SCHEDULE_ITEMS = [
             />
           </div>
         </div>
-        <div>
+        <div class="vc-hero-media">
           <img
             src="/img/sanchez-arranz/Foto-1.png"
             alt="Campaña vuelta al cole de Clínica Dental Sánchez Arranz"
-            class="block h-auto w-full rounded-3xl"
             loading="eager"
           />
         </div>
@@ -221,296 +948,294 @@ const SCHEDULE_ITEMS = [
     </section>
 
     <!-- Strip ubicación bajo hero -->
-    <div class="bg-white px-6 py-4 text-center text-[1.05rem] text-[#1a4a5e]">
-      📍 <strong>Clínica Dental Sánchez Arranz</strong> · Calle del Progreso 10 · Burgos
-    </div>
+    <div class="vc-strip">📍 <strong>Clínica Dental Sánchez Arranz</strong> · Calle del Progreso 10 · Burgos</div>
 
     <!-- 3. REVIEWS -->
-    <section class="bg-white px-6 py-14">
-      <div class="mx-auto max-w-[1160px]">
-        <p class="eyebrow">Familias que ya nos conocen</p>
-        <h2 class="mt-2 max-w-[780px] text-3xl font-extrabold tracking-tight md:text-5xl">
-          Lo que cuentan otras familias sobre Clínica Sánchez Arranz
-        </h2>
-        <p class="mt-4 max-w-[700px] text-lg leading-relaxed text-[#406579]">
-          Muchas familias de Burgos ya han confiado en nosotros para acompañar la sonrisa de sus hijos
-        </p>
-        <div class="mt-8 grid gap-4 md:grid-cols-2">
+    <section class="vc-reviews">
+      <div class="vc-reviews-inner">
+        <p class="vc-eyebrow">Familias que ya nos conocen</p>
+        <h2 class="vc-h2">Lo que cuentan otras familias sobre Clínica Sánchez Arranz</h2>
+        <p class="vc-lead">Muchas familias de Burgos ya han confiado en nosotros para acompañar la sonrisa de sus hijos</p>
+        <div class="vc-reviews-grid">
           <img
             src="/img/sanchez-arranz/Reviews-2.png"
             alt="Reseña de Google de Clínica Sánchez Arranz"
-            class="block h-auto w-full"
             loading="lazy"
           />
           <img
             src="/img/sanchez-arranz/Reviews.png"
             alt="Reseña de Google de Clínica Sánchez Arranz"
-            class="block h-auto w-full"
             loading="lazy"
           />
         </div>
-        <p class="mt-6 max-w-[820px] text-[1.08rem] leading-[1.72] text-[#406579]">
-          Si quieres que revisemos también la sonrisa de tu peque
-        </p>
-        <div class="mt-4">
-          <a href="#registro" class="cta-yellow">QUIERO RESERVAR SU REVISIÓN</a>
+        <div class="vc-cta-wrap">
+          <p class="vc-cta-pre">Si quieres que revisemos también la sonrisa de tu peque</p>
+          <a href="#registro" class="section-cta">QUIERO RESERVAR SU REVISIÓN</a>
         </div>
       </div>
     </section>
 
-    <!-- 4. SEÑALES -->
-    <section class="bg-[#eef7fb] px-6 py-14">
-      <div class="mx-auto max-w-[1160px]">
-        <p class="eyebrow">Cosas que puedes detectar en casa</p>
-        <h2 class="mt-2 max-w-[780px] text-3xl font-extrabold tracking-tight md:text-5xl">
-          ¿Has visto alguna de estas cosas en los dientes de tu peque?
-        </h2>
-        <p class="mt-4 max-w-[820px] text-[1.08rem] leading-[1.72] text-[#406579]">
+    <!-- 4. SYMPTOMS -->
+    <section class="vc-symptoms">
+      <div class="vc-symptoms-inner">
+        <p class="vc-eyebrow">Cosas que puedes detectar en casa</p>
+        <h2 class="vc-h2">¿Has visto alguna de estas cosas en los dientes de tu peque?</h2>
+        <p class="vc-lead">
           Hay cosas que puedes empezar a notar simplemente mirando su sonrisa. No necesitas saber
           qué significan ni si necesitan tratamiento. <strong>Para eso está la revisión</strong>
         </p>
-        <div class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {SENALES.map((s) => (
-            <article class="rounded-3xl bg-white p-6">
-              <img src={s.img} alt={s.alt} class="block h-auto w-full rounded-2xl" loading="lazy" />
-              <h3 class="mt-3 font-extrabold text-[#1a4a5e]">{s.title}</h3>
-              <p class="mt-2 text-[#406579]">{s.text}</p>
-            </article>
-          ))}
+        <div class="vc-symptom-grid">
+          {
+            SENALES.map((s) => (
+              <article class="vc-symptom-card">
+                <img src={s.img} alt={s.alt} loading="lazy" />
+                <h3>{s.title}</h3>
+                <p>{s.text}</p>
+              </article>
+            ))
+          }
         </div>
-        <div class="mt-8 rounded-3xl bg-white p-6 md:p-8">
-          <p class="text-[1.08rem] leading-[1.72] text-[#406579]">
-            <strong class="text-[#1a4a5e]">Ver alguna de estas cosas no significa necesariamente que haya que hacer un tratamiento.</strong>
-            {" "}Primero lo revisamos, vemos qué está pasando y te explicamos si simplemente hay que observarlo o si conviene hacer algo
+        <div class="vc-symptom-box">
+          <p>
+            <strong>Ver alguna de estas cosas no significa necesariamente que haya que hacer un tratamiento.</strong>
+            Primero lo revisamos, vemos qué está pasando y te explicamos si simplemente hay que
+            observarlo o si conviene hacer algo
           </p>
-          <p class="mt-4 font-bold text-[#1a4a5e]">¿Has reconocido algo de esto?</p>
-          <div class="mt-3">
-            <a href="#registro" class="cta-yellow">QUIERO QUE REVISÉIS A MI PEQUE</a>
+          <div class="vc-cta-wrap">
+            <p class="vc-cta-pre">¿Has reconocido algo de esto?</p>
+            <a href="#registro" class="section-cta">QUIERO QUE REVISÉIS A MI PEQUE</a>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- 5. VALORACIÓN completa -->
-    <section class="bg-white px-6 py-14">
-      <div class="mx-auto max-w-[1160px]">
-        <p class="eyebrow">Qué incluye la visita</p>
-        <h2 class="mt-2 max-w-[780px] text-3xl font-extrabold tracking-tight md:text-5xl">
-          Una valoración completa para saber cómo está su sonrisa
-        </h2>
-        <p class="mt-4 max-w-[820px] text-[1.08rem] leading-[1.72] text-[#406579]">
+    <!-- 5. VISIT -->
+    <section class="vc-visit">
+      <div class="vc-visit-inner">
+        <p class="vc-eyebrow">Qué incluye la visita</p>
+        <h2 class="vc-h2">Una valoración completa para saber cómo está su sonrisa</h2>
+        <p class="vc-lead">
           Queremos que salgas de la clínica sabiendo qué hemos visto y si hay algo que conviene
           vigilar, tratar o simplemente dejar evolucionar
         </p>
-        <ol class="mt-8 grid gap-4 md:grid-cols-3">
-          <li class="rounded-3xl bg-[#eef7fb] p-6">
-            <p class="text-3xl font-extrabold text-[#1a4a5e]">1</p>
-            <h3 class="mt-2 font-extrabold text-[#1a4a5e]">Valoración completa</h3>
-            <p class="mt-2 text-[#406579]">Revisamos sus dientes, cómo están saliendo y cómo está evolucionando su boca</p>
-          </li>
-          <li class="rounded-3xl bg-[#eef7fb] p-6">
-            <p class="text-3xl font-extrabold text-[#1a4a5e]">2</p>
-            <h3 class="mt-2 font-extrabold text-[#1a4a5e]">Diagnóstico</h3>
-            <p class="mt-2 text-[#406579]">Te explicamos qué estamos viendo y si hay algo que conviene controlar o tratar</p>
-          </li>
-          <li class="rounded-3xl bg-[#eef7fb] p-6">
-            <p class="text-3xl font-extrabold text-[#1a4a5e]">3</p>
-            <h3 class="mt-2 font-extrabold text-[#1a4a5e]">Radiografía</h3>
-            <p class="mt-2 text-[#406579]">Para niños de 7 a 14 años, la visita incluye radiografía para poder valorar también lo que no vemos a simple vista</p>
-          </li>
-        </ol>
-        <p class="mt-6 max-w-[820px] text-[1.05rem] leading-[1.72] text-[#406579]">
-          <strong class="text-[#1a4a5e]">Para menores de 7 años:</strong> la radiografía se realizará únicamente si durante la visita vemos algo concreto que necesite ser valorado
+        <div class="vc-visit-grid">
+          <div class="vc-visit-card">
+            <span class="vc-visit-num">1</span>
+            <h3>Valoración completa</h3>
+            <p>Revisamos sus dientes, cómo están saliendo y cómo está evolucionando su boca</p>
+          </div>
+          <div class="vc-visit-card">
+            <span class="vc-visit-num">2</span>
+            <h3>Diagnóstico</h3>
+            <p>Te explicamos qué estamos viendo y si hay algo que conviene controlar o tratar</p>
+          </div>
+          <div class="vc-visit-card">
+            <span class="vc-visit-num">3</span>
+            <h3>Radiografía</h3>
+            <p>
+              Para niños de 7 a 14 años, la visita incluye radiografía para poder valorar también
+              lo que no vemos a simple vista
+            </p>
+          </div>
+        </div>
+        <p class="vc-visit-note">
+          <strong>Para menores de 7 años:</strong> la radiografía se realizará únicamente si
+          durante la visita vemos algo concreto que necesite ser valorado
         </p>
-        <p class="mt-4 font-extrabold text-[#1a4a5e]">Diagnóstico, valoración y radiografía en una misma visita.</p>
-        <div class="mt-4">
-          <a href="#registro" class="cta-yellow">QUIERO SOLICITAR SU VALORACIÓN</a>
+        <div class="vc-cta-wrap">
+          <p class="vc-cta-pre">Diagnóstico, valoración y radiografía en una misma visita</p>
+          <a href="#registro" class="section-cta">QUIERO SOLICITAR SU VALORACIÓN</a>
         </div>
       </div>
     </section>
 
-    <!-- 6. KIT (navy) -->
-    <section class="bg-[#1a4a5e] px-6 py-14 text-white">
-      <div class="mx-auto grid max-w-[1160px] items-center gap-10 lg:grid-cols-2">
+    <!-- 6. CARE KIT (navy) -->
+    <section class="vc-kit">
+      <div class="vc-kit-inner">
         <div>
-          <p class="inline-block rounded-full bg-white/10 px-4 py-2 text-sm font-extrabold tracking-wide">
-            🎁 Durante la campaña
-          </p>
-          <h2 class="mt-4 text-3xl font-extrabold tracking-tight md:text-5xl">
-            Y si necesita tratamiento, queremos que el cuidado <strong>continúe en casa</strong>
-          </h2>
-          <p class="mt-4 max-w-[560px] text-[1.08rem] leading-[1.72] text-white/90">
+          <p class="vc-kit-badge">🎁 Durante la campaña</p>
+          <h2>Y si necesita tratamiento, queremos que el cuidado <strong>continúe en casa</strong></h2>
+          <p>
             Al finalizar los tratamientos incluidos en esta campaña entregaremos un kit de cuidado
             dental para ayudar a que los buenos hábitos continúen también después de salir de la clínica
           </p>
-          <p class="mt-4 max-w-[560px] text-[1.08rem] leading-[1.72] text-white/90">
-            Solicita primero su valoración y te explicamos todas las condiciones
-          </p>
-          <div class="mt-6">
-            <a href="#registro" class="cta-yellow">QUIERO APROVECHAR LA CAMPAÑA</a>
+          <p>Solicita primero su valoración y te explicamos todas las condiciones</p>
+          <div class="vc-cta-wrap">
+            <a href="#registro" class="section-cta">QUIERO APROVECHAR LA CAMPAÑA</a>
           </div>
         </div>
-        <div>
+        <div class="vc-kit-media">
           <img
             src="/img/sanchez-arranz/Kit.png"
             alt="Kit de cuidado dental con cepillo eléctrico de Clínica Sánchez Arranz"
-            class="block h-auto w-full rounded-3xl"
             loading="lazy"
           />
-          <div class="mt-4 rounded-3xl bg-white p-6 text-[#1a4a5e]">
-            <h3 class="text-xl font-extrabold">Kit de cuidado dental al terminar el tratamiento</h3>
-            <ul class="mt-3 space-y-2 text-[1.05rem] font-medium">
-              <li>✓ Cepillo eléctrico</li>
-              <li>✓ Kit de cuidado dental</li>
-              <li>✓ Entregado al finalizar el tratamiento</li>
+          <div class="vc-kit-box">
+            <h3>Kit de cuidado dental al terminar el tratamiento</h3>
+            <ul>
+              <li><span>✓</span>Cepillo eléctrico</li>
+              <li><span>✓</span>Kit de cuidado dental</li>
+              <li><span>✓</span>Entregado al finalizar el tratamiento</li>
             </ul>
           </div>
         </div>
       </div>
     </section>
 
-    <!-- 7. SEPTIEMBRE -->
-    <section class="bg-white px-6 py-14">
-      <div class="mx-auto max-w-[1160px]">
-        <p class="eyebrow">Vuelta a la rutina</p>
-        <h2 class="mt-2 max-w-[780px] text-3xl font-extrabold tracking-tight md:text-5xl">
-          Septiembre es un buen momento para revisar su sonrisa
-        </h2>
-        <p class="mt-4 max-w-[820px] text-[1.08rem] leading-[1.72] text-[#406579]">
-          Durante el verano cambian las rutinas. Hay más helados, chuches, picoteo, viajes y días fuera de casa…
-          Y encima sabemos que con los niños <strong class="text-[#1a4a5e]">el cepillado no siempre nos lo ponen fácil</strong>
+    <!-- 7. SEPTEMBER -->
+    <section class="vc-september">
+      <div class="vc-september-inner">
+        <p class="vc-eyebrow">Vuelta a la rutina</p>
+        <h2 class="vc-h2">Septiembre es un buen momento para revisar su sonrisa</h2>
+        <p class="vc-lead">
+          Durante el verano cambian las rutinas. Hay más helados, chuches, picoteo, viajes y días
+          fuera de casa. Y encima sabemos que con los niños
+          <strong>el cepillado no siempre nos lo ponen fácil</strong>
         </p>
-        <div class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          {SEPTIEMBRE.map((s) => (
-            <article class="rounded-3xl bg-[#eef7fb] p-6">
-              <p class="text-3xl" aria-hidden="true">{s.icon}</p>
-              <h3 class="mt-2 font-extrabold text-[#1a4a5e]">{s.title}</h3>
-              <p class="mt-2 text-[#406579]">{s.text}</p>
-            </article>
-          ))}
+        <p class="vc-lead">
+          Por eso septiembre puede ser un buen momento para dejar también su revisión hecha y
+          empezar el curso con una cosa menos pendiente
+        </p>
+        <div class="vc-september-grid">
+          {
+            SEPTIEMBRE.map((s) => (
+              <article class="vc-september-card">
+                <p class="vc-ico" aria-hidden="true">
+                  {s.icon}
+                </p>
+                <h3>{s.title}</h3>
+                <p>{s.text}</p>
+              </article>
+            ))
+          }
         </div>
-        <div class="mt-6">
-          <a href="#registro" class="cta-yellow">QUIERO DEJAR SU REVISIÓN HECHA</a>
+        <div class="vc-cta-wrap">
+          <a href="#registro" class="section-cta">QUIERO DEJAR SU REVISIÓN HECHA</a>
         </div>
       </div>
     </section>
 
-    <!-- 8. CLÍNICA familias -->
-    <section class="bg-[#f4f9fb] px-6 py-14">
-      <div class="mx-auto max-w-[1160px]">
-        <p class="eyebrow">Clínica Dental Sánchez Arranz</p>
-        <h2 class="mt-2 max-w-[780px] text-3xl font-extrabold tracking-tight md:text-5xl">
-          Una clínica en Burgos pensada también para las familias
-        </h2>
-        <div class="mt-6 max-w-[820px] space-y-3 text-[1.08rem] leading-[1.72] text-[#406579]">
-          <p>En <strong class="text-[#1a4a5e]">Clínica Dental Sánchez Arranz</strong> llevamos años acompañando a familias de Burgos y viendo cómo crecen sus sonrisas</p>
-          <p>Sabemos que llevar a un niño al dentista no consiste únicamente en mirar sus dientes</p>
+    <!-- 8. CLINIC -->
+    <section class="vc-clinic">
+      <div class="vc-clinic-inner">
+        <p class="vc-eyebrow">Clínica Dental Sánchez Arranz</p>
+        <h2 class="vc-h2">Una clínica en Burgos pensada también para las familias</h2>
+        <div class="vc-clinic-cols">
+          <div>
+            <p class="vc-lead">
+              En <strong>Clínica Dental Sánchez Arranz</strong> llevamos años acompañando a
+              familias de Burgos y viendo cómo crecen sus sonrisas
+            </p>
+            <p class="vc-lead">
+              Sabemos que llevar a un niño al dentista no consiste únicamente en mirar sus dientes
+            </p>
+            <ul class="vc-family-list">
+              {
+                FAMILY_POINTS.map((p) => (
+                  <li>
+                    <span>✓</span>
+                    {p}
+                  </li>
+                ))
+              }
+            </ul>
+            <div class="vc-cta-wrap">
+              <a href="#registro" class="section-cta">QUIERO RESERVAR SU CITA</a>
+            </div>
+          </div>
+          <div class="vc-clinic-card" role="img" aria-label="Clínica Dental Sánchez Arranz en Burgos">
+            <p class="vc-clinic-caption">Familias de Burgos acompañándonos generación tras generación</p>
+          </div>
         </div>
-        <ul class="mt-6 max-w-[820px] space-y-3 text-[1.08rem] font-medium leading-[1.72] text-[#1a4a5e]">
-          {FAMILY_POINTS.map((p) => (
-            <li>✓ {p}</li>
-          ))}
-        </ul>
-        <div class="mt-6">
-          <a href="#registro" class="cta-yellow">QUIERO RESERVAR SU CITA</a>
+      </div>
+    </section>
+
+    <!-- 9. PARENTS -->
+    <section class="vc-parents">
+      <div class="vc-parents-inner">
+        <div>
+          <p class="vc-eyebrow">Este septiembre te lo ponemos fácil</p>
+          <h2 class="vc-h2">Tú ya tienes suficiente <em>con la vuelta al cole</em></h2>
+          <ul class="vc-parents-list">
+            <li>Volver al trabajo</li>
+            <li>Cuadrar los horarios del colegio</li>
+            <li>Las extraescolares</li>
+            <li>Los deberes</li>
+            <li>Las compras que faltan</li>
+            <li>Las prisas</li>
+          </ul>
+          <p class="vc-lead">
+            Así que queremos que venir a revisión sea, al menos,
+            <strong>una de las cosas fáciles de septiembre</strong>
+          </p>
+          <div class="vc-cta-wrap">
+            <a href="#registro" class="section-cta">BUSCAR UN HORARIO PARA MI PEQUE</a>
+          </div>
         </div>
-        <div class="relative mt-8 max-w-[860px]">
-          <img
-            src="/img/sanchez-arranz/Foto-2.png"
-            alt="Clínica Dental Sánchez Arranz en Burgos"
-            class="block h-auto w-full rounded-3xl"
-            loading="lazy"
-          />
-          <div class="md:absolute md:bottom-6 md:left-6 md:max-w-[420px] mt-4 md:mt-0 rounded-3xl bg-white/95 p-5 shadow-lg">
-            <p class="font-bold text-[#1a4a5e]">
-              Clínica Dental Sánchez Arranz — <strong>Familias de Burgos acompañándonos generación tras generación</strong>
+        <div class="vc-schedule-box">
+          <h3>Una campaña pensada para las familias de Burgos</h3>
+          {
+            SCHEDULE_ITEMS.map((s) => (
+              <div class="vc-schedule-item">
+                <span class="vc-ico" aria-hidden="true">
+                  {s.icon}
+                </span>
+                <div>
+                  <strong>{s.title}</strong>
+                  <p>{s.text}</p>
+                </div>
+              </div>
+            ))
+          }
+        </div>
+      </div>
+    </section>
+
+    <!-- 10. PROCESS -->
+    <section class="vc-process">
+      <div class="vc-process-inner">
+        <p class="vc-eyebrow">Sin complicarlo más de la cuenta</p>
+        <h2 class="vc-h2">Primero lo vemos. Después te explicamos</h2>
+        <p class="vc-lead">
+          No tienes que venir sabiendo qué necesita tu hijo.
+          <strong>Precisamente para eso está la revisión</strong>
+        </p>
+        <div class="vc-process-grid">
+          <div class="vc-process-card">
+            <span class="vc-visit-num">1</span>
+            <h3>Solicita su revisión</h3>
+            <p>Déjanos tus datos y nuestro equipo se pondrá en contacto contigo</p>
+          </div>
+          <div class="vc-process-card">
+            <span class="vc-visit-num">2</span>
+            <h3>Venid a la clínica</h3>
+            <p>Revisaremos su sonrisa y veremos cómo están evolucionando sus dientes</p>
+          </div>
+          <div class="vc-process-card">
+            <span class="vc-visit-num">3</span>
+            <h3>Te lo explicamos</h3>
+            <p>
+              Si encontramos algo que conviene vigilar o tratar, te explicaremos qué estamos
+              viendo y las opciones disponibles
             </p>
           </div>
         </div>
-      </div>
-    </section>
-
-    <!-- 9. VUELTA-FÁCIL + schedule-box -->
-    <section class="bg-white px-6 py-14">
-      <div class="mx-auto max-w-[1160px]">
-        <p class="eyebrow">Este septiembre te lo ponemos fácil</p>
-        <h2 class="mt-2 max-w-[780px] text-3xl font-extrabold tracking-tight md:text-5xl">
-          Tú ya tienes suficiente <em>con la vuelta al cole</em>
-        </h2>
-        <ul class="mt-6 max-w-[820px] space-y-2 text-[1.08rem] leading-[1.72] text-[#406579]">
-          <li>Volver al trabajo.</li>
-          <li>Cuadrar los horarios del colegio.</li>
-          <li>Las extraescolares.</li>
-          <li>Los deberes.</li>
-          <li>Las compras que faltan.</li>
-          <li>Las prisas.</li>
-        </ul>
-        <p class="mt-4 max-w-[820px] text-[1.08rem] leading-[1.72] text-[#406579]">
-          Así que queremos que venir a revisión sea, al menos, <strong class="text-[#1a4a5e]">una de las cosas fáciles de septiembre</strong>
-        </p>
-        <div class="mt-6">
-          <a href="#registro" class="cta-yellow">BUSCAR UN HORARIO PARA MI PEQUE</a>
-        </div>
-        <div class="mt-8 rounded-3xl bg-[#eef7fb] p-6 md:p-8">
-          <h3 class="text-2xl font-extrabold">Una campaña pensada para las familias de Burgos</h3>
-          <div class="mt-6 grid gap-5 md:grid-cols-2">
-            {SCHEDULE_ITEMS.map((s) => (
-              <div>
-                <p class="text-2xl" aria-hidden="true">{s.icon}</p>
-                <p class="mt-2 font-extrabold text-[#1a4a5e]">{s.title}</p>
-                <p class="mt-1 text-[#406579]">{s.text}</p>
-              </div>
-            ))}
-          </div>
+        <div class="vc-cta-wrap">
+          <a href="#registro" class="section-cta">EMPEZAR POR SU REVISIÓN</a>
         </div>
       </div>
     </section>
 
-    <!-- 10. CÓMO FUNCIONA (proceso) -->
-    <section class="bg-[#eef7fb] px-6 py-14">
-      <div class="mx-auto max-w-[1160px]">
-        <p class="eyebrow">Sin complicarlo más de la cuenta</p>
-        <h2 class="mt-2 max-w-[780px] text-3xl font-extrabold tracking-tight md:text-5xl">
-          Primero lo vemos. Después te explicamos
-        </h2>
-        <p class="mt-4 max-w-[820px] text-[1.08rem] leading-[1.72] text-[#406579]">
-          No tienes que venir sabiendo qué necesita tu hijo. <strong class="text-[#1a4a5e]">Precisamente para eso está la revisión</strong>
-        </p>
-        <ol class="mt-8 grid gap-4 md:grid-cols-3">
-          <li class="rounded-3xl bg-white p-6">
-            <p class="text-3xl font-extrabold text-[#1a4a5e]">1</p>
-            <h3 class="mt-2 font-extrabold text-[#1a4a5e]">Solicita su revisión</h3>
-            <p class="mt-2 text-[#406579]">Déjanos tus datos y nuestro equipo se pondrá en contacto contigo</p>
-          </li>
-          <li class="rounded-3xl bg-white p-6">
-            <p class="text-3xl font-extrabold text-[#1a4a5e]">2</p>
-            <h3 class="mt-2 font-extrabold text-[#1a4a5e]">Venid a la clínica</h3>
-            <p class="mt-2 text-[#406579]">Revisaremos su sonrisa y veremos cómo están evolucionando sus dientes</p>
-          </li>
-          <li class="rounded-3xl bg-white p-6">
-            <p class="text-3xl font-extrabold text-[#1a4a5e]">3</p>
-            <h3 class="mt-2 font-extrabold text-[#1a4a5e]">Te lo explicamos</h3>
-            <p class="mt-2 text-[#406579]">Si encontramos algo que conviene vigilar o tratar, te explicaremos qué estamos viendo y las opciones disponibles</p>
-          </li>
-        </ol>
-        <div class="mt-6">
-          <a href="#registro" class="cta-yellow">EMPEZAR POR SU REVISIÓN</a>
-        </div>
-      </div>
-    </section>
-
-    <!-- 11. CIERRE con form f13 (gradiente teal) -->
-    <section class="closing-gradient px-6 py-12 text-white">
-      <div class="mx-auto max-w-[1160px] text-center">
-        <h2 class="text-3xl font-extrabold tracking-tight md:text-5xl">
-          Que tu peque empiece el curso con la mejor de las sonrisas
-        </h2>
-        <p class="mx-auto mt-4 max-w-[700px] text-lg text-white/95">
-          Aprovecha septiembre para hacer su revisión y empezar el curso con una cosa menos pendiente.
-          <strong>Para niños de 7 a 14 años.</strong>
+    <!-- 11. FOOTER CTA con form f13 -->
+    <section class="vc-footer-cta">
+      <div class="vc-footer-cta-inner">
+        <h2>Que tu peque empiece el curso con la mejor de las sonrisas</h2>
+        <p>
+          Aprovecha septiembre para hacer su revisión y empezar el curso con una cosa menos
+          pendiente. <strong>Para niños de 7 a 14 años.</strong>
           Horarios pensados para familias · Condiciones especiales si necesita tratamiento
         </p>
-        <div class="mx-auto mt-6 max-w-[560px] text-left">
+        <div class="vc-footer-form-embed vc-form">
           <FormLeadSanchez
             clinic={clinic}
             instanceId="f13"
@@ -523,30 +1248,28 @@ const SCHEDULE_ITEMS = [
       </div>
     </section>
 
-    <!-- 12. FOOTER navy -->
-    <section class="bg-[#1a4a5e] px-6 py-8 text-center text-sm leading-relaxed text-white/85">
+    <!-- 12. SITE FOOTER -->
+    <section class="vc-footer">
       <p>
-        <strong class="text-white">Clínica Dental Sánchez Arranz</strong> · Calle del Progreso 10 · Burgos<br />
+        <strong>Clínica Dental Sánchez Arranz</strong> · Calle del Progreso 10 · Burgos<br />
         Campaña vuelta al cole · Niños de 7 a 14 años
       </p>
-      <p class="mt-3">
-        <a href="https://clinicasanchezarranz.com/aviso-legal/" class="underline underline-offset-2 hover:text-white">
-          Aviso legal
-        </a>
+      <p>
+        <a href="https://clinicasanchezarranz.com/aviso-legal/">Aviso legal</a>
       </p>
     </section>
   </div>
 
-  <!-- WA flotante: siempre visible, solo icono, lado derecho -->
+  <!-- WA flotante: siempre visible -->
   <a
     id="whatsapp-float"
     href={WA_LINK}
     target="_blank"
     rel="noopener noreferrer"
     aria-label="Reservar su revisión por WhatsApp"
-    class="fixed bottom-[18px] right-[18px] z-30 inline-flex h-[56px] w-[56px] items-center justify-center rounded-full bg-[#25d366] text-white shadow-[0_14px_30px_rgba(37,211,102,0.35)] transition-transform duration-200 hover:scale-105 md:hidden"
+    class="vc-wa"
   >
-    <svg viewBox="0 0 24 24" aria-hidden="true" class="h-[28px] w-[28px] fill-current">
+    <svg viewBox="0 0 24 24" aria-hidden="true">
       <path
         d="M20.52 3.48A11.86 11.86 0 0 0 12.06 0C5.5 0 .14 5.34.14 11.92c0 2.1.55 4.15 1.6 5.96L0 24l6.3-1.65a11.9 11.9 0 0 0 5.74 1.46h.01c6.56 0 11.91-5.35 11.91-11.92 0-3.18-1.24-6.17-3.44-8.41Zm-8.46 18.3h-.01a9.87 9.87 0 0 1-5.03-1.38l-.36-.21-3.74.98 1-3.65-.24-.38a9.86 9.86 0 0 1-1.52-5.22c0-5.45 4.44-9.89 9.9-9.89 2.64 0 5.12 1.03 6.99 2.9a9.8 9.8 0 0 1 2.9 6.99c0 5.46-4.44 9.9-9.89 9.9Zm5.42-7.4c-.3-.15-1.78-.88-2.06-.98-.28-.1-.48-.15-.69.15-.2.3-.79.98-.97 1.18-.18.2-.36.23-.66.08-.3-.15-1.28-.47-2.43-1.5-.9-.8-1.5-1.8-1.68-2.1-.17-.3-.02-.46.13-.61.14-.14.3-.36.45-.54.15-.18.2-.3.3-.5.1-.2.05-.38-.03-.54-.08-.15-.69-1.66-.94-2.27-.25-.6-.5-.52-.69-.53h-.58c-.2 0-.53.07-.8.38-.28.3-1.05 1.03-1.05 2.52s1.08 2.93 1.23 3.14c.15.2 2.12 3.23 5.13 4.53.72.31 1.29.5 1.73.64.73.23 1.39.2 1.91.12.58-.09 1.78-.73 2.03-1.44.25-.71.25-1.32.18-1.44-.08-.12-.28-.2-.58-.35Z"
       ></path>
