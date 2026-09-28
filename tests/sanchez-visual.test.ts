@@ -200,13 +200,13 @@ describe("sanchez jornada visual fiel (contrato export WP)", () => {
     expect(jornada).toMatch(/loading="lazy"/);
   });
 
-  it("mantiene noindex, consent gate y PixelManager vía LandingLayout", () => {
+  it("mantiene noindex y PixelManager vía LandingLayout (sin banner de cookies)", () => {
     expect(jornada).toMatch(/LandingLayout/);
     expect(tkp).toMatch(/LandingLayout/);
     const layout = readFileSync(join(__dirname, "../src/layouts/LandingLayout.astro"), "utf8");
     expect(layout).toMatch(/noindex/);
     expect(layout).toMatch(/PixelManager/);
-    expect(layout).toMatch(/ConsentBanner/);
+    expect(layout).not.toMatch(/ConsentBanner/);
   });
 });
 

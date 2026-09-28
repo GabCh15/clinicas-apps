@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { showsConsentBanner } from "../src/config/clinic";
 
 const layout = readFileSync(join(__dirname, "../src/layouts/LandingLayout.astro"), "utf8");
 const pixel = readFileSync(join(__dirname, "../src/components/PixelManager.astro"), "utf8");
@@ -16,19 +15,9 @@ const gracias = readFileSync(
 );
 
 describe("pixel directo dentalara (sin banner/gateo de consentimiento)", () => {
-  it("oculta el banner solo para dentalara", () => {
-    expect(showsConsentBanner("dentalara")).toBe(false);
-  });
-
-  it("mantiene el banner para el resto de clínicas (goi/fades/sanchez-arranz)", () => {
-    expect(showsConsentBanner("goi")).toBe(true);
-    expect(showsConsentBanner("fades")).toBe(true);
-    expect(showsConsentBanner("sanchez-arranz")).toBe(true);
-  });
-
-  it("LandingLayout renderiza ConsentBanner de forma condicional (no global)", () => {
-    expect(layout).toMatch(/showsConsentBanner/);
-    expect(layout).not.toMatch(/^\s*<ConsentBanner \/>\s*$/m);
+  it("ninguna clínica muestra banner de cookies (decisión de negocio 2026-09-28)", () => {
+    expect(layout).not.toMatch(/ConsentBanner/);
+    expect(layout).not.toMatch(/showsConsentBanner/);
   });
 
   it("PixelManager dispara PageView al cargar sin gate de consentimiento", () => {
