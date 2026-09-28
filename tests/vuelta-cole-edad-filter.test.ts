@@ -250,6 +250,7 @@ describe("vuelta-cole-edad-filter: form con props opt-in", () => {
     for (const id of ["f68", "f12", "f13"]) {
       expect(vc).toMatch(new RegExp(`instanceId="${id}"[\\s\\S]*?showEdadRadio`));
       expect(vc).toMatch(new RegExp(`instanceId="${id}"[\\s\\S]*?consentMode="notice"`));
+      expect(vc).toMatch(new RegExp(`instanceId="${id}"[\\s\\S]*?hijo: false`));
     }
     expect(read("src/pages/jornada-infantil.astro")).not.toContain("showEdadRadio");
     expect(read("src/pages/jornada-infantil.astro")).not.toContain("consentMode");
