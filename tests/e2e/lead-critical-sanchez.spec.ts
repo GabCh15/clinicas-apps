@@ -42,8 +42,9 @@ test("/jornada-infantil: email ausente bloquea sin POST", async ({ page }) => {
   await page.goto("/jornada-infantil?utm_source=meta&utm_medium=cpc");
   await page.locator("#lead-form-sanchez-f12 input[name='nombre']").fill("E2E Sanchez");
   await page.locator("#lead-form-sanchez-f12 input[name='telefono']").fill("612345678");
-  // Email vacío → bloqueo inline, cero POST (hijo opcional no se rellena)
-  await page.locator("#lead-form-sanchez-f12 input[name='consent']").check();
+  // Email vacío → bloqueo inline, cero POST (hijo opcional no se rellena).
+  // Variante edad: sin checkbox (consent implícito), se marca el tramo 7-o-mas.
+  await page.locator("#lead-form-sanchez-f12 input[name='edad'][value='7-o-mas']").check();
   await page.locator("#lead-form-sanchez-f12 button[type='submit']").click();
   await page.waitForTimeout(800);
   expect(posted).toBe(false);
@@ -58,7 +59,8 @@ test("submit válido (f12) → /tkp-implantes + Lead 1x, sin re-disparo", async 
   await page.locator("#lead-form-sanchez-f12 input[name='telefono']").fill("612345678");
   await page.locator("#lead-form-sanchez-f12 input[name='email']").fill("e2e-sanchez@example.com");
   await page.locator("#lead-form-sanchez-f12 input[name='hijo']").fill("Hugo, 6 años");
-  await page.locator("#lead-form-sanchez-f12 input[name='consent']").check();
+  // Variante edad (sin checkbox: consent implícito) → tramo 7-o-mas, flujo actual
+  await page.locator("#lead-form-sanchez-f12 input[name='edad'][value='7-o-mas']").check();
   await page.locator("#lead-form-sanchez-f12 button[type='submit']").click();
   // Redirect TKP (NO /gracias): aislamiento por CLINIC
   await page.waitForURL("**/tkp-implantes", { timeout: 10_000 });
@@ -77,6 +79,32 @@ test("submit válido (f12) → /tkp-implantes + Lead 1x, sin re-disparo", async 
   await page.reload();
   await page.waitForTimeout(1500);
   expect(await page.evaluate(() => sessionStorage.getItem("lead_fired"))).toBe("1");
+});
+
+test("submit 6-o-menos (f12) → /gracias-peques SIN evento Lead", async ({ page }) => {
+  await page.goto("/jornada-infantil?utm_source=meta&utm_medium=cpc&utm_campaign=jornada");
+  await page.locator("#lead-form-sanchez-f12 input[name='nombre']").fill("E2E Peques");
+  await page.locator("#lead-form-sanchez-f12 input[name='telefono']").fill("612345678");
+  await page.locator("#lead-form-sanchez-f12 input[name='email']").fill("e2e-peques@example.com");
+  await page.locator("#lead-form-sanchez-f12 input[name='hijo']").fill("Peque, 5 años");
+  await page.locator("#lead-form-sanchez-f12 input[name='edad'][value='6-o-menos']").check();
+  await page.locator("#lead-form-sanchez-f12 button[type='submit']").click();
+  // Redirect a la página de peques (el lead SÍ queda guardado en el sheet)
+  await page.waitForURL("**/gracias-peques", { timeout: 10_000 });
+  await expect(page.locator('[data-testid="gracias-peques-card"]')).toBeVisible();
+  await expect(page.locator(`a[href*="${WA}"]`).first()).toBeVisible();
+  // Sin conversión: PixelManager nunca marca lead_fired en esta ruta
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => sessionStorage.getItem("lead_fired"))).toBeNull();
+});
+
+test("/gracias-peques directo sin lead → contenido visible pero Lead NO dispara", async ({
+  page,
+}) => {
+  await page.goto("/gracias-peques");
+  await expect(page.locator('[data-testid="gracias-peques-card"]')).toBeVisible();
+  await page.waitForTimeout(1500);
+  expect(await page.evaluate(() => sessionStorage.getItem("lead_fired"))).toBeNull();
 });
 
 test("/tkp-implantes directo sin lead → contenido visible pero Lead NO dispara", async ({

@@ -1,0 +1,299 @@
+import { describe, expect, it, vi } from "vitest";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { validateLead } from "../functions/api/_lib/validate";
+import { handleLeadRequest } from "../functions/api/lead";
+import {
+  SANCHEZ_SHEET_HEADER,
+  leadRowToSanchezValues,
+} from "../functions/api/adapters/sanchez-arranz";
+import { isSlugAllowed } from "../src/config/clinic";
+
+const root = join(__dirname, "..");
+const read = (p: string) => readFileSync(join(root, p), "utf8");
+
+const baseVueltaCole = {
+  clinic: "sanchez-arranz",
+  nombre: "Lucía Gil",
+  telefono: "612345678",
+  email: "lucia@example.com",
+  hijo: "Hugo, 8 años",
+  slug: "vuelta-cole",
+  consent: true as const,
+  utms: {},
+};
+
+describe("vuelta-cole-edad-filter: backend exige edad solo en vuelta-cole", () => {
+  it("rechaza sin edad o con tramo inválido (invalid_edad)", () => {
+    const { edad: _omit, ...sinEdad } = { ...baseVueltaCole, edad: "7-o-mas" as const };
+    void _omit;
+    const missing = validateLead({ ...sinEdad });
+    expect(missing.ok).toBe(false);
+    if (!missing.ok) expect(missing.error).toBe("invalid_edad");
+
+    const blank = validateLead({ ...baseVueltaCole, edad: "   " });
+    expect(blank.ok).toBe(false);
+    if (!blank.ok) expect(blank.error).toBe("invalid_edad");
+
+    const bad = validateLead({ ...baseVueltaCole, edad: "7" });
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(bad.error).toBe("invalid_edad");
+  });
+
+  it("acepta ambos tramos (7 exactos van al flujo normal)", () => {
+    for (const edad of ["6-o-menos", "7-o-mas"]) {
+      const r = validateLead({ ...baseVueltaCole, edad });
+      expect(r.ok).toBe(true);
+      if (r.ok) expect(r.row.edad).toBe(edad);
+    }
+  });
+
+  it("no regresión: sanchez sin slug vuelta-cole y goi siguen sin exigir edad", () => {
+    const sanchezJornada = validateLead({
+      clinic: "sanchez-arranz",
+      nombre: "Lucía Gil",
+      telefono: "612345678",
+      email: "lucia@example.com",
+      consent: true,
+      utms: {},
+    });
+    expect(sanchezJornada.ok).toBe(true);
+
+    const goi = validateLead({
+      clinic: "goi",
+      nombre: "María López",
+      telefono: "612345678",
+      email: "maria@example.com",
+      horario: "tarde",
+      consent: true,
+      utms: {},
+    });
+    expect(goi.ok).toBe(true);
+  });
+});
+
+describe("vuelta-cole-edad-filter: redirect por edad", () => {
+  const adapter = () => ({ persistLead: vi.fn().mockResolvedValue(undefined) });
+
+  it("6-o-menos con slug vuelta-cole → /gracias-vuelta-peques (lead guardado, sin conversión)", async () => {
+    const a = adapter();
+    const res = await handleLeadRequest({ ...baseVueltaCole, edad: "6-o-menos" }, {}, a);
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual({ ok: true, redirect: "/gracias-vuelta-peques" });
+    expect(a.persistLead).toHaveBeenCalledTimes(1);
+  });
+
+  it("6-o-menos con otro slug (jornada) → /gracias-peques", async () => {
+    const a = adapter();
+    const jornada = await handleLeadRequest(
+      {
+        clinic: "sanchez-arranz",
+        nombre: "Lucía Gil",
+        telefono: "612345678",
+        email: "lucia@example.com",
+        hijo: "Hugo, 5 años",
+        slug: "jornada-infantil",
+        edad: "6-o-menos",
+        consent: true,
+        utms: {},
+      },
+      {},
+      a,
+    );
+    expect(jornada.status).toBe(200);
+    expect(jornada.json).toEqual({ ok: true, redirect: "/gracias-peques" });
+    expect(a.persistLead).toHaveBeenCalledTimes(1);
+  });
+
+  it("7-o-mas → /tkp-implantes (flujo normal)", async () => {
+    const res = await handleLeadRequest({ ...baseVueltaCole, edad: "7-o-mas" }, {}, adapter());
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual({ ok: true, redirect: "/tkp-implantes" });
+  });
+
+  it("sanchez sin edad (otro slug) → /tkp-implantes; dentalara y default intactos", async () => {
+    const sanchez = await handleLeadRequest(
+      {
+        clinic: "sanchez-arranz",
+        nombre: "Ana",
+        telefono: "612345678",
+        email: "ana@example.com",
+        consent: true,
+        utms: {},
+      },
+      {},
+      adapter(),
+    );
+    expect(sanchez.json).toEqual({ ok: true, redirect: "/tkp-implantes" });
+
+    const dentalara = await handleLeadRequest(
+      {
+        clinic: "dentalara",
+        nombre: "Ana",
+        telefono: "612345678",
+        email: "ana@example.com",
+        consent: true,
+        utms: {},
+      },
+      {},
+      adapter(),
+    );
+    // Paso 1 intacto: devuelve lead_id (el redirect a /gracias-reclutamiento
+    // solo ocurre en el paso 2).
+    expect(dentalara.status).toBe(200);
+    expect(dentalara.json.ok).toBe(true);
+    expect(dentalara.json).toHaveProperty("lead_id");
+
+    const goi = await handleLeadRequest(
+      {
+        clinic: "goi",
+        nombre: "Ana",
+        telefono: "612345678",
+        email: "ana@example.com",
+        horario: "tarde",
+        consent: true,
+        utms: {},
+      },
+      {},
+      adapter(),
+    );
+    expect(goi.json).toEqual({ ok: true, redirect: "/gracias" });
+  });
+
+  it("vuelta-cole sin edad → 400 invalid_edad (no redirect)", async () => {
+    const a = adapter();
+    const res = await handleLeadRequest({ ...baseVueltaCole }, {}, a);
+    expect(res.status).toBe(400);
+    expect(res.json).toEqual({ ok: false, error: "invalid_edad" });
+    expect(a.persistLead).not.toHaveBeenCalled();
+  });
+
+  it("spam con 6-o-menos y slug vuelta-cole redirige a /gracias-vuelta-peques sin persistir", async () => {
+    const a = adapter();
+    const res = await handleLeadRequest(
+      { ...baseVueltaCole, edad: "6-o-menos", hp: "bot" },
+      {},
+      a,
+    );
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual({ ok: true, redirect: "/gracias-vuelta-peques" });
+    expect(a.persistLead).not.toHaveBeenCalled();
+  });
+
+  it("spam con 6-o-menos y otro slug redirige a /gracias-peques sin persistir", async () => {
+    const a = adapter();
+    const res = await handleLeadRequest(
+      { ...baseVueltaCole, slug: "jornada-infantil", edad: "6-o-menos", hp: "bot" },
+      {},
+      a,
+    );
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual({ ok: true, redirect: "/gracias-peques" });
+    expect(a.persistLead).not.toHaveBeenCalled();
+  });
+});
+
+describe("vuelta-cole-edad-filter: slug permitido solo en sanchez", () => {
+  it("vuelta-cole solo existe bajo CLINIC=sanchez-arranz", () => {
+    expect(isSlugAllowed("sanchez-arranz", "vuelta-cole")).toBe(true);
+    expect(isSlugAllowed("goi", "vuelta-cole")).toBe(false);
+    expect(isSlugAllowed("dentalara", "vuelta-cole")).toBe(false);
+  });
+});
+
+describe("vuelta-cole-edad-filter: EDAD al final de LEADS_JORNADA", () => {
+  it("header termina en EDAD sin mover columnas previas", () => {
+    expect(SANCHEZ_SHEET_HEADER).toEqual(["FECHA", "NOMBRE", "MÓVIL", "EMAIL", "HIJO", "EDAD"]);
+  });
+
+  it("la fila validada de vuelta-cole mapea edad en la última columna", () => {
+    const r = validateLead({ ...baseVueltaCole, edad: "6-o-menos" });
+    expect(r.ok).toBe(true);
+    if (!r.ok) return;
+    const values = leadRowToSanchezValues(r.row, "2026-09-28T00:00:00.000Z");
+    expect(values).toHaveLength(SANCHEZ_SHEET_HEADER.length);
+    expect(values.slice(0, 5)).toEqual([
+      "2026-09-28T00:00:00.000Z",
+      "Lucía Gil",
+      "+34612345678",
+      "lucia@example.com",
+      "Hugo, 8 años",
+    ]);
+    expect(values[5]).toBe("6-o-menos");
+  });
+});
+
+describe("vuelta-cole-edad-filter: form con props opt-in", () => {
+  it("expone showEdadRadio (default false) y consentMode (default checkbox)", () => {
+    const form = read("src/components/FormLeadSanchez.astro");
+    expect(form).toContain("showEdadRadio");
+    expect(form).toContain("showEdadRadio = false");
+    expect(form).toContain('consentMode = "checkbox"');
+    expect(form).toMatch(/name="edad"/);
+    expect(form).toContain('value="6-o-menos"');
+    expect(form).toContain('value="7-o-mas"');
+    expect(form).toContain("Edad de tu hijo");
+  });
+
+  it("modo notice muestra el aviso con link y envía consent implícito", () => {
+    const form = read("src/components/FormLeadSanchez.astro");
+    expect(form).toContain('consentMode="notice"');
+    expect(form).toContain("www.clinicasanchezarranz.com/politica-de-privacidad");
+    expect(form).toMatch(/Enviando este formulario aceptas nuestra.*valoraci.n infantil/s);
+    expect(form).toMatch(/name="consent" type="hidden" value="on"/);
+    // Rama checkbox intacta para el resto de instancias
+    expect(form).toMatch(/name="consent" type="checkbox" required/);
+  });
+
+  it("vuelta-cole activa AMBAS props en f68/f12/f13 y nadie más usa showEdadRadio", () => {
+    const vc = read("src/pages/vuelta-cole.astro");
+    for (const id of ["f68", "f12", "f13"]) {
+      expect(vc).toMatch(new RegExp(`instanceId="${id}"[\\s\\S]*?showEdadRadio`));
+      expect(vc).toMatch(new RegExp(`instanceId="${id}"[\\s\\S]*?consentMode="notice"`));
+    }
+    expect(read("src/pages/jornada-infantil.astro")).not.toContain("showEdadRadio");
+    expect(read("src/pages/jornada-infantil.astro")).not.toContain("consentMode");
+    expect(read("src/pages/implantes.astro")).not.toContain("showEdadRadio");
+  });
+});
+
+describe("vuelta-cole-edad-filter: /gracias-vuelta-peques propia sin form ni conversión", () => {
+  it("página con prerender=false, LandingLayout, bleed, WhatsApp y NAP", () => {
+    const src = read("src/pages/gracias-vuelta-peques.astro");
+    expect(src).toContain("prerender = false");
+    expect(src).toContain("LandingLayout");
+    expect(src).toContain("bleed");
+    expect(src).toContain('data-testid="gracias-vuelta-peques-card"');
+    expect(src).toContain(
+      "https://api.whatsapp.com/send?phone=34683265008&text=Hola%2C%20mi%20peque%20tiene%206%20a%C3%B1os%20o%20menos%20y%20me%20preocupa%20algo%20que%20vi%20en%20sus%20dientes",
+    );
+    expect(src).toMatch(/WhatsApp/);
+    expect(src).toMatch(/Gracias por tu inter.s/);
+    expect(src).toMatch(/6 a.os o menos/);
+    expect(src).toMatch(/a.n no es momento de tratarlo/);
+    expect(src).toMatch(/Si ves algo que te preocupa/);
+    expect(src).toContain("Clínica Dental Sánchez Arranz · Calle del Progreso 10 · Burgos");
+    expect(src).not.toMatch(/<form/i);
+  });
+
+  it("gracias-peques sigue intacta para jornada (no menciona vuelta-cole)", () => {
+    const src = read("src/pages/gracias-peques.astro");
+    expect(src).toContain('data-testid="gracias-peques-card"');
+    expect(src).not.toContain("gracias-vuelta-peques");
+    expect(src).not.toMatch(/Calle del Progreso 10/);
+  });
+});
+
+describe("vuelta-cole-edad-filter: /gracias-peques sin form ni conversión", () => {
+  it("página con prerender=false, LandingLayout, bleed, WhatsApp y NAP", () => {
+    const src = read("src/pages/gracias-peques.astro");
+    expect(src).toContain("prerender = false");
+    expect(src).toContain("LandingLayout");
+    expect(src).toContain("bleed");
+    expect(src).toContain('data-testid="gracias-peques-card"');
+    expect(src).toMatch(/34683265008/);
+    expect(src).toMatch(/WhatsApp/);
+    expect(src).toMatch(/S.nchez Arranz/);
+    expect(src).not.toMatch(/<form/i);
+  });
+});

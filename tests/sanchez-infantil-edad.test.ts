@@ -1,0 +1,198 @@
+import { describe, expect, it } from "vitest";
+import { existsSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+import { buildLeadPayload, leadErrorMessage, shouldFireLead } from "../src/lib/lead";
+import { validateLead } from "../functions/api/_lib/validate";
+import {
+  SANCHEZ_IMPLANTES_HEADER,
+  SANCHEZ_SHEET_HEADER,
+  leadRowToSanchezValues,
+} from "../functions/api/adapters/sanchez-arranz";
+import {
+  isLeadPath,
+  shouldFireLead as shouldFireLeadTransitions,
+} from "../src/lib/pixel-transitions";
+
+const root = join(__dirname, "..");
+const read = (p: string) => readFileSync(join(root, p), "utf8");
+
+const base = {
+  clinic: "sanchez-arranz",
+  nombre: "Lucía Gil",
+  telefono: "612345678",
+  email: "lucia@example.com",
+  hijo: "Hugo, 6 años",
+  consent: true as const,
+  query: "",
+  cookieHeader: "",
+};
+
+describe("sanchez-infantil-edad: payload con edad", () => {
+  it("propaga el tramo de edad y lo omite cuando está ausente (implantes intacto)", () => {
+    expect(buildLeadPayload({ ...base, edad: "6-o-menos" }).edad).toBe("6-o-menos");
+    expect(buildLeadPayload({ ...base, edad: "7-o-mas" }).edad).toBe("7-o-mas");
+    expect(buildLeadPayload({ ...base }).edad).toBeUndefined();
+  });
+
+  it("mapea invalid_edad a un mensaje amistoso", () => {
+    expect(leadErrorMessage("invalid_edad")).toMatch(/edad/i);
+  });
+});
+
+describe("sanchez-infantil-edad: validación backend", () => {
+  it("acepta lead infantil con edad válida y consent true (implícito del hidden)", () => {
+    for (const edad of ["6-o-menos", "7-o-mas"]) {
+      const r = validateLead({
+        clinic: "sanchez-arranz",
+        nombre: "Lucía Gil",
+        telefono: "612345678",
+        email: "lucia@example.com",
+        hijo: "Hugo, 6 años",
+        edad,
+        consent: true,
+        utms: {},
+      });
+      expect(r.ok).toBe(true);
+      if (r.ok) expect(r.row.edad).toBe(edad);
+    }
+  });
+
+  it("rechaza tramo de edad fuera del enum (invalid_edad)", () => {
+    const r = validateLead({
+      clinic: "sanchez-arranz",
+      nombre: "Lucía Gil",
+      telefono: "612345678",
+      email: "lucia@example.com",
+      edad: "7",
+      consent: true,
+      utms: {},
+    });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toBe("invalid_edad");
+  });
+
+  it("NO relaja el consent: sin consent true se rechaza aunque haya edad", () => {
+    for (const consent of [false, undefined]) {
+      const r = validateLead({
+        clinic: "sanchez-arranz",
+        nombre: "Lucía Gil",
+        telefono: "612345678",
+        email: "lucia@example.com",
+        edad: "7-o-mas",
+        consent: consent as unknown as true,
+        utms: {},
+      });
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.error).toBe("invalid_consent");
+    }
+  });
+
+  it("formularios sin edad intactos: goi exige consent y sanchez sin edad acepta como antes", () => {
+    expect(
+      validateLead({
+        clinic: "goi",
+        nombre: "María López",
+        telefono: "612345678",
+        email: "maria@example.com",
+        horario: "tarde",
+        consent: false as unknown as true,
+        utms: {},
+      }).ok,
+    ).toBe(false);
+    const sanchezSinEdad = validateLead({
+      clinic: "sanchez-arranz",
+      nombre: "Lucía Gil",
+      telefono: "612345678",
+      email: "lucia@example.com",
+      consent: true,
+      utms: {},
+    });
+    expect(sanchezSinEdad.ok).toBe(true);
+    if (sanchezSinEdad.ok) expect(sanchezSinEdad.row.edad).toBeUndefined();
+  });
+});
+
+describe("sanchez-infantil-edad: columna EDAD en el sheet", () => {
+  it("LEADS_JORNADA suma EDAD al final sin tocar el orden previo", () => {
+    expect(SANCHEZ_SHEET_HEADER).toEqual(["FECHA", "NOMBRE", "MÓVIL", "EMAIL", "HIJO", "EDAD"]);
+  });
+
+  it("mapea el tramo a la columna EDAD en orden de header", () => {
+    const values = leadRowToSanchezValues(
+      {
+        nombre: "Lucía Gil",
+        telefono: "+34612345678",
+        email: "lucia@example.com",
+        hijo: "Hugo, 6 años",
+        edad: "7-o-mas",
+        consent: true,
+        clinic: "sanchez-arranz",
+        utms: {},
+      },
+      "2026-01-01T00:00:00.000Z",
+    );
+    expect(values).toHaveLength(SANCHEZ_SHEET_HEADER.length);
+    expect(values[5]).toBe("7-o-mas");
+  });
+
+  it("header de implantes intacto (sin EDAD)", () => {
+    expect(SANCHEZ_IMPLANTES_HEADER).not.toContain("EDAD");
+  });
+});
+
+describe("sanchez-infantil-edad: form con flag fields.edad", () => {
+  it("radio edad requerido con los dos tramos y estilo radioCls", () => {
+    const form = read("src/components/FormLeadSanchez.astro");
+    expect(form).toContain("fields?.edad");
+    expect(form).toMatch(/name="edad"/);
+    expect(form).toContain('value="6-o-menos"');
+    expect(form).toContain('value="7-o-mas"');
+    expect(form).toMatch(/6 o menos/);
+    expect(form).toMatch(/7 o m.s/);
+    expect(form).toMatch(/required/);
+  });
+
+  it("solo la variante edad quita el checkbox y muestra el aviso con link", () => {
+    const form = read("src/components/FormLeadSanchez.astro");
+    expect(form).toMatch(/Enviando este formulario aceptas nuestra.*pol.tica de privacidad.*llamarte para agendar una valoraci.n infantil/s);
+    expect(form).toMatch(/name="consent" type="hidden" value="on"/);
+    // La rama sin flag mantiene el checkbox obligatorio intacto
+    expect(form).toMatch(/name="consent" type="checkbox" required/);
+  });
+
+  it("frontend valida el tramo, envía consent implícito y redirige a /gracias-peques con 6-o-menos", () => {
+    const form = read("src/components/FormLeadSanchez.astro");
+    expect(form).toContain("invalid_edad");
+    expect(form).toContain('"/gracias-peques"');
+    expect(form).toMatch(/hasEdad/);
+  });
+
+  it("jornada-infantil activa fields.edad en f68 y f12", () => {
+    const src = read("src/pages/jornada-infantil.astro");
+    expect(src).toMatch(/instanceId="f68"[\s\S]*?fields=\{\{\s*edad:\s*true\s*\}\}/);
+    expect(src).toMatch(/instanceId="f12"[\s\S]*?fields=\{\{\s*edad:\s*true\s*\}\}/);
+  });
+});
+
+describe("sanchez-infantil-edad: /gracias-peques sin conversión", () => {
+  it("existe la página con copy cálido + botón WhatsApp de jornada", () => {
+    expect(existsSync(join(root, "src/pages/gracias-peques.astro"))).toBe(true);
+    const src = read("src/pages/gracias-peques.astro");
+    expect(src).toContain('data-testid="gracias-peques-card"');
+    expect(src).toMatch(/Gracias por pensar en la sonrisa de tu peque/);
+    expect(src).toMatch(/Con menos de 7 a.os a.n no es el momento de tratarlo/);
+    expect(src).toMatch(/Si ves algo que te preocupa.*WhatsApp/s);
+    expect(src).toContain("wa.me/34683265008");
+  });
+
+  it("ni shouldFireLead ni PixelManager incluyen /gracias-peques (Meta no aprende estos leads)", () => {
+    expect(shouldFireLead({ path: "/gracias-peques", leadOk: true, alreadyFired: false })).toBe(false);
+    expect(shouldFireLeadTransitions({ pathname: "/gracias-peques", leadOk: true, fired: false })).toBe(false);
+    expect(isLeadPath("/gracias-peques")).toBe(false);
+    const pm = read("src/components/PixelManager.astro");
+    expect(pm).not.toContain("/gracias-peques");
+    // Resto de rutas de conversión intactas
+    expect(shouldFireLead({ path: "/tkp-jornada-infantil", leadOk: true, alreadyFired: false })).toBe(true);
+    expect(shouldFireLead({ path: "/tkp-implantes", leadOk: true, alreadyFired: false })).toBe(true);
+  });
+});

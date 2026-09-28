@@ -15,18 +15,34 @@ interface Props {
   variant?: "medio" | "superior";
   /** Slug de la landing (familia implantes): se envía como `slug` en el payload. */
   slug?: string;
+  /**
+   * Opt-in radio "Edad de tu hijo" (SOLO vuelta-cole): "6 o menos" / "7 o más".
+   * Equivalente a fields.edad (jornada-infantil); prop separada para no
+   * acoplar ambas landings. Default false (resto de instancias intactas).
+   */
+  showEdadRadio?: boolean;
+  /**
+   * Consent opt-in (SOLO vuelta-cole): "notice" muestra el aviso sin checkbox
+   * y envía consent:true; "checkbox" mantiene el checkbox obligatorio.
+   * Default "checkbox" (resto de instancias intactas).
+   */
+  consentMode?: "checkbox" | "notice";
   /** Texto de privacidad propio de la familia (WP). Si se omite, usa el de jornada. */
   consentText?: string;
    /**
     * Campos por familia (fiel a los forms CF7 WP en _migrar/sanchez1 + sanchez2).
     * - `hijo`: input "Nombre y edad de tu hijo" (SOLO infantil: jornada/vuelta-cole).
     *   Por defecto true (jornada intacta); la familia implantes lo pasa en false.
+    * - `edad`: radios "6 o menos" / "7 o más" (SOLO jornada-infantil con filtro).
+    *   Por defecto false (implantes y resto intactos). Activa además el
+    *   consentimiento implícito (aviso sin checkbox) y el redirect a
+    *   /gracias-peques cuando el tramo es 6-o-menos.
     * - `horario`: radios Mañana/Mediodía/Tarde (implantes + a1-a4).
     * - `situacion`: textarea libre (SOLO implantes/agosto, form 494).
     * - `consulta`: textarea libre (SOLO lp a1-a4, forms 343/367/383/396).
     * - `documento`: radios DNI/NIE/Otro (SOLO implantes/agosto, form 494).
     */
-   fields?: { hijo?: boolean; horario?: boolean; situacion?: boolean; consulta?: boolean; documento?: boolean };
+   fields?: { hijo?: boolean; edad?: boolean; horario?: boolean; situacion?: boolean; consulta?: boolean; documento?: boolean };
   /**
    * Placeholders fieles al CF7 WP por slug (familia implantes).
    * Por defecto los de jornada (intactos).
@@ -46,8 +62,13 @@ interface Props {
    */
   dark?: boolean;
 }
-const { clinic, submitLabel = "QUIERO QUE ME LLAMEN…", instanceId = "a", variant = "medio", slug, consentText, fields, nombrePlaceholder = "Tu nombre", telefonoPlaceholder = "Tu teléfono", emailPlaceholder = "Tu email", consultaPlaceholder = "Cuéntanos brevemente: si tienes dolor, te faltan dientes...", navySubmit = false, dark = false } = Astro.props;
+const { clinic, submitLabel = "QUIERO QUE ME LLAMEN…", instanceId = "a", variant = "medio", slug, consentText, fields, showEdadRadio = false, consentMode = "checkbox", nombrePlaceholder = "Tu nombre", telefonoPlaceholder = "Tu teléfono", emailPlaceholder = "Tu email", consultaPlaceholder = "Cuéntanos brevemente: si tienes dolor, te faltan dientes...", navySubmit = false, dark = false } = Astro.props;
 const showHijo = fields?.hijo ?? true;
+// Vuelta-cole usa showEdadRadio; jornada-infantil sigue con fields.edad.
+const showEdad = fields?.edad ?? showEdadRadio ?? false;
+// Vuelta-cole usa consentMode="notice"; la variante edad legacy (jornada)
+// mantiene el aviso implícito como antes.
+const showNotice = consentMode === "notice" || showEdad;
 const fid = (base: string) => `${base}-${instanceId}`;
 const isSuperior = variant === "superior";
 const inputCls = navySubmit
@@ -155,6 +176,19 @@ const radioCls = navySubmit
     ></textarea>
   </div>
   )}
+  {showEdad && (
+  <fieldset>
+    <legend class="mb-1 block text-[0.82rem] font-semibold leading-snug text-[#030F27]">{showEdadRadio ? "Edad de tu hijo" : "¿Cuántos años tiene tu peque?"}</legend>
+    <div class="flex flex-row flex-wrap items-center gap-2">
+      <label class={radioCls}>
+        <input id={fid("lead-edad-6-o-menos")} name="edad" type="radio" value="6-o-menos" required class="h-4 w-4 shrink-0 accent-[#030F27]" /> 6 o menos
+      </label>
+      <label class={radioCls}>
+        <input id={fid("lead-edad-7-o-mas")} name="edad" type="radio" value="7-o-mas" required class="h-4 w-4 shrink-0 accent-[#030F27]" /> 7 o más
+      </label>
+    </div>
+  </fieldset>
+  )}
   {(fields?.horario) && (
   <fieldset>
     <legend class="mb-1 block text-[0.82rem] font-semibold leading-snug text-[#030F27]">¿En qué horario te llamamos?</legend>
@@ -187,6 +221,14 @@ const radioCls = navySubmit
     </div>
   </fieldset>
   )}
+  {showNotice ? (
+  <div>
+    <input name="consent" type="hidden" value="on" />
+    <p class="text-[11px] font-medium leading-snug text-[#406579]">
+      Enviando este formulario aceptas nuestra <a href={consentMode === "notice" ? "https://www.clinicasanchezarranz.com/politica-de-privacidad" : "https://sanchezarranz.com/politica-de-privacidad/"} target="_blank" rel="noopener" class="underline">política de privacidad</a> y que podamos llamarte para agendar una valoración infantil.
+    </p>
+  </div>
+  ) : (
   <div class="flex items-start gap-2">
     <input id={fid("lead-consent")} name="consent" type="checkbox" required class={isSuperior ? "mt-[3px] h-3 w-3 shrink-0 accent-white opacity-60" : "mt-1 h-4 w-4 shrink-0 accent-[#1a4a5e]"} />
     {consentText ? (
@@ -203,6 +245,7 @@ const radioCls = navySubmit
     </label>
     )}
   </div>
+  )}
   <div class="hidden" aria-hidden="true">
     <label for={fid("lead-hp")}>No rellenar</label>
     <input id={fid("lead-hp")} name="hp" type="text" tabindex="-1" autocomplete="off" />
@@ -234,7 +277,16 @@ const radioCls = navySubmit
       event.preventDefault();
       form.querySelector('[id^="lead-error-"]')?.classList.add("hidden");
       const data = new FormData(form);
-      const consent = data.get("consent") === "on";
+      // Variante infantil con filtro de edad: el radio es obligatorio y el
+      // consentimiento viaja implícito (hidden "on"); el resto de formularios
+      // mantiene el checkbox obligatorio.
+      const hasEdad = form.querySelector('input[name="edad"]') !== null;
+      const edad = String(data.get("edad") ?? "");
+      if (hasEdad && edad !== "6-o-menos" && edad !== "7-o-mas") {
+        showError(form, leadErrorMessage("invalid_edad"));
+        return;
+      }
+      const consent = hasEdad ? true : data.get("consent") === "on";
       if (!consent) {
         showError(form, "Necesitamos tu consentimiento para contactarte.");
         return;
@@ -260,6 +312,7 @@ const radioCls = navySubmit
       consulta: String(data.get("consulta") ?? "") || undefined,
       situacion: String(data.get("situacion") ?? "") || undefined,
       documento: (String(data.get("documento") ?? "") || undefined) as "DNI" | "NIE" | "Otro" | undefined,
+      edad: (edad || undefined) as "6-o-menos" | "7-o-mas" | undefined,
       consent,
       hp: String(data.get("hp") ?? ""),
       query: window.location.search,
@@ -284,6 +337,16 @@ const radioCls = navySubmit
       const body = (await res.json()) as { ok: boolean; redirect?: string; error?: string };
       if (!body.ok) {
         showError(form, leadErrorMessage(body.error));
+        return;
+      }
+      // Filtro infantil por edad: los peques de 6 o menos van a la página de
+      // gracias específica, que NO dispara el evento de conversión de Meta
+      // (PixelManager solo lista /gracias, /gracias-reclutamiento,
+      // /tkp-implantes y /tkp-jornada-infantil). No se marca lead_ok a
+      // propósito: doble protección para que el Lead nunca se dispare ahí.
+      // El lead SÍ queda guardado en el sheet (trazabilidad).
+      if (hasEdad && edad === "6-o-menos") {
+        window.location.href = "/gracias-peques";
         return;
       }
       // Lead event fires ONLY from /tkp-implantes after this backend ok.

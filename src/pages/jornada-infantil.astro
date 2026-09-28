@@ -69,7 +69,7 @@ const FAQS = [
     <section id="topbar" class="bg-[#1e2068] px-6 py-6 text-white">
       <div class="mx-auto max-w-[1160px]">
         <div class="mt-4 max-w-[560px]">
-          <FormLeadSanchez clinic={clinic} instanceId="f68" variant="superior" submitLabel="QUIERO QUE ME LLAMEN" />
+          <FormLeadSanchez clinic={clinic} instanceId="f68" variant="superior" submitLabel="QUIERO QUE ME LLAMEN" fields={{ edad: true }} />
         </div>
       </div>
     </section>
@@ -104,6 +104,7 @@ const FAQS = [
             instanceId="f12"
             variant="medio"
             submitLabel="QUIERO QUE ME LLAMEN PARA LA JORNADA INFANTIL"
+            fields={{ edad: true }}
           />
         </div>
         <ul class="mt-6 flex max-w-[820px] flex-col gap-2 text-[0.95rem] font-bold text-[#1a4a5e] md:flex-row md:gap-6">

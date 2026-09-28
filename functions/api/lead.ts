@@ -21,7 +21,14 @@ export function clearRateLimit(): void {
   hits.clear();
 }
 
-function redirectFor(clinic: string): string {
+function redirectFor(clinic: string, edad?: string, slug?: string): string {
+  // Kids age filter: 6 or less → alternate thanks page WITHOUT conversion
+  // event (Meta does not learn from these leads); 7+ → normal flow.
+  // vuelta-cole gets its own page; everything else (jornada) keeps the
+  // shared one. Dentalara and default intact.
+  if (clinic === "sanchez-arranz" && edad === "6-o-menos") {
+    return slug === "vuelta-cole" ? "/gracias-vuelta-peques" : "/gracias-peques";
+  }
   if (clinic === "sanchez-arranz") return "/tkp-implantes";
   if (clinic === "dentalara") return "/gracias-reclutamiento?lead_ok=1";
   return "/gracias";
@@ -36,7 +43,7 @@ export async function handleLeadRequest(
   if (opts.ip && isRateLimited(opts.ip)) return { status: 429, json: { ok: false, error: "rate_limited" } };
   const v = validateLead(body);
   if (!v.ok) return { status: 400, json: { ok: false, error: v.error } };
-  if (v.spam) return { status: 200, json: { ok: true, redirect: redirectFor(body.clinic) } };
+  if (v.spam) return { status: 200, json: { ok: true, redirect: redirectFor(body.clinic, body.edad, body.slug) } };
   const row: LeadRow = v.row;
   // Errores con código útil en vez de 500 genérico:
   // - lead_not_found → 404 (paso 2 con ID desconocido)
@@ -70,5 +77,5 @@ export async function handleLeadRequest(
   if (body.clinic === "dentalara" && (row.step ?? 1) === 1) {
     return { status: 200, json: mocked ? { ok: true, lead_id: row.lead_id, mock: true } : { ok: true, lead_id: row.lead_id } };
   }
-  return { status: 200, json: { ok: true, redirect: redirectFor(body.clinic) } };
+  return { status: 200, json: { ok: true, redirect: redirectFor(body.clinic, body.edad, row.slug ?? body.slug) } };
 }

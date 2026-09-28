@@ -1,4 +1,4 @@
-import type { HorarioSlot } from "../../../src/lib/lead";
+import type { EdadTramo, HorarioSlot } from "../../../src/lib/lead";
 
 export type DocumentoTipo = "DNI" | "NIE" | "Otro";
 
@@ -8,6 +8,8 @@ export interface LeadRow {
   email?: string;
   hijo?: string;
   horario?: HorarioSlot;
+  /** Tramo de edad infantil (solo variante jornada con fields.edad). */
+  edad?: EdadTramo;
   /** Familia implantes (sanchez-arranz lote): opcionales por slug. */
   slug?: string;
   consulta?: string;
