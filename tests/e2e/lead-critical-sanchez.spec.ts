@@ -129,8 +129,8 @@ test("/vuelta-cole: triple form + submit válido (f12) → /tkp-implantes", asyn
   await page.locator("#lead-form-sanchez-f12 input[name='nombre']").fill("E2E Vuelta");
   await page.locator("#lead-form-sanchez-f12 input[name='telefono']").fill("612345678");
   await page.locator("#lead-form-sanchez-f12 input[name='email']").fill("e2e-vuelta@example.com");
-  // kid-name opcional: se envía sin rellenar
-  await page.locator("#lead-form-sanchez-f12 input[name='consent']").check();
+  // Sin campo hijo (redundante con el radio) y sin checkbox (modo aviso): se marca el tramo 7-o-mas.
+  await page.locator("#lead-form-sanchez-f12 input[name='edad'][value='7-o-mas']").check();
   await page.locator("#lead-form-sanchez-f12 button[type='submit']").click();
   // Redirect unificado lote (NO /gracias)
   await page.waitForURL("**/tkp-implantes", { timeout: 10_000 });

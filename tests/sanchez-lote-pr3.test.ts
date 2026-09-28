@@ -26,8 +26,9 @@ describe("PR3 vuelta-cole dedicada fiel (orden WP, kid-name sin horario)", () =>
     }
     expect(src).toContain('slug="vuelta-cole"');
     expect(src).toContain('variant="superior"');
-    // kid-name via FormLeadSanchez base (name="hijo"); sin horario/consulta/situacion/documento
-    expect(src).not.toContain("fields=");
+    // FIDELITY 2026-09-28: kid-name oculto (fields={{ hijo: false }}) por redundante
+    // con el radio de edad; sin horario/consulta/situacion/documento
+    expect(src).toMatch(/fields=\{\{\s*hijo:\s*false\s*\}\}/);
     expect(src).not.toMatch(/name="horario"|name="situacion"|name="documento"/);
     // consent propio WP vuelta-cole (valoración infantil)
     expect(src).toContain("agendar una valoraci");
