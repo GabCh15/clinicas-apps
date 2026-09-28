@@ -34,17 +34,6 @@ export const SANCHEZ_ONLY_SLUGS = [
   "tkp-jornada-infantil",
 ] as const;
 
-/**
- * Clínicas exentas del banner de cookies: el píxel dispara directo al cargar
- * (decisión de negocio "por ahora"; revisar GDPR antes de extender a otras).
- * Alcance: solo dentalara. goi/fades/sanchez-arranz mantienen el banner.
- */
-const CONSENT_BANNER_EXEMPT_CLINICS: readonly string[] = ["dentalara"];
-
-export function showsConsentBanner(clinic: string): boolean {
-  return !CONSENT_BANNER_EXEMPT_CLINICS.includes(clinic);
-}
-
 export function isSlugAllowed(clinic: string, slug: string | undefined): boolean {
   if (!slug) return false;
   if ((SANCHEZ_ONLY_SLUGS as readonly string[]).includes(slug)) {
