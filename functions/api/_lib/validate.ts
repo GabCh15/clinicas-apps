@@ -77,13 +77,24 @@ function isEmail(v: string): boolean {
 export function validateLead(input: LeadInput): ValidateResult {
   if (!isAllowedClinic(input.clinic)) return { ok: false, error: "invalid_clinic" };
   const spam = typeof input.hp === "string" && input.hp.trim().length > 0;
+  // Vuelta-cole (sanchez-arranz): todos los datos de contacto pasan a
+  // opcionales menos el teléfono; el radio de edad sigue requerido (routing
+  // 6-/7+, ver abajo). Otros slugs/clínicas sin cambios.
+  const slugEarly = typeof input.slug === "string" ? input.slug.trim() : "";
+  const isVueltaCole = input.clinic === "sanchez-arranz" && slugEarly === "vuelta-cole";
   const nombre = (input.nombre ?? "").trim();
-  if (nombre.length < 2 || nombre.length > 120) return { ok: false, error: "invalid_nombre" };
+  if (nombre.length === 0) {
+    if (!isVueltaCole) return { ok: false, error: "invalid_nombre" };
+  } else if (nombre.length < 2 || nombre.length > 120) {
+    return { ok: false, error: "invalid_nombre" };
+  }
   const tel = normalizePhoneEs(String(input.telefono ?? ""));
   if (!tel) return { ok: false, error: "invalid_telefono" };
   if (input.consent !== true) return { ok: false, error: "invalid_consent" };
   const email = (input.email ?? "").trim();
-  if (!isEmail(email)) {
+  if (!email) {
+    if (!isVueltaCole) return { ok: false, error: "invalid_email" };
+  } else if (!isEmail(email)) {
     return { ok: false, error: "invalid_email" };
   }
   const HORARIOS = ["manana", "mediodia", "tarde"] as const;
@@ -133,7 +144,7 @@ export function validateLead(input: LeadInput): ValidateResult {
     clinic: input.clinic,
     utms: sanitizeUtms((input.utms ?? {}) as Record<string, unknown>),
   };
-  row.email = email;
+  if (email) row.email = email;
   if (hijo) row.hijo = hijo;
   if (edad) row.edad = edad as (typeof EDADES)[number];
   if (slug) row.slug = slug;

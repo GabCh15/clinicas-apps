@@ -197,6 +197,41 @@ describe("buildLeadPayload edad (vuelta-cole)", () => {
   });
 });
 
+describe("buildLeadPayload relaxed (vuelta-cole: solo teléfono obligatorio)", () => {
+  it("omite email vacío y conserva nombre vacío para que el backend lo acepte", () => {
+    const payload = buildLeadPayload({
+      clinic: "sanchez-arranz",
+      nombre: "",
+      telefono: "612345678",
+      email: "",
+      slug: "vuelta-cole",
+      edad: "7-o-mas",
+      consent: true,
+      query: "",
+      cookieHeader: "",
+    });
+    expect(payload.nombre).toBe("");
+    expect(payload).not.toHaveProperty("email");
+    expect(payload.telefono).toBe("612345678");
+    expect(payload.edad).toBe("7-o-mas");
+  });
+
+  it("conserva email no vacío (se valida en cliente solo si viene)", () => {
+    const payload = buildLeadPayload({
+      clinic: "sanchez-arranz",
+      nombre: "",
+      telefono: "612345678",
+      email: "lucia@example.com",
+      slug: "vuelta-cole",
+      edad: "7-o-mas",
+      consent: true,
+      query: "",
+      cookieHeader: "",
+    });
+    expect(payload.email).toBe("lucia@example.com");
+  });
+});
+
 describe("getConsent", () => {
   it("returns granted/denied/unknown from a stored value", () => {
     expect(getConsent("granted")).toBe("granted");

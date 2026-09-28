@@ -26,7 +26,13 @@ interface Props {
    * y envía consent:true; "checkbox" mantiene el checkbox obligatorio.
    * Default "checkbox" (resto de instancias intactas).
    */
-  consentMode?: "checkbox" | "notice";
+   consentMode?: "checkbox" | "notice";
+   /**
+    * Opt-in vuelta-cole: relaja required (solo teléfono + radio edad
+    * lo conservan) y desactiva el autorrelleno del teléfono.
+    * Default false (jornada-infantil y resto intactos).
+    */
+   relaxedRequired?: boolean;
   /** Texto de privacidad propio de la familia (WP). Si se omite, usa el de jornada. */
   consentText?: string;
    /**
@@ -62,7 +68,7 @@ interface Props {
    */
   dark?: boolean;
 }
-const { clinic, submitLabel = "QUIERO QUE ME LLAMEN…", instanceId = "a", variant = "medio", slug, consentText, fields, showEdadRadio = false, consentMode = "checkbox", nombrePlaceholder = "Tu nombre", telefonoPlaceholder = "Tu teléfono", emailPlaceholder = "Tu email", consultaPlaceholder = "Cuéntanos brevemente: si tienes dolor, te faltan dientes...", navySubmit = false, dark = false } = Astro.props;
+const { clinic, submitLabel = "QUIERO QUE ME LLAMEN…", instanceId = "a", variant = "medio", slug, consentText, fields, showEdadRadio = false, consentMode = "checkbox", relaxedRequired = false, nombrePlaceholder = "Tu nombre", telefonoPlaceholder = "Tu teléfono", emailPlaceholder = "Tu email", consultaPlaceholder = "Cuéntanos brevemente: si tienes dolor, te faltan dientes...", navySubmit = false, dark = false } = Astro.props;
 const showHijo = fields?.hijo ?? true;
 // Vuelta-cole usa showEdadRadio; jornada-infantil sigue con fields.edad.
 const showEdad = fields?.edad ?? showEdadRadio ?? false;
@@ -85,7 +91,7 @@ const radioCls = navySubmit
   id={fid("lead-form-sanchez")}
   data-clinic={clinic}
   data-slug={slug}
-  data-instance={instanceId} method="post" action="/api/lead" class:list={["sanchez-form space-y-3", dark && "sanchez-dark"]} novalidate>
+  data-instance={instanceId} data-relaxed={relaxedRequired ? "1" : undefined} autocomplete={relaxedRequired ? "off" : undefined} method="post" action="/api/lead" class:list={["sanchez-form space-y-3", dark && "sanchez-dark"]} novalidate>
   {isSuperior && showHijo ? (
     <div>
       <label for={fid("lead-hijo")} class="sr-only">Nombre completo y edad de tu peque</label>
@@ -106,7 +112,7 @@ const radioCls = navySubmit
       id={fid("lead-nombre")}
       name="nombre"
       type="text"
-      required
+      required={!relaxedRequired}
       autocomplete="name"
       placeholder={nombrePlaceholder}
       class={inputCls}
@@ -119,7 +125,7 @@ const radioCls = navySubmit
       name="telefono"
       type="tel"
       required
-      autocomplete="tel"
+      autocomplete={relaxedRequired ? "off" : "tel"}
       placeholder={telefonoPlaceholder}
       class={inputCls}
     />
@@ -130,7 +136,7 @@ const radioCls = navySubmit
       id={fid("lead-email")}
       name="email"
       type="email"
-      required
+      required={!relaxedRequired}
       autocomplete="email"
       placeholder={emailPlaceholder}
       class={inputCls}
@@ -297,7 +303,15 @@ const radioCls = navySubmit
         return;
       }
       const email = String(data.get("email") ?? "").trim();
-      if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+      // Modo relaxed (vuelta-cole): email opcional — vacío OK, si viene debe
+      // ser válido. Resto de instancias: email obligatorio como antes.
+      const relaxed = form.dataset.relaxed === "1";
+      if (!relaxed) {
+        if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+          showError(form, leadErrorMessage("invalid_email"));
+          return;
+        }
+      } else if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
         showError(form, leadErrorMessage("invalid_email"));
         return;
       }

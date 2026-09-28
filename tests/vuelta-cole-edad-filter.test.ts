@@ -284,6 +284,99 @@ describe("vuelta-cole-edad-filter: /gracias-vuelta-peques propia sin form ni con
   });
 });
 
+describe("vuelta-cole relaxed: solo teléfono + edad obligatorios", () => {
+  const minimoVueltaCole = {
+    clinic: "sanchez-arranz",
+    telefono: "612345678",
+    slug: "vuelta-cole",
+    edad: "7-o-mas" as const,
+    consent: true as const,
+    utms: {},
+  };
+
+  it("submit sin nombre/email/hijo → ok", () => {
+    const r = validateLead({ ...minimoVueltaCole, nombre: "", email: "" });
+    expect(r.ok).toBe(true);
+    if (r.ok) {
+      expect(r.row.telefono).toBe("+34612345678");
+      expect(r.row.edad).toBe("7-o-mas");
+      expect(r.row).not.toHaveProperty("email");
+    }
+  });
+
+  it("nombre de 1 letra → invalid_nombre aun en vuelta-cole", () => {
+    const r = validateLead({ ...minimoVueltaCole, nombre: "A", email: "" });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toBe("invalid_nombre");
+  });
+
+  it("email vacío → ok; email no vacío inválido → invalid_email", () => {
+    const okVacio = validateLead({ ...minimoVueltaCole, nombre: "", email: "" });
+    expect(okVacio.ok).toBe(true);
+    const bad = validateLead({ ...minimoVueltaCole, nombre: "", email: "no-es-email" });
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(bad.error).toBe("invalid_email");
+  });
+
+  it("sin teléfono → invalid_telefono", () => {
+    const r = validateLead({ ...minimoVueltaCole, nombre: "", email: "", telefono: "" });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toBe("invalid_telefono");
+  });
+
+  it("sin edad → invalid_edad aunque vengan teléfono y resto", () => {
+    const { edad: _omit, ...sinEdad } = minimoVueltaCole;
+    void _omit;
+    const r = validateLead({ ...sinEdad, nombre: "", email: "" });
+    expect(r.ok).toBe(false);
+    if (!r.ok) expect(r.error).toBe("invalid_edad");
+  });
+
+  it("no regresión: sin nombre/email en otro slug sigue fallando", () => {
+    const sinNombre = validateLead({
+      clinic: "sanchez-arranz",
+      nombre: "",
+      telefono: "612345678",
+      email: "lucia@example.com",
+      consent: true,
+      utms: {},
+    });
+    expect(sinNombre.ok).toBe(false);
+    if (!sinNombre.ok) expect(sinNombre.error).toBe("invalid_nombre");
+
+    const sinEmail = validateLead({
+      clinic: "sanchez-arranz",
+      nombre: "Lucía Gil",
+      telefono: "612345678",
+      email: "",
+      consent: true,
+      utms: {},
+    });
+    expect(sinEmail.ok).toBe(false);
+    if (!sinEmail.ok) expect(sinEmail.error).toBe("invalid_email");
+  });
+
+  it("form: relaxedRequired default false, vuelta-cole f68/f12/f13 lo activan, teléfono y form con autocomplete off", () => {
+    const form = read("src/components/FormLeadSanchez.astro");
+    expect(form).toContain("relaxedRequired");
+    expect(form).toContain("relaxedRequired = false");
+    expect(form).toContain("required={!relaxedRequired}");
+    expect(form).toMatch(/autocomplete=\{relaxedRequired \? "off" : "tel"\}/);
+    expect(form).toMatch(/autocomplete=\{relaxedRequired \? "off" : undefined\}/);
+    expect(form).toContain('data-relaxed');
+    // Teléfono + radio edad conservan required; email/nombre lo relajan
+    expect(form).toMatch(/name="telefono"[\s\S]*?required/);
+    expect(form).toMatch(/name="edad"[\s\S]*?required/);
+    // Rama relaxed del script: email vacío OK, no vacío se valida
+    expect(form).toContain('form.dataset.relaxed === "1"');
+    const vc = read("src/pages/vuelta-cole.astro");
+    for (const id of ["f68", "f12", "f13"]) {
+      expect(vc).toMatch(new RegExp(`instanceId="${id}"[\\s\\S]*?relaxedRequired`));
+    }
+    expect(read("src/pages/jornada-infantil.astro")).not.toContain("relaxedRequired");
+  });
+});
+
 describe("vuelta-cole-edad-filter: /gracias-peques sin form ni conversión", () => {
   it("página con prerender=false, LandingLayout, bleed, WhatsApp y NAP", () => {
     const src = read("src/pages/gracias-peques.astro");
