@@ -40,14 +40,16 @@ describe("PR3 vuelta-cole dedicada fiel (orden WP, kid-name sin horario)", () =>
       "Lo que cuentan otras familias",
       "¿Has visto alguna de estas cosas",
       "Una valoración completa",
-      "el cuidado continúe en casa",
       "Septiembre es un buen momento",
       "pensada también para las familias",
-      "suficiente con la vuelta al cole",
       "Primero lo vemos",
     ]) {
       expect(src).toContain(h2);
     }
+    // FIDELITY 2026-09-28: estos H2 llevan tags inline del live (<strong>/<em>),
+    // asi que se verifican con regex tolerante a tags en vez de toContain literal.
+    expect(src).toMatch(/el cuidado[\s\S]{0,60}continúe en casa/);
+    expect(src).toMatch(/suficiente[\s\S]{0,60}con la vuelta al cole/);
     for (const img of [
       "/img/sanchez-arranz/Foto-1.png",
       "/img/sanchez-arranz/Foto-2.png",
@@ -61,8 +63,9 @@ describe("PR3 vuelta-cole dedicada fiel (orden WP, kid-name sin horario)", () =>
       expect(src).toContain(img);
     }
     expect(src).not.toMatch(/clinicasanchezarranz\.com\/wp-content/);
-    // WA prefill propio vuelta-cole
-    expect(src).toMatch(/wa\.me\/34683265008\?text=[^"]*Vuelta%20al%20Cole/);
+    // FIDELITY 2026-09-28: el live usa api.whatsapp.com con texto de campaña
+    // (antes wa.me con otro prefill). Verificado via webfetch del live.
+    expect(src).toMatch(/api\.whatsapp\.com\/send\?phone=34683265008[^"]*vuelta%20al%20cole/);
   });
 });
 

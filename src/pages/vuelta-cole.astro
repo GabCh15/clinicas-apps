@@ -8,58 +8,94 @@ import { getClinicConfig } from "../config/clinic";
 const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
 const config = getClinicConfig(clinic);
 
-// SA (sanchez-arranz-lote PR3): réplica fiel WP vuelta-cole. Orden WP:
-// hero → reviews → señales → valoración → kit → septiembre → clínica →
-// vuelta-fácil → cómo-funciona → cierre. Forms redirigen a /tkp-implantes.
+// SA (sanchez-arranz-lote PR3): faithful replica of WP vuelta-cole (live verified 2026-09-28).
+// Order WP: topbar(f68) → hero #registro(f12) → strip → reviews → senales →
+// valoracion → kit → septiembre → clinica → vuelta-facil → proceso → cierre(f13) → footer.
+// Forms keep POST /api/lead → /tkp-implantes (unified base component).
 const WA_LINK =
-  "https://wa.me/34683265008?text=Hola%2C%20quiero%20agendar%20una%20visita%20para%20mi%20hijo%20en%20la%20Vuelta%20al%20Cole";
+  "https://api.whatsapp.com/send?phone=34683265008&text=Hola%2C%20he%20visto%20la%20campa%C3%B1a%20de%20vuelta%20al%20cole%20de%20Cl%C3%ADnica%20S%C3%A1nchez%20Arranz%20y%20me%20gustar%C3%ADa%20reservar%20una%20revisi%C3%B3n%20para%20mi%20peque";
 
 const CONSENT_VUELTA_COLE =
   "Al enviar este formulario aceptas nuestra política de privacidad y aceptas que podamos llamarte para agendar una valoración infantil.";
 
+// Card copy has no trailing periods (faithful to live).
 const SENALES = [
   {
     img: "/img/sanchez-arranz/Manchas.png",
     alt: "Dientes con manchas blancas",
     title: "Dientes con manchas blancas",
-    text: "Zonas más blancas que el resto del diente o cambios de color que antes no habías notado.",
+    text: "Zonas más blancas que el resto del diente o cambios de color que antes no habías notado",
   },
   {
     img: "/img/sanchez-arranz/Torcidos.png",
     alt: "Dientes torcidos",
     title: "Dientes torcidos",
-    text: "Dientes que empiezan a salir girados, montados o que parecen no tener suficiente espacio.",
+    text: "Dientes que empiezan a salir girados, montados o que parecen no tener suficiente espacio",
   },
   {
     img: "/img/sanchez-arranz/Caries.jpg",
     alt: "Dientes con caries",
     title: "Dientes con caries",
-    text: "Manchas oscuras, pequeños agujeros o zonas del diente que empiezan a verse diferentes.",
+    text: "Manchas oscuras, pequeños agujeros o zonas del diente que empiezan a verse diferentes",
   },
   {
     img: "/img/sanchez-arranz/Definitivos-y-leche.jpg",
-    alt: "El definitivo sale y el de leche sigue ahí",
+    alt: "Diente definitivo saliendo mientras permanece el diente de leche",
     title: "El definitivo sale y el de leche sigue ahí",
-    text: "El nuevo diente empieza a salir mientras el diente de leche todavía no se ha caído.",
+    text: "El nuevo diente empieza a salir mientras el diente de leche todavía no se ha caído",
   },
 ];
 
 const SEPTIEMBRE = [
   {
+    icon: "🍦",
     title: "Más caprichos",
-    text: "Helados, chuches, bebidas y picoteo aparecen mucho más durante las vacaciones.",
+    text: "Helados, chuches, bebidas y picoteo aparecen mucho más durante las vacaciones",
   },
   {
+    icon: "🪥",
     title: "Menos rutina",
-    text: "Viajes, horarios diferentes y días fuera de casa hacen que mantener el cepillado sea más complicado.",
+    text: "Viajes, horarios diferentes y días fuera de casa hacen que mantener el cepillado sea más complicado",
   },
   {
+    icon: "🦷",
     title: "Sus dientes están cambiando",
-    text: "A estas edades salen dientes nuevos, otros se mueven y su boca continúa desarrollándose.",
+    text: "A estas edades salen dientes nuevos, otros se mueven y su boca continúa desarrollándose",
   },
   {
+    icon: "🎒",
     title: "Vuelve la rutina",
-    text: "Septiembre puede ser un buen momento para dejar también su revisión hecha.",
+    text: "Septiembre puede ser un buen momento para dejar también su revisión hecha",
+  },
+];
+
+const FAMILY_POINTS = [
+  "Importa que se sienta cómodo cuando entra en la clínica",
+  "Que entienda qué estamos haciendo y por qué",
+  "Que la visita no se convierta en una experiencia desagradable",
+  "Y que para ti sea fácil organizarte para poder traerlo",
+];
+
+const SCHEDULE_ITEMS = [
+  {
+    icon: "👧",
+    title: "Para niños de 7 a 14 años",
+    text: "Una etapa en la que sus dientes y su sonrisa están cambiando constantemente",
+  },
+  {
+    icon: "🕐",
+    title: "Horarios pensados para familias",
+    text: "Para que puedas encontrar un momento que encaje mejor con colegio, trabajo y extraescolares",
+  },
+  {
+    icon: "🎒",
+    title: "Campaña especial vuelta al cole",
+    text: "Aprovecha septiembre para empezar el curso con una cosa menos pendiente",
+  },
+  {
+    icon: "⭐",
+    title: "Condiciones especiales si necesita tratamiento",
+    text: "Si después de valorar a tu peque vemos que necesita tratamiento, durante la campaña podrá acceder a condiciones especiales",
   },
 ];
 ---
@@ -76,6 +112,53 @@ const SEPTIEMBRE = [
     href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700;800;900&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,700&display=swap"
     rel="stylesheet"
   />
+  <style>
+    /* Live palette (T11). */
+    .sanchez-lp {
+      --navy: #1a4a5e;
+      --yellow: #f5c800;
+      --soft-blue: #eef7fb;
+      --off: #f4f9fb;
+      --muted: #5a7a8a;
+      --teal: #8cc3d9;
+      --teal-dark: #5e9fbe;
+    }
+    .sanchez-lp .eyebrow {
+      display: inline-block;
+      font-size: 0.85rem;
+      font-weight: 800;
+      letter-spacing: 0.12em;
+      text-transform: uppercase;
+      color: var(--teal-dark);
+    }
+    .sanchez-lp .cta-yellow {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 100%;
+      border-radius: 9999px;
+      background: var(--yellow);
+      color: var(--navy);
+      font-weight: 800;
+      padding: 18px 24px;
+      font-size: 1rem;
+      box-shadow: 0 16px 36px rgba(245, 200, 0, 0.4);
+      transition: transform 0.15s ease, background 0.15s ease;
+    }
+    .sanchez-lp .cta-yellow:hover {
+      transform: translateY(-2px);
+      background: #f1c800;
+    }
+    @media (min-width: 768px) {
+      .sanchez-lp .cta-yellow {
+        width: auto;
+        min-width: 300px;
+      }
+    }
+    .sanchez-lp .closing-gradient {
+      background: linear-gradient(135deg, var(--teal-dark) 0%, var(--teal) 60%, var(--soft-blue) 130%);
+    }
+  </style>
   <div class="sanchez-lp font-[Montserrat,sans-serif] text-[#1a4a5e]">
     <!-- 1. TOPBAR con mini-form f68 -->
     <section id="topbar" class="bg-[#1e2068] px-6 py-6 text-white">
@@ -93,83 +176,117 @@ const SEPTIEMBRE = [
       </div>
     </section>
 
-    <!-- 2. HERO #registro con form f12 -->
-    <section id="registro" class="bg-[#eaf6f9] px-6 py-12">
-      <div class="mx-auto max-w-[1160px]">
-        <p class="mx-auto mt-4 max-w-[820px] text-center text-xl font-semibold leading-snug text-[#406579] md:text-2xl">
-          Aprovecha la vuelta a la rutina para revisar también su sonrisa en Clínica Dental Sánchez Arranz, en Burgos
-        </p>
-        <h1 class="mx-auto mt-3 max-w-[820px] text-center text-[28px] font-extrabold leading-tight tracking-tight md:text-6xl">
-          Que tu peque empiece el curso con la mejor de las sonrisas
-        </h1>
-        <div class="mt-6 max-w-[560px]">
-          <FormLeadSanchez
-            clinic={clinic}
-            instanceId="f12"
-            variant="medio"
-            slug="vuelta-cole"
-            submitLabel="QUIERO QUE ME LLAMEN"
-            consentText={CONSENT_VUELTA_COLE}
-          />
+    <!-- 2. HERO #registro con form f12 (2-col: texto+form izq, foto der) -->
+    <section id="registro" class="bg-[#eef7fb] px-6 py-12">
+      <div class="mx-auto grid max-w-[1160px] items-center gap-10 lg:grid-cols-2">
+        <div>
+          <p class="inline-block rounded-full bg-white px-4 py-2 text-sm font-extrabold tracking-wide text-[#1a4a5e] shadow-sm">
+            Campaña vuelta al cole · Burgos
+          </p>
+          <p class="mt-3 text-lg font-semibold text-[#5a7a8a]">
+            Este septiembre queremos ponértelo fácil
+          </p>
+          <h1 class="mt-4 text-[28px] font-extrabold leading-tight tracking-tight md:text-6xl">
+            Que tu peque empiece el curso <strong>con la mejor de las sonrisas</strong>
+          </h1>
+          <p class="mt-4 text-xl font-medium leading-snug text-[#406579] md:text-2xl">
+            Aprovecha la vuelta a la rutina para revisar también su sonrisa en <strong>Clínica Dental Sánchez Arranz, en Burgos</strong>
+          </p>
+          <ul class="mt-6 space-y-2 text-[1.05rem] font-semibold leading-relaxed text-[#1a4a5e]">
+            <li>✓ Para niños de 7 a 14 años</li>
+            <li>✓ Horarios pensados para familias</li>
+            <li>✓ Condiciones especiales si necesita tratamiento</li>
+          </ul>
+          <p class="mt-6 text-lg font-bold text-[#1a4a5e]">Déjanos tus datos y te llamamos</p>
+          <div class="mt-3 max-w-[560px]">
+            <FormLeadSanchez
+              clinic={clinic}
+              instanceId="f12"
+              variant="medio"
+              slug="vuelta-cole"
+              submitLabel="QUIERO QUE ME LLAMEN"
+              consentText={CONSENT_VUELTA_COLE}
+            />
+          </div>
         </div>
-        <div class="mt-7">
+        <div>
           <img
             src="/img/sanchez-arranz/Foto-1.png"
-            alt="Niña sonriendo en Clinica Dental Sanchez Arranz"
-            class="block h-auto w-full"
-            loading="lazy"
+            alt="Campaña vuelta al cole de Clínica Dental Sánchez Arranz"
+            class="block h-auto w-full rounded-3xl"
+            loading="eager"
           />
         </div>
       </div>
     </section>
 
+    <!-- Strip ubicación bajo hero -->
+    <div class="bg-white px-6 py-4 text-center text-[1.05rem] text-[#1a4a5e]">
+      📍 <strong>Clínica Dental Sánchez Arranz</strong> · Calle del Progreso 10 · Burgos
+    </div>
+
     <!-- 3. REVIEWS -->
     <section class="bg-white px-6 py-14">
       <div class="mx-auto max-w-[1160px]">
-        <h2 class="max-w-[780px] text-3xl font-extrabold tracking-tight md:text-5xl">
+        <p class="eyebrow">Familias que ya nos conocen</p>
+        <h2 class="mt-2 max-w-[780px] text-3xl font-extrabold tracking-tight md:text-5xl">
           Lo que cuentan otras familias sobre Clínica Sánchez Arranz
         </h2>
         <p class="mt-4 max-w-[700px] text-lg leading-relaxed text-[#406579]">
-          Muchas familias de Burgos ya han confiado en nosotros para acompañar el crecimiento de sus sonrisas.
+          Muchas familias de Burgos ya han confiado en nosotros para acompañar la sonrisa de sus hijos
         </p>
         <div class="mt-8 grid gap-4 md:grid-cols-2">
           <img
-            src="/img/sanchez-arranz/Reviews.png"
-            alt="Opiniones de familias sobre Clinica Sanchez Arranz"
+            src="/img/sanchez-arranz/Reviews-2.png"
+            alt="Reseña de Google de Clínica Sánchez Arranz"
             class="block h-auto w-full"
             loading="lazy"
           />
           <img
-            src="/img/sanchez-arranz/Reviews-2.png"
-            alt="Mas opiniones de familias sobre Clinica Sanchez Arranz"
+            src="/img/sanchez-arranz/Reviews.png"
+            alt="Reseña de Google de Clínica Sánchez Arranz"
             class="block h-auto w-full"
             loading="lazy"
           />
         </div>
         <p class="mt-6 max-w-[820px] text-[1.08rem] leading-[1.72] text-[#406579]">
-          Si quieres que revisemos también la sonrisa de tu peque, déjanos tus datos y te llamamos.
+          Si quieres que revisemos también la sonrisa de tu peque
         </p>
+        <div class="mt-4">
+          <a href="#registro" class="cta-yellow">QUIERO RESERVAR SU REVISIÓN</a>
+        </div>
       </div>
     </section>
 
-    <!-- 4. SEÑALES 4 cards -->
-    <section class="bg-[#eaf6f9] px-6 py-14">
+    <!-- 4. SEÑALES -->
+    <section class="bg-[#eef7fb] px-6 py-14">
       <div class="mx-auto max-w-[1160px]">
-        <h2 class="max-w-[780px] text-3xl font-extrabold tracking-tight md:text-5xl">
+        <p class="eyebrow">Cosas que puedes detectar en casa</p>
+        <h2 class="mt-2 max-w-[780px] text-3xl font-extrabold tracking-tight md:text-5xl">
           ¿Has visto alguna de estas cosas en los dientes de tu peque?
         </h2>
         <p class="mt-4 max-w-[820px] text-[1.08rem] leading-[1.72] text-[#406579]">
           Hay cosas que puedes empezar a notar simplemente mirando su sonrisa. No necesitas saber
-          qué significan ni si necesitan tratamiento. Para eso está la revisión.
+          qué significan ni si necesitan tratamiento. <strong>Para eso está la revisión</strong>
         </p>
         <div class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {SENALES.map((s) => (
             <article class="rounded-3xl bg-white p-6">
               <img src={s.img} alt={s.alt} class="block h-auto w-full rounded-2xl" loading="lazy" />
-              <p class="mt-3 font-extrabold text-[#1a4a5e]">{s.title}</p>
+              <h3 class="mt-3 font-extrabold text-[#1a4a5e]">{s.title}</h3>
               <p class="mt-2 text-[#406579]">{s.text}</p>
             </article>
           ))}
+        </div>
+        <div class="mt-8 rounded-3xl bg-white p-6 md:p-8">
+          <p class="text-[1.08rem] leading-[1.72] text-[#406579]">
+            <strong class="text-[#1a4a5e]">Ver alguna de estas cosas no significa necesariamente que haya que hacer un tratamiento.</strong>
+            {" "}Primero lo revisamos, vemos qué está pasando y te explicamos si simplemente hay que observarlo o si conviene hacer algo
+          </p>
+          <p class="mt-4 font-bold text-[#1a4a5e]">¿Has reconocido algo de esto?</p>
+          <div class="mt-3">
+            <a href="#registro" class="cta-yellow">QUIERO QUE REVISÉIS A MI PEQUE</a>
+          </div>
         </div>
       </div>
     </section>
@@ -177,54 +294,77 @@ const SEPTIEMBRE = [
     <!-- 5. VALORACIÓN completa -->
     <section class="bg-white px-6 py-14">
       <div class="mx-auto max-w-[1160px]">
-        <h2 class="max-w-[780px] text-3xl font-extrabold tracking-tight md:text-5xl">
+        <p class="eyebrow">Qué incluye la visita</p>
+        <h2 class="mt-2 max-w-[780px] text-3xl font-extrabold tracking-tight md:text-5xl">
           Una valoración completa para saber cómo está su sonrisa
         </h2>
         <p class="mt-4 max-w-[820px] text-[1.08rem] leading-[1.72] text-[#406579]">
           Queremos que salgas de la clínica sabiendo qué hemos visto y si hay algo que conviene
-          vigilar, tratar o simplemente dejar evolucionar.
+          vigilar, tratar o simplemente dejar evolucionar
         </p>
         <ol class="mt-8 grid gap-4 md:grid-cols-3">
-          <li class="rounded-3xl bg-[#eaf6f9] p-6">
+          <li class="rounded-3xl bg-[#eef7fb] p-6">
             <p class="text-3xl font-extrabold text-[#1a4a5e]">1</p>
-            <p class="mt-2 font-extrabold text-[#1a4a5e]">Valoración completa</p>
-            <p class="mt-2 text-[#406579]">Revisamos sus dientes, cómo están saliendo y cómo está evolucionando su boca.</p>
+            <h3 class="mt-2 font-extrabold text-[#1a4a5e]">Valoración completa</h3>
+            <p class="mt-2 text-[#406579]">Revisamos sus dientes, cómo están saliendo y cómo está evolucionando su boca</p>
           </li>
-          <li class="rounded-3xl bg-[#eaf6f9] p-6">
+          <li class="rounded-3xl bg-[#eef7fb] p-6">
             <p class="text-3xl font-extrabold text-[#1a4a5e]">2</p>
-            <p class="mt-2 font-extrabold text-[#1a4a5e]">Diagnóstico</p>
-            <p class="mt-2 text-[#406579]">Te explicamos qué estamos viendo y si hay algo que conviene controlar o tratar.</p>
+            <h3 class="mt-2 font-extrabold text-[#1a4a5e]">Diagnóstico</h3>
+            <p class="mt-2 text-[#406579]">Te explicamos qué estamos viendo y si hay algo que conviene controlar o tratar</p>
           </li>
-          <li class="rounded-3xl bg-[#eaf6f9] p-6">
+          <li class="rounded-3xl bg-[#eef7fb] p-6">
             <p class="text-3xl font-extrabold text-[#1a4a5e]">3</p>
-            <p class="mt-2 font-extrabold text-[#1a4a5e]">Radiografía</p>
-            <p class="mt-2 text-[#406579]">Para niños de 7 a 14 años, la visita incluye radiografía para poder valorar también lo que no vemos a simple vista.</p>
+            <h3 class="mt-2 font-extrabold text-[#1a4a5e]">Radiografía</h3>
+            <p class="mt-2 text-[#406579]">Para niños de 7 a 14 años, la visita incluye radiografía para poder valorar también lo que no vemos a simple vista</p>
           </li>
         </ol>
-        <p class="mt-6 font-extrabold text-[#1a4a5e]">Diagnóstico, valoración y radiografía en una misma visita.</p>
+        <p class="mt-6 max-w-[820px] text-[1.05rem] leading-[1.72] text-[#406579]">
+          <strong class="text-[#1a4a5e]">Para menores de 7 años:</strong> la radiografía se realizará únicamente si durante la visita vemos algo concreto que necesite ser valorado
+        </p>
+        <p class="mt-4 font-extrabold text-[#1a4a5e]">Diagnóstico, valoración y radiografía en una misma visita.</p>
+        <div class="mt-4">
+          <a href="#registro" class="cta-yellow">QUIERO SOLICITAR SU VALORACIÓN</a>
+        </div>
       </div>
     </section>
 
-    <!-- 6. KIT -->
-    <section class="bg-[#eaf6f9] px-6 py-14">
-      <div class="mx-auto max-w-[1160px]">
-        <h2 class="max-w-[780px] text-3xl font-extrabold tracking-tight md:text-5xl">
-          Y si necesita tratamiento, queremos que el cuidado continúe en casa
-        </h2>
-        <p class="mt-4 max-w-[820px] text-[1.08rem] leading-[1.72] text-[#406579]">
-          Al finalizar los tratamientos incluidos en esta campaña entregaremos un kit de cuidado
-          dental para ayudar a que los buenos hábitos continúen también después de salir de la clínica.
-        </p>
-        <p class="mt-4 max-w-[820px] text-[1.08rem] leading-[1.72] text-[#406579]">
-          Solicita primero su valoración y te explicamos todas las condiciones.
-        </p>
-        <div class="mt-8 max-w-[560px]">
+    <!-- 6. KIT (navy) -->
+    <section class="bg-[#1a4a5e] px-6 py-14 text-white">
+      <div class="mx-auto grid max-w-[1160px] items-center gap-10 lg:grid-cols-2">
+        <div>
+          <p class="inline-block rounded-full bg-white/10 px-4 py-2 text-sm font-extrabold tracking-wide">
+            🎁 Durante la campaña
+          </p>
+          <h2 class="mt-4 text-3xl font-extrabold tracking-tight md:text-5xl">
+            Y si necesita tratamiento, queremos que el cuidado <strong>continúe en casa</strong>
+          </h2>
+          <p class="mt-4 max-w-[560px] text-[1.08rem] leading-[1.72] text-white/90">
+            Al finalizar los tratamientos incluidos en esta campaña entregaremos un kit de cuidado
+            dental para ayudar a que los buenos hábitos continúen también después de salir de la clínica
+          </p>
+          <p class="mt-4 max-w-[560px] text-[1.08rem] leading-[1.72] text-white/90">
+            Solicita primero su valoración y te explicamos todas las condiciones
+          </p>
+          <div class="mt-6">
+            <a href="#registro" class="cta-yellow">QUIERO APROVECHAR LA CAMPAÑA</a>
+          </div>
+        </div>
+        <div>
           <img
             src="/img/sanchez-arranz/Kit.png"
-            alt="Kit de cuidado dental de la campana vuelta al cole"
-            class="block h-auto w-full"
+            alt="Kit de cuidado dental con cepillo eléctrico de Clínica Sánchez Arranz"
+            class="block h-auto w-full rounded-3xl"
             loading="lazy"
           />
+          <div class="mt-4 rounded-3xl bg-white p-6 text-[#1a4a5e]">
+            <h3 class="text-xl font-extrabold">Kit de cuidado dental al terminar el tratamiento</h3>
+            <ul class="mt-3 space-y-2 text-[1.05rem] font-medium">
+              <li>✓ Cepillo eléctrico</li>
+              <li>✓ Kit de cuidado dental</li>
+              <li>✓ Entregado al finalizar el tratamiento</li>
+            </ul>
+          </div>
         </div>
       </div>
     </section>
@@ -232,103 +372,143 @@ const SEPTIEMBRE = [
     <!-- 7. SEPTIEMBRE -->
     <section class="bg-white px-6 py-14">
       <div class="mx-auto max-w-[1160px]">
-        <h2 class="max-w-[780px] text-3xl font-extrabold tracking-tight md:text-5xl">
+        <p class="eyebrow">Vuelta a la rutina</p>
+        <h2 class="mt-2 max-w-[780px] text-3xl font-extrabold tracking-tight md:text-5xl">
           Septiembre es un buen momento para revisar su sonrisa
         </h2>
+        <p class="mt-4 max-w-[820px] text-[1.08rem] leading-[1.72] text-[#406579]">
+          Durante el verano cambian las rutinas. Hay más helados, chuches, picoteo, viajes y días fuera de casa…
+          Y encima sabemos que con los niños <strong class="text-[#1a4a5e]">el cepillado no siempre nos lo ponen fácil</strong>
+        </p>
         <div class="mt-8 grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
           {SEPTIEMBRE.map((s) => (
-            <article class="rounded-3xl bg-[#eaf6f9] p-6">
-              <p class="font-extrabold text-[#1a4a5e]">{s.title}</p>
+            <article class="rounded-3xl bg-[#eef7fb] p-6">
+              <p class="text-3xl" aria-hidden="true">{s.icon}</p>
+              <h3 class="mt-2 font-extrabold text-[#1a4a5e]">{s.title}</h3>
               <p class="mt-2 text-[#406579]">{s.text}</p>
             </article>
           ))}
+        </div>
+        <div class="mt-6">
+          <a href="#registro" class="cta-yellow">QUIERO DEJAR SU REVISIÓN HECHA</a>
         </div>
       </div>
     </section>
 
     <!-- 8. CLÍNICA familias -->
-    <section class="bg-[#eaf6f9] px-6 py-14">
+    <section class="bg-[#f4f9fb] px-6 py-14">
       <div class="mx-auto max-w-[1160px]">
-        <h2 class="max-w-[780px] text-3xl font-extrabold tracking-tight md:text-5xl">
+        <p class="eyebrow">Clínica Dental Sánchez Arranz</p>
+        <h2 class="mt-2 max-w-[780px] text-3xl font-extrabold tracking-tight md:text-5xl">
           Una clínica en Burgos pensada también para las familias
         </h2>
         <div class="mt-6 max-w-[820px] space-y-3 text-[1.08rem] leading-[1.72] text-[#406579]">
-          <p>En Clínica Dental Sánchez Arranz llevamos años acompañando a familias de Burgos y viendo cómo crecen sus sonrisas.</p>
-          <p>Sabemos que llevar a un niño al dentista no consiste únicamente en mirar sus dientes.</p>
+          <p>En <strong class="text-[#1a4a5e]">Clínica Dental Sánchez Arranz</strong> llevamos años acompañando a familias de Burgos y viendo cómo crecen sus sonrisas</p>
+          <p>Sabemos que llevar a un niño al dentista no consiste únicamente en mirar sus dientes</p>
         </div>
-        <div class="mt-8 max-w-[560px]">
+        <ul class="mt-6 max-w-[820px] space-y-3 text-[1.08rem] font-medium leading-[1.72] text-[#1a4a5e]">
+          {FAMILY_POINTS.map((p) => (
+            <li>✓ {p}</li>
+          ))}
+        </ul>
+        <div class="mt-6">
+          <a href="#registro" class="cta-yellow">QUIERO RESERVAR SU CITA</a>
+        </div>
+        <div class="relative mt-8 max-w-[860px]">
           <img
             src="/img/sanchez-arranz/Foto-2.png"
-            alt="Familia en Clinica Dental Sanchez Arranz, Burgos"
-            class="block h-auto w-full"
+            alt="Clínica Dental Sánchez Arranz en Burgos"
+            class="block h-auto w-full rounded-3xl"
             loading="lazy"
           />
+          <div class="md:absolute md:bottom-6 md:left-6 md:max-w-[420px] mt-4 md:mt-0 rounded-3xl bg-white/95 p-5 shadow-lg">
+            <p class="font-bold text-[#1a4a5e]">
+              Clínica Dental Sánchez Arranz — <strong>Familias de Burgos acompañándonos generación tras generación</strong>
+            </p>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- 9. VUELTA-FÁCIL + CTA intermedio -->
+    <!-- 9. VUELTA-FÁCIL + schedule-box -->
     <section class="bg-white px-6 py-14">
       <div class="mx-auto max-w-[1160px]">
-        <h2 class="max-w-[780px] text-3xl font-extrabold tracking-tight md:text-5xl">
-          Tú ya tienes suficiente con la vuelta al cole
+        <p class="eyebrow">Este septiembre te lo ponemos fácil</p>
+        <h2 class="mt-2 max-w-[780px] text-3xl font-extrabold tracking-tight md:text-5xl">
+          Tú ya tienes suficiente <em>con la vuelta al cole</em>
         </h2>
         <ul class="mt-6 max-w-[820px] space-y-2 text-[1.08rem] leading-[1.72] text-[#406579]">
-          <li>Volver al trabajo. Cuadrar los horarios del colegio. Las extraescolares. Los deberes. Las compras que faltan. Las prisas.</li>
+          <li>Volver al trabajo.</li>
+          <li>Cuadrar los horarios del colegio.</li>
+          <li>Las extraescolares.</li>
+          <li>Los deberes.</li>
+          <li>Las compras que faltan.</li>
+          <li>Las prisas.</li>
         </ul>
         <p class="mt-4 max-w-[820px] text-[1.08rem] leading-[1.72] text-[#406579]">
-          Así que queremos que venir a revisión sea, al menos, una de las cosas fáciles de septiembre.
-        </p>
-        <p class="mt-4 max-w-[820px] text-[1.08rem] leading-[1.72] text-[#406579]">
-          No tienes que venir sabiendo qué necesita tu hijo. Precisamente para eso está la revisión.
-          Déjanos tus datos y nuestro equipo se pondrá en contacto contigo.
+          Así que queremos que venir a revisión sea, al menos, <strong class="text-[#1a4a5e]">una de las cosas fáciles de septiembre</strong>
         </p>
         <div class="mt-6">
-          <a
-            href="#registro"
-            class="inline-flex w-full items-center justify-center rounded-full bg-[#f5c800] px-6 py-[18px] text-base font-extrabold text-[#1a4a5e] shadow-[0_16px_36px_rgba(245,200,0,0.4)] transition hover:-translate-y-0.5 hover:bg-[#f1c800] md:w-auto md:min-w-[300px]"
-          >
-            Quiero que me llamen
-          </a>
+          <a href="#registro" class="cta-yellow">BUSCAR UN HORARIO PARA MI PEQUE</a>
+        </div>
+        <div class="mt-8 rounded-3xl bg-[#eef7fb] p-6 md:p-8">
+          <h3 class="text-2xl font-extrabold">Una campaña pensada para las familias de Burgos</h3>
+          <div class="mt-6 grid gap-5 md:grid-cols-2">
+            {SCHEDULE_ITEMS.map((s) => (
+              <div>
+                <p class="text-2xl" aria-hidden="true">{s.icon}</p>
+                <p class="mt-2 font-extrabold text-[#1a4a5e]">{s.title}</p>
+                <p class="mt-1 text-[#406579]">{s.text}</p>
+              </div>
+            ))}
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- 10. CÓMO FUNCIONA 3 pasos -->
-    <section class="bg-[#eaf6f9] px-6 py-14">
+    <!-- 10. CÓMO FUNCIONA (proceso) -->
+    <section class="bg-[#eef7fb] px-6 py-14">
       <div class="mx-auto max-w-[1160px]">
-        <h2 class="max-w-[780px] text-3xl font-extrabold tracking-tight md:text-5xl">
+        <p class="eyebrow">Sin complicarlo más de la cuenta</p>
+        <h2 class="mt-2 max-w-[780px] text-3xl font-extrabold tracking-tight md:text-5xl">
           Primero lo vemos. Después te explicamos
         </h2>
+        <p class="mt-4 max-w-[820px] text-[1.08rem] leading-[1.72] text-[#406579]">
+          No tienes que venir sabiendo qué necesita tu hijo. <strong class="text-[#1a4a5e]">Precisamente para eso está la revisión</strong>
+        </p>
         <ol class="mt-8 grid gap-4 md:grid-cols-3">
           <li class="rounded-3xl bg-white p-6">
             <p class="text-3xl font-extrabold text-[#1a4a5e]">1</p>
-            <p class="mt-2 font-extrabold text-[#1a4a5e]">Solicita su revisión</p>
-            <p class="mt-2 text-[#406579]">Déjanos tus datos y nuestro equipo se pondrá en contacto contigo.</p>
+            <h3 class="mt-2 font-extrabold text-[#1a4a5e]">Solicita su revisión</h3>
+            <p class="mt-2 text-[#406579]">Déjanos tus datos y nuestro equipo se pondrá en contacto contigo</p>
           </li>
           <li class="rounded-3xl bg-white p-6">
             <p class="text-3xl font-extrabold text-[#1a4a5e]">2</p>
-            <p class="mt-2 font-extrabold text-[#1a4a5e]">Venid a la clínica</p>
-            <p class="mt-2 text-[#406579]">Revisaremos su sonrisa y veremos cómo están evolucionando sus dientes.</p>
+            <h3 class="mt-2 font-extrabold text-[#1a4a5e]">Venid a la clínica</h3>
+            <p class="mt-2 text-[#406579]">Revisaremos su sonrisa y veremos cómo están evolucionando sus dientes</p>
           </li>
           <li class="rounded-3xl bg-white p-6">
             <p class="text-3xl font-extrabold text-[#1a4a5e]">3</p>
-            <p class="mt-2 font-extrabold text-[#1a4a5e]">Te lo explicamos</p>
-            <p class="mt-2 text-[#406579]">Si encontramos algo que conviene vigilar o tratar, te explicaremos qué estamos viendo y las opciones disponibles.</p>
+            <h3 class="mt-2 font-extrabold text-[#1a4a5e]">Te lo explicamos</h3>
+            <p class="mt-2 text-[#406579]">Si encontramos algo que conviene vigilar o tratar, te explicaremos qué estamos viendo y las opciones disponibles</p>
           </li>
         </ol>
+        <div class="mt-6">
+          <a href="#registro" class="cta-yellow">EMPEZAR POR SU REVISIÓN</a>
+        </div>
       </div>
     </section>
 
-    <!-- 11. CIERRE con form f13 -->
-    <section class="bg-[#1a4a5e] px-6 py-12 text-white">
+    <!-- 11. CIERRE con form f13 (gradiente teal) -->
+    <section class="closing-gradient px-6 py-12 text-white">
       <div class="mx-auto max-w-[1160px] text-center">
         <h2 class="text-3xl font-extrabold tracking-tight md:text-5xl">
           Que tu peque empiece el curso con la mejor de las sonrisas
         </h2>
-        <p class="mx-auto mt-4 max-w-[700px] text-lg text-white/90">
+        <p class="mx-auto mt-4 max-w-[700px] text-lg text-white/95">
           Aprovecha septiembre para hacer su revisión y empezar el curso con una cosa menos pendiente.
-          Para niños de 7 a 14 años. Horarios pensados para familias.
+          <strong>Para niños de 7 a 14 años.</strong>
+          Horarios pensados para familias · Condiciones especiales si necesita tratamiento
         </p>
         <div class="mx-auto mt-6 max-w-[560px] text-left">
           <FormLeadSanchez
@@ -340,44 +520,36 @@ const SEPTIEMBRE = [
             consentText={CONSENT_VUELTA_COLE}
           />
         </div>
-        <p class="mt-8 text-sm leading-relaxed text-white/80">
-          Clínica Dental Sanchez Arranz · Burgos, Calle del Progreso 10, Burgos<br />
-          Vuelta al cole · Plazas limitadas
-        </p>
       </div>
+    </section>
+
+    <!-- 12. FOOTER navy -->
+    <section class="bg-[#1a4a5e] px-6 py-8 text-center text-sm leading-relaxed text-white/85">
+      <p>
+        <strong class="text-white">Clínica Dental Sánchez Arranz</strong> · Calle del Progreso 10 · Burgos<br />
+        Campaña vuelta al cole · Niños de 7 a 14 años
+      </p>
+      <p class="mt-3">
+        <a href="https://clinicasanchezarranz.com/aviso-legal/" class="underline underline-offset-2 hover:text-white">
+          Aviso legal
+        </a>
+      </p>
     </section>
   </div>
 
-  <!-- WA flotante: visible solo en mobile -->
+  <!-- WA flotante: siempre visible, solo icono, lado derecho -->
   <a
     id="whatsapp-float"
     href={WA_LINK}
     target="_blank"
     rel="noopener noreferrer"
-    aria-label="Escribir por WhatsApp"
-    class="fixed bottom-[18px] left-[18px] z-30 inline-flex items-center gap-2.5 rounded-full bg-[#25d366] px-[18px] py-[14px] text-[0.92rem] font-extrabold text-white opacity-0 shadow-[0_14px_30px_rgba(37,211,102,0.28)] transition-all duration-200 translate-y-[14px] pointer-events-none data-[visible=true]:translate-y-0 data-[visible=true]:opacity-100 data-[visible=true]:pointer-events-auto md:hidden"
+    aria-label="Reservar su revisión por WhatsApp"
+    class="fixed bottom-[18px] right-[18px] z-30 inline-flex h-[56px] w-[56px] items-center justify-center rounded-full bg-[#25d366] text-white shadow-[0_14px_30px_rgba(37,211,102,0.35)] transition-transform duration-200 hover:scale-105 md:hidden"
   >
-    <svg viewBox="0 0 24 24" aria-hidden="true" class="h-[18px] w-[18px] fill-current">
+    <svg viewBox="0 0 24 24" aria-hidden="true" class="h-[28px] w-[28px] fill-current">
       <path
         d="M20.52 3.48A11.86 11.86 0 0 0 12.06 0C5.5 0 .14 5.34.14 11.92c0 2.1.55 4.15 1.6 5.96L0 24l6.3-1.65a11.9 11.9 0 0 0 5.74 1.46h.01c6.56 0 11.91-5.35 11.91-11.92 0-3.18-1.24-6.17-3.44-8.41Zm-8.46 18.3h-.01a9.87 9.87 0 0 1-5.03-1.38l-.36-.21-3.74.98 1-3.65-.24-.38a9.86 9.86 0 0 1-1.52-5.22c0-5.45 4.44-9.89 9.9-9.89 2.64 0 5.12 1.03 6.99 2.9a9.8 9.8 0 0 1 2.9 6.99c0 5.46-4.44 9.9-9.89 9.9Zm5.42-7.4c-.3-.15-1.78-.88-2.06-.98-.28-.1-.48-.15-.69.15-.2.3-.79.98-.97 1.18-.18.2-.36.23-.66.08-.3-.15-1.28-.47-2.43-1.5-.9-.8-1.5-1.8-1.68-2.1-.17-.3-.02-.46.13-.61.14-.14.3-.36.45-.54.15-.18.2-.3.3-.5.1-.2.05-.38-.03-.54-.08-.15-.69-1.66-.94-2.27-.25-.6-.5-.52-.69-.53h-.58c-.2 0-.53.07-.8.38-.28.3-1.05 1.03-1.05 2.52s1.08 2.93 1.23 3.14c.15.2 2.12 3.23 5.13 4.53.72.31 1.29.5 1.73.64.73.23 1.39.2 1.91.12.58-.09 1.78-.73 2.03-1.44.25-.71.25-1.32.18-1.44-.08-.12-.28-.2-.58-.35Z"
       ></path>
     </svg>
-    <span>WhatsApp</span>
   </a>
-  <script>
-    (function () {
-      var trigger = document.getElementById("whatsapp-float");
-      if (!trigger) return;
-      function toggle() {
-        var top = window.pageYOffset || document.documentElement.scrollTop || 0;
-        var scrollable = Math.max(document.documentElement.scrollHeight - window.innerHeight, 0);
-        var show = top >= scrollable * 0.1;
-        if (show) trigger.setAttribute("data-visible", "true");
-        else trigger.removeAttribute("data-visible");
-      }
-      window.addEventListener("scroll", toggle, { passive: true });
-      window.addEventListener("load", toggle);
-      toggle();
-    })();
-  </script>
 </LandingLayout>
