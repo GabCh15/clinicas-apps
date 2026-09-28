@@ -8,13 +8,11 @@
 #   UNA vez por clínica (CLINIC=xxx npm run build) y se publica con
 #   `wrangler pages deploy dist` al proyecto Pages correspondiente.
 # - Nombre de proyecto DERIVADO por convención `clinica-<clinic>`
-#   (clinica-goi, clinica-dentalara): sin vars CLOUDFLARE_PROJECT_*.
+#   (clinica-goi, clinica-dentalara, clinica-sanchez-arranz): sin vars CLOUDFLARE_PROJECT_*.
 #   CLINIC es literal público (ya vive en src/config/clinic.ts
-#   y en los scripts dev:*).
-# - sanchez-arranz NO se despliega: no existe el proyecto Pages en
-#   Cloudflare (el deploy fallaba con `Project not found [8000007]` y
-#   frenaba el job antes de dentalara). Se agrega su bloque Build/Deploy
-#   cuando se cree el proyecto.
+#   y en los scripts dev:*). ADEMÁS cada proyecto Pages lleva CLINIC como
+#   variable de entorno en runtime (las páginas son SSR prerender=false y
+#   leen import.meta.env.CLINIC ?? process.env.CLINIC).
 # - fades NO se despliega: figura en ALLOWED_CLINICS del código pero no está
 #   implementada como clínica (sin páginas propias, píxel placeholder).
 #   Se agrega su bloque Build/Deploy cuando se implemente.
@@ -74,3 +72,12 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy dist --project-name clinica-dentalara
+
+      - name: Build sanchez-arranz
+        run: CLINIC=sanchez-arranz npm run build
+      - name: Deploy sanchez-arranz a Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name clinica-sanchez-arranz
