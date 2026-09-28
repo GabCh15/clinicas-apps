@@ -155,7 +155,7 @@ describe("columna A nunca vacía en paso 1 dentalara", () => {
     const row = appended[0] as string[];
     expect(row[0]).not.toBe("");
     expect(row[0]).toBe(leadId);
-    expect(row.slice(2, 5)).toEqual(["Ana Pérez", "+34612345678", "ana@example.com"]);
+    expect(row.slice(2, 5)).toEqual(["Ana Pérez", "612345678", "ana@example.com"]);
     resetSheetsFetch();
   });
 

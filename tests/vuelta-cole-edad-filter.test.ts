@@ -215,7 +215,7 @@ describe("vuelta-cole-edad-filter: EDAD al final de LEADS_JORNADA", () => {
     expect(values.slice(0, 5)).toEqual([
       "2026-09-28T00:00:00.000Z",
       "Lucía Gil",
-      "+34612345678",
+      "612345678",
       "lucia@example.com",
       "Hugo, 8 años",
     ]);
@@ -299,7 +299,7 @@ describe("vuelta-cole relaxed: solo teléfono + edad obligatorios", () => {
     const r = validateLead({ ...minimoVueltaCole, nombre: "", email: "" });
     expect(r.ok).toBe(true);
     if (r.ok) {
-      expect(r.row.telefono).toBe("+34612345678");
+      expect(r.row.telefono).toBe("612345678");
       expect(r.row.edad).toBe("7-o-mas");
       expect(r.row).not.toHaveProperty("email");
     }

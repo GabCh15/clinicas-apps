@@ -112,7 +112,7 @@ export function leadErrorMessage(code: string | undefined): string {
     case "invalid_nombre":
       return "Indica tu nombre (mínimo 2 letras).";
     case "invalid_telefono":
-      return "Revisa el teléfono: usamos móvil español de 9 dígitos.";
+      return "Revisa el teléfono: usa solo números (6 a 15 dígitos).";
     case "invalid_email":
       return "Revisa el email, parece incompleto.";
     case "invalid_consent":

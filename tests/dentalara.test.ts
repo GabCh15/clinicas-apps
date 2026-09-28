@@ -116,7 +116,7 @@ describe("validate paso 1 dentalara", () => {
     expect(v.ok).toBe(true);
   });
 
-  it("rechaza email inválido y móvil no español", () => {
+  it("rechaza email inválido y teléfono demasiado corto", () => {
     expect(validateLead(paso1({ email: "mal" }))).toEqual({
       ok: false,
       error: "invalid_email",
