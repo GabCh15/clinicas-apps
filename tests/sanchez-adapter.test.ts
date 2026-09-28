@@ -13,6 +13,7 @@ const row = {
   telefono: "+34612345678",
   email: "lucia@example.com",
   hijo: "Hugo, 6 años",
+  edad: "6-o-menos" as const,
   consent: true as const,
   clinic: "sanchez-arranz",
   utms: { utm_source: "meta" },
@@ -21,24 +22,28 @@ const row = {
 describe("sanchezArranzAdapter", () => {
   afterEach(() => resetSanchezFetch());
 
-  it("targets the LEADS_JORNADA tab with a 5-col header ending in HIJO", () => {
+  it("targets the LEADS_JORNADA tab with a 6-col header ending in HIJO, EDAD", () => {
     expect(SANCHEZ_SHEET_TAB_DEFAULT).toBe("LEADS_JORNADA");
-    expect(SANCHEZ_SHEET_HEADER).toEqual(["FECHA", "NOMBRE", "MÓVIL", "EMAIL", "HIJO"]);
+    expect(SANCHEZ_SHEET_HEADER).toEqual(["FECHA", "NOMBRE", "MÓVIL", "EMAIL", "HIJO", "EDAD"]);
   });
 
-  it("maps hijo into the HIJO column in header order", () => {
+  it("maps hijo and edad into the HIJO/EDAD columns in header order", () => {
     expect(leadRowToSanchezValues(row, "2025-05-01T00:00:00.000Z")).toEqual([
       "2025-05-01T00:00:00.000Z",
       "Lucía Gil",
       "+34612345678",
       "lucia@example.com",
       "Hugo, 6 años",
+      "6-o-menos",
     ]);
   });
 
-  it("leaves HIJO empty when hijo is absent", () => {
-    const { hijo: _h, ...noHijo } = row;
-    expect(leadRowToSanchezValues(noHijo, "f")[4]).toBe("");
+  it("leaves HIJO/EDAD empty when absent (implantes y formularios sin filtro intactos)", () => {
+    const { hijo: _h, edad: _e, ...sinOpcionales } = row;
+    const values = leadRowToSanchezValues(sinOpcionales, "f");
+    expect(values[4]).toBe("");
+    expect(values[5]).toBe("");
+    expect(values).toHaveLength(SANCHEZ_SHEET_HEADER.length);
   });
 
   it("throws a PII-free error when the secret is missing", async () => {

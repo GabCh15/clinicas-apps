@@ -51,6 +51,8 @@ export interface LeadFormInput {
   consulta?: string;
   situacion?: string;
   documento?: DocumentoTipo;
+  /** Tramo de edad (solo infantil con fields.edad; implantes no lo envía). */
+  edad?: EdadTramo;
   consent: boolean;
   hp?: string;
   query: string;
@@ -59,6 +61,8 @@ export interface LeadFormInput {
 
 export type HorarioSlot = "manana" | "mediodia" | "tarde";
 export type DocumentoTipo = "DNI" | "NIE" | "Otro";
+/** Tramo de edad infantil (solo variante jornada con flag fields.edad). */
+export type EdadTramo = "6-o-menos" | "7-o-mas";
 
 export interface LeadPayload {
   clinic: string;
@@ -71,6 +75,7 @@ export interface LeadPayload {
   consulta?: string;
   situacion?: string;
   documento?: DocumentoTipo;
+  edad?: EdadTramo;
   consent: boolean;
   hp: string;
   utms: Utms;
@@ -94,6 +99,7 @@ export function buildLeadPayload(input: LeadFormInput): LeadPayload {
   if (input.consulta?.trim()) payload.consulta = input.consulta.trim();
   if (input.situacion?.trim()) payload.situacion = input.situacion.trim();
   if (input.documento) payload.documento = input.documento;
+  if (input.edad) payload.edad = input.edad;
   const fbc = readCookie(input.cookieHeader, "_fbc");
   const fbp = readCookie(input.cookieHeader, "_fbp");
   if (fbc) payload.fbc = fbc;
@@ -119,6 +125,8 @@ export function leadErrorMessage(code: string | undefined): string {
       return "Revisa el motivo de consulta indicado.";
     case "invalid_situacion":
       return "Revisa la situación descrita.";
+    case "invalid_edad":
+      return "Indica la edad de tu peque.";
     case "missing_lead_id":
       return "Falta el identificador del primer paso. Vuelve a empezar desde el paso 1.";
     case "lead_not_found":
@@ -143,6 +151,9 @@ export function shouldFireLead(args: {
   leadOk: boolean;
   alreadyFired: boolean;
 }): boolean {
+  // NOTA producto (sanchez-infantil-edad): /gracias-peques NO está en la
+  // lista a propósito — los leads ≤6 se guardan pero no disparan el evento
+  // de conversión para que Meta aprenda a no traerlos.
   return (
     (args.path === "/gracias" || args.path === "/tkp-implantes" || args.path === "/tkp-jornada-infantil") &&
     args.leadOk &&

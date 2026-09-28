@@ -10,7 +10,7 @@ import {
 } from "./sheets";
 
 /** Exact column order of the LEADS_JORNADA sheet tab (sanchez-arranz). */
-export const SANCHEZ_SHEET_HEADER = ["FECHA", "NOMBRE", "MÓVIL", "EMAIL", "HIJO"];
+export const SANCHEZ_SHEET_HEADER = ["FECHA", "NOMBRE", "MÓVIL", "EMAIL", "HIJO", "EDAD"];
 
 export const SANCHEZ_SHEET_TAB_DEFAULT = "LEADS_JORNADA";
 
@@ -81,7 +81,7 @@ export function clearSanchezMock(): void {
 
 /** Row values in SANCHEZ_SHEET_HEADER order. */
 export function leadRowToSanchezValues(row: LeadRow, fechaISO = new Date().toISOString()): string[] {
-  return [fechaISO, row.nombre, row.telefono, row.email ?? "", row.hijo ?? ""];
+  return [fechaISO, row.nombre, row.telefono, row.email ?? "", row.hijo ?? "", row.edad ?? ""];
 }
 
 // Fetch seam for tests: inject a mock so unit tests never hit real network.

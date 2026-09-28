@@ -176,6 +176,27 @@ describe("leadErrorMessage", () => {
   });
 });
 
+describe("buildLeadPayload edad (vuelta-cole)", () => {
+  it("passes through the edad tramo and omits it when absent (implantes intact)", () => {
+    const baseInput = {
+      clinic: "sanchez-arranz",
+      nombre: "Lucía Gil",
+      telefono: "612345678",
+      email: "lucia@example.com",
+      consent: true,
+      query: "",
+      cookieHeader: "",
+    } as const;
+    expect(buildLeadPayload({ ...baseInput, edad: "6-o-menos" }).edad).toBe("6-o-menos");
+    expect(buildLeadPayload({ ...baseInput, edad: "7-o-mas" }).edad).toBe("7-o-mas");
+    expect(buildLeadPayload({ ...baseInput }).edad).toBeUndefined();
+  });
+
+  it("maps invalid_edad to a friendly message", () => {
+    expect(leadErrorMessage("invalid_edad")).toMatch(/edad/i);
+  });
+});
+
 describe("getConsent", () => {
   it("returns granted/denied/unknown from a stored value", () => {
     expect(getConsent("granted")).toBe("granted");

@@ -1,0 +1,66 @@
+---
+export const prerender = false;
+
+import LandingLayout from "../layouts/LandingLayout.astro";
+import { getClinicConfig } from "../config/clinic";
+
+const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+const config = getClinicConfig(clinic);
+
+// Vuelta-cole (sanchez-arranz): dedicated thanks page for kids aged 6 or less.
+// The lead IS stored in the sheet, but this page does NOT fire the Meta
+// conversion event (same rule as /gracias-peques): PixelManager + shouldFireLead
+// only list /gracias, /gracias-reclutamiento, /tkp-implantes and
+// /tkp-jornada-infantil. No form on this page.
+const WA_LINK =
+  "https://api.whatsapp.com/send?phone=34683265008&text=Hola%2C%20mi%20peque%20tiene%206%20a%C3%B1os%20o%20menos%20y%20me%20preocupa%20algo%20que%20vi%20en%20sus%20dientes";
+---
+<LandingLayout
+  title="Gracias por tu interés — Clínica Dental Sánchez Arranz"
+  description="Gracias por tu interés en la vuelta al cole. Si tu peque tiene 6 años o menos, aún no es el momento de tratarlo."
+  clinic={clinic}
+  pixelId={config.pixelId}
+  bleed
+  bodyClass="min-h-screen bg-[#1f516f] font-[Fraunces,serif] text-slate-900 antialiased"
+>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700;9..144,900&display=swap"
+    rel="stylesheet"
+  />
+  <section class="flex min-h-screen items-center justify-center bg-[#1f516f] px-5 py-10 text-white">
+    <div
+      data-testid="gracias-vuelta-peques-card"
+      class="w-full max-w-[760px] rounded-[30px] bg-white px-6 py-9 text-center text-[#1f516f] shadow-[0_20px_50px_rgba(0,0,0,0.22)] sm:px-10 sm:py-12 md:px-16 md:py-16"
+    >
+      <p class="mb-4 text-[0.78rem] font-extrabold uppercase tracking-[0.16em] text-[#6f8796]">
+        Gracias por tu interés
+      </p>
+      <h1 class="mx-auto mb-6 font-[Fraunces,serif] text-4xl font-black leading-[1.12] tracking-tight sm:text-5xl">
+        Gracias por pensar en la sonrisa de tu peque.
+      </h1>
+      <p class="mx-auto mb-4 max-w-[620px] text-base leading-relaxed text-[#406579] sm:text-lg">
+        Si tu peque tiene 6 años o menos, aún no es momento de tratarlo: a esta
+        edad los dientes y la mordida todavía están cambiando, y lo habitual es
+        simplemente observar cómo evoluciona.
+      </p>
+      <p class="mx-auto mb-7 max-w-[620px] text-base leading-relaxed text-[#406579] sm:text-lg">
+        Si ves algo que te preocupa, escríbenos por WhatsApp y lo valoramos contigo.
+      </p>
+      <a
+        href={WA_LINK}
+        target="_blank"
+        rel="noopener noreferrer"
+        class="inline-flex min-h-[58px] w-full max-w-[460px] items-center justify-center rounded-full bg-[#25d366] px-6 py-4 text-[0.95rem] font-extrabold uppercase tracking-[0.05em] text-white shadow-[0_12px_24px_rgba(37,211,102,0.3)] transition-colors hover:bg-[#1eb856]"
+      >
+        Escribir por WhatsApp
+      </a>
+      <p class="mx-auto mb-7 max-w-[620px] text-sm leading-relaxed text-[#6f8796]">
+        Abrimos el chat directo con la clínica
+      </p>
+      <p class="mt-6 text-sm leading-relaxed text-[#6f8796]">
+        Clínica Dental Sánchez Arranz · Calle del Progreso 10 · Burgos
+      </p>
+    </div>
+  </section>
+</LandingLayout>

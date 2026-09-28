@@ -14,6 +14,8 @@ export interface LeadInput {
   consulta?: string;
   situacion?: string;
   documento?: string;
+  /** Tramo de edad infantil (solo lo envía la variante con fields.edad). */
+  edad?: string;
   consent: unknown;
   hp?: string;
   utms?: Record<string, unknown>;
@@ -109,6 +111,21 @@ export function validateLead(input: LeadInput): ValidateResult {
   if (documento && !(DOCUMENTOS as readonly string[]).includes(documento)) {
     return { ok: false, error: "invalid_documento" };
   }
+  // Tramo de edad infantil: opcional (implantes no lo envía); si viene,
+  // debe ser uno de los dos valores del radio. El consentimiento sigue
+  // exigiéndose con consent === true en TODOS los formularios — la variante
+  // infantil-edad lo envía como true implícito (hidden "on"), sin checkbox.
+  const EDADES = ["6-o-menos", "7-o-mas"] as const;
+  const edad = typeof input.edad === "string" ? input.edad.trim() : "";
+  if (edad && !(EDADES as readonly string[]).includes(edad)) {
+    return { ok: false, error: "invalid_edad" };
+  }
+  // Vuelta-cole (sanchez-arranz) exige el tramo de edad: sin él no se puede
+  // filtrar (6 o menos → /gracias-peques). 7 exactos van al flujo normal
+  // ("7-o-mas"). Resto de slugs/clínicas intactos (edad opcional).
+  if (input.clinic === "sanchez-arranz" && slug === "vuelta-cole" && !edad) {
+    return { ok: false, error: "invalid_edad" };
+  }
   const row: LeadRow = {
     nombre,
     telefono: tel,
@@ -118,6 +135,7 @@ export function validateLead(input: LeadInput): ValidateResult {
   };
   row.email = email;
   if (hijo) row.hijo = hijo;
+  if (edad) row.edad = edad as (typeof EDADES)[number];
   if (slug) row.slug = slug;
   if (consulta) row.consulta = consulta;
   if (situacion) row.situacion = situacion;
