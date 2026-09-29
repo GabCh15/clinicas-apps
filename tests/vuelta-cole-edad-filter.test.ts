@@ -380,7 +380,7 @@ describe("vuelta-cole relaxed: solo teléfono + edad obligatorios", () => {
   });
 });
 
-describe("vuelta-cole-edad-filter: /gracias-peques sin form ni conversión", () => {
+describe("vuelta-cole-edad-filter: /gracias-peques con mini-form frontend sin conversión", () => {
   it("página con prerender=false, LandingLayout, bleed, WhatsApp y NAP", () => {
     const src = read("src/pages/gracias-peques.astro");
     expect(src).toContain("prerender = false");
@@ -390,6 +390,13 @@ describe("vuelta-cole-edad-filter: /gracias-peques sin form ni conversión", () 
     expect(src).toMatch(/34683265008/);
     expect(src).toMatch(/WhatsApp/);
     expect(src).toMatch(/S.nchez Arranz/);
-    expect(src).not.toMatch(/<form/i);
+    expect(src).toMatch(/Ups, a.n no es el momento/);
+    // Mini-form SOLO frontend: date + localStorage, sin backend ni conversión
+    expect(src).toMatch(/<form/i);
+    expect(src).toMatch(/type="date"/);
+    expect(src).toContain("peque_cumple");
+    expect(src).toContain("localStorage");
+    expect(src).not.toMatch(/fetch\s*\(/);
+    expect(src).not.toMatch(/<PixelManager/);
   });
 });

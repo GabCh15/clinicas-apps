@@ -179,10 +179,26 @@ describe("sanchez-infantil-edad: /gracias-peques sin conversión", () => {
     expect(existsSync(join(root, "src/pages/gracias-peques.astro"))).toBe(true);
     const src = read("src/pages/gracias-peques.astro");
     expect(src).toContain('data-testid="gracias-peques-card"');
-    expect(src).toMatch(/Gracias por pensar en la sonrisa de tu peque/);
-    expect(src).toMatch(/Con menos de 7 a.os a.n no es el momento de tratarlo/);
-    expect(src).toMatch(/Si ves algo que te preocupa.*WhatsApp/s);
+    expect(src).toMatch(/Cl.nica Dental S.nchez Arranz/);
+    expect(src).toMatch(/Ups, a.n no es el momento/);
+    expect(src).toMatch(/Esta campa.a es para ni.os mayores de 7 a.os/);
+    expect(src).toMatch(/todav.a no sea el momento/);
+    expect(src).toMatch(/O si ves que tiene algo, env.anos un WhatsApp/);
     expect(src).toContain("wa.me/34683265008");
+  });
+
+  it("mini-form cumple solo frontend: date + localStorage, sin fetch ni conversión", () => {
+    const src = read("src/pages/gracias-peques.astro");
+    expect(src).toMatch(/Fecha de nacimiento de tu hijo/);
+    expect(src).toMatch(/type="date"/);
+    expect(src).toContain('name="fecha_nacimiento"');
+    expect(src).toMatch(/AV.SAME CUANDO CUMPLA A.OS/i);
+    expect(src).toContain("peque_cumple");
+    expect(src).toContain("localStorage");
+    expect(src).toMatch(/¡Anotado! Te llamaremos cuando cumpla a.os/);
+    expect(src).not.toMatch(/fetch\s*\(/);
+    expect(src).not.toMatch(/<PixelManager/);
+    expect(src).not.toContain("/api/lead");
   });
 
   it("ni shouldFireLead ni PixelManager incluyen /gracias-peques (Meta no aprende estos leads)", () => {

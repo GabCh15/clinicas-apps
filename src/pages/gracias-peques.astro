@@ -13,13 +13,15 @@ const config = getClinicConfig(clinic);
 // isLeadPath) + shouldFireLead (src/lib/lead.ts y src/lib/pixel-transitions.ts)
 // solo listan /gracias, /gracias-reclutamiento, /tkp-implantes y
 // /tkp-jornada-infantil. Además el form no marca lead_ok en esta rama.
+// El mini-form de cumple es SOLO frontend (localStorage, sin fetch ni backend):
+// el destino de los datos se define después.
 // Mismo número que la landing jornada-infantil.
 const WA_LINK =
   "https://wa.me/34683265008?text=Hola%2C%20quiero%20agendar%20una%20visita%20para%20mi%20hijo%20en%20la%20Jornada%20Infantil";
 ---
 <LandingLayout
-  title="Gracias por tu interés — Clínica Dental Sánchez Arranz"
-  description="Gracias por tu interés en la jornada infantil. Con menos de 7 años aún no es el momento de tratarlo."
+  title="Aún no es el momento — Clínica Dental Sánchez Arranz"
+  description="Aún no es el momento: esta campaña es para niños mayores de 7 años. Déjanos la fecha de nacimiento y te avisamos."
   clinic={clinic}
   pixelId={config.pixelId}
   bleed
@@ -36,18 +38,44 @@ const WA_LINK =
       class="w-full max-w-[760px] rounded-[30px] bg-white px-6 py-9 text-center text-[#1f516f] shadow-[0_20px_50px_rgba(0,0,0,0.22)] sm:px-10 sm:py-12 md:px-16 md:py-16"
     >
       <p class="mb-4 text-[0.78rem] font-extrabold uppercase tracking-[0.16em] text-[#6f8796]">
-        Gracias por tu interés
+        Clínica Dental Sánchez Arranz
       </p>
       <h1 class="mx-auto mb-6 font-[Fraunces,serif] text-4xl font-black leading-[1.12] tracking-tight sm:text-5xl">
-        Gracias por pensar en la sonrisa de tu peque.
+        Ups, aún no es el momento
       </h1>
       <p class="mx-auto mb-4 max-w-[620px] text-base leading-relaxed text-[#406579] sm:text-lg">
-        Con menos de 7 años aún no es el momento de tratarlo: a esta edad los
-        dientes y la mordida todavía están cambiando, y lo habitual es simplemente
-        observar cómo evoluciona.
+        Esta campaña es para niños mayores de 7 años: si tu bebé aún es pequeño, lo más probable es que todavía no sea el momento.
+      </p>
+      <form
+        id="peque-cumple-form"
+        class="mx-auto mb-4 grid max-w-[460px] gap-3 text-left"
+      >
+        <label for="fecha_nacimiento" class="text-sm font-bold text-[#1f516f]">
+          Fecha de nacimiento de tu hijo
+        </label>
+        <input
+          type="date"
+          id="fecha_nacimiento"
+          name="fecha_nacimiento"
+          required
+          class="w-full rounded-2xl border border-[#cfdbe7] px-4 py-3 text-base text-[#1f516f]"
+        />
+        <button
+          type="submit"
+          class="inline-flex min-h-[54px] w-full items-center justify-center rounded-full bg-[#1f516f] px-6 py-3 text-[0.9rem] font-extrabold uppercase tracking-[0.05em] text-white transition-transform hover:-translate-y-0.5"
+        >
+          Avísame cuando cumpla años
+        </button>
+      </form>
+      <p
+        id="peque-cumple-ok"
+        hidden
+        class="mx-auto mb-4 max-w-[620px] text-base font-bold leading-relaxed text-[#1f516f] sm:text-lg"
+      >
+        ¡Anotado! Te llamaremos cuando cumpla años.
       </p>
       <p class="mx-auto mb-7 max-w-[620px] text-base leading-relaxed text-[#406579] sm:text-lg">
-        Si ves algo que te preocupa, escríbenos por WhatsApp y lo valoramos contigo.
+        O si ves que tiene algo, envíanos un WhatsApp.
       </p>
       <a
         href={WA_LINK}
@@ -66,4 +94,26 @@ const WA_LINK =
       </p>
     </div>
   </section>
+  <script>
+    const KEY = "peque_cumple";
+    const form = document.getElementById("peque-cumple-form");
+    const ok = document.getElementById("peque-cumple-ok");
+    const showOk = () => {
+      form?.setAttribute("hidden", "");
+      ok?.removeAttribute("hidden");
+    };
+    try {
+      if (window.localStorage.getItem(KEY)) showOk();
+    } catch {}
+    form?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      const input = document.getElementById("fecha_nacimiento");
+      const value = input instanceof HTMLInputElement ? input.value : "";
+      if (!value) return;
+      try {
+        window.localStorage.setItem(KEY, value);
+      } catch {}
+      showOk();
+    });
+  </script>
 </LandingLayout>
