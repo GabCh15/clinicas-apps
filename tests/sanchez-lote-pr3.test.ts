@@ -16,7 +16,7 @@ describe("PR3 vuelta-cole dedicada fiel (orden WP, kid-name sin horario)", () =>
   it("H1 + submits originales WP", () => {
     const src = read("src/pages/vuelta-cole.astro");
     expect(src).toContain("Que tu peque empiece el curso con la mejor de las sonrisas");
-    expect(src.match(/QUIERO QUE ME LLAMEN/g)?.length).toBeGreaterThanOrEqual(3);
+    expect(src.match(/QUIERO QUE ME LLAMÉIS/g)?.length).toBeGreaterThanOrEqual(3);
   });
 
   it("triple form por familia: f68 superior + f12/f13 medio, slug vuelta-cole, kid-name sin campos implantes", () => {

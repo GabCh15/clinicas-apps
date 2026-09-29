@@ -124,7 +124,7 @@ test("/vuelta-cole: triple form + submit válido (f12) → /tkp-implantes", asyn
   await expect(page.locator("#lead-form-sanchez-f13")).toBeVisible();
   // Submit WP original + assets locales (cero hotlink visual)
   await expect(page.locator("#lead-form-sanchez-f12 button[type='submit']")).toContainText(
-    "QUIERO QUE ME LLAMEN",
+    "QUIERO QUE ME LLAMÉIS",
   );
   await page.locator("#lead-form-sanchez-f12 input[name='nombre']").fill("E2E Vuelta");
   await page.locator("#lead-form-sanchez-f12 input[name='telefono']").fill("612345678");
