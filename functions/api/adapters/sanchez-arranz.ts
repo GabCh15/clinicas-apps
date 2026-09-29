@@ -51,8 +51,9 @@ export function resolveSanchezTab(row: { slug?: string }): string {
 /** Pestaña edad temprana: leads de 6-o-menos (todos los slugs sanchez). */
 export const SANCHEZ_TAB_EDAD_TEMPRANA = "LEADS_EDAD_TEMPRANA";
 
-/** Exact column order of the LEADS_EDAD_TEMPRANA sheet tab (12 columnas fijas). */
+/** Exact column order of the LEADS_EDAD_TEMPRANA sheet tab (13 columnas: ID primera). */
 export const SANCHEZ_EDAD_TEMPRANA_HEADER = [
+  "ID",
   "FECHA ENTRADA",
   "NOMBRE",
   "MÓVIL",
@@ -67,10 +68,24 @@ export const SANCHEZ_EDAD_TEMPRANA_HEADER = [
   "UTM_TERM",
 ];
 
+/**
+ * ID estable de fila temprana: `ET-` + UUID (col A). Patrón calcado de
+ * Dentalara reclutamiento (lead_id opaco paso 1 → paso 2): el redirect de
+ * peques lo lleva en ?id= y el endpoint de cumple lo busca exacto en col A.
+ */
+export function newEdadTempranaId(): string {
+  return `ET-${crypto.randomUUID()}`;
+}
+
 /** Row values in SANCHEZ_EDAD_TEMPRANA_HEADER order (FECHA NACIMIENTO "" al crear). */
-export function leadRowToEdadTempranaValues(row: LeadRow, fechaISO = new Date().toISOString()): string[] {
+export function leadRowToEdadTempranaValues(
+  row: LeadRow,
+  fechaISO = new Date().toISOString(),
+  id = newEdadTempranaId(),
+): string[] {
   const utms = row.utms ?? {};
   return [
+    id,
     fechaISO,
     row.nombre,
     row.telefono,
@@ -157,8 +172,8 @@ export function leadRowToImplantesValues(row: LeadRow, fechaISO = new Date().toI
 const sanchezMockStore = new Map<string, LeadRow[]>();
 
 /**
- * Mock de FECHA NACIMIENTO por rango (dev/test con SHEETS_MOCK=1):
- * el endpoint de cumple guarda aquí la fecha contra el rango del append.
+ * Mock de FECHA NACIMIENTO por ID (dev/test con SHEETS_MOCK=1):
+ * el endpoint de cumple guarda aquí la fecha contra el ID estable (col A).
  */
 const sanchezMockNacimiento = new Map<string, string>();
 
@@ -166,12 +181,17 @@ export function getSanchezMock(tab: string): LeadRow[] {
   return sanchezMockStore.get(tab) ?? [];
 }
 
-export function getSanchezMockNacimiento(range: string): string | undefined {
-  return sanchezMockNacimiento.get(range);
+export function getSanchezMockNacimiento(id: string): string | undefined {
+  return sanchezMockNacimiento.get(id);
 }
 
-export function setSanchezMockNacimiento(range: string, fecha: string): void {
-  sanchezMockNacimiento.set(range, fecha);
+export function setSanchezMockNacimiento(id: string, fecha: string): void {
+  sanchezMockNacimiento.set(id, fecha);
+}
+
+/** ¿Existe una fila mock con ese ID en el tab temprano? (endpoint de cumple). */
+export function hasSanchezMockId(id: string): boolean {
+  return (sanchezMockStore.get(SANCHEZ_TAB_EDAD_TEMPRANA) ?? []).some((r) => r.lead_id === id);
 }
 
 export function clearSanchezMock(): void {
@@ -226,20 +246,22 @@ export const sanchezArranzAdapter: LeadAdapter = {
   async persistLead(row: LeadRow, env: Env): Promise<void | PersistResult> {
     // Regla de negocio: los peques (6-o-menos) van SOLO al tab temprano
     // LEADS_EDAD_TEMPRANA (ni familia ni LEADS bruta). Aplica a todos los
-    // slugs sanchez (jornada y vuelta-cole). Retorna el rango del append
-    // como identidad de fila: el redirect de peques lo lleva en ?r= para
-    // que el mini-form de cumple actualice esa misma fila (columna G).
-    // El override SHEET_TAB_SANCHEZ_ARRANZ no aplica aquí: siempre el tab
-    // temprano (igual que LEADS bruta siempre es literal "LEADS").
+    // slugs sanchez (jornada y vuelta-cole). El ID se genera UNA sola vez
+    // aquí y viaja en PersistResult.id: el redirect de peques lo lleva en
+    // ?id= para que el mini-form de cumple actualice esa misma fila
+    // (columna H, FECHA NACIMIENTO). El override SHEET_TAB_SANCHEZ_ARRANZ
+    // no aplica aquí: siempre el tab temprano (igual que LEADS bruta
+    // siempre es literal "LEADS").
     if (row.edad === "6-o-menos") {
       const fechaISO = new Date().toISOString();
+      const id = newEdadTempranaId();
       if (env.SHEETS_MOCK === "1") {
         const store = sanchezMockStore.get(SANCHEZ_TAB_EDAD_TEMPRANA) ?? [];
-        store.push(structuredClone(row));
+        const stored = structuredClone(row);
+        stored.lead_id = id;
+        store.push(stored);
         sanchezMockStore.set(SANCHEZ_TAB_EDAD_TEMPRANA, store);
-        // Fila 1 = header: la primera fila de datos es la 2.
-        const n = store.length + 1;
-        return { mocked: true, range: `${SANCHEZ_TAB_EDAD_TEMPRANA}!A${n}:L${n}` };
+        return { mocked: true, id };
       }
       const sheetId = env.SHEET_ID_SANCHEZ_ARRANZ;
       if (!sheetId) throw new Error("missing SHEET_ID_SANCHEZ_ARRANZ");
@@ -247,15 +269,15 @@ export const sanchezArranzAdapter: LeadAdapter = {
       const fetchFn = resolveSheetsFetch();
       const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);
       const accessToken = await requestAccessToken(fetchFn, jwt);
-      const updatedRange = await ensureHeaderAndAppend({
+      await ensureHeaderAndAppend({
         fetchFn,
         accessToken,
         sheetId,
         tab: SANCHEZ_TAB_EDAD_TEMPRANA,
         header: [...SANCHEZ_EDAD_TEMPRANA_HEADER],
-        row: leadRowToEdadTempranaValues(row, fechaISO),
+        row: leadRowToEdadTempranaValues(row, fechaISO, id),
       });
-      return { range: updatedRange };
+      return { id };
     }
     // Explicit local/dev stub: SHEETS_MOCK=1 registra en el mock por tab,
     // nunca toca Google. Production Pages projects MUST NOT set this variable.

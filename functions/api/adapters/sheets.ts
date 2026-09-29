@@ -252,8 +252,8 @@ export async function ensureHeaderAndAppend(args: AppendArgs): Promise<string | 
 
 /**
  * Actualiza un rango concreto vía values.update (PUT, USER_ENTERED).
- * Edad temprana: escribe SOLO la celda G (FECHA NACIMIENTO) de la fila
- * creada por el append (rango "LEADS_EDAD_TEMPRANA!G<n>"). Lanza
+ * Edad temprana: escribe SOLO la celda H (FECHA NACIMIENTO, ID primera)
+ * de la fila resuelta por ID en col A. Lanza
  * sheets_update_failed:<detalle> si Google la rechaza.
  */
 export interface UpdateRangeArgs {

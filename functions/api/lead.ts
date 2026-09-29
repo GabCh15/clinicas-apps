@@ -59,12 +59,12 @@ export async function handleLeadRequest(
   // - misconfig del servidor (SHEET_ID_*, GOOGLE_SA_JSON) → 500 con el código
   const isSheetsUpstream = (code: string): boolean => code.startsWith("sheets_");
   let mocked = false;
-  let persistedRange: string | null = null;
+  let persistedId: string | null = null;
   try {
     const pres = await adapter.persistLead(row, env);
     if (typeof pres === "object" && pres !== null) {
       mocked = pres.mocked === true;
-      if (typeof pres.range === "string" && pres.range.length > 0) persistedRange = pres.range;
+      if (typeof pres.id === "string" && pres.id.length > 0) persistedId = pres.id;
     }
   } catch (err) {
     const code = err instanceof Error ? err.message : "";
@@ -87,19 +87,20 @@ export async function handleLeadRequest(
   if (body.clinic === "dentalara" && (row.step ?? 1) === 1) {
     return { status: 200, json: mocked ? { ok: true, lead_id: row.lead_id, mock: true } : { ok: true, lead_id: row.lead_id } };
   }
-  // Peques (6-o-menos): el redirect lleva la identidad de fila (?r= rango
-  // del append en LEADS_EDAD_TEMPRANA) para que el mini-form de cumple
+  // Peques (6-o-menos): el redirect lleva el ID estable (?id= ET-<uuid>,
+  // col A de LEADS_EDAD_TEMPRANA) para que el mini-form de cumple
   // actualice esa misma fila vía /api/peque-cumple. Sin PII en la URL:
-  // el rango solo nombra tab + fila. Si el adapter no devolvió rango
-  // (defensivo: el mock siempre lo devuelve), redirect sin ?r= y el
-  // mini-form cae al modo legacy (localStorage + éxito, sin POST).
+  // el ID es opaco (mismo patrón que lead_id de Dentalara). Si el
+  // adapter no devolvió ID (defensivo: siempre lo devuelve), redirect
+  // sin ?id= y el mini-form cae al modo legacy (localStorage + éxito,
+  // sin POST).
   const redirect = redirectFor(body.clinic, body.edad, row.slug ?? body.slug);
   const isPeques =
     body.clinic === "sanchez-arranz" &&
     body.edad === "6-o-menos" &&
     redirect === "/gracias-vuelta-peques";
-  if (isPeques && persistedRange) {
-    return { status: 200, json: { ok: true, redirect: `${redirect}?r=${encodeURIComponent(persistedRange)}` } };
+  if (isPeques && persistedId) {
+    return { status: 200, json: { ok: true, redirect: `${redirect}?id=${encodeURIComponent(persistedId)}` } };
   }
   return { status: 200, json: { ok: true, redirect } };
 }

@@ -8,6 +8,7 @@ import {
   getSanchezMock,
   getSanchezMockNacimiento,
   leadRowToEdadTempranaValues,
+  newEdadTempranaId,
   resetSanchezFetch,
   sanchezArranzAdapter,
   setSanchezFetch,
@@ -16,7 +17,7 @@ import type { LeadRow } from "../functions/api/adapters/base";
 import { clearRateLimit, handleLeadRequest } from "../functions/api/lead";
 import {
   handlePequeCumpleRequest,
-  parseEdadTempranaRange,
+  parseEdadTempranaId,
   parseFechaNacimiento,
 } from "../functions/api/peque-cumple";
 
@@ -45,6 +46,8 @@ const vueltaPeque: LeadRow = {
   nombre: "Madre Test",
 };
 
+const ET_ID_RE = /^ET-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
 async function makeSaJson(): Promise<string> {
   const kp = await crypto.subtle.generateKey(
     {
@@ -70,8 +73,8 @@ interface Call {
   init?: RequestInit;
 }
 
-/** Red mockeada: header vivo = esperado; append devuelve rango sintético propio. */
-function mockSheets(syntheticRange: string) {
+/** Red mockeada: header vivo = esperado; append ok sin rango sintético. */
+function mockSheets() {
   const calls: Call[] = [];
   const bodies: Array<{ url: string; values: string[][] }> = [];
   const fn = async (url: string, init?: RequestInit) => {
@@ -90,7 +93,7 @@ function mockSheets(syntheticRange: string) {
       } catch {
         // ignore
       }
-      return Response.json({ updates: { updatedRange: syntheticRange } });
+      return Response.json({ updates: { updatedRange: "LEADS_EDAD_TEMPRANA!A7:M7" } });
     }
     return Response.json({});
   };
@@ -99,9 +102,10 @@ function mockSheets(syntheticRange: string) {
 }
 
 describe("edad temprana: header y mapper", () => {
-  it("header exacto de 12 columnas en orden", () => {
+  it("header exacto de 13 columnas, ID primera", () => {
     expect(SANCHEZ_TAB_EDAD_TEMPRANA).toBe("LEADS_EDAD_TEMPRANA");
     expect(SANCHEZ_EDAD_TEMPRANA_HEADER).toEqual([
+      "ID",
       "FECHA ENTRADA",
       "NOMBRE",
       "MÓVIL",
@@ -117,8 +121,15 @@ describe("edad temprana: header y mapper", () => {
     ]);
   });
 
-  it("mapper: 12 valores en orden, FECHA NACIMIENTO vacía al crear, UTMs de row.utms", () => {
-    expect(leadRowToEdadTempranaValues(jornadaPeque, "2026-09-29T00:00:00.000Z")).toEqual([
+  it("newEdadTempranaId: ET- + UUID", () => {
+    expect(newEdadTempranaId()).toMatch(ET_ID_RE);
+    expect(newEdadTempranaId()).not.toBe(newEdadTempranaId());
+  });
+
+  it("mapper: 13 valores en orden, ID primero y FECHA NACIMIENTO vacía al crear", () => {
+    const values = leadRowToEdadTempranaValues(jornadaPeque, "2026-09-29T00:00:00.000Z", "ET-id-1");
+    expect(values).toEqual([
+      "ET-id-1",
       "2026-09-29T00:00:00.000Z",
       "Lucía Gil",
       "+34612345678",
@@ -134,6 +145,12 @@ describe("edad temprana: header y mapper", () => {
     ]);
   });
 
+  it("mapper: sin ID explícito genera ET-<uuid>", () => {
+    const values = leadRowToEdadTempranaValues(jornadaPeque, "f");
+    expect(values).toHaveLength(13);
+    expect(values[0]).toMatch(ET_ID_RE);
+  });
+
   it("mapper: opcionales ausentes → ''", () => {
     const minimal: LeadRow = {
       nombre: "A",
@@ -142,27 +159,42 @@ describe("edad temprana: header y mapper", () => {
       clinic: "sanchez-arranz",
       utms: {},
     };
-    const values = leadRowToEdadTempranaValues(minimal, "f");
-    expect(values).toHaveLength(12);
-    expect(values).toEqual(["f", "A", "612345678", "", "", "", "", "", "", "", "", ""]);
+    const values = leadRowToEdadTempranaValues(minimal, "f", "ET-id-2");
+    expect(values).toHaveLength(13);
+    expect(values).toEqual(["ET-id-2", "f", "A", "612345678", "", "", "", "", "", "", "", "", ""]);
   });
 });
 
 describe("edad temprana: persistLead ≤6 jornada", () => {
   afterEach(() => resetSanchezFetch());
 
-  it("mock: 1 fila en LEADS_EDAD_TEMPRANA y ninguna en familia/bruta, con rango estable", async () => {
+  it("mock: 1 fila en LEADS_EDAD_TEMPRANA y ninguna en familia/bruta, con ID estable", async () => {
     clearSanchezMock();
     const res = await sanchezArranzAdapter.persistLead(jornadaPeque, { SHEETS_MOCK: "1" });
     expect(getSanchezMock(SANCHEZ_TAB_EDAD_TEMPRANA)).toHaveLength(1);
     expect(getSanchezMock(SANCHEZ_TAB_INFANTIL)).toHaveLength(0);
     expect(getSanchezMock("LEADS")).toHaveLength(0);
-    expect(res).toEqual({ mocked: true, range: "LEADS_EDAD_TEMPRANA!A2:L2" });
+    expect(res).toMatchObject({ mocked: true });
+    const id = (res as { id: string }).id;
+    expect(id).toMatch(ET_ID_RE);
+    // La fila mock porta el ID (el endpoint de cumple la resuelve por él).
+    expect(getSanchezMock(SANCHEZ_TAB_EDAD_TEMPRANA)[0].lead_id).toBe(id);
   });
 
-  it("Google: 1 solo append al tab temprano y retorna el updatedRange", async () => {
+  it("mock: dos peques → IDs distintos", async () => {
+    clearSanchezMock();
+    const r1 = await sanchezArranzAdapter.persistLead(jornadaPeque, { SHEETS_MOCK: "1" });
+    const r2 = await sanchezArranzAdapter.persistLead(jornadaPeque, { SHEETS_MOCK: "1" });
+    const id1 = (r1 as { id: string }).id;
+    const id2 = (r2 as { id: string }).id;
+    expect(id1).toMatch(ET_ID_RE);
+    expect(id2).toMatch(ET_ID_RE);
+    expect(id1).not.toBe(id2);
+  });
+
+  it("Google: 1 solo append al tab temprano y retorna el ID appendeado", async () => {
     const sa = await makeSaJson();
-    const { calls, bodies } = mockSheets("LEADS_EDAD_TEMPRANA!A7:L7");
+    const { calls, bodies } = mockSheets();
     const res = await sanchezArranzAdapter.persistLead(jornadaPeque, {
       SHEET_ID_SANCHEZ_ARRANZ: "sheet-1",
       GOOGLE_SA_JSON: sa,
@@ -171,27 +203,30 @@ describe("edad temprana: persistLead ≤6 jornada", () => {
     expect(appends).toHaveLength(1);
     expect(appends[0].url.includes(encodeURIComponent(SANCHEZ_TAB_EDAD_TEMPRANA))).toBe(true);
     expect(bodies).toHaveLength(1);
-    const fecha = bodies[0].values[0][0];
-    expect(bodies[0].values[0]).toEqual(leadRowToEdadTempranaValues(jornadaPeque, fecha));
-    expect(res).toEqual({ range: "LEADS_EDAD_TEMPRANA!A7:L7" });
+    const id = (res as { id: string }).id;
+    expect(id).toMatch(ET_ID_RE);
+    // El ID retornado es el mismo que viaja en la col A de la fila.
+    expect(bodies[0].values[0][0]).toBe(id);
+    const fecha = bodies[0].values[0][1];
+    expect(bodies[0].values[0]).toEqual(leadRowToEdadTempranaValues(jornadaPeque, fecha, id));
   });
 });
 
 describe("edad temprana: persistLead ≤6 vuelta-cole igual", () => {
   afterEach(() => resetSanchezFetch());
 
-  it("mock: vuelta-cole ≤6 también va SOLO al tab temprano", async () => {
+  it("mock: vuelta-cole ≤6 también va SOLO al tab temprano, con ID", async () => {
     clearSanchezMock();
     const res = await sanchezArranzAdapter.persistLead(vueltaPeque, { SHEETS_MOCK: "1" });
     expect(getSanchezMock(SANCHEZ_TAB_EDAD_TEMPRANA)).toHaveLength(1);
     expect(getSanchezMock(SANCHEZ_TAB_VUELTA_COLE)).toHaveLength(0);
     expect(getSanchezMock("LEADS")).toHaveLength(0);
-    expect(res).toEqual({ mocked: true, range: "LEADS_EDAD_TEMPRANA!A2:L2" });
+    expect((res as { id: string }).id).toMatch(ET_ID_RE);
   });
 
   it("Google: vuelta-cole ≤6 hace 1 solo append al tab temprano", async () => {
     const sa = await makeSaJson();
-    const { calls } = mockSheets("LEADS_EDAD_TEMPRANA!A9:L9");
+    const { calls } = mockSheets();
     const res = await sanchezArranzAdapter.persistLead(vueltaPeque, {
       SHEET_ID_SANCHEZ_ARRANZ: "sheet-1",
       GOOGLE_SA_JSON: sa,
@@ -199,14 +234,14 @@ describe("edad temprana: persistLead ≤6 vuelta-cole igual", () => {
     const appends = calls.filter((c) => c.url.includes(":append"));
     expect(appends).toHaveLength(1);
     expect(appends[0].url.includes(encodeURIComponent(SANCHEZ_TAB_EDAD_TEMPRANA))).toBe(true);
-    expect(res).toEqual({ range: "LEADS_EDAD_TEMPRANA!A9:L9" });
+    expect((res as { id: string }).id).toMatch(ET_ID_RE);
   });
 });
 
-describe("edad temprana: redirect de peques con ?r=", () => {
-  it("cualquier slug ≤6 con rango → /gracias-vuelta-peques?r=<range-urlencoded>", async () => {
+describe("edad temprana: redirect de peques con ?id=", () => {
+  it("cualquier slug ≤6 con ID → /gracias-vuelta-peques?id=<id>", async () => {
     clearRateLimit();
-    const range = "LEADS_EDAD_TEMPRANA!A7:L7";
+    const id = "ET-11111111-1111-4111-8111-111111111111";
     const res = await handleLeadRequest(
       {
         clinic: "sanchez-arranz",
@@ -220,16 +255,16 @@ describe("edad temprana: redirect de peques con ?r=", () => {
         utms: {},
       },
       {},
-      { persistLead: vi.fn().mockResolvedValue({ range }) },
+      { persistLead: vi.fn().mockResolvedValue({ id }) },
       { ip: "10.9.0.1" },
     );
     expect(res.status).toBe(200);
-    expect(res.json).toEqual({ ok: true, redirect: `/gracias-vuelta-peques?r=${encodeURIComponent(range)}` });
+    expect(res.json).toEqual({ ok: true, redirect: `/gracias-vuelta-peques?id=${id}` });
   });
 
-  it("vuelta-cole ≤6 con rango → /gracias-vuelta-peques?r=<range-urlencoded>", async () => {
+  it("vuelta-cole ≤6 con ID → /gracias-vuelta-peques?id=<id>", async () => {
     clearRateLimit();
-    const range = "LEADS_EDAD_TEMPRANA!A9:L9";
+    const id = "ET-22222222-2222-4222-8222-222222222222";
     const res = await handleLeadRequest(
       {
         clinic: "sanchez-arranz",
@@ -242,14 +277,14 @@ describe("edad temprana: redirect de peques con ?r=", () => {
         utms: {},
       },
       {},
-      { persistLead: vi.fn().mockResolvedValue({ range }) },
+      { persistLead: vi.fn().mockResolvedValue({ id }) },
       { ip: "10.9.0.2" },
     );
     expect(res.status).toBe(200);
-    expect(res.json).toEqual({ ok: true, redirect: `/gracias-vuelta-peques?r=${encodeURIComponent(range)}` });
+    expect(res.json).toEqual({ ok: true, redirect: `/gracias-vuelta-peques?id=${id}` });
   });
 
-  it("defensivo: sin rango del adapter → redirect sin ?r=", async () => {
+  it("defensivo: sin ID del adapter → redirect sin ?id=", async () => {
     clearRateLimit();
     const res = await handleLeadRequest(
       {
@@ -269,7 +304,7 @@ describe("edad temprana: redirect de peques con ?r=", () => {
     expect(res.json).toEqual({ ok: true, redirect: "/gracias-vuelta-peques" });
   });
 
-  it("7-o-mas intacto: sin ?r= aunque el adapter devuelva rango", async () => {
+  it("7-o-mas intacto: sin ?id= aunque el adapter devuelva ID", async () => {
     clearRateLimit();
     const res = await handleLeadRequest(
       {
@@ -282,7 +317,7 @@ describe("edad temprana: redirect de peques con ?r=", () => {
         utms: {},
       },
       {},
-      { persistLead: vi.fn().mockResolvedValue({ range: "LEADS_EDAD_TEMPRANA!A7:L7" }) },
+      { persistLead: vi.fn().mockResolvedValue({ id: "ET-33333333-3333-4333-8333-333333333333" }) },
       { ip: "10.9.0.4" },
     );
     expect(res.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
@@ -293,18 +328,18 @@ const HOY = new Date().toISOString().slice(0, 10);
 const hace3anos = `${Number(HOY.slice(0, 4)) - 3}${HOY.slice(4)}`;
 const manana = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
 const hace8anos = `${Number(HOY.slice(0, 4)) - 8}${HOY.slice(4)}`;
+const ID_OK = "ET-11111111-1111-4111-8111-111111111111";
+const ID_OTRO = "ET-22222222-2222-4222-8222-222222222222";
 
 describe("peque-cumple: validación", () => {
-  it("rango válido del tab temprano → nº de fila; resto → null", () => {
-    expect(parseEdadTempranaRange("LEADS_EDAD_TEMPRANA!A2:L2")).toBe(2);
-    expect(parseEdadTempranaRange("LEADS_EDAD_TEMPRANA!A120:L120")).toBe(120);
-    expect(parseEdadTempranaRange("LEADS!A2:L2")).toBeNull();
-    expect(parseEdadTempranaRange("LEADS_JORNADA!A2:F2")).toBeNull();
-    expect(parseEdadTempranaRange("LEADS_EDAD_TEMPRANA!A2:G2")).toBeNull();
-    expect(parseEdadTempranaRange("LEADS_EDAD_TEMPRANA!A1:L1")).toBeNull();
-    expect(parseEdadTempranaRange("LEADS_EDAD_TEMPRANA!A2:L3")).toBeNull();
-    expect(parseEdadTempranaRange("")).toBeNull();
-    expect(parseEdadTempranaRange(undefined)).toBeNull();
+  it("ID ET-<uuid> → ID; resto → null", () => {
+    expect(parseEdadTempranaId(ID_OK)).toBe(ID_OK);
+    expect(parseEdadTempranaId("  ET-11111111-1111-4111-8111-111111111111  ")).toBe(ID_OK);
+    expect(parseEdadTempranaId("LEADS_EDAD_TEMPRANA!A2:L2")).toBeNull();
+    expect(parseEdadTempranaId("ET-no-es-uuid")).toBeNull();
+    expect(parseEdadTempranaId("ET-")).toBeNull();
+    expect(parseEdadTempranaId("")).toBeNull();
+    expect(parseEdadTempranaId(undefined)).toBeNull();
   });
 
   it("fecha ISO real → fecha; imposible o mal formato → null", () => {
@@ -320,12 +355,18 @@ describe("peque-cumple: validación", () => {
 describe("peque-cumple: endpoint", () => {
   afterEach(() => resetSanchezFetch());
 
-  it("200 + PUT solo a la columna G de esa fila (mock fetch)", async () => {
+  it("200 + PUT solo a la columna H de la fila del ID (mock fetch)", async () => {
     const sa = await makeSaJson();
     const puts: Array<{ url: string; body: unknown }> = [];
+    const gets: string[] = [];
     setSanchezFetch(async (url: string, init?: RequestInit) => {
       if (url === "https://oauth2.googleapis.com/token") {
         return Response.json({ access_token: "tok-test", expires_in: 3600 });
+      }
+      if ((init?.method ?? "GET") === "GET") {
+        gets.push(decodeURIComponent(url));
+        // Col A: header + fila 2 con el ID buscado.
+        return Response.json({ values: [["ID"], [ID_OK]] });
       }
       if ((init?.method ?? "GET") === "PUT") {
         puts.push({ url, body: JSON.parse(String(init?.body)) });
@@ -334,34 +375,33 @@ describe("peque-cumple: endpoint", () => {
       return Response.json({});
     });
     const res = await handlePequeCumpleRequest(
-      { range: "LEADS_EDAD_TEMPRANA!A7:L7", fecha_nacimiento: hace3anos },
+      { id: ID_OK, fecha_nacimiento: hace3anos },
       { SHEET_ID_SANCHEZ_ARRANZ: "sheet-1", GOOGLE_SA_JSON: sa },
     );
     expect(res).toEqual({ status: 200, json: { ok: true } });
+    // Búsqueda por ID exacto en col A (fila 1 = header, no tocar).
+    expect(gets.some((u) => u.includes("LEADS_EDAD_TEMPRANA!A:A"))).toBe(true);
     expect(puts).toHaveLength(1);
-    expect(decodeURIComponent(puts[0].url)).toContain("LEADS_EDAD_TEMPRANA!G7");
+    expect(decodeURIComponent(puts[0].url)).toContain("LEADS_EDAD_TEMPRANA!H2");
     expect(puts[0].body).toEqual({ values: [[hace3anos]] });
   });
 
-  it("200 en mock (SHEETS_MOCK=1): guarda la fecha contra el rango", async () => {
+  it("200 en mock (SHEETS_MOCK=1): guarda la fecha contra el ID persistido", async () => {
     clearSanchezMock();
     const persisted = await sanchezArranzAdapter.persistLead(jornadaPeque, { SHEETS_MOCK: "1" });
-    const range =
-      typeof persisted === "object" && persisted !== null && typeof persisted.range === "string"
-        ? persisted.range
-        : "";
-    expect(range).toMatch(/^LEADS_EDAD_TEMPRANA!A\d+:L\d+$/);
+    const id = (persisted as { id: string }).id;
+    expect(id).toMatch(ET_ID_RE);
     const res = await handlePequeCumpleRequest(
-      { range, fecha_nacimiento: hace3anos },
+      { id, fecha_nacimiento: hace3anos },
       { SHEETS_MOCK: "1" },
     );
     expect(res).toEqual({ status: 200, json: { ok: true } });
-    expect(getSanchezMockNacimiento(range)).toBe(hace3anos);
+    expect(getSanchezMockNacimiento(id)).toBe(hace3anos);
   });
 
   it("400 fecha futura", async () => {
     const res = await handlePequeCumpleRequest(
-      { range: "LEADS_EDAD_TEMPRANA!A7:L7", fecha_nacimiento: manana },
+      { id: ID_OK, fecha_nacimiento: manana },
       { SHEETS_MOCK: "1" },
     );
     expect(res.status).toBe(400);
@@ -370,7 +410,7 @@ describe("peque-cumple: endpoint", () => {
 
   it("400 fecha más vieja de 7 años", async () => {
     const res = await handlePequeCumpleRequest(
-      { range: "LEADS_EDAD_TEMPRANA!A7:L7", fecha_nacimiento: hace8anos },
+      { id: ID_OK, fecha_nacimiento: hace8anos },
       { SHEETS_MOCK: "1" },
     );
     expect(res.status).toBe(400);
@@ -380,7 +420,7 @@ describe("peque-cumple: endpoint", () => {
   it("400 mal formato de fecha", async () => {
     for (const fecha_nacimiento of ["31/12/2020", "2026-02-30", "", undefined]) {
       const res = await handlePequeCumpleRequest(
-        { range: "LEADS_EDAD_TEMPRANA!A7:L7", fecha_nacimiento },
+        { id: ID_OK, fecha_nacimiento },
         { SHEETS_MOCK: "1" },
       );
       expect(res.status).toBe(400);
@@ -388,22 +428,50 @@ describe("peque-cumple: endpoint", () => {
     }
   });
 
-  it("400 rango ajeno (otro tab, columnas distintas o fila 1)", async () => {
-    for (const range of [
-      "LEADS!A2:L2",
-      "LEADS_JORNADA!A2:F2",
-      "LEADS_EDAD_TEMPRANA!A2:G2",
-      "LEADS_EDAD_TEMPRANA!A1:L1",
-      "LEADS_EDAD_TEMPRANA!A2:L3",
+  it("400 ID malformado (incluye el rango viejo) → invalid_id", async () => {
+    for (const id of [
+      "LEADS_EDAD_TEMPRANA!A2:L2",
+      "ET-no-es-uuid",
+      "ET-",
       "",
       undefined,
     ]) {
       const res = await handlePequeCumpleRequest(
-        { range, fecha_nacimiento: hace3anos },
+        { id, fecha_nacimiento: hace3anos },
         { SHEETS_MOCK: "1" },
       );
       expect(res.status).toBe(400);
-      expect(res.json).toEqual({ ok: false, error: "invalid_range" });
+      expect(res.json).toEqual({ ok: false, error: "invalid_id" });
     }
+  });
+
+  it("400 ID bien formado pero inexistente → invalid_id", async () => {
+    clearSanchezMock();
+    const res = await handlePequeCumpleRequest(
+      { id: ID_OTRO, fecha_nacimiento: hace3anos },
+      { SHEETS_MOCK: "1" },
+    );
+    expect(res.status).toBe(400);
+    expect(res.json).toEqual({ ok: false, error: "invalid_id" });
+  });
+
+  it("400 ID bien formado pero ausente en el Sheet real → invalid_id", async () => {
+    const sa = await makeSaJson();
+    setSanchezFetch(async (url: string, init?: RequestInit) => {
+      if (url === "https://oauth2.googleapis.com/token") {
+        return Response.json({ access_token: "tok-test", expires_in: 3600 });
+      }
+      if ((init?.method ?? "GET") === "GET") {
+        // Col A sin el ID buscado.
+        return Response.json({ values: [["ID"], [ID_OK]] });
+      }
+      return Response.json({});
+    });
+    const res = await handlePequeCumpleRequest(
+      { id: ID_OTRO, fecha_nacimiento: hace3anos },
+      { SHEET_ID_SANCHEZ_ARRANZ: "sheet-1", GOOGLE_SA_JSON: sa },
+    );
+    expect(res.status).toBe(400);
+    expect(res.json).toEqual({ ok: false, error: "invalid_id" });
   });
 });

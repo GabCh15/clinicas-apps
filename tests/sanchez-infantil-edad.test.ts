@@ -160,11 +160,11 @@ describe("sanchez-infantil-edad: form con flag fields.edad", () => {
     expect(form).toMatch(/name="consent" type="checkbox" required/);
   });
 
-  it("frontend valida el tramo, envía consent implícito y usa body.redirect (?r=) con 6-o-menos", () => {
+  it("frontend valida el tramo, envía consent implícito y usa body.redirect (?id=) con 6-o-menos", () => {
     const form = read("src/components/FormLeadSanchez.astro");
     expect(form).toContain("invalid_edad");
-    // Rama peques: redirect del backend tal cual (lleva ?r= con la
-    // identidad de fila); nada hardcodeado a rutas de peques.
+    // Rama peques: redirect del backend tal cual (lleva ?id= con el
+    // ID estable de la fila); nada hardcodeado a rutas de peques.
     expect(form).toMatch(/hasEdad && edad === "6-o-menos"[\s\S]*?body\.redirect/);
     expect(form).not.toContain('"/gracias-vuelta-peques');
     expect(form).not.toContain('"/gracias-peques"');
@@ -196,7 +196,7 @@ describe("sanchez-infantil-edad: /gracias-vuelta-peques sin conversión (port de
     expect(src).toMatch(/947 200 375/);
   });
 
-  it("mini-form cumple: date + POST a /api/peque-cumple con ?r= (legacy sin ?r=), sin conversión", () => {
+  it("mini-form cumple: date + POST a /api/peque-cumple con ?id= (legacy sin ?id=), sin conversión", () => {
     const src = read("src/pages/gracias-vuelta-peques.astro");
     expect(src).toMatch(/Fecha de nacimiento de tu hijo/);
     expect(src).toMatch(/type="date"/);
@@ -205,7 +205,7 @@ describe("sanchez-infantil-edad: /gracias-vuelta-peques sin conversión (port de
     expect(src).toContain("peque_cumple");
     expect(src).toContain("localStorage");
     expect(src).toMatch(/¡Anotado! Te llamaremos cuando cumpla a.os/);
-    // La fecha actualiza la columna G de la fila (?r=): POST real al
+    // La fecha actualiza la columna H de la fila (?id=): POST real al
     // endpoint de cumple; nada a /api/lead ni píxel ni conversión.
     expect(src).toContain("/api/peque-cumple");
     expect(src).toMatch(/fetch\s*\(\s*"\/api\/peque-cumple"/);

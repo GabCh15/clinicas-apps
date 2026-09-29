@@ -14,9 +14,9 @@ const config = getClinicConfig(clinic);
 // (src/components/PixelManager.astro, isLeadPath) + shouldFireLead
 // (src/lib/lead.ts y src/lib/pixel-transitions.ts) solo listan /gracias y
 // /gracias-reclutamiento. Además el form no marca lead_ok en esta rama.
-// El mini-form de cumple lee la identidad de fila (?r= rango del append,
-// sin PII en la URL) y la envía con la fecha a /api/peque-cumple, que
-// actualiza SOLO la columna G (FECHA NACIMIENTO) de esa fila. Sin ?r=
+// El mini-form de cumple lee el ID estable (?id= ET-<uuid> de la col A,
+// sin PII en la URL) y lo envía con la fecha a /api/peque-cumple, que
+// actualiza SOLO la columna H (FECHA NACIMIENTO) de esa fila. Sin ?id=
 // (visita directa o redirect legacy) cae al modo legacy: localStorage +
 // éxito sin POST. Sin POST al endpoint de leads, sin PixelManager, sin query de conversión.
 // WA de consulta dental general (mismo número que la landing).
@@ -112,11 +112,11 @@ const WA_LINK =
       if (form instanceof HTMLElement) form.style.display = "none";
       ok?.removeAttribute("hidden");
     };
-    // Identidad de fila del tab temprano (?r= rango del append, sin PII).
-    // Sin ?r= (visita directa), modo legacy: no hay fila que actualizar.
-    let range = "";
+    // ID estable de la fila del tab temprano (?id= ET-<uuid>, sin PII).
+    // Sin ?id= (visita directa), modo legacy: no hay fila que actualizar.
+    let leadId = "";
     try {
-      range = new URLSearchParams(window.location.search).get("r") ?? "";
+      leadId = new URLSearchParams(window.location.search).get("id") ?? "";
     } catch {}
     try {
       if (window.localStorage.getItem(KEY)) showOk();
@@ -126,15 +126,15 @@ const WA_LINK =
       const input = document.getElementById("fecha_nacimiento");
       const value = input instanceof HTMLInputElement ? input.value : "";
       if (!value) return;
-      // Con identidad: la fecha actualiza la columna G de esa misma fila.
+      // Con ID: la fecha actualiza la columna H de esa misma fila.
       // Solo si el backend confirma (ok) se guarda local y se muestra
       // éxito; si falla, el form queda tal cual para reintentar.
-      if (range) {
+      if (leadId) {
         try {
           const res = await fetch("/api/peque-cumple", {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ range, fecha_nacimiento: value }),
+            body: JSON.stringify({ id: leadId, fecha_nacimiento: value }),
           });
           if (!res.ok) return;
           const body = (await res.json()) as { ok: boolean };

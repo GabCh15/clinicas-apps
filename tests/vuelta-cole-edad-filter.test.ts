@@ -390,8 +390,8 @@ describe("vuelta-cole-edad-filter: /gracias-vuelta-peques con mini-form cumple (
     expect(src).toMatch(/WhatsApp/);
     expect(src).toMatch(/S.nchez Arranz/);
     expect(src).toMatch(/Ups, a.n no es el momento/);
-    // Mini-form: date + POST a /api/peque-cumple con ?r=, localStorage +
-    // éxito solo si ok (o sin ?r=, modo legacy). Sin conversión.
+    // Mini-form: date + POST a /api/peque-cumple con ?id=, localStorage +
+    // éxito solo si ok (o sin ?id=, modo legacy). Sin conversión.
     expect(src).toMatch(/<form/i);
     expect(src).toMatch(/type="date"/);
     expect(src).toContain("peque_cumple");

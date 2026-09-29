@@ -249,9 +249,10 @@ describe("sanchez LEADS bruta (RED)", () => {
     expect(appends).toHaveLength(1);
     expect(appends[0].url.includes(encodeURIComponent("LEADS_EDAD_TEMPRANA"))).toBe(true);
     expect(bodies).toHaveLength(1);
-    expect(bodies[0].values[0]).toHaveLength(12);
-    // Retorna el rango del append como identidad de fila (?r= del redirect).
-    expect(res).toEqual({ range: "X!A2:L2" });
+    expect(bodies[0].values[0]).toHaveLength(13);
+    // Retorna el ID estable de la fila (?id= del redirect).
+    expect(res).toMatchObject({ id: expect.stringMatching(/^ET-/) });
+    expect(bodies[0].values[0][0]).toBe((res as { id: string }).id);
     // Mock en memoria: SOLO el tab temprano, ni familia ni LEADS.
     clearSanchezMock();
     const mockRes = await sanchezArranzAdapter.persistLead({ ...fullRow, edad: "6-o-menos" }, { SHEETS_MOCK: "1" });
