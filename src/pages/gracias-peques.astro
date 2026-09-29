@@ -8,13 +8,17 @@ const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
 const config = getClinicConfig(clinic);
 
 // SA (sanchez-infantil-edad): gracias específica para peques de 6 o menos.
-// El lead SÍ queda guardado en el sheet, pero esta página NO dispara el
-// evento de conversión de Meta: PixelManager (src/components/PixelManager.astro,
-// isLeadPath) + shouldFireLead (src/lib/lead.ts y src/lib/pixel-transitions.ts)
-// solo listan /gracias, /gracias-reclutamiento, /tkp-implantes y
-// /tkp-jornada-infantil. Además el form no marca lead_ok en esta rama.
-// El mini-form de cumple es SOLO frontend (localStorage, sin fetch ni backend):
-// el destino de los datos se define después.
+// El lead SÍ queda guardado en el tab temprano LEADS_EDAD_TEMPRANA, pero
+// esta página NO dispara el evento de conversión de Meta: PixelManager
+// (src/components/PixelManager.astro, isLeadPath) + shouldFireLead
+// (src/lib/lead.ts y src/lib/pixel-transitions.ts) solo listan /gracias,
+// /gracias-reclutamiento, /tkp-implantes y /tkp-jornada-infantil. Además el
+// form no marca lead_ok en esta rama.
+// El mini-form de cumple lee la identidad de fila (?r= rango del append,
+// sin PII en la URL) y la envía con la fecha a /api/peque-cumple, que
+// actualiza SOLO la columna G (FECHA NACIMIENTO) de esa fila. Sin ?r=
+// (visita directa o redirect legacy) cae al modo legacy: localStorage +
+// éxito sin POST. Sin POST al endpoint de leads, sin PixelManager, sin query de conversión.
 // Mismo número que la landing jornada-infantil.
 const WA_LINK =
   "https://wa.me/34683265008?text=Hola%2C%20tengo%20una%20consulta%20dental";
@@ -108,14 +112,37 @@ const WA_LINK =
       if (form instanceof HTMLElement) form.style.display = "none";
       ok?.removeAttribute("hidden");
     };
+    // Identidad de fila del tab temprano (?r= rango del append, sin PII).
+    // Sin ?r= (visita directa), modo legacy: no hay fila que actualizar.
+    let range = "";
+    try {
+      range = new URLSearchParams(window.location.search).get("r") ?? "";
+    } catch {}
     try {
       if (window.localStorage.getItem(KEY)) showOk();
     } catch {}
-    form?.addEventListener("submit", (e) => {
+    form?.addEventListener("submit", async (e) => {
       e.preventDefault();
       const input = document.getElementById("fecha_nacimiento");
       const value = input instanceof HTMLInputElement ? input.value : "";
       if (!value) return;
+      // Con identidad: la fecha actualiza la columna G de esa misma fila.
+      // Solo si el backend confirma (ok) se guarda local y se muestra
+      // éxito; si falla, el form queda tal cual para reintentar.
+      if (range) {
+        try {
+          const res = await fetch("/api/peque-cumple", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ range, fecha_nacimiento: value }),
+          });
+          if (!res.ok) return;
+          const body = (await res.json()) as { ok: boolean };
+          if (!body.ok) return;
+        } catch {
+          return;
+        }
+      }
       try {
         window.localStorage.setItem(KEY, value);
       } catch {}

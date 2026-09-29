@@ -76,7 +76,7 @@ describe("vuelta-cole-edad-filter: backend exige edad solo en vuelta-cole", () =
 describe("vuelta-cole-edad-filter: redirect por edad", () => {
   const adapter = () => ({ persistLead: vi.fn().mockResolvedValue(undefined) });
 
-  it("6-o-menos con slug vuelta-cole → /gracias-vuelta-peques (solo redirect; el adapter real no persiste)", async () => {
+  it("6-o-menos con slug vuelta-cole → /gracias-vuelta-peques (el adapter real persiste en el tab temprano)", async () => {
     const a = adapter();
     const res = await handleLeadRequest({ ...baseVueltaCole, edad: "6-o-menos" }, {}, a);
     expect(res.status).toBe(200);
@@ -84,7 +84,7 @@ describe("vuelta-cole-edad-filter: redirect por edad", () => {
     expect(a.persistLead).toHaveBeenCalledTimes(1);
   });
 
-  it("6-o-menos con otro slug (jornada) → /gracias-peques (solo redirect; el adapter real no persiste)", async () => {
+  it("6-o-menos con otro slug (jornada) → /gracias-peques (el adapter real persiste en el tab temprano)", async () => {
     const a = adapter();
     const jornada = await handleLeadRequest(
       {
@@ -380,7 +380,7 @@ describe("vuelta-cole relaxed: solo teléfono + edad obligatorios", () => {
   });
 });
 
-describe("vuelta-cole-edad-filter: /gracias-peques con mini-form frontend sin conversión", () => {
+describe("vuelta-cole-edad-filter: /gracias-peques con mini-form cumple (POST + legacy sin conversión)", () => {
   it("página con prerender=false, LandingLayout, bleed, WhatsApp y NAP", () => {
     const src = read("src/pages/gracias-peques.astro");
     expect(src).toContain("prerender = false");
@@ -391,12 +391,16 @@ describe("vuelta-cole-edad-filter: /gracias-peques con mini-form frontend sin co
     expect(src).toMatch(/WhatsApp/);
     expect(src).toMatch(/S.nchez Arranz/);
     expect(src).toMatch(/Ups, a.n no es el momento/);
-    // Mini-form SOLO frontend: date + localStorage, sin backend ni conversión
+    // Mini-form: date + POST a /api/peque-cumple con ?r=, localStorage +
+    // éxito solo si ok (o sin ?r=, modo legacy). Sin conversión.
     expect(src).toMatch(/<form/i);
     expect(src).toMatch(/type="date"/);
     expect(src).toContain("peque_cumple");
     expect(src).toContain("localStorage");
-    expect(src).not.toMatch(/fetch\s*\(/);
+    expect(src).toContain("/api/peque-cumple");
+    expect(src).toContain("fecha_nacimiento");
+    expect(src).not.toContain("/api/lead");
+    expect(src).not.toMatch(/\?lead_ok/);
     expect(src).not.toMatch(/<PixelManager/);
   });
 });

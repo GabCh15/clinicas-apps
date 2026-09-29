@@ -4,6 +4,8 @@ import {
   SANCHEZ_RAW_HEADER,
   SANCHEZ_RAW_TAB,
   SANCHEZ_SHEET_HEADER,
+  SANCHEZ_TAB_EDAD_TEMPRANA,
+  SANCHEZ_EDAD_TEMPRANA_HEADER,
   SANCHEZ_TAB_IMPLANTES,
   SANCHEZ_TAB_INFANTIL,
   SANCHEZ_TAB_VUELTA_COLE,
@@ -85,9 +87,11 @@ function mockFetch(opts: { failAppendIndex?: number } = {}) {
             ? SANCHEZ_SHEET_HEADER
             : tab === SANCHEZ_TAB_VUELTA_COLE
               ? SANCHEZ_VUELTA_COLE_HEADER
-              : tab === SANCHEZ_RAW_TAB
-                ? SANCHEZ_RAW_HEADER
-                : SANCHEZ_SHEET_HEADER; // CUSTOM_TAB override: valores en orden jornada
+              : tab === SANCHEZ_TAB_EDAD_TEMPRANA
+                ? SANCHEZ_EDAD_TEMPRANA_HEADER
+                : tab === SANCHEZ_RAW_TAB
+                  ? SANCHEZ_RAW_HEADER
+                  : SANCHEZ_SHEET_HEADER; // CUSTOM_TAB override: valores en orden jornada
       return Response.json({ values: [live] });
     }
     if ((init?.method ?? "GET") === "PUT") return Response.json({});
@@ -234,27 +238,23 @@ describe("sanchez LEADS bruta (RED)", () => {
     expect(appends.some((c) => c.url.includes(`${encodeURIComponent("LEADS")}:append`))).toBe(true);
   });
 
-  it("6-o-menos no escribe en ningún tab (ni familia ni LEADS)", async () => {
+  it("6-o-menos escribe SOLO en LEADS_EDAD_TEMPRANA (ni familia ni LEADS)", async () => {
     const sa = await makeSaJson();
-    const { calls } = mockFetch();
-    let fetchCalls = 0;
-    setSanchezFetch(async (url: string, init?: RequestInit) => {
-      fetchCalls += 1;
-      void calls;
-      void url;
-      void init;
-      return Response.json({});
+    const { calls, bodies } = mockFetch();
+    const res = await sanchezArranzAdapter.persistLead({ ...fullRow, edad: "6-o-menos" }, {
+      SHEET_ID_SANCHEZ_ARRANZ: "sheet-1",
+      GOOGLE_SA_JSON: sa,
     });
-    await expect(
-      sanchezArranzAdapter.persistLead({ ...fullRow, edad: "6-o-menos" }, {
-        SHEET_ID_SANCHEZ_ARRANZ: "sheet-1",
-        GOOGLE_SA_JSON: sa,
-      }),
-    ).resolves.toBeUndefined();
-    expect(fetchCalls).toBe(0);
-    // Mock en memoria: tampoco persiste en familia ni en LEADS.
+    const appends = calls.filter((c) => c.url.includes(":append"));
+    expect(appends).toHaveLength(1);
+    expect(appends[0].url.includes(encodeURIComponent("LEADS_EDAD_TEMPRANA"))).toBe(true);
+    expect(bodies).toHaveLength(1);
+    expect(bodies[0].values[0]).toHaveLength(12);
+    // Retorna el rango del append como identidad de fila (?r= del redirect).
+    expect(res).toEqual({ range: "X!A2:L2" });
+    // Mock en memoria: SOLO el tab temprano, ni familia ni LEADS.
     clearSanchezMock();
-    await sanchezArranzAdapter.persistLead({ ...fullRow, edad: "6-o-menos" }, { SHEETS_MOCK: "1" });
+    const mockRes = await sanchezArranzAdapter.persistLead({ ...fullRow, edad: "6-o-menos" }, { SHEETS_MOCK: "1" });
     expect(getSanchezMock(SANCHEZ_TAB_IMPLANTES)).toHaveLength(0);
     expect(getSanchezMock("LEADS")).toHaveLength(0);
   });

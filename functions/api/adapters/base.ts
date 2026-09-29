@@ -54,6 +54,11 @@ export type Env = Record<string, string | undefined>;
 export interface PersistResult {
   /** True cuando el adapter resolvió en mock en memoria (sin tocar el Sheet). */
   mocked?: boolean;
+  /**
+   * Rango del append ("TAB!A<n>:L<n>") para identidad de fila, cuando el
+   * adapter lo devuelve (edad temprana: el ?r= del redirect de peques).
+   */
+  range?: string | null;
 }
 
 export interface LeadAdapter {

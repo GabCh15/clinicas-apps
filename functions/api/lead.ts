@@ -59,9 +59,13 @@ export async function handleLeadRequest(
   // - misconfig del servidor (SHEET_ID_*, GOOGLE_SA_JSON) → 500 con el código
   const isSheetsUpstream = (code: string): boolean => code.startsWith("sheets_");
   let mocked = false;
+  let persistedRange: string | null = null;
   try {
     const pres = await adapter.persistLead(row, env);
-    mocked = typeof pres === "object" && pres !== null && pres.mocked === true;
+    if (typeof pres === "object" && pres !== null) {
+      mocked = pres.mocked === true;
+      if (typeof pres.range === "string" && pres.range.length > 0) persistedRange = pres.range;
+    }
   } catch (err) {
     const code = err instanceof Error ? err.message : "";
     if (code === "lead_not_found") {
@@ -83,5 +87,19 @@ export async function handleLeadRequest(
   if (body.clinic === "dentalara" && (row.step ?? 1) === 1) {
     return { status: 200, json: mocked ? { ok: true, lead_id: row.lead_id, mock: true } : { ok: true, lead_id: row.lead_id } };
   }
-  return { status: 200, json: { ok: true, redirect: redirectFor(body.clinic, body.edad, row.slug ?? body.slug) } };
+  // Peques (6-o-menos): el redirect lleva la identidad de fila (?r= rango
+  // del append en LEADS_EDAD_TEMPRANA) para que el mini-form de cumple
+  // actualice esa misma fila vía /api/peque-cumple. Sin PII en la URL:
+  // el rango solo nombra tab + fila. Si el adapter no devolvió rango
+  // (defensivo: el mock siempre lo devuelve), redirect sin ?r= y el
+  // mini-form cae al modo legacy (localStorage + éxito, sin POST).
+  const redirect = redirectFor(body.clinic, body.edad, row.slug ?? body.slug);
+  const isPeques =
+    body.clinic === "sanchez-arranz" &&
+    body.edad === "6-o-menos" &&
+    (redirect === "/gracias-peques" || redirect === "/gracias-vuelta-peques");
+  if (isPeques && persistedRange) {
+    return { status: 200, json: { ok: true, redirect: `${redirect}?r=${encodeURIComponent(persistedRange)}` } };
+  }
+  return { status: 200, json: { ok: true, redirect } };
 }

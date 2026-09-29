@@ -360,9 +360,17 @@ const radioCls = navySubmit
       // /tkp-implantes y /tkp-jornada-infantil). La señal de conversión viaja
       // SOLO en la query ?lead_ok=1 del redirect backend, a propósito sin
       // query en esta rama para que el Lead nunca se dispare ahí.
-      // El lead SÍ queda guardado en el sheet (trazabilidad).
+      // El lead SÍ queda guardado en el tab temprano LEADS_EDAD_TEMPRANA y
+      // el redirect backend (slug-aware: /gracias-peques o
+      // /gracias-vuelta-peques?r=...) trae la identidad de fila (?r= rango
+      // del append) para que el mini-form de cumple actualice esa misma
+      // fila. Por eso se usa body.redirect tal cual, sin hardcodear.
       if (hasEdad && edad === "6-o-menos") {
-        window.location.href = "/gracias-peques";
+        if (typeof body.redirect === "string" && body.redirect) {
+          window.location.href = body.redirect;
+          return;
+        }
+        showError(form, leadErrorMessage(body.error));
         return;
       }
       // user_lead fires ONLY from /tkp-implantes?lead_ok=1 after this backend ok.

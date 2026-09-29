@@ -251,6 +251,31 @@ export async function ensureHeaderAndAppend(args: AppendArgs): Promise<string | 
 }
 
 /**
+ * Actualiza un rango concreto vía values.update (PUT, USER_ENTERED).
+ * Edad temprana: escribe SOLO la celda G (FECHA NACIMIENTO) de la fila
+ * creada por el append (rango "LEADS_EDAD_TEMPRANA!G<n>"). Lanza
+ * sheets_update_failed:<detalle> si Google la rechaza.
+ */
+export interface UpdateRangeArgs {
+  fetchFn: FetchLike;
+  accessToken: string;
+  sheetId: string;
+  range: string;
+  values: string[][];
+}
+
+export async function updateRangeValues(args: UpdateRangeArgs): Promise<void> {
+  const { fetchFn, accessToken, sheetId, range, values } = args;
+  const base = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values`;
+  const res = await fetchFn(`${base}/${encodeURIComponent(range)}?valueInputOption=USER_ENTERED`, {
+    method: "PUT",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ values }),
+  });
+  if (!res.ok) throw new Error(`sheets_update_failed:${await googleErrorSuffix(res)}`);
+}
+
+/**
  * Busca la fila (1-based, incluye header) cuyo ID en la columna A coincide.
  * Retorna el número de fila de la hoja o null si no existe.
  */

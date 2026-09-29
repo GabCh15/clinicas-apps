@@ -17,7 +17,7 @@ describe("sanchez EDAD: nunca se persiste (solo routing)", () => {
     expect(values[5]).toBe("");
   });
 
-  it('6-o-menos → columna EDAD "" (peques ni siquiera llegan al Sheet)', () => {
+  it('6-o-menos → columna EDAD "" (los peques van al tab temprano, no a jornada)', () => {
     const values = leadRowToSanchezValues({ ...baseRow, edad: "6-o-menos" }, "2026-01-01T00:00:00.000Z");
     expect(values[5]).toBe("");
   });

@@ -89,8 +89,9 @@ test("submit 6-o-menos (f12) → /gracias-peques SIN evento Lead", async ({ page
   await page.locator("#lead-form-sanchez-f12 input[name='hijo']").fill("Peque, 5 años");
   await page.locator("#lead-form-sanchez-f12 input[name='edad'][value='6-o-menos']").check();
   await page.locator("#lead-form-sanchez-f12 button[type='submit']").click();
-  // Redirect a la página de peques (el lead SÍ queda guardado en el sheet)
-  await page.waitForURL("**/gracias-peques", { timeout: 10_000 });
+  // Redirect a la página de peques (el lead SÍ queda guardado en el sheet;
+  // el redirect trae ?r= con el rango de la fila en LEADS_EDAD_TEMPRANA)
+  await page.waitForURL("**/gracias-peques*", { timeout: 10_000 });
   await expect(page.locator('[data-testid="gracias-peques-card"]')).toBeVisible();
   await expect(page.locator(`a[href*="${WA}"]`).first()).toBeVisible();
   // Sin conversión: PixelManager nunca marca lead_fired en esta ruta

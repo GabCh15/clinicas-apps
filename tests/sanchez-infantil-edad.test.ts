@@ -117,7 +117,7 @@ describe("sanchez-infantil-edad: columna EDAD en el sheet", () => {
     expect(SANCHEZ_SHEET_HEADER).toEqual(["FECHA", "NOMBRE", "MÓVIL", "EMAIL", "HIJO", "EDAD"]);
   });
 
-  it("7-o-mas no se persiste en EDAD (solo routing); 6-o-menos ni llega al Sheet", () => {
+  it("7-o-mas no se persiste en EDAD (solo routing); 6-o-menos va al tab temprano, no a jornada", () => {
     const values = leadRowToSanchezValues(
       {
         nombre: "Lucía Gil",
@@ -160,10 +160,13 @@ describe("sanchez-infantil-edad: form con flag fields.edad", () => {
     expect(form).toMatch(/name="consent" type="checkbox" required/);
   });
 
-  it("frontend valida el tramo, envía consent implícito y redirige a /gracias-peques con 6-o-menos", () => {
+  it("frontend valida el tramo, envía consent implícito y usa body.redirect (slug-aware con ?r=) con 6-o-menos", () => {
     const form = read("src/components/FormLeadSanchez.astro");
     expect(form).toContain("invalid_edad");
-    expect(form).toContain('"/gracias-peques"');
+    // Rama peques: redirect del backend tal cual (lleva ?r= con la
+    // identidad de fila); nada hardcodeado a /gracias-peques.
+    expect(form).toMatch(/hasEdad && edad === "6-o-menos"[\s\S]*?body\.redirect/);
+    expect(form).not.toContain('"/gracias-peques"');
     expect(form).toMatch(/hasEdad/);
   });
 
@@ -189,7 +192,7 @@ describe("sanchez-infantil-edad: /gracias-peques sin conversión", () => {
     expect(src).toContain("wa.me/34683265008");
   });
 
-  it("mini-form cumple solo frontend: date + localStorage, sin fetch ni conversión", () => {
+  it("mini-form cumple: date + POST a /api/peque-cumple con ?r= (legacy sin ?r=), sin conversión", () => {
     const src = read("src/pages/gracias-peques.astro");
     expect(src).toMatch(/Fecha de nacimiento de tu hijo/);
     expect(src).toMatch(/type="date"/);
@@ -198,9 +201,13 @@ describe("sanchez-infantil-edad: /gracias-peques sin conversión", () => {
     expect(src).toContain("peque_cumple");
     expect(src).toContain("localStorage");
     expect(src).toMatch(/¡Anotado! Te llamaremos cuando cumpla a.os/);
-    expect(src).not.toMatch(/fetch\s*\(/);
+    // La fecha actualiza la columna G de la fila (?r=): POST real al
+    // endpoint de cumple; nada a /api/lead ni píxel ni conversión.
+    expect(src).toContain("/api/peque-cumple");
+    expect(src).toMatch(/fetch\s*\(\s*"\/api\/peque-cumple"/);
     expect(src).not.toMatch(/<PixelManager/);
     expect(src).not.toContain("/api/lead");
+    expect(src).not.toMatch(/\?lead_ok/);
   });
 
   it("ni shouldFireLead ni PixelManager incluyen /gracias-peques (Meta no aprende estos leads)", () => {

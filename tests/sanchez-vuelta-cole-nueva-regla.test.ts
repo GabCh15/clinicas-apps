@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import {
   SANCHEZ_IMPLANTES_HEADER,
   SANCHEZ_SHEET_HEADER,
+  SANCHEZ_TAB_EDAD_TEMPRANA,
   SANCHEZ_TAB_INFANTIL,
   SANCHEZ_TAB_VUELTA_COLE,
   SANCHEZ_VUELTA_COLE_HEADER,
@@ -22,25 +23,36 @@ const base = {
   utms: {},
 };
 
-describe("nueva regla: 6-o-menos NO se persiste (ni mock ni Google)", () => {
+describe("edad temprana: 6-o-menos va SOLO a LEADS_EDAD_TEMPRANA (ni familia ni LEADS)", () => {
   afterEach(() => resetSanchezFetch());
 
-  it("mock: store vacío tras persistLead con 6-o-menos (jornada)", async () => {
+  it("mock: 1 fila en el tab temprano tras persistLead con 6-o-menos (jornada)", async () => {
     clearSanchezMock();
-    await sanchezArranzAdapter.persistLead({ ...base, edad: "6-o-menos" }, { SHEETS_MOCK: "1" });
+    const res = await sanchezArranzAdapter.persistLead({ ...base, edad: "6-o-menos" }, { SHEETS_MOCK: "1" });
+    expect(getSanchezMock(SANCHEZ_TAB_EDAD_TEMPRANA)).toHaveLength(1);
     expect(getSanchezMock(SANCHEZ_TAB_INFANTIL)).toHaveLength(0);
+    expect(res).toEqual({ mocked: true, range: `${SANCHEZ_TAB_EDAD_TEMPRANA}!A2:L2` });
   });
 
-  it("mock: store vacío tras persistLead con 6-o-menos (vuelta-cole)", async () => {
+  it("mock: 1 fila en el tab temprano tras persistLead con 6-o-menos (vuelta-cole)", async () => {
     clearSanchezMock();
     await sanchezArranzAdapter.persistLead(
       { ...base, edad: "6-o-menos", slug: "vuelta-cole" },
       { SHEETS_MOCK: "1" },
     );
+    expect(getSanchezMock(SANCHEZ_TAB_EDAD_TEMPRANA)).toHaveLength(1);
     expect(getSanchezMock(SANCHEZ_TAB_VUELTA_COLE)).toHaveLength(0);
+    expect(getSanchezMock("LEADS")).toHaveLength(0);
   });
 
-  it("Google: no toca red ni exige SHEET_ID con 6-o-menos", async () => {
+  it("mock: segundo peque → rango estable A3:L3 (índice de fila)", async () => {
+    clearSanchezMock();
+    await sanchezArranzAdapter.persistLead({ ...base, edad: "6-o-menos" }, { SHEETS_MOCK: "1" });
+    const res = await sanchezArranzAdapter.persistLead({ ...base, edad: "6-o-menos" }, { SHEETS_MOCK: "1" });
+    expect(res).toEqual({ mocked: true, range: `${SANCHEZ_TAB_EDAD_TEMPRANA}!A3:L3` });
+  });
+
+  it("Google: exige SHEET_ID con 6-o-menos (ya no hace early-return)", async () => {
     let calls = 0;
     setSanchezFetch(async () => {
       calls += 1;
@@ -48,7 +60,7 @@ describe("nueva regla: 6-o-menos NO se persiste (ni mock ni Google)", () => {
     });
     await expect(
       sanchezArranzAdapter.persistLead({ ...base, edad: "6-o-menos" }, {}),
-    ).resolves.toBeUndefined();
+    ).rejects.toThrow(/SHEET_ID_SANCHEZ_ARRANZ/);
     expect(calls).toBe(0);
   });
 
