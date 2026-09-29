@@ -52,6 +52,7 @@ const { pixelId } = Astro.props;
       if (!isLeadPath(window.location.pathname + window.location.search)) return;
       if (!leadOk() || fired()) return;
       window.fbq("track", "Lead");
+      window.fbq("trackCustom", "user_lead");
       try {
         sessionStorage.setItem("lead_fired", "1");
       } catch {}
