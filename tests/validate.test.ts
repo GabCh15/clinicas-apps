@@ -13,13 +13,24 @@ const base = {
 };
 
 describe("validateLead", () => {
-  it("accepts a valid ES lead and normalizes local phone to E.164", () => {
+  it("accepts a valid lead and keeps the phone as-is (digits only)", () => {
     const r = validateLead({ ...base, telefono: "612 345 678" });
     expect(r.ok).toBe(true);
     if (r.ok) {
-      expect(r.row.telefono).toBe("+34612345678");
+      expect(r.row.telefono).toBe("612345678");
       expect(r.row.nombre).toBe("María López");
     }
+  });
+
+  it("accepts an international phone with leading + as-is", () => {
+    const r = validateLead({ ...base, telefono: "+351912345678" });
+    expect(r.ok).toBe(true);
+    if (r.ok) expect(r.row.telefono).toBe("+351912345678");
+  });
+
+  it("rejects phones shorter than 6 digits or with letters", () => {
+    expect(validateLead({ ...base, telefono: "12345" }).ok).toBe(false);
+    expect(validateLead({ ...base, telefono: "61234a678" }).ok).toBe(false);
   });
 
   it("rejects invalid phone, missing consent, and unknown clinic", () => {

@@ -294,7 +294,7 @@ describe("round-trip paso1→paso2 conserva paso 1 (update real con merge)", () 
     expect(updatedRow[0]).toBe(leadId);
     expect(updatedRow[1]).toBe(fechaPaso1);
     expect(updatedRow[2]).toBe("María López");
-    expect(updatedRow[3]).toBe("+34612345678");
+    expect(updatedRow[3]).toBe("612345678");
     expect(updatedRow[4]).toBe("maria@example.com");
     // Campos nuevos del paso 2 presentes.
     expect(updatedRow[5]).toBe("Sí");
@@ -317,7 +317,7 @@ describe("round-trip paso1→paso2 conserva paso 1 (update real con merge)", () 
     const rows = getDentalaraMock(DENTALARA_TAB_TCAE);
     expect(rows).toHaveLength(1);
     expect(rows[0].nombre).toBe("María López");
-    expect(rows[0].telefono).toBe("+34612345678");
+    expect(rows[0].telefono).toBe("612345678");
     expect(rows[0].email).toBe("maria@example.com");
     expect(rows[0].titulacion).toBe("Sí");
   });

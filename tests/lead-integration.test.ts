@@ -62,7 +62,7 @@ describe("POST /api/lead integration (mock adapter)", () => {
     expect(res.json).toEqual({ ok: true, redirect: "/gracias" });
     expect(sheet).toHaveLength(1);
     const row = sheet[0];
-    expect(row.telefono).toBe("+34612345678");
+    expect(row.telefono).toBe("612345678");
     expect(row.email).toBe("ana@example.com");
     expect(row.horario).toBe("manana");
     expect(row.utms).toEqual({

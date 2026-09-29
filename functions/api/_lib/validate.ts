@@ -55,19 +55,20 @@ export function sanitizeUtms(raw: Record<string, unknown> = {}): Record<string, 
   return out;
 }
 
-export function normalizePhoneEs(input: string): string | null {
-  const digits = input.replace(/[^\d+]/g, "");
-  let d = digits;
-  if (d.startsWith("+")) {
-    if (!d.startsWith("+34")) return null;
-    d = d.slice(3);
-  } else if (d.startsWith("0034")) {
-    d = d.slice(4);
-  } else if (d.startsWith("34") && d.length === 11) {
-    d = d.slice(2);
-  }
-  if (!/^[6789]\d{8}$/.test(d)) return null;
-  return `+34${d}`;
+export function normalizePhone(input: string): string | null {
+  const t = input.trim();
+  if (!t) return null;
+  // Solo dígitos + separadores visuales (espacios, guiones, paréntesis,
+  // puntos) y un "+" inicial opcional. Cualquier otra cosa (letras, "+" en
+  // medio, etc.) invalida.
+  if (!/^\+?[\d\s\-().]+$/.test(t)) return null;
+  const normalized = t.startsWith("+")
+    ? `+${t.slice(1).replace(/[\s\-().]/g, "")}`
+    : t.replace(/[\s\-().]/g, "");
+  const digits = normalized.startsWith("+") ? normalized.slice(1) : normalized;
+  if (!/^\d+$/.test(digits)) return null;
+  if (digits.length < 6 || digits.length > 15) return null;
+  return normalized;
 }
 
 function isEmail(v: string): boolean {
@@ -88,7 +89,7 @@ export function validateLead(input: LeadInput): ValidateResult {
   } else if (nombre.length < 2 || nombre.length > 120) {
     return { ok: false, error: "invalid_nombre" };
   }
-  const tel = normalizePhoneEs(String(input.telefono ?? ""));
+  const tel = normalizePhone(String(input.telefono ?? ""));
   if (!tel) return { ok: false, error: "invalid_telefono" };
   if (input.consent !== true) return { ok: false, error: "invalid_consent" };
   const email = (input.email ?? "").trim();
@@ -172,7 +173,7 @@ function dentalaraSelect(input: LeadInput, key: keyof LeadInput, code: string): 
 
 /**
  * Reclutamiento dentalara en 2 pasos (exime `horario`):
- * paso 1 = nombre+móvil ES+email+consent (crea fila);
+ * paso 1 = nombre+teléfono+email+consent (crea fila);
  * paso 2 = selects obligatorios por slug + motivacion ≤2000 (misma fila).
  */
 function validateDentalara(
