@@ -79,7 +79,8 @@ function mockFetch(opts: { failAppendIndex?: number } = {}) {
       // realista por tab — un header vivo de 1 columna dispararía la
       // extensión por nombre (comportamiento nuevo, no este caso).
       const range = decodeURIComponent(url.split("/values/")[1] ?? "");
-      const tab = range.split("!")[0];
+      // a1Tab() entrecomilla ('TAB'!...): pelar comillas para comparar.
+      const tab = range.split("!")[0].replace(/^'|'$/g, "");
       const live =
         tab === SANCHEZ_TAB_IMPLANTES
           ? SANCHEZ_IMPLANTES_HEADER
@@ -187,7 +188,8 @@ describe("sanchez LEADS bruta (RED)", () => {
     expect(appends).toHaveLength(2);
     // Una va a la familia (implantes), otra al literal LEADS.
     expect(appends.some((c) => c.url.includes(encodeURIComponent(SANCHEZ_TAB_IMPLANTES)))).toBe(true);
-    expect(appends.some((c) => c.url.includes(`${encodeURIComponent("LEADS")}:append`))).toBe(true);
+    // a1Tab() entrecomilla: 'LEADS'!... → %27LEADS%27:append en la URL.
+    expect(appends.some((c) => c.url.includes(`${encodeURIComponent("'LEADS'")}:append`))).toBe(true);
     expect(bodies).toHaveLength(2);
     const family = bodies.find((b) => b.values[0].length === SANCHEZ_IMPLANTES_HEADER.length);
     const raw = bodies.find((b) => b.values[0].length === 12);
@@ -235,7 +237,8 @@ describe("sanchez LEADS bruta (RED)", () => {
     const appends = calls.filter((c) => c.url.includes(":append"));
     expect(appends).toHaveLength(2);
     expect(appends.some((c) => c.url.includes(encodeURIComponent("CUSTOM_TAB")))).toBe(true);
-    expect(appends.some((c) => c.url.includes(`${encodeURIComponent("LEADS")}:append`))).toBe(true);
+    // a1Tab() entrecomilla: 'LEADS'!... → %27LEADS%27:append en la URL.
+    expect(appends.some((c) => c.url.includes(`${encodeURIComponent("'LEADS'")}:append`))).toBe(true);
   });
 
   it("6-o-menos escribe SOLO en LEADS_EDAD_TEMPRANA (ni familia ni LEADS)", async () => {

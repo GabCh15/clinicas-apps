@@ -6,6 +6,7 @@ import {
   setSanchezMockNacimiento,
 } from "./adapters/sanchez-arranz";
 import {
+  a1Tab,
   createServiceAccountJwt,
   requestAccessToken,
   resolveCumpleTarget,
@@ -116,7 +117,7 @@ export async function handlePequeCumpleRequest(
       fetchFn,
       accessToken,
       sheetId,
-      range: `${SANCHEZ_TAB_EDAD_TEMPRANA}!${target.colLetter}${target.sheetRow}`,
+      range: `${a1Tab(SANCHEZ_TAB_EDAD_TEMPRANA)}!${target.colLetter}${target.sheetRow}`,
       values: [[fecha]],
     });
   } catch (err) {

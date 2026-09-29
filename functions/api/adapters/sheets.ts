@@ -160,6 +160,14 @@ export interface AppendArgs {
   row: string[];
 }
 
+/** Referencia A1-safe al tab: siempre entre comillas simples (' doblada si la hay).
+ * Google exige comillas cuando el nombre lleva espacios o puntuación
+ * (p. ej. "DATA - LEADS_EDAD_TEMPRANA"); sin ellas el rango da 400.
+ * Para nombres simples es inocuo: 'LEADS'!A1 vale lo mismo que LEADS!A1. */
+export function a1Tab(tab: string): string {
+  return `'${tab.replace(/'/g, "''")}'`;
+}
+
 /** Número de columna 1-based → letras ("A".."Z","AA"..). Idéntico al cálculo anterior para n≤26. */
 export function toColLetters(n: number): string {
   let out = "";
@@ -187,10 +195,10 @@ export async function ensureHeaderAndAppend(args: AppendArgs): Promise<string | 
   const { fetchFn, accessToken, sheetId, tab, header, row } = args;
   const auth = { Authorization: `Bearer ${accessToken}` };
   const base = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values`;
-  const expectedRange = encodeURIComponent(`${tab}!A1:${toColLetters(header.length)}1`);
+  const expectedRange = encodeURIComponent(`${a1Tab(tab)}!A1:${toColLetters(header.length)}1`);
   // Fila 1 completa (no solo el ancho esperado): el vivo puede traer
   // columnas manuales intermedias o extra más allá de lo esperado.
-  const liveRange = encodeURIComponent(`${tab}!1:1`);
+  const liveRange = encodeURIComponent(`${a1Tab(tab)}!1:1`);
 
   const getRes = await fetchFn(`${base}/${liveRange}`, { headers: auth });
   if (!getRes.ok) throw new Error(`sheets_append_failed:${await googleErrorSuffix(getRes)}`);
@@ -221,7 +229,7 @@ export async function ensureHeaderAndAppend(args: AppendArgs): Promise<string | 
     const missing = header.filter((name) => !liveHeader.includes(name));
     if (missing.length > 0) {
       const extended = [...liveHeader, ...missing];
-      const putRange = encodeURIComponent(`${tab}!A1:${toColLetters(extended.length)}1`);
+      const putRange = encodeURIComponent(`${a1Tab(tab)}!A1:${toColLetters(extended.length)}1`);
       const putRes = await fetchFn(`${base}/${putRange}?valueInputOption=USER_ENTERED`, {
         method: "PUT",
         headers: { ...auth, "Content-Type": "application/json" },
@@ -233,7 +241,7 @@ export async function ensureHeaderAndAppend(args: AppendArgs): Promise<string | 
   }
 
   const appendRes = await fetchFn(
-    `${base}/${encodeURIComponent(tab)}:append?valueInputOption=USER_ENTERED`,
+    `${base}/${encodeURIComponent(a1Tab(tab))}:append?valueInputOption=USER_ENTERED`,
     {
       method: "POST",
       headers: { ...auth, "Content-Type": "application/json" },
@@ -295,7 +303,7 @@ export async function findRowIndexById(args: {
   const { fetchFn, accessToken, sheetId, tab, leadId, idColumn = "A" } = args;
   const base = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values`;
   const col = idColumn || "A";
-  const res = await fetchFn(`${base}/${encodeURIComponent(`${tab}!${col}:${col}`)}`, {
+  const res = await fetchFn(`${base}/${encodeURIComponent(`${a1Tab(tab)}!${col}:${col}`)}`, {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
   if (!res.ok) throw new Error(`sheets_read_failed:${await googleErrorSuffix(res)}`);
@@ -352,7 +360,7 @@ export async function resolveCumpleTarget(args: {
   } = args;
   const base = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values`;
   const auth = { Authorization: `Bearer ${accessToken}` };
-  const headerRes = await fetchFn(`${base}/${encodeURIComponent(`${tab}!1:1`)}`, {
+  const headerRes = await fetchFn(`${base}/${encodeURIComponent(`${a1Tab(tab)}!1:1`)}`, {
     headers: auth,
   });
   if (!headerRes.ok) throw new Error(`sheets_read_failed:${await googleErrorSuffix(headerRes)}`);
@@ -390,7 +398,7 @@ export async function getRowValues(args: {
   const { fetchFn, accessToken, sheetId, tab, sheetRow, headerLength } = args;
   const base = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values`;
   const lastCol = String.fromCharCode(64 + headerLength);
-  const range = encodeURIComponent(`${tab}!A${sheetRow}:${lastCol}${sheetRow}`);
+  const range = encodeURIComponent(`${a1Tab(tab)}!A${sheetRow}:${lastCol}${sheetRow}`);
   const res = await fetchFn(`${base}/${range}`, {
     headers: { Authorization: `Bearer ${accessToken}` },
   });

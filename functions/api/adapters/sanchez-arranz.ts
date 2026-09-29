@@ -49,7 +49,7 @@ export function resolveSanchezTab(row: { slug?: string }): string {
 }
 
 /** Pestaña edad temprana: leads de 6-o-menos (todos los slugs sanchez). */
-export const SANCHEZ_TAB_EDAD_TEMPRANA = "LEADS_EDAD_TEMPRANA";
+export const SANCHEZ_TAB_EDAD_TEMPRANA = "DATA - LEADS_EDAD_TEMPRANA";
 
 /** Exact column order of the LEADS_EDAD_TEMPRANA sheet tab (13 columnas: ID primera). */
 export const SANCHEZ_EDAD_TEMPRANA_HEADER = [

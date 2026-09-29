@@ -93,7 +93,7 @@ function mockSheets() {
       } catch {
         // ignore
       }
-      return Response.json({ updates: { updatedRange: "LEADS_EDAD_TEMPRANA!A7:M7" } });
+      return Response.json({ updates: { updatedRange: "'DATA - LEADS_EDAD_TEMPRANA'!A7:M7" } });
     }
     return Response.json({});
   };
@@ -103,7 +103,7 @@ function mockSheets() {
 
 describe("edad temprana: header y mapper", () => {
   it("header exacto de 13 columnas, ID primera", () => {
-    expect(SANCHEZ_TAB_EDAD_TEMPRANA).toBe("LEADS_EDAD_TEMPRANA");
+    expect(SANCHEZ_TAB_EDAD_TEMPRANA).toBe("DATA - LEADS_EDAD_TEMPRANA");
     expect(SANCHEZ_EDAD_TEMPRANA_HEADER).toEqual([
       "ID",
       "FECHA ENTRADA",
@@ -368,7 +368,8 @@ describe("peque-cumple: endpoint", () => {
         const decoded = decodeURIComponent(url);
         // Fila 1 = header vivo (columnas por nombre); columna ID resuelta:
         // header + fila 2 con el ID buscado.
-        if (decoded.includes("LEADS_EDAD_TEMPRANA!1:1")) {
+        // a1Tab() entrecomilla el tab ('DATA - ...'!1:1): matchea por sufijo.
+        if (decoded.includes("!1:1")) {
           return Response.json({ values: [SANCHEZ_EDAD_TEMPRANA_HEADER] });
         }
         return Response.json({ values: [["ID"], [ID_OK]] });
@@ -386,9 +387,9 @@ describe("peque-cumple: endpoint", () => {
     expect(res).toEqual({ status: 200, json: { ok: true } });
     // Búsqueda por ID exacto en la columna resuelta por nombre
     // (fila 1 = header, no tocar).
-    expect(gets.some((u) => u.includes("LEADS_EDAD_TEMPRANA!A:A"))).toBe(true);
+    expect(gets.some((u) => u.includes("!A:A"))).toBe(true);
     expect(puts).toHaveLength(1);
-    expect(decodeURIComponent(puts[0].url)).toContain("LEADS_EDAD_TEMPRANA!H2");
+    expect(decodeURIComponent(puts[0].url)).toContain("!H2");
     expect(puts[0].body).toEqual({ values: [[hace3anos]] });
   });
 
@@ -473,7 +474,8 @@ describe("peque-cumple: endpoint", () => {
       if ((init?.method ?? "GET") === "GET") {
         const decoded = decodeURIComponent(url);
         gets.push(decoded);
-        if (decoded.includes("LEADS_EDAD_TEMPRANA!1:1")) {
+        // a1Tab() entrecomilla el tab ('DATA - ...'!1:1): matchea por sufijo.
+        if (decoded.includes("!1:1")) {
           return Response.json({ values: [reordered] });
         }
         // Columna ID resuelta (C): header + fila 2 con el ID buscado.
@@ -491,9 +493,9 @@ describe("peque-cumple: endpoint", () => {
     );
     expect(res).toEqual({ status: 200, json: { ok: true } });
     // ID resuelto en C (no en A) y FECHA NACIMIENTO en B (no en H).
-    expect(gets.some((u) => u.includes("LEADS_EDAD_TEMPRANA!C:C"))).toBe(true);
+    expect(gets.some((u) => u.includes("!C:C"))).toBe(true);
     expect(puts).toHaveLength(1);
-    expect(decodeURIComponent(puts[0].url)).toContain("LEADS_EDAD_TEMPRANA!B2");
+    expect(decodeURIComponent(puts[0].url)).toContain("!B2");
     expect(puts[0].body).toEqual({ values: [[hace3anos]] });
   });
 
@@ -555,7 +557,8 @@ describe("peque-cumple: endpoint", () => {
       }
       if ((init?.method ?? "GET") === "GET") {
         const decoded = decodeURIComponent(url);
-        if (decoded.includes("LEADS_EDAD_TEMPRANA!1:1")) {
+        // a1Tab() entrecomilla el tab ('DATA - ...'!1:1): matchea por sufijo.
+        if (decoded.includes("!1:1")) {
           return Response.json({ values: [SANCHEZ_EDAD_TEMPRANA_HEADER] });
         }
         // Columna ID resuelta sin el ID buscado.
