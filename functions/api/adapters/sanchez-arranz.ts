@@ -69,12 +69,12 @@ export const SANCHEZ_EDAD_TEMPRANA_HEADER = [
 ];
 
 /**
- * ID estable de fila temprana: `ET-` + UUID (col A). Patrón calcado de
+ * ID estable de fila temprana: UUID pelado (col A). Patrón calcado de
  * Dentalara reclutamiento (lead_id opaco paso 1 → paso 2): el redirect de
  * peques lo lleva en ?id= y el endpoint de cumple lo busca exacto en col A.
  */
 export function newEdadTempranaId(): string {
-  return `ET-${crypto.randomUUID()}`;
+  return crypto.randomUUID();
 }
 
 /** Row values in SANCHEZ_EDAD_TEMPRANA_HEADER order (FECHA NACIMIENTO "" al crear). */

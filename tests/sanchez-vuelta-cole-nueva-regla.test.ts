@@ -31,7 +31,7 @@ describe("edad temprana: 6-o-menos va SOLO a LEADS_EDAD_TEMPRANA (ni familia ni 
     const res = await sanchezArranzAdapter.persistLead({ ...base, edad: "6-o-menos" }, { SHEETS_MOCK: "1" });
     expect(getSanchezMock(SANCHEZ_TAB_EDAD_TEMPRANA)).toHaveLength(1);
     expect(getSanchezMock(SANCHEZ_TAB_INFANTIL)).toHaveLength(0);
-    expect(res).toMatchObject({ mocked: true, id: expect.stringMatching(/^ET-/) });
+    expect(res).toMatchObject({ mocked: true, id: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i) });
   });
 
   it("mock: 1 fila en el tab temprano tras persistLead con 6-o-menos (vuelta-cole)", async () => {
@@ -49,7 +49,7 @@ describe("edad temprana: 6-o-menos va SOLO a LEADS_EDAD_TEMPRANA (ni familia ni 
     clearSanchezMock();
     await sanchezArranzAdapter.persistLead({ ...base, edad: "6-o-menos" }, { SHEETS_MOCK: "1" });
     const res = await sanchezArranzAdapter.persistLead({ ...base, edad: "6-o-menos" }, { SHEETS_MOCK: "1" });
-    expect(res).toMatchObject({ mocked: true, id: expect.stringMatching(/^ET-/) });
+    expect(res).toMatchObject({ mocked: true, id: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i) });
   });
 
   it("Google: exige SHEET_ID con 6-o-menos (ya no hace early-return)", async () => {

@@ -251,7 +251,7 @@ describe("sanchez LEADS bruta (RED)", () => {
     expect(bodies).toHaveLength(1);
     expect(bodies[0].values[0]).toHaveLength(13);
     // Retorna el ID estable de la fila (?id= del redirect).
-    expect(res).toMatchObject({ id: expect.stringMatching(/^ET-/) });
+    expect(res).toMatchObject({ id: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i) });
     expect(bodies[0].values[0][0]).toBe((res as { id: string }).id);
     // Mock en memoria: SOLO el tab temprano, ni familia ni LEADS.
     clearSanchezMock();

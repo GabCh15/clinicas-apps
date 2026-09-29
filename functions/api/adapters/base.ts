@@ -55,7 +55,7 @@ export interface PersistResult {
   /** True cuando el adapter resolvió en mock en memoria (sin tocar el Sheet). */
   mocked?: boolean;
   /**
-   * ID estable de la fila (edad temprana: `ET-<uuid>` en col A de
+   * ID estable de la fila (edad temprana: uuid en col A de
    * LEADS_EDAD_TEMPRANA; el ?id= del redirect de peques). Patrón calcado
    * de Dentalara reclutamiento (lead_id opaco paso 1 → paso 2).
    */

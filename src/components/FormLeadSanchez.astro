@@ -365,7 +365,7 @@ const radioCls = navySubmit
       // query en esta rama para que el Lead nunca se dispare ahí.
       // El lead SÍ queda guardado en el tab temprano LEADS_EDAD_TEMPRANA y
       // el redirect backend (/gracias-vuelta-peques?id=...) trae el ID
-      // estable de la fila (ET-<uuid>, col A) para que el mini-form de
+      // estable de la fila (uuid, col A) para que el mini-form de
       // cumple actualice esa misma fila. Por eso se usa body.redirect tal cual, sin hardcodear.
       if (hasEdad && edad === "6-o-menos") {
         if (typeof body.redirect === "string" && body.redirect) {

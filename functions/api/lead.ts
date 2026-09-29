@@ -87,7 +87,7 @@ export async function handleLeadRequest(
   if (body.clinic === "dentalara" && (row.step ?? 1) === 1) {
     return { status: 200, json: mocked ? { ok: true, lead_id: row.lead_id, mock: true } : { ok: true, lead_id: row.lead_id } };
   }
-  // Peques (6-o-menos): el redirect lleva el ID estable (?id= ET-<uuid>,
+  // Peques (6-o-menos): el redirect lleva el ID estable (?id= uuid,
   // col A de LEADS_EDAD_TEMPRANA) para que el mini-form de cumple
   // actualice esa misma fila vía /api/peque-cumple. Sin PII en la URL:
   // el ID es opaco (mismo patrón que lead_id de Dentalara). Si el

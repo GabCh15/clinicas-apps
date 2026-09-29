@@ -46,7 +46,7 @@ const vueltaPeque: LeadRow = {
   nombre: "Madre Test",
 };
 
-const ET_ID_RE = /^ET-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function makeSaJson(): Promise<string> {
   const kp = await crypto.subtle.generateKey(
@@ -121,8 +121,8 @@ describe("edad temprana: header y mapper", () => {
     ]);
   });
 
-  it("newEdadTempranaId: ET- + UUID", () => {
-    expect(newEdadTempranaId()).toMatch(ET_ID_RE);
+  it("newEdadTempranaId: UUID pelado", () => {
+    expect(newEdadTempranaId()).toMatch(UUID_RE);
     expect(newEdadTempranaId()).not.toBe(newEdadTempranaId());
   });
 
@@ -145,10 +145,10 @@ describe("edad temprana: header y mapper", () => {
     ]);
   });
 
-  it("mapper: sin ID explícito genera ET-<uuid>", () => {
+  it("mapper: sin ID explícito genera un UUID", () => {
     const values = leadRowToEdadTempranaValues(jornadaPeque, "f");
     expect(values).toHaveLength(13);
-    expect(values[0]).toMatch(ET_ID_RE);
+    expect(values[0]).toMatch(UUID_RE);
   });
 
   it("mapper: opcionales ausentes → ''", () => {
@@ -176,7 +176,7 @@ describe("edad temprana: persistLead ≤6 jornada", () => {
     expect(getSanchezMock("LEADS")).toHaveLength(0);
     expect(res).toMatchObject({ mocked: true });
     const id = (res as { id: string }).id;
-    expect(id).toMatch(ET_ID_RE);
+    expect(id).toMatch(UUID_RE);
     // La fila mock porta el ID (el endpoint de cumple la resuelve por él).
     expect(getSanchezMock(SANCHEZ_TAB_EDAD_TEMPRANA)[0].lead_id).toBe(id);
   });
@@ -187,8 +187,8 @@ describe("edad temprana: persistLead ≤6 jornada", () => {
     const r2 = await sanchezArranzAdapter.persistLead(jornadaPeque, { SHEETS_MOCK: "1" });
     const id1 = (r1 as { id: string }).id;
     const id2 = (r2 as { id: string }).id;
-    expect(id1).toMatch(ET_ID_RE);
-    expect(id2).toMatch(ET_ID_RE);
+    expect(id1).toMatch(UUID_RE);
+    expect(id2).toMatch(UUID_RE);
     expect(id1).not.toBe(id2);
   });
 
@@ -204,7 +204,7 @@ describe("edad temprana: persistLead ≤6 jornada", () => {
     expect(appends[0].url.includes(encodeURIComponent(SANCHEZ_TAB_EDAD_TEMPRANA))).toBe(true);
     expect(bodies).toHaveLength(1);
     const id = (res as { id: string }).id;
-    expect(id).toMatch(ET_ID_RE);
+    expect(id).toMatch(UUID_RE);
     // El ID retornado es el mismo que viaja en la col A de la fila.
     expect(bodies[0].values[0][0]).toBe(id);
     const fecha = bodies[0].values[0][1];
@@ -221,7 +221,7 @@ describe("edad temprana: persistLead ≤6 vuelta-cole igual", () => {
     expect(getSanchezMock(SANCHEZ_TAB_EDAD_TEMPRANA)).toHaveLength(1);
     expect(getSanchezMock(SANCHEZ_TAB_VUELTA_COLE)).toHaveLength(0);
     expect(getSanchezMock("LEADS")).toHaveLength(0);
-    expect((res as { id: string }).id).toMatch(ET_ID_RE);
+    expect((res as { id: string }).id).toMatch(UUID_RE);
   });
 
   it("Google: vuelta-cole ≤6 hace 1 solo append al tab temprano", async () => {
@@ -234,14 +234,14 @@ describe("edad temprana: persistLead ≤6 vuelta-cole igual", () => {
     const appends = calls.filter((c) => c.url.includes(":append"));
     expect(appends).toHaveLength(1);
     expect(appends[0].url.includes(encodeURIComponent(SANCHEZ_TAB_EDAD_TEMPRANA))).toBe(true);
-    expect((res as { id: string }).id).toMatch(ET_ID_RE);
+    expect((res as { id: string }).id).toMatch(UUID_RE);
   });
 });
 
 describe("edad temprana: redirect de peques con ?id=", () => {
   it("cualquier slug ≤6 con ID → /gracias-vuelta-peques?id=<id>", async () => {
     clearRateLimit();
-    const id = "ET-11111111-1111-4111-8111-111111111111";
+    const id = "11111111-1111-4111-8111-111111111111";
     const res = await handleLeadRequest(
       {
         clinic: "sanchez-arranz",
@@ -264,7 +264,7 @@ describe("edad temprana: redirect de peques con ?id=", () => {
 
   it("vuelta-cole ≤6 con ID → /gracias-vuelta-peques?id=<id>", async () => {
     clearRateLimit();
-    const id = "ET-22222222-2222-4222-8222-222222222222";
+    const id = "22222222-2222-4222-8222-222222222222";
     const res = await handleLeadRequest(
       {
         clinic: "sanchez-arranz",
@@ -317,7 +317,7 @@ describe("edad temprana: redirect de peques con ?id=", () => {
         utms: {},
       },
       {},
-      { persistLead: vi.fn().mockResolvedValue({ id: "ET-33333333-3333-4333-8333-333333333333" }) },
+      { persistLead: vi.fn().mockResolvedValue({ id: "33333333-3333-4333-8333-333333333333" }) },
       { ip: "10.9.0.4" },
     );
     expect(res.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
@@ -328,15 +328,15 @@ const HOY = new Date().toISOString().slice(0, 10);
 const hace3anos = `${Number(HOY.slice(0, 4)) - 3}${HOY.slice(4)}`;
 const manana = new Date(Date.now() + 86_400_000).toISOString().slice(0, 10);
 const hace8anos = `${Number(HOY.slice(0, 4)) - 8}${HOY.slice(4)}`;
-const ID_OK = "ET-11111111-1111-4111-8111-111111111111";
-const ID_OTRO = "ET-22222222-2222-4222-8222-222222222222";
+const ID_OK = "11111111-1111-4111-8111-111111111111";
+const ID_OTRO = "22222222-2222-4222-8222-222222222222";
 
 describe("peque-cumple: validación", () => {
-  it("ID ET-<uuid> → ID; resto → null", () => {
+  it("ID UUID → ID; resto → null", () => {
     expect(parseEdadTempranaId(ID_OK)).toBe(ID_OK);
-    expect(parseEdadTempranaId("  ET-11111111-1111-4111-8111-111111111111  ")).toBe(ID_OK);
+    expect(parseEdadTempranaId("  11111111-1111-4111-8111-111111111111  ")).toBe(ID_OK);
     expect(parseEdadTempranaId("LEADS_EDAD_TEMPRANA!A2:L2")).toBeNull();
-    expect(parseEdadTempranaId("ET-no-es-uuid")).toBeNull();
+    expect(parseEdadTempranaId("no-es-uuid")).toBeNull();
     expect(parseEdadTempranaId("ET-")).toBeNull();
     expect(parseEdadTempranaId("")).toBeNull();
     expect(parseEdadTempranaId(undefined)).toBeNull();
@@ -390,7 +390,7 @@ describe("peque-cumple: endpoint", () => {
     clearSanchezMock();
     const persisted = await sanchezArranzAdapter.persistLead(jornadaPeque, { SHEETS_MOCK: "1" });
     const id = (persisted as { id: string }).id;
-    expect(id).toMatch(ET_ID_RE);
+    expect(id).toMatch(UUID_RE);
     const res = await handlePequeCumpleRequest(
       { id, fecha_nacimiento: hace3anos },
       { SHEETS_MOCK: "1" },
@@ -431,7 +431,7 @@ describe("peque-cumple: endpoint", () => {
   it("400 ID malformado (incluye el rango viejo) → invalid_id", async () => {
     for (const id of [
       "LEADS_EDAD_TEMPRANA!A2:L2",
-      "ET-no-es-uuid",
+      "no-es-uuid",
       "ET-",
       "",
       undefined,

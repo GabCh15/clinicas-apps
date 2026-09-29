@@ -14,7 +14,7 @@ const config = getClinicConfig(clinic);
 // (src/components/PixelManager.astro, isLeadPath) + shouldFireLead
 // (src/lib/lead.ts y src/lib/pixel-transitions.ts) solo listan /gracias y
 // /gracias-reclutamiento. Además el form no marca lead_ok en esta rama.
-// El mini-form de cumple lee el ID estable (?id= ET-<uuid> de la col A,
+// El mini-form de cumple lee el ID estable (?id= uuid de la col A,
 // sin PII en la URL) y lo envía con la fecha a /api/peque-cumple, que
 // actualiza SOLO la columna H (FECHA NACIMIENTO) de esa fila. Sin ?id=
 // (visita directa o redirect legacy) cae al modo legacy: localStorage +
@@ -112,7 +112,7 @@ const WA_LINK =
       if (form instanceof HTMLElement) form.style.display = "none";
       ok?.removeAttribute("hidden");
     };
-    // ID estable de la fila del tab temprano (?id= ET-<uuid>, sin PII).
+    // ID estable de la fila del tab temprano (?id= uuid, sin PII).
     // Sin ?id= (visita directa), modo legacy: no hay fila que actualizar.
     let leadId = "";
     try {

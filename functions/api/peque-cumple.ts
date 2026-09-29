@@ -19,7 +19,7 @@ export interface PequeCumpleResponse {
 }
 
 /**
- * Identidad de fila del tab temprano: `ET-<uuid>` (col A, ?id= del
+ * Identidad de fila del tab temprano: UUID pelado (col A, ?id= del
  * redirect de peques). Formato estricto del generador (newEdadTempranaId);
  * cualquier otra cosa → null (400 invalid_id). La identidad por rango
  * (?r=) se eliminó el 2026-09-29: las poquísimas filas viejas sin ID no
@@ -29,7 +29,7 @@ export interface PequeCumpleResponse {
 export function parseEdadTempranaId(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const id = value.trim();
-  return /^ET-[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
+  return /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id)
     ? id
     : null;
 }
