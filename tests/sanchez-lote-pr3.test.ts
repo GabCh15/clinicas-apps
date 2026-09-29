@@ -3,7 +3,7 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { shouldFireLead } from "../src/lib/lead";
 import { isSlugAllowed } from "../src/config/clinic";
-import { resolveSanchezTab, SANCHEZ_TAB_IMPLANTES, SANCHEZ_TAB_INFANTIL } from "../functions/api/adapters/sanchez-arranz";
+import { resolveSanchezTab, SANCHEZ_TAB_IMPLANTES, SANCHEZ_TAB_INFANTIL, SANCHEZ_TAB_VUELTA_COLE } from "../functions/api/adapters/sanchez-arranz";
 
 const root = join(__dirname, "..");
 const read = (p: string) => readFileSync(join(root, p), "utf8");
@@ -116,7 +116,7 @@ describe("PR3 verify lote: tabs con slugs WP completos + assets + aislamiento", 
     ]) {
       expect(resolveSanchezTab({ slug })).toBe(SANCHEZ_TAB_IMPLANTES);
     }
-    expect(resolveSanchezTab({ slug: "vuelta-cole" })).toBe(SANCHEZ_TAB_INFANTIL);
+    expect(resolveSanchezTab({ slug: "vuelta-cole" })).toBe(SANCHEZ_TAB_VUELTA_COLE);
     expect(resolveSanchezTab({ slug: "jornada-infantil" })).toBe(SANCHEZ_TAB_INFANTIL);
     expect(resolveSanchezTab({ slug: undefined })).toBe(SANCHEZ_TAB_INFANTIL);
   });
