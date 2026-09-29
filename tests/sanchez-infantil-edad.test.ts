@@ -183,7 +183,9 @@ describe("sanchez-infantil-edad: /gracias-peques sin conversión", () => {
     expect(src).toMatch(/Ups, a.n no es el momento/);
     expect(src).toMatch(/Esta campa.a es para ni.os mayores de 7 a.os/);
     expect(src).toMatch(/todav.a no sea el momento/);
-    expect(src).toMatch(/O si ves que tiene algo, env.anos un WhatsApp/);
+    expect(src).toMatch(/¿Otra preocupaci.n dental en casa\?/);
+    expect(src).toMatch(/caries, una mancha, un golpe/);
+    expect(src).toMatch(/o si t. tienes algo pendiente/);
     expect(src).toContain("wa.me/34683265008");
   });
 
