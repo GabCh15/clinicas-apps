@@ -1,0 +1,95 @@
+import { afterEach, describe, expect, it } from "vitest";
+import {
+  SANCHEZ_IMPLANTES_HEADER,
+  SANCHEZ_SHEET_HEADER,
+  SANCHEZ_TAB_INFANTIL,
+  SANCHEZ_TAB_VUELTA_COLE,
+  SANCHEZ_VUELTA_COLE_HEADER,
+  clearSanchezMock,
+  getSanchezMock,
+  leadRowToVueltaColeValues,
+  resetSanchezFetch,
+  sanchezArranzAdapter,
+  setSanchezFetch,
+} from "../functions/api/adapters/sanchez-arranz";
+
+const base = {
+  nombre: "Madre Test",
+  telefono: "+34612345678",
+  email: "m@test.com",
+  consent: true as const,
+  clinic: "sanchez-arranz",
+  utms: {},
+};
+
+describe("nueva regla: 6-o-menos NO se persiste (ni mock ni Google)", () => {
+  afterEach(() => resetSanchezFetch());
+
+  it("mock: store vacío tras persistLead con 6-o-menos (jornada)", async () => {
+    clearSanchezMock();
+    await sanchezArranzAdapter.persistLead({ ...base, edad: "6-o-menos" }, { SHEETS_MOCK: "1" });
+    expect(getSanchezMock(SANCHEZ_TAB_INFANTIL)).toHaveLength(0);
+  });
+
+  it("mock: store vacío tras persistLead con 6-o-menos (vuelta-cole)", async () => {
+    clearSanchezMock();
+    await sanchezArranzAdapter.persistLead(
+      { ...base, edad: "6-o-menos", slug: "vuelta-cole" },
+      { SHEETS_MOCK: "1" },
+    );
+    expect(getSanchezMock(SANCHEZ_TAB_VUELTA_COLE)).toHaveLength(0);
+  });
+
+  it("Google: no toca red ni exige SHEET_ID con 6-o-menos", async () => {
+    let calls = 0;
+    setSanchezFetch(async () => {
+      calls += 1;
+      return Response.json({});
+    });
+    await expect(
+      sanchezArranzAdapter.persistLead({ ...base, edad: "6-o-menos" }, {}),
+    ).resolves.toBeUndefined();
+    expect(calls).toBe(0);
+  });
+
+  it("7-o-mas SÍ se persiste en mock (jornada)", async () => {
+    clearSanchezMock();
+    await sanchezArranzAdapter.persistLead({ ...base, edad: "7-o-mas" }, { SHEETS_MOCK: "1" });
+    expect(getSanchezMock(SANCHEZ_TAB_INFANTIL)).toHaveLength(1);
+  });
+});
+
+describe("nueva regla: layout real LEADS_VUELTA AL COLE (5 cols)", () => {
+  it('header calca el Sheet: ["FECHA ENTRADA","años","NOMBRE","MÓVIL","EMAIL"]', () => {
+    expect(SANCHEZ_VUELTA_COLE_HEADER).toEqual(["FECHA ENTRADA", "años", "NOMBRE", "MÓVIL", "EMAIL"]);
+  });
+
+  it('fila exacta ["<fecha>","","<nombre>","<tel>","<email>"], años siempre ""', () => {
+    const values = leadRowToVueltaColeValues(
+      { ...base, slug: "vuelta-cole", edad: "7-o-mas" },
+      "2026-09-29T00:00:00.000Z",
+    );
+    expect(values).toEqual(["2026-09-29T00:00:00.000Z", "", "Madre Test", "+34612345678", "m@test.com"]);
+    expect(values[1]).toBe("");
+    // Sin email → "" (no undefined)
+    const sinEmail = leadRowToVueltaColeValues(
+      { nombre: "Ana", telefono: "612345678", consent: true as const, clinic: "sanchez-arranz", utms: {} },
+      "f",
+    );
+    expect(sinEmail).toEqual(["f", "", "Ana", "612345678", ""]);
+  });
+
+  it("LEADS_JORNADA y LEADS_IMPLANTES intactos", () => {
+    expect(SANCHEZ_SHEET_HEADER).toEqual(["FECHA", "NOMBRE", "MÓVIL", "EMAIL", "HIJO", "EDAD"]);
+    expect(SANCHEZ_IMPLANTES_HEADER).toEqual([
+      "FECHA",
+      "NOMBRE",
+      "MÓVIL",
+      "EMAIL",
+      "CONSULTA",
+      "SITUACION",
+      "DOCUMENTO",
+      "SLUG",
+    ]);
+  });
+});

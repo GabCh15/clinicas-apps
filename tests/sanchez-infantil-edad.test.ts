@@ -117,7 +117,7 @@ describe("sanchez-infantil-edad: columna EDAD en el sheet", () => {
     expect(SANCHEZ_SHEET_HEADER).toEqual(["FECHA", "NOMBRE", "MÓVIL", "EMAIL", "HIJO", "EDAD"]);
   });
 
-  it("mapea el tramo a la columna EDAD en orden de header", () => {
+  it("7-o-mas no se persiste en EDAD (solo routing); 6-o-menos ni llega al Sheet", () => {
     const values = leadRowToSanchezValues(
       {
         nombre: "Lucía Gil",
@@ -132,7 +132,7 @@ describe("sanchez-infantil-edad: columna EDAD en el sheet", () => {
       "2026-01-01T00:00:00.000Z",
     );
     expect(values).toHaveLength(SANCHEZ_SHEET_HEADER.length);
-    expect(values[5]).toBe("7-o-mas");
+    expect(values[5]).toBe("");
   });
 
   it("header de implantes intacto (sin EDAD)", () => {
