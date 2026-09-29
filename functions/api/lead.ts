@@ -1,5 +1,6 @@
 import type { Env, LeadAdapter, LeadRow } from "./adapters/base";
 import { validateLead, type LeadInput } from "./_lib/validate";
+import { DEFAULT_NOTIFY_TO, sendLeadNotification } from "./_lib/notify";
 
 export interface LeadResponse {
   status: number;
@@ -44,7 +45,7 @@ export async function handleLeadRequest(
   body: LeadInput,
   env: Env,
   adapter: LeadAdapter,
-  opts: { ip?: string } = {},
+  opts: { ip?: string; fetchFn?: typeof fetch } = {},
 ): Promise<LeadResponse> {
   if (opts.ip && isRateLimited(opts.ip)) return { status: 429, json: { ok: false, error: "rate_limited" } };
   const v = validateLead(body);
@@ -100,7 +101,39 @@ export async function handleLeadRequest(
     body.edad === "6-o-menos" &&
     redirect === "/gracias-vuelta-peques";
   if (isPeques && persistedId) {
-    return { status: 200, json: { ok: true, redirect: `${redirect}?id=${encodeURIComponent(persistedId)}` } };
+    const finalRedirect = `${redirect}?id=${encodeURIComponent(persistedId)}`;
+    await notifyLead(env, row, body.clinic, finalRedirect, opts.fetchFn);
+    return { status: 200, json: { ok: true, redirect: finalRedirect } };
   }
+  await notifyLead(env, row, body.clinic, redirect, opts.fetchFn);
   return { status: 200, json: { ok: true, redirect } };
+}
+
+/**
+ * Aviso por email tras lead COMPLETADO (ok:true con redirect, post-persist).
+ * No cubre: spam (retorna antes del persist), 4xx/5xx, ni paso 1 dentalara
+ * (sin redirect). Sin RESEND_API_KEY o NOTIFY_FROM → skip silencioso.
+ * Await directo: esta arquitectura no expone waitUntil (función pura que
+ * devuelve LeadResponse, no handler del runtime), así que el envío suma
+ * unos ms al TTFB del lead; el timeout de 6s acota el peor caso y un fallo
+ * de email jamás cambia el status/json del lead.
+ */
+async function notifyLead(
+  env: Env,
+  row: LeadRow,
+  clinic: string,
+  redirect: string,
+  fetchFn?: typeof fetch,
+): Promise<void> {
+  try {
+    const apiKey = env.RESEND_API_KEY;
+    const from = env.NOTIFY_FROM;
+    if (!apiKey || !from) return;
+    const to = env.NOTIFY_TO?.trim() ? env.NOTIFY_TO.trim() : DEFAULT_NOTIFY_TO;
+    const fn = fetchFn ?? (typeof globalThis.fetch === "function" ? globalThis.fetch : undefined);
+    if (!fn) return;
+    await sendLeadNotification({ fetchFn: fn, apiKey, from, to, row, clinic, redirect });
+  } catch {
+    // El email nunca rompe la captura del lead.
+  }
 }
