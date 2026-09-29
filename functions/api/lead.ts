@@ -112,7 +112,7 @@ export async function handleLeadRequest(
 /**
  * Aviso por email tras lead COMPLETADO (ok:true con redirect, post-persist).
  * No cubre: spam (retorna antes del persist), 4xx/5xx, ni paso 1 dentalara
- * (sin redirect). Sin RESEND_API_KEY o NOTIFY_FROM → skip silencioso.
+ * (sin redirect). Sin BREVO_API_KEY o NOTIFY_FROM → skip silencioso.
  * Await directo: esta arquitectura no expone waitUntil (función pura que
  * devuelve LeadResponse, no handler del runtime), así que el envío suma
  * unos ms al TTFB del lead; el timeout de 6s acota el peor caso y un fallo
@@ -126,7 +126,7 @@ async function notifyLead(
   fetchFn?: typeof fetch,
 ): Promise<void> {
   try {
-    const apiKey = env.RESEND_API_KEY;
+    const apiKey = env.BREVO_API_KEY;
     const from = env.NOTIFY_FROM;
     if (!apiKey || !from) return;
     const to = env.NOTIFY_TO?.trim() ? env.NOTIFY_TO.trim() : DEFAULT_NOTIFY_TO;

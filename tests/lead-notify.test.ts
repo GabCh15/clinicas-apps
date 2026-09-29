@@ -6,7 +6,7 @@ import type { Env, LeadAdapter } from "../functions/api/adapters/base";
 const NOTIFY_ENV: Env = {
   CLINIC: "sanchez-arranz",
   SHEET_ID_SANCHEZ_ARRANZ: "sheet-test",
-  RESEND_API_KEY: "re_test_key",
+  BREVO_API_KEY: "brevo_test_key",
   NOTIFY_FROM: "Clinica <leads@tudominio.com>",
 };
 
@@ -33,20 +33,22 @@ interface SeenCall {
   init: RequestInit;
 }
 
-function mockFetchRouter(opts: { resendOk?: boolean; resendStatus?: number; failResend?: Error } = {}) {
-  const resendCalls: SeenCall[] = [];
+function mockFetchRouter(opts: { brevoOk?: boolean; brevoStatus?: number; failBrevo?: Error } = {}) {
+  const brevoCalls: SeenCall[] = [];
   const otherCalls: SeenCall[] = [];
   const fetchFn = vi.fn(async (url: string, init: RequestInit = {}) => {
-    if (url.includes("api.resend.com")) {
-      resendCalls.push({ url, init });
-      if (opts.failResend) throw opts.failResend;
-      return { ok: opts.resendOk ?? true, status: opts.resendStatus ?? 200 } as Response;
+    if (url.includes("api.brevo.com")) {
+      brevoCalls.push({ url, init });
+      if (opts.failBrevo) throw opts.failBrevo;
+      const ok = opts.brevoOk ?? true;
+      const status = opts.brevoStatus ?? (ok ? 201 : 500);
+      return { ok: status >= 200 && status < 300, status } as Response;
     }
     // oauth/sheets u otro upstream: no nos metemos
     otherCalls.push({ url, init });
     return { ok: true, status: 200 } as Response;
   });
-  return { fetchFn: fetchFn as unknown as typeof fetch, resendCalls, otherCalls };
+  return { fetchFn: fetchFn as unknown as typeof fetch, brevoCalls, otherCalls };
 }
 
 const okAdapter: LeadAdapter = {
@@ -55,48 +57,48 @@ const okAdapter: LeadAdapter = {
   },
 };
 
-describe("lead notify (Resend)", () => {
-  it("llama a Resend en lead ok con redirect (sanchez 7+), con nombre/telefono/slug", async () => {
+describe("lead notify (Brevo)", () => {
+  it("llama a Brevo en lead ok con redirect (sanchez 7+), con nombre/telefono/slug", async () => {
     clearRateLimit();
-    const { fetchFn, resendCalls } = mockFetchRouter();
+    const { fetchFn, brevoCalls } = mockFetchRouter();
     const res = await handleLeadRequest(sanchez7, NOTIFY_ENV, okAdapter, {
       ip: "10.9.0.1",
       fetchFn,
     });
     expect(res.status).toBe(200);
     expect(res.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
-    expect(resendCalls).toHaveLength(1);
-    const [{ url, init }] = resendCalls;
-    expect(url).toBe("https://api.resend.com/emails");
+    expect(brevoCalls).toHaveLength(1);
+    const [{ url, init }] = brevoCalls;
+    expect(url).toBe("https://api.brevo.com/v3/smtp/email");
     expect(init.method).toBe("POST");
-    expect((init.headers as Record<string, string>).Authorization).toBe("Bearer re_test_key");
+    expect((init.headers as Record<string, string>)["api-key"]).toBe("brevo_test_key");
     const payload = JSON.parse(init.body as string);
-    expect(payload.from).toBe("Clinica <leads@tudominio.com>");
-    expect(payload.to).toEqual([DEFAULT_NOTIFY_TO]);
+    expect(payload.sender).toEqual({ email: "Clinica <leads@tudominio.com>" });
+    expect(payload.to).toEqual([{ email: DEFAULT_NOTIFY_TO }]);
     expect(payload.subject).toContain("sanchez-arranz");
     expect(payload.subject).toContain("implantes");
-    expect(payload.text).toContain("Lucía Gil");
-    expect(payload.text).toContain("612345678");
-    expect(payload.text).toContain("implantes");
+    expect(payload.textContent).toContain("Lucía Gil");
+    expect(payload.textContent).toContain("612345678");
+    expect(payload.textContent).toContain("implantes");
   });
 
-  it("llama a Resend en peques ≤6 (redirect con ?id=)", async () => {
+  it("llama a Brevo en peques ≤6 (redirect con ?id=)", async () => {
     clearRateLimit();
-    const { fetchFn, resendCalls } = mockFetchRouter();
+    const { fetchFn, brevoCalls } = mockFetchRouter();
     const res = await handleLeadRequest(peque6, NOTIFY_ENV, okAdapter, {
       ip: "10.9.0.2",
       fetchFn,
     });
     expect(res.status).toBe(200);
     expect(res.json).toEqual({ ok: true, redirect: "/gracias-vuelta-peques?id=uuid-test-1" });
-    expect(resendCalls).toHaveLength(1);
-    const payload = JSON.parse(resendCalls[0].init.body as string);
-    expect(payload.text).toContain("vuelta-cole");
+    expect(brevoCalls).toHaveLength(1);
+    const payload = JSON.parse(brevoCalls[0].init.body as string);
+    expect(payload.textContent).toContain("vuelta-cole");
   });
 
   it("NO llama en spam (honeypot) ni en 400", async () => {
     clearRateLimit();
-    const { fetchFn, resendCalls } = mockFetchRouter();
+    const { fetchFn, brevoCalls } = mockFetchRouter();
     const spam = await handleLeadRequest({ ...sanchez7, hp: "bot" }, NOTIFY_ENV, okAdapter, {
       ip: "10.9.0.3",
       fetchFn,
@@ -107,12 +109,12 @@ describe("lead notify (Resend)", () => {
       fetchFn,
     });
     expect(bad.status).toBe(400);
-    expect(resendCalls).toHaveLength(0);
+    expect(brevoCalls).toHaveLength(0);
   });
 
   it("NO llama en paso 1 dentalara (sin redirect)", async () => {
     clearRateLimit();
-    const { fetchFn, resendCalls } = mockFetchRouter();
+    const { fetchFn, brevoCalls } = mockFetchRouter();
     const res = await handleLeadRequest(
       {
         clinic: "dentalara",
@@ -129,23 +131,23 @@ describe("lead notify (Resend)", () => {
     expect(res.status).toBe(200);
     expect(res.json).toHaveProperty("lead_id");
     expect(res.json).not.toHaveProperty("redirect");
-    expect(resendCalls).toHaveLength(0);
+    expect(brevoCalls).toHaveLength(0);
   });
 
-  it("Resend caído (500) o timeout → lead sigue 200 ok", async () => {
+  it("Brevo caído (500) o timeout → lead sigue 200 ok", async () => {
     clearRateLimit();
-    const down = mockFetchRouter({ resendOk: false, resendStatus: 500 });
+    const down = mockFetchRouter({ brevoOk: false, brevoStatus: 500 });
     const r1 = await handleLeadRequest(sanchez7, NOTIFY_ENV, okAdapter, {
       ip: "10.9.0.6",
       fetchFn: down.fetchFn,
     });
     expect(r1.status).toBe(200);
     expect(r1.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
-    expect(down.resendCalls).toHaveLength(1);
+    expect(down.brevoCalls).toHaveLength(1);
 
     const abortErr = new Error("aborted");
     abortErr.name = "AbortError";
-    const hanging = mockFetchRouter({ failResend: abortErr });
+    const hanging = mockFetchRouter({ failBrevo: abortErr });
     const r2 = await handleLeadRequest(sanchez7, NOTIFY_ENV, okAdapter, {
       ip: "10.9.0.7",
       fetchFn: hanging.fetchFn,
@@ -154,9 +156,9 @@ describe("lead notify (Resend)", () => {
     expect(r2.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
   });
 
-  it("sin RESEND_API_KEY ni NOTIFY_FROM → skip silencioso (sin fetch), lead 200", async () => {
+  it("sin BREVO_API_KEY ni NOTIFY_FROM → skip silencioso (sin fetch), lead 200", async () => {
     clearRateLimit();
-    const { fetchFn, resendCalls } = mockFetchRouter();
+    const { fetchFn, brevoCalls } = mockFetchRouter();
     const bare: Env = { CLINIC: "sanchez-arranz", SHEET_ID_SANCHEZ_ARRANZ: "sheet-test" };
     const res = await handleLeadRequest(sanchez7, bare, okAdapter, {
       ip: "10.9.0.8",
@@ -164,11 +166,11 @@ describe("lead notify (Resend)", () => {
     });
     expect(res.status).toBe(200);
     expect(res.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
-    expect(resendCalls).toHaveLength(0);
+    expect(brevoCalls).toHaveLength(0);
   });
 
   it("sendLeadNotification: slug ausente → 'general'; error de red → {sent:false} sin lanzar", async () => {
-    const { fetchFn, resendCalls } = mockFetchRouter();
+    const { fetchFn, brevoCalls } = mockFetchRouter();
     const ok = await sendLeadNotification({
       fetchFn,
       apiKey: "k",
@@ -179,10 +181,10 @@ describe("lead notify (Resend)", () => {
       redirect: "/gracias?lead_ok=1",
     });
     expect(ok).toEqual({ sent: true });
-    expect(JSON.parse(resendCalls[0].init.body as string).subject).toBe("[goi] Nuevo lead — general");
+    expect(JSON.parse(brevoCalls[0].init.body as string).subject).toBe("[goi] Nuevo lead — general");
 
     const netErr = new Error("boom");
-    const failing = mockFetchRouter({ failResend: netErr });
+    const failing = mockFetchRouter({ failBrevo: netErr });
     const bad = await sendLeadNotification({
       fetchFn: failing.fetchFn,
       apiKey: "k",

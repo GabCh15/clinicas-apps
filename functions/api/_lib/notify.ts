@@ -1,6 +1,6 @@
 import type { LeadRow } from "../adapters/base";
 
-export const RESEND_ENDPOINT = "https://api.resend.com/emails";
+export const BREVO_ENDPOINT = "https://api.brevo.com/v3/smtp/email";
 export const NOTIFY_TIMEOUT_MS = 6000;
 export const DEFAULT_NOTIFY_TO = "Seguimiento.leads@creativebrainly.com";
 
@@ -39,9 +39,15 @@ function textFor(row: LeadRow, clinic: string, redirect: string): string {
   return lines.join("\n");
 }
 
+function brevoHeaders(apiKey: string): Record<string, string> {
+  // OJO: Brevo autentica con el header `api-key`, NO con Bearer.
+  return { "api-key": apiKey, "Content-Type": "application/json" };
+}
+
 /**
- * Envía el aviso de lead vía Resend. Nunca lanza: cualquier fallo de red,
- * timeout o respuesta no-2xx se devuelve como `{sent:false, reason}`.
+ * Envía el aviso de lead vía Brevo (SMTP API v3). Nunca lanza: cualquier
+ * fallo de red, timeout o respuesta distinta de 201 se devuelve como
+ * `{sent:false, reason}`.
  * El fetch va inyectado (tests) — nunca se importa el fetch global aquí.
  */
 export async function sendLeadNotification(args: NotifyArgs): Promise<NotifyResult> {
@@ -49,7 +55,7 @@ export async function sendLeadNotification(args: NotifyArgs): Promise<NotifyResu
   const slug = row.slug?.trim() ? row.slug : "general";
   const subject = `[${clinic}] Nuevo lead — ${slug}`;
   const text = textFor(row, clinic, redirect);
-  const body = JSON.stringify({ from, to: [to], subject, text });
+  const body = JSON.stringify({ sender: { email: from }, to: [{ email: to }], subject, textContent: text });
 
   // Timeout defensivo en dos capas: AbortController (el fetch real lo
   // respeta) + Promise.race (resuelve igual aunque el seam de tests ignore
@@ -73,12 +79,9 @@ export async function sendLeadNotification(args: NotifyArgs): Promise<NotifyResu
     let res: Response;
     try {
       res = await Promise.race([
-        fetchFn(RESEND_ENDPOINT, {
+        fetchFn(BREVO_ENDPOINT, {
           method: "POST",
-          headers: {
-            Authorization: `Bearer ${apiKey}`,
-            "Content-Type": "application/json",
-          },
+          headers: brevoHeaders(apiKey),
           body,
           signal: controller.signal,
         }),
@@ -93,12 +96,9 @@ export async function sendLeadNotification(args: NotifyArgs): Promise<NotifyResu
       if (err instanceof TypeError) {
         try {
           res = await Promise.race([
-            fetchFn(RESEND_ENDPOINT, {
+            fetchFn(BREVO_ENDPOINT, {
               method: "POST",
-              headers: {
-                Authorization: `Bearer ${apiKey}`,
-                "Content-Type": "application/json",
-              },
+              headers: brevoHeaders(apiKey),
               body,
             }),
             timeout,
@@ -113,7 +113,8 @@ export async function sendLeadNotification(args: NotifyArgs): Promise<NotifyResu
         return { sent: false, reason: err instanceof Error ? err.message : "fetch_failed" };
       }
     }
-    if (!res!.ok) return { sent: false, reason: `resend_${res!.status}` };
+    // Brevo responde 201 Created en envío aceptado: solo eso cuenta como éxito.
+    if (res!.status !== 201) return { sent: false, reason: `brevo_${res!.status}` };
     return { sent: true };
   } catch (err) {
     if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) {
