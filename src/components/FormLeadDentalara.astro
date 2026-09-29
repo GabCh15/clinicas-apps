@@ -431,9 +431,6 @@ const btnBackCls = "bg-transparent font-bold text-[#0e6b7a] text-sm py-2.5 curso
         });
         const raced = await raceWithTimeout(request, REDIRECT_TIMEOUT_MS);
         if (raced.winner === "timeout") {
-          try {
-            sessionStorage.setItem("lead_ok", "1");
-          } catch {}
           const fallback = "/gracias-reclutamiento?lead_ok=1";
           try {
             await navigate(fallback);
@@ -448,7 +445,6 @@ const btnBackCls = "bg-transparent font-bold text-[#0e6b7a] text-sm py-2.5 curso
           showError(form, "step2", leadErrorMessage(body.error));
           return;
         }
-        sessionStorage.setItem("lead_ok", "1");
         const target = body.redirect ?? "/gracias-reclutamiento?lead_ok=1";
         try {
           await navigate(target);

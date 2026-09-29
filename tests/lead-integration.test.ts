@@ -59,7 +59,7 @@ describe("POST /api/lead integration (mock adapter)", () => {
     const sheet: LeadRow[] = [];
     const res = await handleLeadRequest(postBody, env, memorySheetAdapter(sheet), { ip: "10.0.0.41" });
     expect(res.status).toBe(200);
-    expect(res.json).toEqual({ ok: true, redirect: "/gracias" });
+    expect(res.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
     expect(sheet).toHaveLength(1);
     const row = sheet[0];
     expect(row.telefono).toBe("612345678");
@@ -120,7 +120,7 @@ describe("POST /api/lead integration (mock adapter)", () => {
       { ip: "10.0.0.50" },
     );
     expect(res.status).toBe(200);
-    expect(res.json).toEqual({ ok: true, redirect: "/tkp-implantes" });
+    expect(res.json).toEqual({ ok: true, redirect: "/tkp-implantes?lead_ok=1" });
     expect(sheet).toHaveLength(1);
     expect(sheet[0].hijo).toBe("Hugo, 6 años");
     expect(sheet[0].horario).toBeUndefined();

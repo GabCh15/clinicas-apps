@@ -31,7 +31,7 @@ describe("sanchez gates: redirect + 500 PII-free", () => {
       { ip: "10.9.0.1" },
     );
     expect(res.status).toBe(200);
-    expect(res.json).toEqual({ ok: true, redirect: "/tkp-implantes" });
+    expect(res.json).toEqual({ ok: true, redirect: "/tkp-implantes?lead_ok=1" });
     expect(persistLead).toHaveBeenCalledTimes(1);
   });
 
@@ -58,7 +58,7 @@ describe("sanchez gates: redirect + 500 PII-free", () => {
       { ip: "10.9.0.3" },
     );
     expect(res.status).toBe(200);
-    expect(res.json).toEqual({ ok: true, redirect: "/gracias" });
+    expect(res.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
   });
 });
 

@@ -20,7 +20,7 @@ describe("handleLeadRequest", () => {
     const persistLead = vi.fn().mockResolvedValue(undefined);
     const res = await handleLeadRequest(validBody, env(), { persistLead });
     expect(res.status).toBe(200);
-    expect(res.json).toEqual({ ok: true, redirect: "/gracias" });
+    expect(res.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
     expect(persistLead).toHaveBeenCalledTimes(1);
     const row = persistLead.mock.calls[0][0];
     expect(row.telefono).toBe("+34612345678");
@@ -31,7 +31,7 @@ describe("handleLeadRequest", () => {
     const persistLead = vi.fn().mockResolvedValue(undefined);
     const res = await handleLeadRequest({ ...validBody, hp: "bot" }, env(), { persistLead });
     expect(res.status).toBe(200);
-    expect(res.json).toEqual({ ok: true, redirect: "/gracias" });
+    expect(res.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
     expect(persistLead).not.toHaveBeenCalled();
   });
 

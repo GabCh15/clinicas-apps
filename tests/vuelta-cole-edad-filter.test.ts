@@ -109,7 +109,7 @@ describe("vuelta-cole-edad-filter: redirect por edad", () => {
   it("7-o-mas → /tkp-implantes (flujo normal)", async () => {
     const res = await handleLeadRequest({ ...baseVueltaCole, edad: "7-o-mas" }, {}, adapter());
     expect(res.status).toBe(200);
-    expect(res.json).toEqual({ ok: true, redirect: "/tkp-implantes" });
+    expect(res.json).toEqual({ ok: true, redirect: "/tkp-implantes?lead_ok=1" });
   });
 
   it("sanchez sin edad (otro slug) → /tkp-implantes; dentalara y default intactos", async () => {
@@ -125,7 +125,7 @@ describe("vuelta-cole-edad-filter: redirect por edad", () => {
       {},
       adapter(),
     );
-    expect(sanchez.json).toEqual({ ok: true, redirect: "/tkp-implantes" });
+    expect(sanchez.json).toEqual({ ok: true, redirect: "/tkp-implantes?lead_ok=1" });
 
     const dentalara = await handleLeadRequest(
       {
@@ -158,7 +158,7 @@ describe("vuelta-cole-edad-filter: redirect por edad", () => {
       {},
       adapter(),
     );
-    expect(goi.json).toEqual({ ok: true, redirect: "/gracias" });
+    expect(goi.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
   });
 
   it("vuelta-cole sin edad → 400 invalid_edad (no redirect)", async () => {

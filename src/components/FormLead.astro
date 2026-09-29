@@ -143,9 +143,9 @@ const { clinic, submitLabel = "QUIERO VISITAROS" } = Astro.props;
         showError(leadErrorMessage(body.error));
         return;
       }
-      // Lead event fires ONLY from /gracias after this backend ok.
-      sessionStorage.setItem("lead_ok", "1");
-      window.location.href = body.redirect ?? "/gracias";
+      // Lead event fires ONLY from /gracias?lead_ok=1 after this backend ok
+      // (señal única = query del redirect; sessionStorage solo guarda lead_fired).
+      window.location.href = body.redirect ?? "/gracias?lead_ok=1";
     } catch {
       showError("Sin conexión. Inténtalo de nuevo.");
     }

@@ -357,16 +357,16 @@ const radioCls = navySubmit
       // Filtro infantil por edad: los peques de 6 o menos van a la página de
       // gracias específica, que NO dispara el evento de conversión de Meta
       // (PixelManager solo lista /gracias, /gracias-reclutamiento,
-      // /tkp-implantes y /tkp-jornada-infantil). No se marca lead_ok a
-      // propósito: doble protección para que el Lead nunca se dispare ahí.
+      // /tkp-implantes y /tkp-jornada-infantil). La señal de conversión viaja
+      // SOLO en la query ?lead_ok=1 del redirect backend, a propósito sin
+      // query en esta rama para que el Lead nunca se dispare ahí.
       // El lead SÍ queda guardado en el sheet (trazabilidad).
       if (hasEdad && edad === "6-o-menos") {
         window.location.href = "/gracias-peques";
         return;
       }
-      // user_lead fires ONLY from /tkp-implantes after this backend ok.
-      sessionStorage.setItem("lead_ok", "1");
-      window.location.href = body.redirect ?? "/tkp-implantes";
+      // user_lead fires ONLY from /tkp-implantes?lead_ok=1 after this backend ok.
+      window.location.href = body.redirect ?? "/tkp-implantes?lead_ok=1";
     } catch {
       showError(form, "Sin conexión. Inténtalo de nuevo.");
     }

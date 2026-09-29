@@ -14,7 +14,6 @@ export type Utms = Record<string, string>;
 export type ConsentState = "granted" | "denied" | "unknown";
 
 export const CONSENT_KEY = "cookie_consent";
-export const LEAD_OK_KEY = "lead_ok";
 export const LEAD_FIRED_KEY = "lead_fired";
 
 export function collectUtms(query: string): Utms {
