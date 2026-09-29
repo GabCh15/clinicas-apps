@@ -48,6 +48,44 @@ export function resolveSanchezTab(row: { slug?: string }): string {
   return SANCHEZ_TAB_INFANTIL;
 }
 
+/** Pestaña bruta: todas las familias duplican aquí la fila sin transformar. Siempre literal "LEADS". */
+export const SANCHEZ_RAW_TAB = "LEADS";
+
+/** Exact column order of the LEADS raw tab (12 columnas del Sheet real). */
+export const SANCHEZ_RAW_HEADER = [
+  "FECHA ENTRADA",
+  "NOMBRE",
+  "MÓVIL",
+  "EMAIL",
+  "SLUG",
+  "CONSULTA",
+  "DOCUMENTO",
+  "UTM_SOURCE",
+  "UTM_MEDIUM",
+  "UTM_CAMPAIGN",
+  "UTM_CONTENT",
+  "UTM_TERM",
+];
+
+/** Row values in SANCHEZ_RAW_HEADER order. */
+export function leadRowToRawValues(row: LeadRow, fechaISO = new Date().toISOString()): string[] {
+  const utms = row.utms ?? {};
+  return [
+    fechaISO,
+    row.nombre,
+    row.telefono,
+    row.email ?? "",
+    row.slug ?? "",
+    row.consulta ?? "",
+    row.documento ?? "",
+    utms["utm_source"] ?? "",
+    utms["utm_medium"] ?? "",
+    utms["utm_campaign"] ?? "",
+    utms["utm_content"] ?? "",
+    utms["utm_term"] ?? "",
+  ];
+}
+
 /** Exact column order of the LEADS_IMPLANTES sheet tab (sanchez-arranz lote). */
 export const SANCHEZ_IMPLANTES_HEADER = [
   "FECHA",
@@ -142,11 +180,15 @@ export const sanchezArranzAdapter: LeadAdapter = {
     }
     // Explicit local/dev stub: SHEETS_MOCK=1 registra en el mock por tab,
     // nunca toca Google. Production Pages projects MUST NOT set this variable.
+    // Dual-write también en mock: familia + bruta en LEADS.
     if (env.SHEETS_MOCK === "1") {
       const tab = env.SHEET_TAB_SANCHEZ_ARRANZ || resolveSanchezTab(row);
       const store = sanchezMockStore.get(tab) ?? [];
       store.push(structuredClone(row));
       sanchezMockStore.set(tab, store);
+      const rawStore = sanchezMockStore.get(SANCHEZ_RAW_TAB) ?? [];
+      rawStore.push(structuredClone(row));
+      sanchezMockStore.set(SANCHEZ_RAW_TAB, rawStore);
       return undefined;
     }
     const sheetId = env.SHEET_ID_SANCHEZ_ARRANZ;
@@ -158,6 +200,8 @@ export const sanchezArranzAdapter: LeadAdapter = {
     const fetchFn = resolveSheetsFetch();
     const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);
     const accessToken = await requestAccessToken(fetchFn, jwt);
+    // Misma fecha ISO en ambas filas (familia + bruta).
+    const fechaISO = new Date().toISOString();
     await ensureHeaderAndAppend({
       fetchFn,
       accessToken,
@@ -169,10 +213,22 @@ export const sanchezArranzAdapter: LeadAdapter = {
           ? [...SANCHEZ_VUELTA_COLE_HEADER]
           : [...SANCHEZ_SHEET_HEADER],
       row: useImplantes
-        ? leadRowToImplantesValues(row)
+        ? leadRowToImplantesValues(row, fechaISO)
         : useVueltaCole
-          ? leadRowToVueltaColeValues(row)
-          : leadRowToSanchezValues(row),
+          ? leadRowToVueltaColeValues(row, fechaISO)
+          : leadRowToSanchezValues(row, fechaISO),
+    });
+    // Fila bruta en LEADS (header ya existe en el Sheet: ensureHeaderAndAppend
+    // solo lo escribe si el tab está vacío, nunca lo fuerza). El override
+    // SHEET_TAB_SANCHEZ_ARRANZ no aplica aquí: siempre literal "LEADS".
+    // Si falla, el error se propaga igual que la familia.
+    await ensureHeaderAndAppend({
+      fetchFn,
+      accessToken,
+      sheetId,
+      tab: SANCHEZ_RAW_TAB,
+      header: [...SANCHEZ_RAW_HEADER],
+      row: leadRowToRawValues(row, fechaISO),
     });
     return undefined;
   },
