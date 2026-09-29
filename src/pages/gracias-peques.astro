@@ -99,7 +99,10 @@ const WA_LINK =
     const form = document.getElementById("peque-cumple-form");
     const ok = document.getElementById("peque-cumple-ok");
     const showOk = () => {
-      form?.setAttribute("hidden", "");
+      // Inline style (no el atributo hidden): el form lleva display:grid de
+      // Tailwind y esa clase le gana al hidden. Así el form desaparece de
+      // verdad y queda solo el "Anotado" + WhatsApp.
+      if (form instanceof HTMLElement) form.style.display = "none";
       ok?.removeAttribute("hidden");
     };
     try {
