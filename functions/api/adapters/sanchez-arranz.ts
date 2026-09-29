@@ -18,8 +18,11 @@ export const SANCHEZ_SHEET_TAB_DEFAULT = "LEADS_JORNADA";
 export const SANCHEZ_TAB_IMPLANTES = "LEADS_IMPLANTES";
 export const SANCHEZ_TAB_INFANTIL = "LEADS_JORNADA";
 
-/** Pestaña propia vuelta-cole (familia infantil: mismo header/valores que LEADS_JORNADA). */
+/** Pestaña propia vuelta-cole: header real del Sheet (5 columnas, sin HIJO ni EDAD). */
 export const SANCHEZ_TAB_VUELTA_COLE = "LEADS_VUELTA AL COLE";
+
+/** Exact column order of the LEADS_VUELTA AL COLE sheet tab (real Sheet header). */
+export const SANCHEZ_VUELTA_COLE_HEADER = ["FECHA ENTRADA", "años", "NOMBRE", "MÓVIL", "EMAIL"];
 
 // Slugs cortos (compat) + completos WP (lote PR2: las LP viven en sus paths WP).
 const IMPLANTES_SLUGS = [
@@ -87,11 +90,16 @@ export function clearSanchezMock(): void {
 
 /** Row values in SANCHEZ_SHEET_HEADER order. */
 export function leadRowToSanchezValues(row: LeadRow, fechaISO = new Date().toISOString()): string[] {
-  // EDAD es lógica interna de routing: 7-o-mas no se persiste (ensuciaría
-  // la columna EDAD); solo 6-o-menos se guarda (caso que filtra). El payload
-  // y row.edad siguen intactos para redirect/validación.
-  const edadCell = row.edad === "7-o-mas" ? "" : (row.edad ?? "");
-  return [fechaISO, row.nombre, row.telefono, row.email ?? "", row.hijo ?? "", edadCell];
+  // EDAD es lógica interna de routing: NUNCA se persiste (ni 7-o-mas ni
+  // 6-o-menos). Además los leads de 6-o-menos ni siquiera llegan al Sheet
+  // (persistLead retorna antes). El payload y row.edad siguen intactos
+  // para redirect/validación.
+  return [fechaISO, row.nombre, row.telefono, row.email ?? "", row.hijo ?? "", ""];
+}
+
+/** Row values in SANCHEZ_VUELTA_COLE_HEADER order (columna "años" siempre ""). */
+export function leadRowToVueltaColeValues(row: LeadRow, fechaISO = new Date().toISOString()): string[] {
+  return [fechaISO, "", row.nombre, row.telefono, row.email ?? ""];
 }
 
 // Fetch seam for tests: inject a mock so unit tests never hit real network.
@@ -125,6 +133,13 @@ function serviceAccountFrom(env: Env): { clientEmail: string; privateKey: string
 
 export const sanchezArranzAdapter: LeadAdapter = {
   async persistLead(row: LeadRow, env: Env): Promise<void> {
+    // Regla de negocio: los peques (6-o-menos) NO se registran en absoluto
+    // (ni mock ni Google). Aplica a todos los slugs sanchez (jornada y
+    // vuelta-cole). El redirect a gracias-peques / gracias-vuelta-peques
+    // sigue funcionando porque usa el payload (body.edad), no el Sheet.
+    if (row.edad === "6-o-menos") {
+      return undefined;
+    }
     // Explicit local/dev stub: SHEETS_MOCK=1 registra en el mock por tab,
     // nunca toca Google. Production Pages projects MUST NOT set this variable.
     if (env.SHEETS_MOCK === "1") {
@@ -139,6 +154,7 @@ export const sanchezArranzAdapter: LeadAdapter = {
     const sa = serviceAccountFrom(env);
     const tab = env.SHEET_TAB_SANCHEZ_ARRANZ || resolveSanchezTab(row);
     const useImplantes = tab === SANCHEZ_TAB_IMPLANTES;
+    const useVueltaCole = tab === SANCHEZ_TAB_VUELTA_COLE;
     const fetchFn = resolveSheetsFetch();
     const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);
     const accessToken = await requestAccessToken(fetchFn, jwt);
@@ -147,8 +163,16 @@ export const sanchezArranzAdapter: LeadAdapter = {
       accessToken,
       sheetId,
       tab,
-      header: useImplantes ? [...SANCHEZ_IMPLANTES_HEADER] : [...SANCHEZ_SHEET_HEADER],
-      row: useImplantes ? leadRowToImplantesValues(row) : leadRowToSanchezValues(row),
+      header: useImplantes
+        ? [...SANCHEZ_IMPLANTES_HEADER]
+        : useVueltaCole
+          ? [...SANCHEZ_VUELTA_COLE_HEADER]
+          : [...SANCHEZ_SHEET_HEADER],
+      row: useImplantes
+        ? leadRowToImplantesValues(row)
+        : useVueltaCole
+          ? leadRowToVueltaColeValues(row)
+          : leadRowToSanchezValues(row),
     });
     return undefined;
   },

@@ -13,7 +13,7 @@ const row = {
   telefono: "+34612345678",
   email: "lucia@example.com",
   hijo: "Hugo, 6 años",
-  edad: "6-o-menos" as const,
+  edad: "7-o-mas" as const,
   consent: true as const,
   clinic: "sanchez-arranz",
   utms: { utm_source: "meta" },
@@ -27,14 +27,14 @@ describe("sanchezArranzAdapter", () => {
     expect(SANCHEZ_SHEET_HEADER).toEqual(["FECHA", "NOMBRE", "MÓVIL", "EMAIL", "HIJO", "EDAD"]);
   });
 
-  it("maps hijo and edad into the HIJO/EDAD columns in header order", () => {
+  it("maps hijo into HIJO and blanks EDAD (edad never persists, only routing)", () => {
     expect(leadRowToSanchezValues(row, "2025-05-01T00:00:00.000Z")).toEqual([
       "2025-05-01T00:00:00.000Z",
       "Lucía Gil",
       "+34612345678",
       "lucia@example.com",
       "Hugo, 6 años",
-      "6-o-menos",
+      "",
     ]);
   });
 

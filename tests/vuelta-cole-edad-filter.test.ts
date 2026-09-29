@@ -5,7 +5,8 @@ import { validateLead } from "../functions/api/_lib/validate";
 import { handleLeadRequest } from "../functions/api/lead";
 import {
   SANCHEZ_SHEET_HEADER,
-  leadRowToSanchezValues,
+  SANCHEZ_VUELTA_COLE_HEADER,
+  leadRowToVueltaColeValues,
 } from "../functions/api/adapters/sanchez-arranz";
 import { isSlugAllowed } from "../src/config/clinic";
 
@@ -75,7 +76,7 @@ describe("vuelta-cole-edad-filter: backend exige edad solo en vuelta-cole", () =
 describe("vuelta-cole-edad-filter: redirect por edad", () => {
   const adapter = () => ({ persistLead: vi.fn().mockResolvedValue(undefined) });
 
-  it("6-o-menos con slug vuelta-cole → /gracias-vuelta-peques (lead guardado, sin conversión)", async () => {
+  it("6-o-menos con slug vuelta-cole → /gracias-vuelta-peques (solo redirect; el adapter real no persiste)", async () => {
     const a = adapter();
     const res = await handleLeadRequest({ ...baseVueltaCole, edad: "6-o-menos" }, {}, a);
     expect(res.status).toBe(200);
@@ -83,7 +84,7 @@ describe("vuelta-cole-edad-filter: redirect por edad", () => {
     expect(a.persistLead).toHaveBeenCalledTimes(1);
   });
 
-  it("6-o-menos con otro slug (jornada) → /gracias-peques", async () => {
+  it("6-o-menos con otro slug (jornada) → /gracias-peques (solo redirect; el adapter real no persiste)", async () => {
     const a = adapter();
     const jornada = await handleLeadRequest(
       {
@@ -201,25 +202,26 @@ describe("vuelta-cole-edad-filter: slug permitido solo en sanchez", () => {
   });
 });
 
-describe("vuelta-cole-edad-filter: EDAD al final de LEADS_JORNADA", () => {
-  it("header termina en EDAD sin mover columnas previas", () => {
+describe("vuelta-cole-edad-filter: layout real LEADS_VUELTA AL COLE (5 cols)", () => {
+  it("vuelta-cole calca el Sheet real; LEADS_JORNADA intacta con EDAD al final", () => {
+    expect(SANCHEZ_VUELTA_COLE_HEADER).toEqual(["FECHA ENTRADA", "años", "NOMBRE", "MÓVIL", "EMAIL"]);
     expect(SANCHEZ_SHEET_HEADER).toEqual(["FECHA", "NOMBRE", "MÓVIL", "EMAIL", "HIJO", "EDAD"]);
   });
 
-  it("la fila validada de vuelta-cole mapea edad en la última columna", () => {
-    const r = validateLead({ ...baseVueltaCole, edad: "6-o-menos" });
+  it("la fila validada de vuelta-cole usa el orden exacto con años siempre vacío", () => {
+    const r = validateLead({ ...baseVueltaCole, edad: "7-o-mas" });
     expect(r.ok).toBe(true);
     if (!r.ok) return;
-    const values = leadRowToSanchezValues(r.row, "2026-09-28T00:00:00.000Z");
-    expect(values).toHaveLength(SANCHEZ_SHEET_HEADER.length);
-    expect(values.slice(0, 5)).toEqual([
+    const values = leadRowToVueltaColeValues(r.row, "2026-09-28T00:00:00.000Z");
+    expect(values).toHaveLength(SANCHEZ_VUELTA_COLE_HEADER.length);
+    expect(values).toEqual([
       "2026-09-28T00:00:00.000Z",
+      "",
       "Lucía Gil",
       "612345678",
       "lucia@example.com",
-      "Hugo, 8 años",
     ]);
-    expect(values[5]).toBe("6-o-menos");
+    expect(values[1]).toBe("");
   });
 });
 

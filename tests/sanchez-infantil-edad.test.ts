@@ -117,7 +117,7 @@ describe("sanchez-infantil-edad: columna EDAD en el sheet", () => {
     expect(SANCHEZ_SHEET_HEADER).toEqual(["FECHA", "NOMBRE", "MÓVIL", "EMAIL", "HIJO", "EDAD"]);
   });
 
-  it("7-o-mas no se persiste en EDAD (solo routing); 6-o-menos sí se guarda", () => {
+  it("7-o-mas no se persiste en EDAD (solo routing); 6-o-menos ni llega al Sheet", () => {
     const values = leadRowToSanchezValues(
       {
         nombre: "Lucía Gil",

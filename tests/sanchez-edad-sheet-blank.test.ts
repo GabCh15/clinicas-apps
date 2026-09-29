@@ -11,14 +11,14 @@ const baseRow = {
   utms: {},
 };
 
-describe("sanchez EDAD: 7-o-mas no se persiste (solo routing)", () => {
+describe("sanchez EDAD: nunca se persiste (solo routing)", () => {
   it('7-o-mas → columna EDAD "" (no ensucia el Sheet)', () => {
     const values = leadRowToSanchezValues({ ...baseRow, edad: "7-o-mas" }, "2026-01-01T00:00:00.000Z");
     expect(values[5]).toBe("");
   });
 
-  it('6-o-menos → se guarda "6-o-menos" (caso que filtra)', () => {
+  it('6-o-menos → columna EDAD "" (peques ni siquiera llegan al Sheet)', () => {
     const values = leadRowToSanchezValues({ ...baseRow, edad: "6-o-menos" }, "2026-01-01T00:00:00.000Z");
-    expect(values[5]).toBe("6-o-menos");
+    expect(values[5]).toBe("");
   });
 });
