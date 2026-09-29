@@ -5,19 +5,19 @@ import { join } from "node:path";
 const pixel = readFileSync(join(__dirname, "../src/components/PixelManager.astro"), "utf8");
 
 describe("PixelManager user_lead (continuidad aprendizaje WP)", () => {
-  it("dispara user_lead custom junto al Lead en envío confirmado, una sola vez (rutas no-reclutamiento)", () => {
-    // Ruta de disparo confirmado: mismo guard anti re-disparo que el Lead.
+  it("dispara user_lead custom como única conversión en envío confirmado, una sola vez (rutas no-reclutamiento)", () => {
+    // Ruta de disparo confirmado: mismo guard anti re-disparo que antes del Lead.
     // Alcance: rutas gracias y tkp-* (la ruta gracias-reclutamiento usa
     // SubmitApplication en vez de user_lead — ver test siguiente).
-    expect(pixel).toMatch(/"track", "Lead"/);
+    expect(pixel).not.toMatch(/"track",\s*"Lead"/);
     expect(pixel).toMatch(/trackCustom.*user_lead/);
     expect(pixel).toMatch(/lead_fired/);
     expect(pixel).toMatch(/lead_ok/);
   });
 
-  it("en ruta reclutamiento dispara SubmitApplication estándar EN VEZ DE user_lead (Lead intacto)", () => {
-    // Lead estándar intacto en todas las rutas incluida reclutamiento.
-    expect(pixel).toMatch(/"track", "Lead"/);
+  it("en ruta reclutamiento dispara SubmitApplication estándar EN VEZ DE user_lead (sin Lead estándar)", () => {
+    // Sin Lead estándar en ninguna ruta, incluida reclutamiento.
+    expect(pixel).not.toMatch(/"track",\s*"Lead"/);
     // Reclutamiento: evento estándar SubmitApplication.
     expect(pixel).toMatch(/"track",\s*"SubmitApplication"/);
     // Rama por path: gracias-reclutamiento decide entre SubmitApplication y user_lead.

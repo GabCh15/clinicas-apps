@@ -58,7 +58,6 @@ const { pixelId } = Astro.props;
     function maybeFireLead() {
       if (!isLeadPath(window.location.pathname + window.location.search)) return;
       if (!leadOk() || fired()) return;
-      window.fbq("track", "Lead");
       if (isRecruitmentPath(window.location.pathname + window.location.search)) {
         window.fbq("track", "SubmitApplication");
       } else {
