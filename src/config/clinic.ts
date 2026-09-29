@@ -31,7 +31,6 @@ export const SANCHEZ_ONLY_SLUGS = [
   "lp-a3-solucion-rapida",
   "lp-a4-especialista-que-acompana",
   "vuelta-cole",
-  "tkp-jornada-infantil",
 ] as const;
 
 export function isSlugAllowed(clinic: string, slug: string | undefined): boolean {

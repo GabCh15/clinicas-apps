@@ -101,7 +101,7 @@ describe("POST /api/lead integration (mock adapter)", () => {
     expect(primary[1].lead_id).toBeUndefined();
   });
 
-  it("sanchez lead without horario persists hijo and redirects to /tkp-implantes", async () => {
+  it("sanchez lead without horario persists hijo and redirects to /gracias", async () => {
     clearRateLimit();
     const sheet: LeadRow[] = [];
     const res = await handleLeadRequest(
@@ -120,7 +120,7 @@ describe("POST /api/lead integration (mock adapter)", () => {
       { ip: "10.0.0.50" },
     );
     expect(res.status).toBe(200);
-    expect(res.json).toEqual({ ok: true, redirect: "/tkp-implantes?lead_ok=1" });
+    expect(res.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
     expect(sheet).toHaveLength(1);
     expect(sheet[0].hijo).toBe("Hugo, 6 años");
     expect(sheet[0].horario).toBeUndefined();

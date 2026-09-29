@@ -17,8 +17,8 @@ interface Props {
   slug?: string;
   /**
    * Opt-in radio "Edad de tu hijo" (SOLO vuelta-cole): "6 o menos" / "7 o más".
-   * Equivalente a fields.edad (jornada-infantil); prop separada para no
-   * acoplar ambas landings. Default false (resto de instancias intactas).
+   * Equivalente al antiguo fields.edad (jornada-infantil, borrada 2026-09-29);
+   * prop separada para no acoplar. Default false (resto de instancias intactas).
    */
   showEdadRadio?: boolean;
   /**
@@ -30,19 +30,21 @@ interface Props {
    /**
     * Opt-in vuelta-cole: relaja required (solo teléfono + radio edad
     * lo conservan) y desactiva el autorrelleno del teléfono.
-    * Default false (jornada-infantil y resto intactos).
+    * Default false (antigua jornada-infantil y resto intactos).
     */
    relaxedRequired?: boolean;
   /** Texto de privacidad propio de la familia (WP). Si se omite, usa el de jornada. */
   consentText?: string;
    /**
     * Campos por familia (fiel a los forms CF7 WP en _migrar/sanchez1 + sanchez2).
-    * - `hijo`: input "Nombre y edad de tu hijo" (SOLO infantil: jornada/vuelta-cole).
-    *   Por defecto true (jornada intacta); la familia implantes lo pasa en false.
-    * - `edad`: radios "6 o menos" / "7 o más" (SOLO jornada-infantil con filtro).
+    * - `hijo`: input "Nombre y edad de tu hijo" (SOLO infantil: vuelta-cole;
+    *   la antigua jornada-infantil se borró 2026-09-29).
+    *   Por defecto true; la familia implantes lo pasa en false.
+    * - `edad`: radios "6 o menos" / "7 o más" (SOLO infantil con filtro;
+    *   hoy vuelta-cole vía showEdadRadio, legacy fields.edad de la antigua jornada).
     *   Por defecto false (implantes y resto intactos). Activa además el
     *   consentimiento implícito (aviso sin checkbox) y el redirect a
-    *   /gracias-peques cuando el tramo es 6-o-menos.
+    *   /gracias-vuelta-peques cuando el tramo es 6-o-menos.
     * - `horario`: radios Mañana/Mediodía/Tarde (implantes + a1-a4).
     * - `situacion`: textarea libre (SOLO implantes/agosto, form 494).
     * - `consulta`: textarea libre (SOLO lp a1-a4, forms 343/367/383/396).
@@ -70,7 +72,8 @@ interface Props {
 }
 const { clinic, submitLabel = "QUIERO QUE ME LLAMEN…", instanceId = "a", variant = "medio", slug, consentText, fields, showEdadRadio = false, consentMode = "checkbox", relaxedRequired = false, nombrePlaceholder = "Tu nombre", telefonoPlaceholder = "Tu teléfono", emailPlaceholder = "Tu email", consultaPlaceholder = "Cuéntanos brevemente: si tienes dolor, te faltan dientes...", navySubmit = false, dark = false } = Astro.props;
 const showHijo = fields?.hijo ?? true;
-// Vuelta-cole usa showEdadRadio; jornada-infantil sigue con fields.edad.
+// Vuelta-cole usa showEdadRadio; la antigua jornada-infantil (borrada
+// 2026-09-29) usaba fields.edad.
 const showEdad = fields?.edad ?? showEdadRadio ?? false;
 // Vuelta-cole usa consentMode="notice"; la variante edad legacy (jornada)
 // mantiene el aviso implícito como antes.
@@ -355,16 +358,15 @@ const radioCls = navySubmit
         return;
       }
       // Filtro infantil por edad: los peques de 6 o menos van a la página de
-      // gracias específica, que NO dispara el evento de conversión de Meta
-      // (PixelManager solo lista /gracias, /gracias-reclutamiento,
-      // /tkp-implantes y /tkp-jornada-infantil). La señal de conversión viaja
+      // gracias específica (/gracias-vuelta-peques), que NO dispara el evento
+      // de conversión de Meta (PixelManager solo lista /gracias y
+      // /gracias-reclutamiento). La señal de conversión viaja
       // SOLO en la query ?lead_ok=1 del redirect backend, a propósito sin
       // query en esta rama para que el Lead nunca se dispare ahí.
       // El lead SÍ queda guardado en el tab temprano LEADS_EDAD_TEMPRANA y
-      // el redirect backend (slug-aware: /gracias-peques o
-      // /gracias-vuelta-peques?r=...) trae la identidad de fila (?r= rango
-      // del append) para que el mini-form de cumple actualice esa misma
-      // fila. Por eso se usa body.redirect tal cual, sin hardcodear.
+      // el redirect backend (/gracias-vuelta-peques?r=...) trae la identidad
+      // de fila (?r= rango del append) para que el mini-form de cumple
+      // actualice esa misma fila. Por eso se usa body.redirect tal cual, sin hardcodear.
       if (hasEdad && edad === "6-o-menos") {
         if (typeof body.redirect === "string" && body.redirect) {
           window.location.href = body.redirect;
@@ -373,8 +375,8 @@ const radioCls = navySubmit
         showError(form, leadErrorMessage(body.error));
         return;
       }
-      // user_lead fires ONLY from /tkp-implantes?lead_ok=1 after this backend ok.
-      window.location.href = body.redirect ?? "/tkp-implantes?lead_ok=1";
+      // user_lead fires ONLY from /gracias?lead_ok=1 after this backend ok.
+      window.location.href = body.redirect ?? "/gracias?lead_ok=1";
     } catch {
       showError(form, "Sin conexión. Inténtalo de nuevo.");
     }

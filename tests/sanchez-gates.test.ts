@@ -4,9 +4,9 @@ import { shouldFireLead } from "../src/lib/lead";
 import { getClinicConfig, isAllowedClinic } from "../src/config/clinic";
 
 /**
- * PR3 (sanchez-arranz-jornada, Phase 3.1 + 3.3):
- * gates unitarios — redirect TKP, 500 PII-free sanchez,
- * shouldFireLead acepta /tkp-implantes, goi (/gracias) intacto.
+ * Consolidación 2026-09-29 (sanchez-arranz-jornada, Phase 3.1 + 3.3):
+ * gates unitarios — redirect /gracias (rama Sánchez ex-TKP), 500 PII-free sanchez,
+ * shouldFireLead acepta /gracias, goi (/gracias) intacto.
  * Pixel directo intacto: sin gate de consentimiento aquí (decisión usuario).
  */
 
@@ -22,7 +22,7 @@ const sanchezBody = {
 };
 
 describe("sanchez gates: redirect + 500 PII-free", () => {
-  it("POST válido sanchez → 200 redirect /tkp-implantes (no /gracias)", async () => {
+  it("POST válido sanchez → 200 redirect /gracias (no /tkp-implantes)", async () => {
     const persistLead = vi.fn().mockResolvedValue(undefined);
     const res = await handleLeadRequest(
       sanchezBody,
@@ -31,7 +31,7 @@ describe("sanchez gates: redirect + 500 PII-free", () => {
       { ip: "10.9.0.1" },
     );
     expect(res.status).toBe(200);
-    expect(res.json).toEqual({ ok: true, redirect: "/tkp-implantes?lead_ok=1" });
+    expect(res.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
     expect(persistLead).toHaveBeenCalledTimes(1);
   });
 
@@ -63,14 +63,15 @@ describe("sanchez gates: redirect + 500 PII-free", () => {
 });
 
 describe("sanchez gates: shouldFireLead + aislamiento CLINIC", () => {
-  it("dispara en /tkp-implantes solo tras ok backend y 1x", () => {
-    expect(shouldFireLead({ path: "/tkp-implantes", leadOk: true, alreadyFired: false })).toBe(true);
+  it("dispara en /gracias solo tras ok backend y 1x", () => {
+    expect(shouldFireLead({ path: "/gracias", leadOk: true, alreadyFired: false })).toBe(true);
     // Acceso directo sin lead → NO dispara
-    expect(shouldFireLead({ path: "/tkp-implantes", leadOk: false, alreadyFired: false })).toBe(false);
+    expect(shouldFireLead({ path: "/gracias", leadOk: false, alreadyFired: false })).toBe(false);
     // Re-visita → NO re-dispara
-    expect(shouldFireLead({ path: "/tkp-implantes", leadOk: true, alreadyFired: true })).toBe(false);
-    // Otras rutas nunca
-    expect(shouldFireLead({ path: "/jornada-infantil", leadOk: true, alreadyFired: false })).toBe(false);
+    expect(shouldFireLead({ path: "/gracias", leadOk: true, alreadyFired: true })).toBe(false);
+    // Otras rutas nunca (peques sin conversión; landings fuera)
+    expect(shouldFireLead({ path: "/gracias-vuelta-peques", leadOk: true, alreadyFired: false })).toBe(false);
+    expect(shouldFireLead({ path: "/vuelta-cole", leadOk: true, alreadyFired: false })).toBe(false);
   });
 
   it("goi intacto: /gracias sigue disparando tras ok", () => {

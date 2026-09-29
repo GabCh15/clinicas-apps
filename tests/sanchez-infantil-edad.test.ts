@@ -160,28 +160,31 @@ describe("sanchez-infantil-edad: form con flag fields.edad", () => {
     expect(form).toMatch(/name="consent" type="checkbox" required/);
   });
 
-  it("frontend valida el tramo, envía consent implícito y usa body.redirect (slug-aware con ?r=) con 6-o-menos", () => {
+  it("frontend valida el tramo, envía consent implícito y usa body.redirect (?r=) con 6-o-menos", () => {
     const form = read("src/components/FormLeadSanchez.astro");
     expect(form).toContain("invalid_edad");
     // Rama peques: redirect del backend tal cual (lleva ?r= con la
-    // identidad de fila); nada hardcodeado a /gracias-peques.
+    // identidad de fila); nada hardcodeado a rutas de peques.
     expect(form).toMatch(/hasEdad && edad === "6-o-menos"[\s\S]*?body\.redirect/);
+    expect(form).not.toContain('"/gracias-vuelta-peques');
     expect(form).not.toContain('"/gracias-peques"');
     expect(form).toMatch(/hasEdad/);
   });
 
-  it("jornada-infantil activa fields.edad en f68 y f12", () => {
-    const src = read("src/pages/jornada-infantil.astro");
-    expect(src).toMatch(/instanceId="f68"[\s\S]*?fields=\{\{\s*edad:\s*true\s*\}\}/);
-    expect(src).toMatch(/instanceId="f12"[\s\S]*?fields=\{\{\s*edad:\s*true\s*\}\}/);
+  it("vuelta-cole activa el radio de edad vía showEdadRadio (jornada-infantil borrada)", () => {
+    expect(existsSync(join(root, "src/pages/jornada-infantil.astro"))).toBe(false);
+    const vc = read("src/pages/vuelta-cole.astro");
+    expect(vc).toMatch(/showEdadRadio/);
   });
 });
 
-describe("sanchez-infantil-edad: /gracias-peques sin conversión", () => {
-  it("existe la página con copy cálido + botón WhatsApp de jornada", () => {
-    expect(existsSync(join(root, "src/pages/gracias-peques.astro"))).toBe(true);
-    const src = read("src/pages/gracias-peques.astro");
-    expect(src).toContain('data-testid="gracias-peques-card"');
+describe("sanchez-infantil-edad: /gracias-vuelta-peques sin conversión (port de gracias-peques)", () => {
+  it("existe la página única de peques con copy cálido + botón WhatsApp general", () => {
+    // Consolidación 2026-09-29: gracias-peques borrada, su contenido vive aquí.
+    expect(existsSync(join(root, "src/pages/gracias-peques.astro"))).toBe(false);
+    expect(existsSync(join(root, "src/pages/gracias-vuelta-peques.astro"))).toBe(true);
+    const src = read("src/pages/gracias-vuelta-peques.astro");
+    expect(src).toContain('data-testid="gracias-vuelta-peques-card"');
     expect(src).toMatch(/Cl.nica Dental S.nchez Arranz/);
     expect(src).toMatch(/Ups, a.n no es el momento/);
     expect(src).toMatch(/Esta campa.a es para ni.os mayores de 7 a.os/);
@@ -190,10 +193,11 @@ describe("sanchez-infantil-edad: /gracias-peques sin conversión", () => {
     expect(src).toMatch(/caries, una mancha, un golpe/);
     expect(src).toMatch(/o si t. tienes algo pendiente/);
     expect(src).toContain("wa.me/34683265008");
+    expect(src).toMatch(/947 200 375/);
   });
 
   it("mini-form cumple: date + POST a /api/peque-cumple con ?r= (legacy sin ?r=), sin conversión", () => {
-    const src = read("src/pages/gracias-peques.astro");
+    const src = read("src/pages/gracias-vuelta-peques.astro");
     expect(src).toMatch(/Fecha de nacimiento de tu hijo/);
     expect(src).toMatch(/type="date"/);
     expect(src).toContain('name="fecha_nacimiento"');
@@ -210,14 +214,14 @@ describe("sanchez-infantil-edad: /gracias-peques sin conversión", () => {
     expect(src).not.toMatch(/\?lead_ok/);
   });
 
-  it("ni shouldFireLead ni PixelManager incluyen /gracias-peques (Meta no aprende estos leads)", () => {
-    expect(shouldFireLead({ path: "/gracias-peques", leadOk: true, alreadyFired: false })).toBe(false);
-    expect(shouldFireLeadTransitions({ pathname: "/gracias-peques", leadOk: true, fired: false })).toBe(false);
-    expect(isLeadPath("/gracias-peques")).toBe(false);
+  it("ni shouldFireLead ni PixelManager incluyen peques (Meta no aprende estos leads)", () => {
+    expect(shouldFireLead({ path: "/gracias-vuelta-peques", leadOk: true, alreadyFired: false })).toBe(false);
+    expect(shouldFireLeadTransitions({ pathname: "/gracias-vuelta-peques", leadOk: true, fired: false })).toBe(false);
+    expect(isLeadPath("/gracias-vuelta-peques")).toBe(false);
     const pm = read("src/components/PixelManager.astro");
-    expect(pm).not.toContain("/gracias-peques");
-    // Resto de rutas de conversión intactas
-    expect(shouldFireLead({ path: "/tkp-jornada-infantil", leadOk: true, alreadyFired: false })).toBe(true);
-    expect(shouldFireLead({ path: "/tkp-implantes", leadOk: true, alreadyFired: false })).toBe(true);
+    // Solo el comentario histórico nombra la ruta; isLeadPath no la lista.
+    expect(pm).not.toMatch(/clean === "\/gracias-vuelta-peques"/);
+    // Resto de rutas de conversión intactas (consolidada en /gracias)
+    expect(shouldFireLead({ path: "/gracias", leadOk: true, alreadyFired: false })).toBe(true);
   });
 });

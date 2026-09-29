@@ -70,37 +70,39 @@ describe("PR3 vuelta-cole dedicada fiel (orden WP, kid-name sin horario)", () =>
   });
 });
 
-describe("PR3 tkp-jornada-infantil estatica + Lead con lead_ok", () => {
-  it("existe, H1 confirmacion WP, sin form", () => {
-    expect(existsSync(join(root, "src/pages/tkp-jornada-infantil.astro"))).toBe(true);
-    const src = read("src/pages/tkp-jornada-infantil.astro");
-    expect(src).toContain("Tu solicitud se ha enviado correctamente.");
+describe("PR3 gracias sanchez (ex-tkp-jornada-infantil + ex-tkp-implantes, consolidadas en /gracias)", () => {
+  it("las TKP borradas no existen; /gracias rama sanchez conserva el contenido", () => {
+    expect(existsSync(join(root, "src/pages/tkp-jornada-infantil.astro"))).toBe(false);
+    expect(existsSync(join(root, "src/pages/tkp-implantes.astro"))).toBe(false);
+    const src = read("src/pages/gracias.astro");
+    expect(src).toContain('data-testid="tkp-card"');
+    expect(src).toContain("Tu valoración aún no ha sido reservada");
     expect(src).not.toMatch(/<form|<FormLead/);
-    expect(src).toContain('data-testid="tkp-jornada-card"');
   });
 
-  it("WA exacto WP jornada + pixel via LandingLayout", () => {
-    const src = read("src/pages/tkp-jornada-infantil.astro");
-    expect(src).toContain("confirmar%20mi%20plaza%20para%20la%20jornada%20infantil");
+  it("WA exacto WP jornada + pixel via LandingLayout (rama sanchez de /gracias)", () => {
+    const src = read("src/pages/gracias.astro");
+    expect(src).toContain("wa.me/34683265008");
     expect(src).toContain("LandingLayout");
     expect(src).not.toMatch(/clinicasanchezarranz\.com\/wp-content/);
   });
 
-  it("PixelManager dispara Lead tambien en /tkp-jornada-infantil", () => {
+  it("PixelManager dispara Lead en /gracias (TKPs muertas, sin duplicados)", () => {
     const pm = read("src/components/PixelManager.astro");
-    expect(pm).toContain("/tkp-jornada-infantil");
-    expect(pm).toContain("/tkp-implantes");
     expect(pm).toContain("/gracias");
+    // Solo comentarios históricos pueden nombrar las rutas muertas; la
+    // lógica isLeadPath ya no las lista.
+    expect(pm).not.toMatch(/clean === "\/tkp-jornada-infantil"/);
+    expect(pm).not.toMatch(/clean === "\/tkp-implantes"/);
   });
 
-  it("shouldFireLead acepta /tkp-jornada-infantil solo tras ok y 1x; resto intacto", () => {
-    expect(shouldFireLead({ path: "/tkp-jornada-infantil", leadOk: true, alreadyFired: false })).toBe(true);
-    expect(shouldFireLead({ path: "/tkp-jornada-infantil", leadOk: false, alreadyFired: false })).toBe(false);
-    expect(shouldFireLead({ path: "/tkp-jornada-infantil", leadOk: true, alreadyFired: true })).toBe(false);
-    // goi + implantes intactos
+  it("shouldFireLead acepta /gracias solo tras ok y 1x; TKP muertas y resto intacto", () => {
     expect(shouldFireLead({ path: "/gracias", leadOk: true, alreadyFired: false })).toBe(true);
-    expect(shouldFireLead({ path: "/tkp-implantes", leadOk: true, alreadyFired: false })).toBe(true);
-    expect(shouldFireLead({ path: "/jornada-infantil", leadOk: true, alreadyFired: false })).toBe(false);
+    expect(shouldFireLead({ path: "/gracias", leadOk: false, alreadyFired: false })).toBe(false);
+    expect(shouldFireLead({ path: "/gracias", leadOk: true, alreadyFired: true })).toBe(false);
+    // TKP muertas: ya no disparan
+    expect(shouldFireLead({ path: "/tkp-jornada-infantil", leadOk: true, alreadyFired: false })).toBe(false);
+    expect(shouldFireLead({ path: "/tkp-implantes", leadOk: true, alreadyFired: false })).toBe(false);
     expect(shouldFireLead({ path: "/vuelta-cole", leadOk: true, alreadyFired: false })).toBe(false);
   });
 });
@@ -142,12 +144,12 @@ describe("PR3 verify lote: tabs con slugs WP completos + assets + aislamiento", 
     expect(isSlugAllowed("goi", "lp-a1-no-esperes-a-que-empeore")).toBe(false);
     expect(isSlugAllowed("goi", "vuelta-cole")).toBe(false);
     expect(isSlugAllowed("sanchez-arranz", "vuelta-cole")).toBe(true);
-    expect(isSlugAllowed("sanchez-arranz", "tkp-jornada-infantil")).toBe(true);
   });
 
-  it("los 7 submits del lote redirigen a /tkp-implantes (form base unificado)", () => {
+  it("los 7 submits del lote redirigen a /gracias (form base unificado, ex-TKP)", () => {
     const form = read("src/components/FormLeadSanchez.astro");
-    expect(form).toMatch(/\/tkp-implantes/);
+    expect(form).toMatch(/\/gracias\?lead_ok=1/);
+    expect(form).not.toMatch(/\/tkp-implantes/);
     const vuelta = read("src/pages/vuelta-cole.astro");
     expect(vuelta).toContain("FormLeadSanchez");
   });

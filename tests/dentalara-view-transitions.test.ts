@@ -39,8 +39,9 @@ describe("isLeadPath (puras, sin mocks)", () => {
 
   it("rutas legacy siguen siendo Lead (triangulación)", () => {
     expect(isLeadPath("/gracias")).toBe(true);
-    expect(isLeadPath("/tkp-implantes")).toBe(true);
-    expect(isLeadPath("/tkp-jornada-infantil")).toBe(true);
+    // Consolidación 2026-09-29: las TKP murieron (viven en /gracias).
+    expect(isLeadPath("/tkp-implantes")).toBe(false);
+    expect(isLeadPath("/tkp-jornada-infantil")).toBe(false);
   });
 
   it("rutas no-gracias no son Lead (con y sin query)", () => {

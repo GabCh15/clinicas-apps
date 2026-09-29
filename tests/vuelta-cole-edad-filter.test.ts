@@ -84,7 +84,7 @@ describe("vuelta-cole-edad-filter: redirect por edad", () => {
     expect(a.persistLead).toHaveBeenCalledTimes(1);
   });
 
-  it("6-o-menos con otro slug (jornada) → /gracias-peques (el adapter real persiste en el tab temprano)", async () => {
+  it("6-o-menos con otro slug (jornada) → /gracias-vuelta-peques (el adapter real persiste en el tab temprano)", async () => {
     const a = adapter();
     const jornada = await handleLeadRequest(
       {
@@ -102,17 +102,17 @@ describe("vuelta-cole-edad-filter: redirect por edad", () => {
       a,
     );
     expect(jornada.status).toBe(200);
-    expect(jornada.json).toEqual({ ok: true, redirect: "/gracias-peques" });
+    expect(jornada.json).toEqual({ ok: true, redirect: "/gracias-vuelta-peques" });
     expect(a.persistLead).toHaveBeenCalledTimes(1);
   });
 
-  it("7-o-mas → /tkp-implantes (flujo normal)", async () => {
+  it("7-o-mas → /gracias (flujo normal)", async () => {
     const res = await handleLeadRequest({ ...baseVueltaCole, edad: "7-o-mas" }, {}, adapter());
     expect(res.status).toBe(200);
-    expect(res.json).toEqual({ ok: true, redirect: "/tkp-implantes?lead_ok=1" });
+    expect(res.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
   });
 
-  it("sanchez sin edad (otro slug) → /tkp-implantes; dentalara y default intactos", async () => {
+  it("sanchez sin edad (otro slug) → /gracias; dentalara y default intactos", async () => {
     const sanchez = await handleLeadRequest(
       {
         clinic: "sanchez-arranz",
@@ -125,7 +125,7 @@ describe("vuelta-cole-edad-filter: redirect por edad", () => {
       {},
       adapter(),
     );
-    expect(sanchez.json).toEqual({ ok: true, redirect: "/tkp-implantes?lead_ok=1" });
+    expect(sanchez.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
 
     const dentalara = await handleLeadRequest(
       {
@@ -181,7 +181,7 @@ describe("vuelta-cole-edad-filter: redirect por edad", () => {
     expect(a.persistLead).not.toHaveBeenCalled();
   });
 
-  it("spam con 6-o-menos y otro slug redirige a /gracias-peques sin persistir", async () => {
+  it("spam con 6-o-menos y otro slug redirige a /gracias-vuelta-peques sin persistir", async () => {
     const a = adapter();
     const res = await handleLeadRequest(
       { ...baseVueltaCole, slug: "jornada-infantil", edad: "6-o-menos", hp: "bot" },
@@ -189,7 +189,7 @@ describe("vuelta-cole-edad-filter: redirect por edad", () => {
       a,
     );
     expect(res.status).toBe(200);
-    expect(res.json).toEqual({ ok: true, redirect: "/gracias-peques" });
+    expect(res.json).toEqual({ ok: true, redirect: "/gracias-vuelta-peques" });
     expect(a.persistLead).not.toHaveBeenCalled();
   });
 });
@@ -254,36 +254,36 @@ describe("vuelta-cole-edad-filter: form con props opt-in", () => {
       expect(vc).toMatch(new RegExp(`instanceId="${id}"[\\s\\S]*?consentMode="notice"`));
       expect(vc).toMatch(new RegExp(`instanceId="${id}"[\\s\\S]*?hijo: false`));
     }
-    expect(read("src/pages/jornada-infantil.astro")).not.toContain("showEdadRadio");
-    expect(read("src/pages/jornada-infantil.astro")).not.toContain("consentMode");
     expect(read("src/pages/implantes.astro")).not.toContain("showEdadRadio");
   });
 });
 
-describe("vuelta-cole-edad-filter: /gracias-vuelta-peques propia sin form ni conversión", () => {
-  it("página con prerender=false, LandingLayout, bleed, WhatsApp y NAP", () => {
+describe("vuelta-cole-edad-filter: /gracias-vuelta-peques única de peques (con mini-form, sin conversión)", () => {
+  it("página con prerender=false, LandingLayout, bleed, WhatsApp general y NAP Burgos", () => {
     const src = read("src/pages/gracias-vuelta-peques.astro");
     expect(src).toContain("prerender = false");
     expect(src).toContain("LandingLayout");
     expect(src).toContain("bleed");
     expect(src).toContain('data-testid="gracias-vuelta-peques-card"');
-    expect(src).toContain(
-      "https://api.whatsapp.com/send?phone=34683265008&text=Hola%2C%20mi%20peque%20tiene%206%20a%C3%B1os%20o%20menos%20y%20me%20preocupa%20algo%20que%20vi%20en%20sus%20dientes",
-    );
+    // Consolidación 2026-09-29: WA de consulta dental general (port de peques).
+    expect(src).toContain("wa.me/34683265008");
+    expect(src).toContain("tengo%20una%20consulta%20dental");
     expect(src).toMatch(/WhatsApp/);
-    expect(src).toMatch(/Gracias por tu inter.s/);
-    expect(src).toMatch(/6 a.os o menos/);
-    expect(src).toMatch(/a.n no es momento de tratarlo/);
-    expect(src).toMatch(/Si ves algo que te preocupa/);
-    expect(src).toContain("Clínica Dental Sánchez Arranz · Calle del Progreso 10 · Burgos");
-    expect(src).not.toMatch(/<form/i);
+    expect(src).toMatch(/Ups, a.n no es el momento/);
+    expect(src).toMatch(/ni.os mayores de 7 a.os/);
+    expect(src).toMatch(/Solo una excepci.n/);
+    expect(src).toContain("Clínica Dental Sánchez Arranz · C/ Progreso, 10 – Burgos 09002");
+    expect(src).toMatch(/947 200 375/);
+    expect(src).toMatch(/<form/i);
   });
 
-  it("gracias-peques sigue intacta para jornada (no menciona vuelta-cole)", () => {
-    const src = read("src/pages/gracias-peques.astro");
-    expect(src).toContain('data-testid="gracias-peques-card"');
-    expect(src).not.toContain("gracias-vuelta-peques");
-    expect(src).not.toMatch(/Calle del Progreso 10/);
+  it("/gracias-vuelta-peques porta el contenido de la antigua gracias-peques (jornada borrada)", () => {
+    const src = read("src/pages/gracias-vuelta-peques.astro");
+    expect(src).toContain('data-testid="gracias-vuelta-peques-card"');
+    expect(src).toMatch(/Ups, a.n no es el momento/);
+    expect(src).toMatch(/Fecha de nacimiento de tu hijo/);
+    expect(src).toMatch(/Solo una excepci.n/);
+    expect(src).toMatch(/947 200 375/);
   });
 });
 
@@ -376,17 +376,16 @@ describe("vuelta-cole relaxed: solo teléfono + edad obligatorios", () => {
     for (const id of ["f68", "f12", "f13"]) {
       expect(vc).toMatch(new RegExp(`instanceId="${id}"[\\s\\S]*?relaxedRequired`));
     }
-    expect(read("src/pages/jornada-infantil.astro")).not.toContain("relaxedRequired");
   });
 });
 
-describe("vuelta-cole-edad-filter: /gracias-peques con mini-form cumple (POST + legacy sin conversión)", () => {
+describe("vuelta-cole-edad-filter: /gracias-vuelta-peques con mini-form cumple (POST + legacy sin conversión)", () => {
   it("página con prerender=false, LandingLayout, bleed, WhatsApp y NAP", () => {
-    const src = read("src/pages/gracias-peques.astro");
+    const src = read("src/pages/gracias-vuelta-peques.astro");
     expect(src).toContain("prerender = false");
     expect(src).toContain("LandingLayout");
     expect(src).toContain("bleed");
-    expect(src).toContain('data-testid="gracias-peques-card"');
+    expect(src).toContain('data-testid="gracias-vuelta-peques-card"');
     expect(src).toMatch(/34683265008/);
     expect(src).toMatch(/WhatsApp/);
     expect(src).toMatch(/S.nchez Arranz/);

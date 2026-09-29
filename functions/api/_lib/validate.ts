@@ -133,7 +133,7 @@ export function validateLead(input: LeadInput): ValidateResult {
     return { ok: false, error: "invalid_edad" };
   }
   // Vuelta-cole (sanchez-arranz) exige el tramo de edad: sin él no se puede
-  // filtrar (6 o menos → /gracias-peques). 7 exactos van al flujo normal
+  // filtrar (6 o menos → /gracias-vuelta-peques). 7 exactos van al flujo normal
   // ("7-o-mas"). Resto de slugs/clínicas intactos (edad opcional).
   if (input.clinic === "sanchez-arranz" && slug === "vuelta-cole" && !edad) {
     return { ok: false, error: "invalid_edad" };

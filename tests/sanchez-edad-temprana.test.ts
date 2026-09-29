@@ -204,7 +204,7 @@ describe("edad temprana: persistLead ≤6 vuelta-cole igual", () => {
 });
 
 describe("edad temprana: redirect de peques con ?r=", () => {
-  it("jornada ≤6 con rango → /gracias-peques?r=<range-urlencoded>", async () => {
+  it("cualquier slug ≤6 con rango → /gracias-vuelta-peques?r=<range-urlencoded>", async () => {
     clearRateLimit();
     const range = "LEADS_EDAD_TEMPRANA!A7:L7";
     const res = await handleLeadRequest(
@@ -224,7 +224,7 @@ describe("edad temprana: redirect de peques con ?r=", () => {
       { ip: "10.9.0.1" },
     );
     expect(res.status).toBe(200);
-    expect(res.json).toEqual({ ok: true, redirect: `/gracias-peques?r=${encodeURIComponent(range)}` });
+    expect(res.json).toEqual({ ok: true, redirect: `/gracias-vuelta-peques?r=${encodeURIComponent(range)}` });
   });
 
   it("vuelta-cole ≤6 con rango → /gracias-vuelta-peques?r=<range-urlencoded>", async () => {
@@ -266,7 +266,7 @@ describe("edad temprana: redirect de peques con ?r=", () => {
       { ip: "10.9.0.3" },
     );
     expect(res.status).toBe(200);
-    expect(res.json).toEqual({ ok: true, redirect: "/gracias-peques" });
+    expect(res.json).toEqual({ ok: true, redirect: "/gracias-vuelta-peques" });
   });
 
   it("7-o-mas intacto: sin ?r= aunque el adapter devuelva rango", async () => {
@@ -285,7 +285,7 @@ describe("edad temprana: redirect de peques con ?r=", () => {
       { persistLead: vi.fn().mockResolvedValue({ range: "LEADS_EDAD_TEMPRANA!A7:L7" }) },
       { ip: "10.9.0.4" },
     );
-    expect(res.json).toEqual({ ok: true, redirect: "/tkp-implantes?lead_ok=1" });
+    expect(res.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
   });
 });
 

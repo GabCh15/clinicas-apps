@@ -226,7 +226,8 @@ describe("PR2 form por familia: campos agosto + redirect TKP", () => {
       expect(form).toContain(needle);
     }
     // redirect unificado intacto + mapeo backend intacto
-    expect(form).toMatch(/\/tkp-implantes/);
+    expect(form).toMatch(/\/gracias\?lead_ok=1/);
+    expect(form).not.toMatch(/\/tkp-implantes/);
     expect(form).toMatch(/name="nombre"/);
     expect(form).toMatch(/name="telefono"/);
     expect(form).toMatch(/name="email"/);
@@ -303,13 +304,13 @@ describe("PR2 forms repetidos: conteo de instancias por slug (fiel CF7 WP)", () 
     expect(layout.indexOf("impl-${variant}-o4")).toBeLessThan(layout.indexOf('s.kind === "doctor"'));
   });
 
-  it("vuelta-cole: 3 instancias (fiel CF7 f68 x3) y jornada: 2 (f68+f12)", () => {
+  it("vuelta-cole: 3 instancias (fiel CF7 f68 x3); jornada-infantil borrada", () => {
     const vuelta = read("src/pages/vuelta-cole.astro");
     expect(vuelta.match(/<FormLeadSanchez/g)?.length).toBe(3);
     expect(vuelta).toContain('instanceId="f68"');
     expect(vuelta).toContain('instanceId="f12"');
     expect(vuelta).toContain('instanceId="f13"');
-    const jornada = read("src/pages/jornada-infantil.astro");
-    expect(jornada.match(/<FormLeadSanchez/g)?.length).toBe(2);
+    // Consolidación 2026-09-29: jornada-infantil borrada (la entrada es vuelta-cole).
+    expect(existsSync(join(root, "src/pages/jornada-infantil.astro"))).toBe(false);
   });
 });

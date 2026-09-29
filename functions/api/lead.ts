@@ -23,19 +23,19 @@ export function clearRateLimit(): void {
 
 function redirectFor(clinic: string, edad?: string, slug?: string): string {
   // CONVENCIÓN lead_ok (todas las clínicas): todo redirect hacia una ruta de
-  // conversión (/gracias, /tkp-implantes, /tkp-jornada-infantil,
-  // /gracias-reclutamiento) DEBE llevar `?lead_ok=1`. Esa query es la única
-  // señal que PixelManager usa para disparar el evento; una ruta de
-  // conversión directa sin query NO dispara a propósito (anti re-disparo en
-  // recargas / visitas directas). sessionStorage queda SOLO para `lead_fired`.
+  // conversión (/gracias, /gracias-reclutamiento) DEBE llevar `?lead_ok=1`.
+  // Esa query es la única señal que PixelManager usa para disparar el evento;
+  // una ruta de conversión directa sin query NO dispara a propósito (anti
+  // re-disparo en recargas / visitas directas). sessionStorage queda SOLO
+  // para `lead_fired`.
   // Kids age filter: 6 or less → alternate thanks page WITHOUT conversion
   // event (Meta does not learn from these leads); 7+ → normal flow.
-  // vuelta-cole gets its own page; everything else (jornada) keeps the
-  // shared one. Dentalara and default intact.
+  // Consolidación 2026-09-29: sanchez 7+ → /gracias; sanchez ≤6 (cualquier
+  // slug) → /gracias-vuelta-peques. Dentalara and default intact.
   if (clinic === "sanchez-arranz" && edad === "6-o-menos") {
-    return slug === "vuelta-cole" ? "/gracias-vuelta-peques" : "/gracias-peques";
+    return "/gracias-vuelta-peques";
   }
-  if (clinic === "sanchez-arranz") return "/tkp-implantes?lead_ok=1";
+  if (clinic === "sanchez-arranz") return "/gracias?lead_ok=1";
   if (clinic === "dentalara") return "/gracias-reclutamiento?lead_ok=1";
   return "/gracias?lead_ok=1";
 }
@@ -97,7 +97,7 @@ export async function handleLeadRequest(
   const isPeques =
     body.clinic === "sanchez-arranz" &&
     body.edad === "6-o-menos" &&
-    (redirect === "/gracias-peques" || redirect === "/gracias-vuelta-peques");
+    redirect === "/gracias-vuelta-peques";
   if (isPeques && persistedRange) {
     return { status: 200, json: { ok: true, redirect: `${redirect}?r=${encodeURIComponent(persistedRange)}` } };
   }

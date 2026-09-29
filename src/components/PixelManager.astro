@@ -28,11 +28,13 @@ const { pixelId } = Astro.props;
       if (clean.length > 1 && clean.charAt(clean.length - 1) === "/") {
         clean = clean.slice(0, -1);
       }
+      // Rutas de conversión (consolidación 2026-09-29): /gracias (todas las
+      // clínicas) + /gracias-reclutamiento. Las TKP /tkp-implantes y
+      // /tkp-jornada-infantil murieron (ahora viven en /gracias); las páginas
+      // de peques (/gracias-vuelta-peques) nunca convierten a propósito.
       return (
         clean === "/gracias" ||
-        clean === "/gracias-reclutamiento" ||
-        clean === "/tkp-implantes" ||
-        clean === "/tkp-jornada-infantil"
+        clean === "/gracias-reclutamiento"
       );
     }
     function isRecruitmentPath(path) {

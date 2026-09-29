@@ -150,11 +150,12 @@ export function shouldFireLead(args: {
   leadOk: boolean;
   alreadyFired: boolean;
 }): boolean {
-  // NOTA producto (sanchez-infantil-edad): /gracias-peques NO está en la
-  // lista a propósito — los leads ≤6 se guardan pero no disparan el evento
-  // de conversión para que Meta aprenda a no traerlos.
+  // NOTA producto (sanchez-infantil-edad, consolidación 2026-09-29):
+  // /gracias-vuelta-peques NO está en la lista a propósito — los leads ≤6
+  // se guardan pero no disparan el evento de conversión para que Meta
+  // aprenda a no traerlos. La única ruta de conversión es /gracias.
   return (
-    (args.path === "/gracias" || args.path === "/tkp-implantes" || args.path === "/tkp-jornada-infantil") &&
+    args.path === "/gracias" &&
     args.leadOk &&
     !args.alreadyFired
   );

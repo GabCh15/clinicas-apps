@@ -4,11 +4,12 @@
  * especificación para que los tests de contrato la fijen.
  */
 
+// Consolidación 2026-09-29: solo /gracias (+ reclutamiento). Las TKP
+// /tkp-implantes y /tkp-jornada-infantil murieron (viven en /gracias);
+// /gracias-peques murió (vive en /gracias-vuelta-peques, sin conversión).
 const LEAD_PATHS = new Set([
   "/gracias",
   "/gracias-reclutamiento",
-  "/tkp-implantes",
-  "/tkp-jornada-infantil",
 ]);
 
 export function normalizePathname(pathname: string): string {
