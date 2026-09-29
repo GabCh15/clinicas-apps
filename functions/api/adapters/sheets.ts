@@ -160,26 +160,52 @@ export interface AppendArgs {
   row: string[];
 }
 
+/** Número de columna 1-based → letras ("A".."Z","AA"..). Idéntico al cálculo anterior para n≤26. */
+function toColLetters(n: number): string {
+  let out = "";
+  let x = n;
+  while (x > 0) {
+    const m = (x - 1) % 26;
+    out = String.fromCharCode(65 + m) + out;
+    x = Math.floor((x - 1) / 26);
+  }
+  return out;
+}
+
 /** GET header range → PUT header when empty → POST append row (USER_ENTERED).
  * Retorna el updatedRange del append ("TAB!A5:J5") o null si Google no lo
- * devuelve (el llamador puede resolver la fila por ID como fallback). */
+ * devuelve (el llamador puede resolver la fila por ID como fallback).
+ *
+ * Alineación por NOMBRE contra el header vivo del tab: la fila se emite
+ * del ancho del header vivo colocando cada valor bajo su nombre exacto
+ * (comparación sensible a tildes/mayúsculas, sin normalizar). Columnas
+ * vivas desconocidas → "". Columnas esperadas ausentes en el vivo → su
+ * valor se appendea al final de la fila y el header vivo se extiende con
+ * el nombre faltante (un PUT) para que la próxima vez alinee. Tab vacío →
+ * PUT del header esperado + append posicional (comportamiento original). */
 export async function ensureHeaderAndAppend(args: AppendArgs): Promise<string | null> {
   const { fetchFn, accessToken, sheetId, tab, header, row } = args;
   const auth = { Authorization: `Bearer ${accessToken}` };
   const base = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values`;
-  const lastCol = String.fromCharCode(64 + header.length); // A=1 → header.length cols
-  const headerRange = encodeURIComponent(`${tab}!A1:${lastCol}1`);
+  const expectedRange = encodeURIComponent(`${tab}!A1:${toColLetters(header.length)}1`);
+  // Fila 1 completa (no solo el ancho esperado): el vivo puede traer
+  // columnas manuales intermedias o extra más allá de lo esperado.
+  const liveRange = encodeURIComponent(`${tab}!1:1`);
 
-  const getRes = await fetchFn(`${base}/${headerRange}`, { headers: auth });
+  const getRes = await fetchFn(`${base}/${liveRange}`, { headers: auth });
   if (!getRes.ok) throw new Error(`sheets_append_failed:${await googleErrorSuffix(getRes)}`);
   const current = (await getRes.json()) as { values?: unknown };
+  const liveRow = Array.isArray(current.values) && Array.isArray((current.values as unknown[])[0])
+    ? ((current.values as unknown[][])[0] as unknown[])
+    : [];
+  const liveHeader = liveRow.map((v) => String(v ?? ""));
   const needsHeader =
     !Array.isArray(current.values) ||
     current.values.length === 0 ||
-    (Array.isArray(current.values[0]) && (current.values[0] as unknown[]).length === 0);
+    liveHeader.length === 0;
 
   if (needsHeader) {
-    const putRes = await fetchFn(`${base}/${headerRange}?valueInputOption=USER_ENTERED`, {
+    const putRes = await fetchFn(`${base}/${expectedRange}?valueInputOption=USER_ENTERED`, {
       method: "PUT",
       headers: { ...auth, "Content-Type": "application/json" },
       body: JSON.stringify({ values: [header] }),
@@ -187,12 +213,31 @@ export async function ensureHeaderAndAppend(args: AppendArgs): Promise<string | 
     if (!putRes.ok) throw new Error(`sheets_append_failed:${await googleErrorSuffix(putRes)}`);
   }
 
+  // Mapa nombre→valor desde el par (headerEsperado[i], row[i]); exacto, sin normalizar.
+  let outRow: string[] = [...row];
+  if (!needsHeader) {
+    const byName = new Map(header.map((name, i) => [name, String(row[i] ?? "")]));
+    outRow = liveHeader.map((col) => (byName.has(col) ? byName.get(col)! : ""));
+    const missing = header.filter((name) => !liveHeader.includes(name));
+    if (missing.length > 0) {
+      const extended = [...liveHeader, ...missing];
+      const putRange = encodeURIComponent(`${tab}!A1:${toColLetters(extended.length)}1`);
+      const putRes = await fetchFn(`${base}/${putRange}?valueInputOption=USER_ENTERED`, {
+        method: "PUT",
+        headers: { ...auth, "Content-Type": "application/json" },
+        body: JSON.stringify({ values: [extended] }),
+      });
+      if (!putRes.ok) throw new Error(`sheets_append_failed:${await googleErrorSuffix(putRes)}`);
+      outRow = [...outRow, ...missing.map((name) => byName.get(name)!)];
+    }
+  }
+
   const appendRes = await fetchFn(
     `${base}/${encodeURIComponent(tab)}:append?valueInputOption=USER_ENTERED`,
     {
       method: "POST",
       headers: { ...auth, "Content-Type": "application/json" },
-      body: JSON.stringify({ values: [row] }),
+      body: JSON.stringify({ values: [outRow] }),
     },
   );
   if (!appendRes.ok) throw new Error(`sheets_append_failed:${await googleErrorSuffix(appendRes)}`);
