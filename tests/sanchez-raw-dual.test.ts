@@ -3,8 +3,11 @@ import {
   SANCHEZ_IMPLANTES_HEADER,
   SANCHEZ_RAW_HEADER,
   SANCHEZ_RAW_TAB,
+  SANCHEZ_SHEET_HEADER,
   SANCHEZ_TAB_IMPLANTES,
   SANCHEZ_TAB_INFANTIL,
+  SANCHEZ_TAB_VUELTA_COLE,
+  SANCHEZ_VUELTA_COLE_HEADER,
   clearSanchezMock,
   getSanchezMock,
   leadRowToImplantesValues,
@@ -69,8 +72,23 @@ function mockFetch(opts: { failAppendIndex?: number } = {}) {
       return Response.json({ access_token: "tok-test", expires_in: 3600 });
     }
     if (url.includes("/values/") && (init?.method ?? "GET") === "GET") {
-      // Header ya existe (1 fila, sin datos): no forzar PUT.
-      return Response.json({ values: [["FECHA ENTRADA"]] });
+      // Header ya existe e idéntico al esperado por tab (sin PUT): el
+      // mapeo por nombre cae en el path posicional intacto. Fixture
+      // realista por tab — un header vivo de 1 columna dispararía la
+      // extensión por nombre (comportamiento nuevo, no este caso).
+      const range = decodeURIComponent(url.split("/values/")[1] ?? "");
+      const tab = range.split("!")[0];
+      const live =
+        tab === SANCHEZ_TAB_IMPLANTES
+          ? SANCHEZ_IMPLANTES_HEADER
+          : tab === SANCHEZ_TAB_INFANTIL
+            ? SANCHEZ_SHEET_HEADER
+            : tab === SANCHEZ_TAB_VUELTA_COLE
+              ? SANCHEZ_VUELTA_COLE_HEADER
+              : tab === SANCHEZ_RAW_TAB
+                ? SANCHEZ_RAW_HEADER
+                : SANCHEZ_SHEET_HEADER; // CUSTOM_TAB override: valores en orden jornada
+      return Response.json({ values: [live] });
     }
     if ((init?.method ?? "GET") === "PUT") return Response.json({});
     if (url.includes(":append")) {
