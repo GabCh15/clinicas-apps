@@ -7,8 +7,8 @@ import {
 } from "./adapters/sanchez-arranz";
 import {
   createServiceAccountJwt,
-  findRowIndexById,
   requestAccessToken,
+  resolveCumpleTarget,
   resolveSheetsFetch,
   updateRangeValues,
 } from "./adapters/sheets";
@@ -19,8 +19,8 @@ export interface PequeCumpleResponse {
 }
 
 /**
- * Identidad de fila del tab temprano: UUID pelado (col A, ?id= del
- * redirect de peques). Formato estricto del generador (newEdadTempranaId);
+ * Identidad de fila del tab temprano: UUID pelado (?id= del redirect de
+ * peques). Formato estricto del generador (newEdadTempranaId); cualquier
  * cualquier otra cosa → null (400 invalid_id). La identidad por rango
  * (?r=) se eliminó el 2026-09-29: las poquísimas filas viejas sin ID no
  * son actualizables y sus links degradan al modo legacy (localStorage,
@@ -98,23 +98,25 @@ export async function handlePequeCumpleRequest(
     const fetchFn = resolveSheetsFetch();
     const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);
     const accessToken = await requestAccessToken(fetchFn, jwt);
-    // Fila 1 = header (findRowIndexById la salta): ID exacto en col A.
-    const sheetRow = await findRowIndexById({
+    // Columnas resueltas POR NOMBRE desde la fila 1 del tab (ID y
+    // FECHA NACIMIENTO exactos): reordenar/mover/agregar columnas no rompe.
+    // Header sin alguna → sheets_header_mismatch (502); ID ausente → null.
+    const target = await resolveCumpleTarget({
       fetchFn,
       accessToken,
       sheetId,
       tab: SANCHEZ_TAB_EDAD_TEMPRANA,
       leadId,
     });
-    if (sheetRow === null) {
+    if (target === null) {
       return { status: 400, json: { ok: false, error: "invalid_id" } };
     }
-    // Columna H = FECHA NACIMIENTO (ID primera): se actualiza SOLO esa celda.
+    // Se actualiza SOLO la celda de FECHA NACIMIENTO de esa fila.
     await updateRangeValues({
       fetchFn,
       accessToken,
       sheetId,
-      range: `${SANCHEZ_TAB_EDAD_TEMPRANA}!H${sheetRow}`,
+      range: `${SANCHEZ_TAB_EDAD_TEMPRANA}!${target.colLetter}${target.sheetRow}`,
       values: [[fecha]],
     });
   } catch (err) {

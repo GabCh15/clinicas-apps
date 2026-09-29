@@ -365,7 +365,12 @@ describe("peque-cumple: endpoint", () => {
       }
       if ((init?.method ?? "GET") === "GET") {
         gets.push(decodeURIComponent(url));
-        // Col A: header + fila 2 con el ID buscado.
+        const decoded = decodeURIComponent(url);
+        // Fila 1 = header vivo (columnas por nombre); columna ID resuelta:
+        // header + fila 2 con el ID buscado.
+        if (decoded.includes("LEADS_EDAD_TEMPRANA!1:1")) {
+          return Response.json({ values: [SANCHEZ_EDAD_TEMPRANA_HEADER] });
+        }
         return Response.json({ values: [["ID"], [ID_OK]] });
       }
       if ((init?.method ?? "GET") === "PUT") {
@@ -379,7 +384,8 @@ describe("peque-cumple: endpoint", () => {
       { SHEET_ID_SANCHEZ_ARRANZ: "sheet-1", GOOGLE_SA_JSON: sa },
     );
     expect(res).toEqual({ status: 200, json: { ok: true } });
-    // Búsqueda por ID exacto en col A (fila 1 = header, no tocar).
+    // Búsqueda por ID exacto en la columna resuelta por nombre
+    // (fila 1 = header, no tocar).
     expect(gets.some((u) => u.includes("LEADS_EDAD_TEMPRANA!A:A"))).toBe(true);
     expect(puts).toHaveLength(1);
     expect(decodeURIComponent(puts[0].url)).toContain("LEADS_EDAD_TEMPRANA!H2");
@@ -455,6 +461,92 @@ describe("peque-cumple: endpoint", () => {
     expect(res.json).toEqual({ ok: false, error: "invalid_id" });
   });
 
+  it("header reordenado (ID en C, FECHA NACIMIENTO en B) → 200 y PUT a la celda por nombre", async () => {
+    const sa = await makeSaJson();
+    const puts: Array<{ url: string; body: unknown }> = [];
+    const gets: string[] = [];
+    const reordered = ["NOMBRE", "FECHA NACIMIENTO", "ID", "MÓVIL", "EMAIL"];
+    setSanchezFetch(async (url: string, init?: RequestInit) => {
+      if (url === "https://oauth2.googleapis.com/token") {
+        return Response.json({ access_token: "tok-test", expires_in: 3600 });
+      }
+      if ((init?.method ?? "GET") === "GET") {
+        const decoded = decodeURIComponent(url);
+        gets.push(decoded);
+        if (decoded.includes("LEADS_EDAD_TEMPRANA!1:1")) {
+          return Response.json({ values: [reordered] });
+        }
+        // Columna ID resuelta (C): header + fila 2 con el ID buscado.
+        return Response.json({ values: [["ID"], [ID_OK]] });
+      }
+      if ((init?.method ?? "GET") === "PUT") {
+        puts.push({ url, body: JSON.parse(String(init?.body)) });
+        return Response.json({});
+      }
+      return Response.json({});
+    });
+    const res = await handlePequeCumpleRequest(
+      { id: ID_OK, fecha_nacimiento: hace3anos },
+      { SHEET_ID_SANCHEZ_ARRANZ: "sheet-1", GOOGLE_SA_JSON: sa },
+    );
+    expect(res).toEqual({ status: 200, json: { ok: true } });
+    // ID resuelto en C (no en A) y FECHA NACIMIENTO en B (no en H).
+    expect(gets.some((u) => u.includes("LEADS_EDAD_TEMPRANA!C:C"))).toBe(true);
+    expect(puts).toHaveLength(1);
+    expect(decodeURIComponent(puts[0].url)).toContain("LEADS_EDAD_TEMPRANA!B2");
+    expect(puts[0].body).toEqual({ values: [[hace3anos]] });
+  });
+
+  it("header sin FECHA NACIMIENTO → 502 sheets_header_mismatch (sin PUT)", async () => {
+    const sa = await makeSaJson();
+    let puts = 0;
+    setSanchezFetch(async (url: string, init?: RequestInit) => {
+      if (url === "https://oauth2.googleapis.com/token") {
+        return Response.json({ access_token: "tok-test", expires_in: 3600 });
+      }
+      if ((init?.method ?? "GET") === "GET") {
+        return Response.json({ values: [["ID", "NOMBRE", "MÓVIL"]] });
+      }
+      if ((init?.method ?? "GET") === "PUT") {
+        puts++;
+        return Response.json({});
+      }
+      return Response.json({});
+    });
+    const res = await handlePequeCumpleRequest(
+      { id: ID_OK, fecha_nacimiento: hace3anos },
+      { SHEET_ID_SANCHEZ_ARRANZ: "sheet-1", GOOGLE_SA_JSON: sa },
+    );
+    expect(res.status).toBe(502);
+    expect(res.json).toEqual({ ok: false, error: "sheets_header_mismatch:missing FECHA NACIMIENTO" });
+    expect(puts).toBe(0);
+  });
+
+  it("header sin ID → 502 sheets_header_mismatch (sin PUT)", async () => {
+    const sa = await makeSaJson();
+    let puts = 0;
+    setSanchezFetch(async (url: string, init?: RequestInit) => {
+      if (url === "https://oauth2.googleapis.com/token") {
+        return Response.json({ access_token: "tok-test", expires_in: 3600 });
+      }
+      if ((init?.method ?? "GET") === "GET") {
+        return Response.json({ values: [["NOMBRE", "FECHA NACIMIENTO", "MÓVIL"]] });
+      }
+      if ((init?.method ?? "GET") === "PUT") {
+        puts++;
+        return Response.json({});
+      }
+      return Response.json({});
+    });
+    const res = await handlePequeCumpleRequest(
+      { id: ID_OK, fecha_nacimiento: hace3anos },
+      { SHEET_ID_SANCHEZ_ARRANZ: "sheet-1", GOOGLE_SA_JSON: sa },
+    );
+    expect(res.status).toBe(502);
+    expect(res.json).toEqual({ ok: false, error: "sheets_header_mismatch:missing ID" });
+    expect(puts).toBe(0);
+  });
+
   it("400 ID bien formado pero ausente en el Sheet real → invalid_id", async () => {
     const sa = await makeSaJson();
     setSanchezFetch(async (url: string, init?: RequestInit) => {
@@ -462,7 +554,11 @@ describe("peque-cumple: endpoint", () => {
         return Response.json({ access_token: "tok-test", expires_in: 3600 });
       }
       if ((init?.method ?? "GET") === "GET") {
-        // Col A sin el ID buscado.
+        const decoded = decodeURIComponent(url);
+        if (decoded.includes("LEADS_EDAD_TEMPRANA!1:1")) {
+          return Response.json({ values: [SANCHEZ_EDAD_TEMPRANA_HEADER] });
+        }
+        // Columna ID resuelta sin el ID buscado.
         return Response.json({ values: [["ID"], [ID_OK]] });
       }
       return Response.json({});

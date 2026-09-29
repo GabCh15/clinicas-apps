@@ -161,7 +161,7 @@ export interface AppendArgs {
 }
 
 /** Número de columna 1-based → letras ("A".."Z","AA"..). Idéntico al cálculo anterior para n≤26. */
-function toColLetters(n: number): string {
+export function toColLetters(n: number): string {
   let out = "";
   let x = n;
   while (x > 0) {
@@ -252,9 +252,10 @@ export async function ensureHeaderAndAppend(args: AppendArgs): Promise<string | 
 
 /**
  * Actualiza un rango concreto vía values.update (PUT, USER_ENTERED).
- * Edad temprana: escribe SOLO la celda H (FECHA NACIMIENTO, ID primera)
- * de la fila resuelta por ID en col A. Lanza
- * sheets_update_failed:<detalle> si Google la rechaza.
+ * El rango lo resuelve el llamador (p. ej. resolveCumpleTarget devuelve la
+ * celda de FECHA NACIMIENTO por nombre de columna): aquí no se asume
+ * ninguna columna fija. Lanza sheets_update_failed:<detalle> si Google
+ * la rechaza.
  */
 export interface UpdateRangeArgs {
   fetchFn: FetchLike;
@@ -276,7 +277,11 @@ export async function updateRangeValues(args: UpdateRangeArgs): Promise<void> {
 }
 
 /**
- * Busca la fila (1-based, incluye header) cuyo ID en la columna A coincide.
+ * Busca la fila (1-based, incluye header) cuyo ID en la columna indicada
+ * coincide exacto (salta la fila 1 = header).
+ * `idColumn` (letra(s) de columna, default "A") permite apuntar a la
+ * columna de ID resuelta por nombre; sin ella mantiene el comportamiento
+ * original (columna A, p. ej. dentalara paso 2).
  * Retorna el número de fila de la hoja o null si no existe.
  */
 export async function findRowIndexById(args: {
@@ -285,10 +290,12 @@ export async function findRowIndexById(args: {
   sheetId: string;
   tab: string;
   leadId: string;
+  idColumn?: string;
 }): Promise<number | null> {
-  const { fetchFn, accessToken, sheetId, tab, leadId } = args;
+  const { fetchFn, accessToken, sheetId, tab, leadId, idColumn = "A" } = args;
   const base = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values`;
-  const res = await fetchFn(`${base}/${encodeURIComponent(`${tab}!A:A`)}`, {
+  const col = idColumn || "A";
+  const res = await fetchFn(`${base}/${encodeURIComponent(`${tab}!${col}:${col}`)}`, {
     headers: { Authorization: `Bearer ${accessToken}` },
   });
   if (!res.ok) throw new Error(`sheets_read_failed:${await googleErrorSuffix(res)}`);
@@ -300,6 +307,75 @@ export async function findRowIndexById(args: {
     }
   }
   return null;
+}
+
+/** Nombres de columna del flujo de cumple (edad temprana), exactos. */
+export const CUMPLE_ID_HEADER = "ID";
+export const CUMPLE_FECHA_HEADER = "FECHA NACIMIENTO";
+
+export interface CumpleTarget {
+  /** Fila 1-based de la hoja (incluye header). */
+  sheetRow: number;
+  /** Letra(s) de la columna FECHA NACIMIENTO, resuelta por nombre. */
+  colLetter: string;
+}
+
+/**
+ * Resuelve por NOMBRE (fila 1 del tab) las columnas ID y FECHA NACIMIENTO
+ * y luego la fila del leadId: reordenar, mover o agregar columnas no rompe.
+ *
+ * - GET fila 1 (`TAB!1:1`), match exacto sensible a tildes/mayúsculas
+ *   (igual que ensureHeaderAndAppend, sin normalizar).
+ * - Header sin alguna de las dos → lanza
+ *   `sheets_header_mismatch:missing <nombres>` (peque-cumple lo mapea a
+ *   502 con ese código; el operador debe restaurar el header del tab).
+ * - Columna ID resuelta → findRowIndexById paramétrico (salta el header).
+ * - Sin fila para el ID → null (el llamador lo mapea a invalid_id).
+ */
+export async function resolveCumpleTarget(args: {
+  fetchFn: FetchLike;
+  accessToken: string;
+  sheetId: string;
+  tab: string;
+  leadId: string;
+  idHeader?: string;
+  fechaHeader?: string;
+}): Promise<CumpleTarget | null> {
+  const {
+    fetchFn,
+    accessToken,
+    sheetId,
+    tab,
+    leadId,
+    idHeader = CUMPLE_ID_HEADER,
+    fechaHeader = CUMPLE_FECHA_HEADER,
+  } = args;
+  const base = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values`;
+  const auth = { Authorization: `Bearer ${accessToken}` };
+  const headerRes = await fetchFn(`${base}/${encodeURIComponent(`${tab}!1:1`)}`, {
+    headers: auth,
+  });
+  if (!headerRes.ok) throw new Error(`sheets_read_failed:${await googleErrorSuffix(headerRes)}`);
+  const headerJson = (await headerRes.json()) as { values?: unknown };
+  const headerRow =
+    Array.isArray(headerJson.values) && Array.isArray((headerJson.values as unknown[])[0])
+      ? ((headerJson.values as unknown[][])[0] as unknown[])
+      : [];
+  const header = headerRow.map((v) => String(v ?? ""));
+  const idIdx = header.indexOf(idHeader);
+  const fechaIdx = header.indexOf(fechaHeader);
+  const missing = [...(idIdx === -1 ? [idHeader] : []), ...(fechaIdx === -1 ? [fechaHeader] : [])];
+  if (missing.length > 0) throw new Error(`sheets_header_mismatch:missing ${missing.join(",")}`);
+  const sheetRow = await findRowIndexById({
+    fetchFn,
+    accessToken,
+    sheetId,
+    tab,
+    leadId,
+    idColumn: toColLetters(idIdx + 1),
+  });
+  if (sheetRow === null) return null;
+  return { sheetRow, colLetter: toColLetters(fechaIdx + 1) };
 }
 
 /** Lee una fila completa (rango A{row}:{lastCol}{row}); rellena con "" hasta headerLength. */
