@@ -8,3 +8,4 @@ _migrar/
 *-key.json
 *service-account*.json
 sheets.json
+.atl/
