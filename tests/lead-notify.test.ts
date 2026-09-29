@@ -74,7 +74,7 @@ describe("lead notify (Brevo)", () => {
     expect((init.headers as Record<string, string>)["api-key"]).toBe("brevo_test_key");
     const payload = JSON.parse(init.body as string);
     expect(payload.sender).toEqual({ email: "Clinica <leads@tudominio.com>" });
-    expect(payload.to).toEqual([{ email: DEFAULT_NOTIFY_TO }]);
+    expect(payload.to).toEqual([{ email: "gabch15@hotmail.com" }, { email: "Seguimiento.leads@creativebrainly.com" }]);
     expect(payload.subject).toContain("sanchez-arranz");
     expect(payload.subject).toContain("implantes");
     expect(payload.textContent).toContain("Lucía Gil");

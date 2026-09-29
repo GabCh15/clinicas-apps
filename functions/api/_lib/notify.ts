@@ -2,7 +2,7 @@ import type { LeadRow } from "../adapters/base";
 
 export const BREVO_ENDPOINT = "https://api.brevo.com/v3/smtp/email";
 export const NOTIFY_TIMEOUT_MS = 6000;
-export const DEFAULT_NOTIFY_TO = "Seguimiento.leads@creativebrainly.com";
+export const DEFAULT_NOTIFY_TO = "gabch15@hotmail.com,Seguimiento.leads@creativebrainly.com";
 
 export interface NotifyArgs {
   fetchFn: typeof fetch;
@@ -55,7 +55,10 @@ export async function sendLeadNotification(args: NotifyArgs): Promise<NotifyResu
   const slug = row.slug?.trim() ? row.slug : "general";
   const subject = `[${clinic}] Nuevo lead — ${slug}`;
   const text = textFor(row, clinic, redirect);
-  const body = JSON.stringify({ sender: { email: from }, to: [{ email: to }], subject, textContent: text });
+  // Destinos separados por coma (default: los dos correos de seguimiento).
+  const recipients = to.split(",").map((s) => s.trim()).filter((s) => s.length > 0);
+  if (recipients.length === 0) return { sent: false, reason: "no_recipients" };
+  const body = JSON.stringify({ sender: { email: from }, to: recipients.map((email) => ({ email })), subject, textContent: text });
 
   // Timeout defensivo en dos capas: AbortController (el fetch real lo
   // respeta) + Promise.race (resuelve igual aunque el seam de tests ignore
