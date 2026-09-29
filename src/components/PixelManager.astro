@@ -35,6 +35,13 @@ const { pixelId } = Astro.props;
         clean === "/tkp-jornada-infantil"
       );
     }
+    function isRecruitmentPath(path) {
+      var clean = path.split("?")[0];
+      if (clean.length > 1 && clean.charAt(clean.length - 1) === "/") {
+        clean = clean.slice(0, -1);
+      }
+      return clean === "/gracias-reclutamiento";
+    }
     var pixelInited = false;
     function loadPixel() {
       // Snippet oficial de Meta (verbatim): stub con queue/version/_fbq/callMethod
@@ -52,6 +59,11 @@ const { pixelId } = Astro.props;
       if (!isLeadPath(window.location.pathname + window.location.search)) return;
       if (!leadOk() || fired()) return;
       window.fbq("track", "Lead");
+      if (isRecruitmentPath(window.location.pathname + window.location.search)) {
+        window.fbq("track", "SubmitApplication");
+      } else {
+        window.fbq("trackCustom", "user_lead");
+      }
       try {
         sessionStorage.setItem("lead_fired", "1");
       } catch {}
