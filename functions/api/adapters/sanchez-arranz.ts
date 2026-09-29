@@ -18,6 +18,9 @@ export const SANCHEZ_SHEET_TAB_DEFAULT = "LEADS_JORNADA";
 export const SANCHEZ_TAB_IMPLANTES = "LEADS_IMPLANTES";
 export const SANCHEZ_TAB_INFANTIL = "LEADS_JORNADA";
 
+/** Pestaña propia vuelta-cole (familia infantil: mismo header/valores que LEADS_JORNADA). */
+export const SANCHEZ_TAB_VUELTA_COLE = "LEADS_VUELTA AL COLE";
+
 // Slugs cortos (compat) + completos WP (lote PR2: las LP viven en sus paths WP).
 const IMPLANTES_SLUGS = [
   "implantes",
@@ -31,8 +34,11 @@ const IMPLANTES_SLUGS = [
   "lp-a4-especialista-que-acompana",
 ] as const;
 
-/** Familia implantes → LEADS_IMPLANTES; resto (infantil/sin slug) → LEADS_JORNADA. */
+/** Familia implantes → LEADS_IMPLANTES; vuelta-cole → LEADS_VUELTA AL COLE; resto (infantil/sin slug) → LEADS_JORNADA. */
 export function resolveSanchezTab(row: { slug?: string }): string {
+  if (row.slug === "vuelta-cole") {
+    return SANCHEZ_TAB_VUELTA_COLE;
+  }
   if (row.slug && (IMPLANTES_SLUGS as readonly string[]).includes(row.slug)) {
     return SANCHEZ_TAB_IMPLANTES;
   }

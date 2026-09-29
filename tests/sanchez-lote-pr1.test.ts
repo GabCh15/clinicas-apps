@@ -7,6 +7,7 @@ import { validateLead } from "../functions/api/_lib/validate";
 import {
   SANCHEZ_TAB_IMPLANTES,
   SANCHEZ_TAB_INFANTIL,
+  SANCHEZ_TAB_VUELTA_COLE,
   SANCHEZ_IMPLANTES_HEADER,
   clearSanchezMock,
   getSanchezMock,
@@ -44,10 +45,11 @@ describe("resolveSanchezTab (tab por familia)", () => {
     }
   });
 
-  it("mapea familia infantil + slug ausente a LEADS_JORNADA", () => {
+  it("mapea familia infantil + slug ausente a LEADS_JORNADA (vuelta-cole tiene pestaña propia)", () => {
     expect(SANCHEZ_TAB_INFANTIL).toBe("LEADS_JORNADA");
+    expect(SANCHEZ_TAB_VUELTA_COLE).toBe("LEADS_VUELTA AL COLE");
     const { slug: _s, ...noSlug } = implanteRow;
-    expect(resolveSanchezTab({ ...implanteRow, slug: "vuelta-cole" })).toBe("LEADS_JORNADA");
+    expect(resolveSanchezTab({ ...implanteRow, slug: "vuelta-cole" })).toBe(SANCHEZ_TAB_VUELTA_COLE);
     expect(resolveSanchezTab({ ...implanteRow, slug: "jornada-infantil" })).toBe("LEADS_JORNADA");
     expect(noSlug.nombre).toBe("Ana Ruiz"); // usa el resto sin slug
     expect(resolveSanchezTab({ slug: undefined })).toBe("LEADS_JORNADA");
