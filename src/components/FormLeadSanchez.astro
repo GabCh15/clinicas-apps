@@ -364,7 +364,7 @@ const radioCls = navySubmit
         window.location.href = "/gracias-peques";
         return;
       }
-      // Lead event fires ONLY from /tkp-implantes after this backend ok.
+      // user_lead fires ONLY from /tkp-implantes after this backend ok.
       sessionStorage.setItem("lead_ok", "1");
       window.location.href = body.redirect ?? "/tkp-implantes";
     } catch {

@@ -40,10 +40,10 @@ describe("pixel directo dentalara (sin banner/gateo de consentimiento)", () => {
     expect(pixel).not.toMatch(/document\.head\.appendChild/);
   });
 
-  it("PixelManager mantiene contrato: init con pixelId + PageView + Lead 1x con lead_ok", () => {
+  it("PixelManager mantiene contrato: init con pixelId + PageView + conversión 1x con lead_ok (sin Lead estándar)", () => {
     expect(pixel).toMatch(/"init", pixelId/);
     expect(pixel).toMatch(/"track", "PageView"/);
-    expect(pixel).toMatch(/"track", "Lead"/);
+    expect(pixel).not.toMatch(/"track",\s*"Lead"/);
     expect(pixel).toMatch(/lead_ok/);
     expect(pixel).toMatch(/lead_fired/);
   });
