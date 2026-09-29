@@ -87,7 +87,11 @@ export function clearSanchezMock(): void {
 
 /** Row values in SANCHEZ_SHEET_HEADER order. */
 export function leadRowToSanchezValues(row: LeadRow, fechaISO = new Date().toISOString()): string[] {
-  return [fechaISO, row.nombre, row.telefono, row.email ?? "", row.hijo ?? "", row.edad ?? ""];
+  // EDAD es lógica interna de routing: 7-o-mas no se persiste (ensuciaría
+  // la columna EDAD); solo 6-o-menos se guarda (caso que filtra). El payload
+  // y row.edad siguen intactos para redirect/validación.
+  const edadCell = row.edad === "7-o-mas" ? "" : (row.edad ?? "");
+  return [fechaISO, row.nombre, row.telefono, row.email ?? "", row.hijo ?? "", edadCell];
 }
 
 // Fetch seam for tests: inject a mock so unit tests never hit real network.
