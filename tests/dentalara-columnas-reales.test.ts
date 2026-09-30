@@ -5,6 +5,7 @@ import {
   dentalaraAdapter,
   dentalaraValuesToLeadRow,
   DENTALARA_COMERCIAL_HEADER,
+  DENTALARA_RAW_HEADER,
   DENTALARA_TAB_TCAE,
   DENTALARA_TCAE_HEADER,
   getDentalaraMock,
@@ -284,6 +285,9 @@ describe("round-trip paso1→paso2 conserva paso 1 (update real con merge)", () 
         updatedRow = body.requests[0].updateCells.rows[0].values.map((c) => c.userEnteredValue.stringValue);
         return jsonResponse({});
       }
+      // Header vivo del tab LEADS global (dual-write en dos pasos): el
+      // canónico de 11 columnas; la col A devuelve la fila del paso 1.
+      if (decodeURIComponent(url).includes("'LEADS'")) return jsonResponse({ values: [DENTALARA_RAW_HEADER] });
       return jsonResponse({ values: [filaPaso1] });
     });
     const r2 = await handleLeadRequest(paso2Tcae(leadId), { GOOGLE_SA_JSON: saJson }, dentalaraAdapter);

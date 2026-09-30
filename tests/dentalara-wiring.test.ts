@@ -77,9 +77,12 @@ describe("ruta HTTP /api/lead usa dentalaraAdapter (causa real del 500 con crede
     expect(typeof (r.json as { lead_id?: unknown }).lead_id).toBe("string");
     expect(urls.some((u) => u.includes(DENTALARA_SHEET_ID_DEFAULT))).toBe(true);
     expect(urls.some((u) => u.includes("LEADS_RRHH_COMERCIAL"))).toBe(true);
-    // Escritura en UN batchUpdate (valores+formato), sin values.append.
+    // RRHH: escritura en UN batchUpdate (valores+formato), sin values.append.
     expect(urls.some((u) => u.includes(":batchUpdate"))).toBe(true);
-    expect(urls.some((u) => u.includes(":append"))).toBe(false);
+    expect(urls.some((u) => u.includes(":append") && u.includes("LEADS_RRHH"))).toBe(false);
+    // Dual-write paso 1: la fila nace también en LEADS global (values.append
+    // con ID primero; el header vacío se bootstrapea con PUT).
+    expect(urls.some((u) => u.includes(":append") && decodeURIComponent(u).includes("'LEADS'"))).toBe(true);
     resetSheetsFetch();
   });
 

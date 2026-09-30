@@ -285,6 +285,31 @@ export async function updateRangeValues(args: UpdateRangeArgs): Promise<void> {
 }
 
 /**
+ * Append crudo vía values.append (POST, USER_ENTERED), sin tocar el
+ * header: el llamador ya lo aseguró (p. ej. el ensure del raw dentalara).
+ * Lanza sheets_append_failed:<detalle> si Google lo rechaza.
+ */
+export async function appendValuesRow(args: {
+  fetchFn: FetchLike;
+  accessToken: string;
+  sheetId: string;
+  tab: string;
+  row: string[];
+}): Promise<void> {
+  const { fetchFn, accessToken, sheetId, tab, row } = args;
+  const base = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values`;
+  const res = await fetchFn(
+    `${base}/${encodeURIComponent(a1Tab(tab))}:append?valueInputOption=USER_ENTERED`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ values: [row] }),
+    },
+  );
+  if (!res.ok) throw new Error(`sheets_append_failed:${await googleErrorSuffix(res)}`);
+}
+
+/**
  * Busca la fila (1-based, incluye header) cuyo ID en la columna indicada
  * coincide exacto (salta la fila 1 = header).
  * `idColumn` (letra(s) de columna, default "A") permite apuntar a la
@@ -563,6 +588,83 @@ export async function updateDentalaraRowWithFormat(args: {
           },
           rows: [{ values: dentalaraValuesToCellData(row) }],
           fields: "userEnteredValue,userEnteredFormat",
+        },
+      },
+    ],
+  };
+  const res = await fetchFn(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}:batchUpdate`, {
+    method: "POST",
+    headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  if (!res.ok) throw new Error(`sheets_update_failed:${await googleErrorSuffix(res)}`);
+}
+
+/* ------------------------------------------------------------------ *
+ * Header LEADS con ID primero (dentalara dual-write en dos pasos).
+ *
+ * El tab LEADS nació con 10 columnas sin ID (era c72db28: solo el paso 2
+ * hacía append). Desde el dual-write en dos pasos el header canónico es
+ * de 11 columnas con ID primera y el paso 2 actualiza por ID en vez de
+ * appendear: estas dos funciones sostienen la migración y la lectura del
+ * header vivo sin asumir un layout fijo.
+ * ------------------------------------------------------------------ */
+
+/** Lee la fila 1 del tab (header vivo). Vacío → []. Lanza sheets_read_failed. */
+export async function getTabHeaderRow(args: {
+  fetchFn: FetchLike;
+  accessToken: string;
+  sheetId: string;
+  tab: string;
+}): Promise<string[]> {
+  const { fetchFn, accessToken, sheetId, tab } = args;
+  const base = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values`;
+  const res = await fetchFn(`${base}/${encodeURIComponent(`${a1Tab(tab)}!1:1`)}`, {
+    headers: { Authorization: `Bearer ${accessToken}` },
+  });
+  if (!res.ok) throw new Error(`sheets_read_failed:${await googleErrorSuffix(res)}`);
+  const json = (await res.json()) as { values?: unknown };
+  const firstRow =
+    Array.isArray(json.values) && Array.isArray((json.values as unknown[])[0])
+      ? ((json.values as unknown[][])[0] as unknown[])
+      : [];
+  return firstRow.map((v) => String(v ?? ""));
+}
+
+/**
+ * Migración del header legacy (sin ID) al canónico con ID primera, en UN
+ * solo batchUpdate: inserta una columna vacía en A (desplaza TODAS las
+ * filas a la derecha, datos intactos bajo su columna) y escribe el header
+ * nuevo en la fila 1. Las filas legacy quedan con ID "" (se ignoran en
+ * los lookups por ID: "" nunca es un UUID). Lanza sheets_update_failed.
+ */
+export async function prependIdColumnAndWriteHeader(args: {
+  fetchFn: FetchLike;
+  accessToken: string;
+  sheetId: string;
+  sheetGid: number;
+  header: string[];
+}): Promise<void> {
+  const { fetchFn, accessToken, sheetId, sheetGid, header } = args;
+  const body = {
+    requests: [
+      {
+        insertDimension: {
+          range: { sheetId: sheetGid, dimension: "COLUMNS", startIndex: 0, endIndex: 1 },
+          inheritFromBefore: false,
+        },
+      },
+      {
+        updateCells: {
+          range: {
+            sheetId: sheetGid,
+            startRowIndex: 0,
+            endRowIndex: 1,
+            startColumnIndex: 0,
+            endColumnIndex: header.length,
+          },
+          rows: [{ values: header.map((v) => ({ userEnteredValue: { stringValue: v } })) }],
+          fields: "userEnteredValue",
         },
       },
     ],

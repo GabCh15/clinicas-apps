@@ -105,10 +105,12 @@ describe("escritura dentalara en un único batchUpdate (valores+formato)", () =>
     });
     const res = await dentalaraAdapter.persistLead(paso1Tcae(), { GOOGLE_SA_JSON: saJson });
     expect(res).toBeUndefined();
-    expect(seen).toHaveLength(1);
-    expect(seen[0].url).toContain(":batchUpdate");
-    expect(seen[0].method).toBe("POST");
-    const body = seen[0].body as {
+    // RRHH: UN batchUpdate con appendCells (10 celdas + formato), sin values.append.
+    const batchOnly = seen.filter((s) => s.url.includes(":batchUpdate"));
+    expect(batchOnly).toHaveLength(1);
+    expect(batchOnly[0].url).toContain(":batchUpdate");
+    expect(batchOnly[0].method).toBe("POST");
+    const body = batchOnly[0].body as {
       requests: Array<{ appendCells: { sheetId: number; rows: Array<{ values: unknown[] }>; fields: string } }>;
     };
     expect(body.requests).toHaveLength(1);
@@ -118,6 +120,13 @@ describe("escritura dentalara en un único batchUpdate (valores+formato)", () =>
     expect(body.requests[0].appendCells.rows[0].values).toHaveLength(10);
     expect(body.requests[0].appendCells.fields).toContain("userEnteredValue");
     expect(body.requests[0].appendCells.fields).toContain("userEnteredFormat");
+    // Dual-write paso 1: además, 1 :append a LEADS (mock con tab vacío →
+    // PUT de header + append, ambos a 'LEADS', nunca al RRHH).
+    expect(seen.some((s) => s.url.includes(":append") && s.url.includes("LEADS_RRHH"))).toBe(false);
+    const rawAppends = seen.filter((s) => s.url.includes(":append"));
+    expect(rawAppends).toHaveLength(1);
+    expect(decodeURIComponent(rawAppends[0].url)).toContain("'LEADS'");
+    expect((rawAppends[0].body as { values: string[][] }).values[0]).toHaveLength(11);
     resetSheetsFetch();
   });
 
@@ -133,8 +142,10 @@ describe("escritura dentalara en un único batchUpdate (valores+formato)", () =>
     await dentalaraAdapter.persistLead(paso1Tcae(), { GOOGLE_SA_JSON: saJson });
     const batch = seen.filter((s) => s.url.includes(":batchUpdate"));
     expect(batch).toHaveLength(1);
-    // Sin values.append ni GET de patrón: solo metadata + batch.
-    expect(seen.some((s) => s.url.includes(":append"))).toBe(false);
+    // Sin values.append al RRHH ni GET de patrón: solo metadata + batch.
+    // El :append a 'LEADS' es el dual-write del paso 1 (esperado).
+    expect(seen.some((s) => s.url.includes(":append") && s.url.includes("LEADS_RRHH"))).toBe(false);
+    expect(seen.some((s) => s.url.includes(":append") && decodeURIComponent(s.url).includes("'LEADS'"))).toBe(true);
     expect(seen.some((s) => s.url.includes("includeGridData"))).toBe(false);
     const body = batch[0].body as { requests: Array<{ appendCells: { rows: Array<{ values: Array<{ userEnteredFormat: unknown }> }> } }> };
     expect(body.requests[0].appendCells.rows[0].values[0]).toHaveProperty("userEnteredFormat");
@@ -204,17 +215,20 @@ describe("escritura dentalara en un único batchUpdate (valores+formato)", () =>
     expect(cells[0]).toHaveProperty("userEnteredFormat");
     expect(upd.fields).toContain("userEnteredValue");
     expect(upd.fields).toContain("userEnteredFormat");
-    // Sin PUT values ni GET patrón (el header vivo de LEADS ya es el esperado).
-    expect(seen.some((s) => s.method === "PUT")).toBe(false);
+    // Sin PUT values al RRHH ni GET patrón (el header vivo de LEADS ya es el esperado).
+    expect(seen.some((s) => s.method === "PUT" && !decodeURIComponent(s.url).includes("'LEADS'"))).toBe(false);
     expect(seen.some((s) => s.url.includes("includeGridData"))).toBe(false);
-    // Dual-write paso 2: además del updateCells RRHH, 1 :append a 'LEADS'
-    // con la fila bruta de 10 columnas y la misma fecha del paso 1.
-    const appends = seen.filter((s) => s.url.includes(":append"));
-    expect(appends).toHaveLength(1);
-    expect(decodeURIComponent(appends[0].url)).toContain("'LEADS'");
-    const rawValues = (appends[0].body as { values: string[][] }).values[0];
-    expect(rawValues).toHaveLength(10);
-    expect(rawValues.slice(0, 5)).toEqual([
+    // Dual-write paso 2: además del updateCells RRHH, 1 PUT a 'LEADS'
+    // (update por ID sobre la fila del paso 1, 11 columnas con ID primero
+    // y la misma fecha del paso 1) — sin :append, sin duplicar.
+    expect(seen.filter((s) => s.url.includes(":append"))).toHaveLength(0);
+    const rawPuts = seen.filter((s) => s.method === "PUT" && decodeURIComponent(s.url).includes("'LEADS'"));
+    expect(rawPuts).toHaveLength(1);
+    expect(decodeURIComponent(rawPuts[0].url)).toContain("A2");
+    const rawValues = (rawPuts[0].body as { values: string[][] }).values[0];
+    expect(rawValues).toHaveLength(11);
+    expect(rawValues.slice(0, 6)).toEqual([
+      leadId,
       fechaPaso1,
       "Prueba Borrar",
       "612345678",

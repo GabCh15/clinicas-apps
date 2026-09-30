@@ -1,14 +1,20 @@
 import type { Env, LeadAdapter, LeadRow } from "./base";
 import {
+  a1Tab,
   appendDentalaraRowWithFormat,
+  appendValuesRow,
   createServiceAccountJwt,
-  ensureHeaderAndAppend,
   findRowIndexById,
   getRowValues,
+  getTabHeaderRow,
+  prependIdColumnAndWriteHeader,
   requestAccessTokenCached,
   resolveDentalaraSheetGid,
   resolveSheetsFetch,
+  toColLetters,
   updateDentalaraRowWithFormat,
+  updateRangeValues,
+  type FetchLike,
 } from "./sheets";
 
 export const DENTALARA_SHEET_ID_DEFAULT = "1TaTVk-G-WGbAHD_JEVXnxX68ukNaJeNFxYJN-gm9MxU";
@@ -166,11 +172,15 @@ export function generateDentalaraLeadId(): string {
 export const DENTALARA_RAW_TAB = "LEADS";
 
 /**
- * Exact column order of the LEADS raw tab (10 columnas): contacto +
- * slug + UTMs de los anuncios (query params utm_source, utm_medium,
+ * Exact column order of the LEADS raw tab (11 columnas, ID primera):
+ * el paso 1 crea la fila (ID + fecha + lo disponible, resto vacío) y el
+ * paso 2 la ACTUALIZA por ID en vez de appendear (invariante: col A ===
+ * lead_id, mismo patrón que los tabs RRHH). Contacto + slug + UTMs de
+ * los anuncios (query params utm_source, utm_medium,
  * utm_campaign={{campaign.id}}, utm_content={{ad.id}}, utm_term={{adset.id}}).
  */
 export const DENTALARA_RAW_HEADER = [
+  "ID",
   "FECHA ENTRADA",
   "NOMBRE",
   "MÓVIL",
@@ -183,10 +193,44 @@ export const DENTALARA_RAW_HEADER = [
   "UTM_TERM",
 ];
 
-/** Row values in DENTALARA_RAW_HEADER order. */
+/**
+ * Header legacy del tab LEADS (era c72db28: 10 columnas SIN ID, solo el
+ * paso 2 hacía append). Se conserva para DETECTAR el tab sin migrar y
+ * migrarlo (insertar columna A vacía + escribir el header canónico) en
+ * vez de extenderlo por el final — extenderlo dejaría el ID en la col K
+ * y rompería el invariante col A === lead_id.
+ */
+export const DENTALARA_RAW_HEADER_LEGACY = [
+  "FECHA ENTRADA",
+  "NOMBRE",
+  "MÓVIL",
+  "EMAIL",
+  "SLUG",
+  "UTM_SOURCE",
+  "UTM_MEDIUM",
+  "UTM_CAMPAIGN",
+  "UTM_CONTENT",
+  "UTM_TERM",
+];
+
+/** ¿El header vivo es el legacy de 10 columnas sin ID? (comparación exacta). */
+export function isLegacyDentalaraRawHeader(live: string[]): boolean {
+  return (
+    live.length === DENTALARA_RAW_HEADER_LEGACY.length &&
+    DENTALARA_RAW_HEADER_LEGACY.every((col, i) => live[i] === col)
+  );
+}
+
+/** Row values in DENTALARA_RAW_HEADER order (ID primero, 11 valores). */
 export function leadRowToDentalaraRawValues(row: LeadRow, fechaISO = new Date().toISOString()): string[] {
+  // Misma guardia que el serializador RRHH: sin lead_id no hay update
+  // posible en el paso 2 (el lookup es por col A), así que fallar en voz
+  // alta en vez de escribir una fila huérfana.
+  const leadId = (row.lead_id ?? "").trim();
+  if (!leadId) throw new Error("missing_lead_id");
   const utms = row.utms ?? {};
   return [
+    leadId,
     fechaISO,
     row.nombre,
     row.telefono,
@@ -198,6 +242,115 @@ export function leadRowToDentalaraRawValues(row: LeadRow, fechaISO = new Date().
     utms["utm_content"] ?? "",
     utms["utm_term"] ?? "",
   ];
+}
+
+interface RawWriteCtx {
+  fetchFn: FetchLike;
+  accessToken: string;
+  sheetId: string;
+}
+
+/**
+ * Deja el tab LEADS listo para escribir con ID primera y devuelve el
+ * header vivo a usar para alinear la fila:
+ * - Tab vacío → PUT del header canónico (nunca se fuerza sobre datos).
+ * - Header legacy exacto (10 cols sin ID) → migración en 1 batchUpdate
+ *   (insertar col A vacía + header canónico). Filas legacy: ID "" (se
+ *   ignoran en lookups: "" nunca matchea un UUID) y resto intacto bajo
+ *   su columna. Es la compatibilidad con lo ya desplegado.
+ * - Header con ID primera → se respeta tal cual (alineación por nombre).
+ * - Cualquier otro layout sin ID → sheets_header_mismatch (el operador
+ *   debe restaurar el header; no se adivina dónde va el ID).
+ */
+async function ensureDentalaraRawReady(ctx: RawWriteCtx): Promise<string[]> {
+  const live = await getTabHeaderRow({ ...ctx, tab: DENTALARA_RAW_TAB });
+  if (live.length === 0) {
+    await updateRangeValues({
+      ...ctx,
+      range: `${a1Tab(DENTALARA_RAW_TAB)}!A1:${toColLetters(DENTALARA_RAW_HEADER.length)}1`,
+      values: [[...DENTALARA_RAW_HEADER]],
+    });
+    return [...DENTALARA_RAW_HEADER];
+  }
+  if (isLegacyDentalaraRawHeader(live)) {
+    const sheetGid = await resolveDentalaraSheetGid({ ...ctx, tab: DENTALARA_RAW_TAB });
+    await prependIdColumnAndWriteHeader({ ...ctx, sheetGid, header: [...DENTALARA_RAW_HEADER] });
+    return [...DENTALARA_RAW_HEADER];
+  }
+  if (live[0] === "ID") return live;
+  throw new Error(`sheets_header_mismatch:LEADS unexpected header (first col "${live[0] ?? ""}")`);
+}
+
+/**
+ * Alineación por NOMBRE contra el header vivo (misma regla que
+ * ensureHeaderAndAppend): cada valor bajo su nombre exacto, columnas
+ * vivas desconocidas → "", esperadas ausentes → se extiende el header
+ * con PUT y se appendean al final. Retorna la fila y el header extendido
+ * (null si no hizo falta extender).
+ */
+function alignDentalaraRawRow(
+  live: string[],
+  row11: string[],
+): { outRow: string[]; extended: string[] | null } {
+  const byName = new Map(DENTALARA_RAW_HEADER.map((name, i) => [name, row11[i] ?? ""]));
+  const outRow = live.map((col) => (byName.has(col) ? byName.get(col)! : ""));
+  const missing = DENTALARA_RAW_HEADER.filter((name) => !live.includes(name));
+  if (missing.length === 0) return { outRow, extended: null };
+  return {
+    outRow: [...outRow, ...missing.map((name) => byName.get(name)!)],
+    extended: [...live, ...missing],
+  };
+}
+
+async function putDentalaraRawHeader(ctx: RawWriteCtx, header: string[]): Promise<void> {
+  await updateRangeValues({
+    ...ctx,
+    range: `${a1Tab(DENTALARA_RAW_TAB)}!A1:${toColLetters(header.length)}1`,
+    values: [header],
+  });
+}
+
+/** Append crudo a LEADS (paso 1, y fallback del paso 2 si la fila falta). */
+async function appendDentalaraRaw(ctx: RawWriteCtx, row11: string[]): Promise<void> {
+  const live = await ensureDentalaraRawReady(ctx);
+  const { outRow, extended } = alignDentalaraRawRow(live, row11);
+  if (extended) await putDentalaraRawHeader(ctx, extended);
+  await appendValuesRow({ ...ctx, tab: DENTALARA_RAW_TAB, row: outRow });
+}
+
+/**
+ * Update crudo por ID (paso 2): busca la fila del paso 1 en la columna
+ * ID (resuelta por nombre, no se asume col A) y la reescribe alineada al
+ * header vivo. Si la fila no existe (p. ej. lead cuyo paso 1 es previo al
+ * dual-write en dos pasos) → append de fallback (sin duplicar: solo
+ * cuando el lookup no encontró nada). Retorna true si actualizó.
+ */
+async function updateDentalaraRawById(
+  ctx: RawWriteCtx,
+  leadId: string,
+  row11: string[],
+): Promise<boolean> {
+  const live = await ensureDentalaraRawReady(ctx);
+  const idIdx = live.indexOf("ID");
+  const sheetRow = await findRowIndexById({
+    ...ctx,
+    tab: DENTALARA_RAW_TAB,
+    leadId,
+    idColumn: toColLetters(idIdx + 1),
+  });
+  if (sheetRow === null) {
+    await appendDentalaraRaw(ctx, row11);
+    return false;
+  }
+  const { outRow, extended } = alignDentalaraRawRow(live, row11);
+  const fullHeader = extended ?? live;
+  if (extended) await putDentalaraRawHeader(ctx, extended);
+  await updateRangeValues({
+    ...ctx,
+    range: `${a1Tab(DENTALARA_RAW_TAB)}!A${sheetRow}:${toColLetters(fullHeader.length)}${sheetRow}`,
+    values: [outRow],
+  });
+  return true;
 }
 
 /**
@@ -256,6 +409,11 @@ export const dentalaraAdapter: LeadAdapter = {
         row.lead_id = leadId;
         store.push(structuredClone(row));
         dentalaraMockStore.set(tab, store);
+        // Dual-write desde el paso 1 (igual que el Sheet real): la fila
+        // nace en LEADS con ID + lo disponible; el paso 2 la actualiza.
+        const rawMock = dentalaraMockStore.get(DENTALARA_RAW_TAB) ?? [];
+        rawMock.push(structuredClone(row));
+        dentalaraMockStore.set(DENTALARA_RAW_TAB, rawMock);
         return { mocked: true };
       }
       const idx = store.findIndex((r) => r.lead_id === row.lead_id);
@@ -271,10 +429,12 @@ export const dentalaraAdapter: LeadAdapter = {
         tab,
         store.map((r, i) => (i === idx ? mergedMock : r)),
       );
-      // Dual-write como sanchez (familia + LEADS bruta): solo paso 2
-      // (lead completado). El paso 1 no toca LEADS.
+      // LEADS bruta: update por ID (misma fila del paso 1); append solo
+      // de fallback si la fila falta (lead previo al dual-write en 2 pasos).
       const rawMock = dentalaraMockStore.get(DENTALARA_RAW_TAB) ?? [];
-      rawMock.push(structuredClone(mergedMock));
+      const rawIdx = rawMock.findIndex((r) => r.lead_id === mergedMock.lead_id);
+      if (rawIdx < 0) rawMock.push(structuredClone(mergedMock));
+      else rawMock[rawIdx] = structuredClone(mergedMock);
       dentalaraMockStore.set(DENTALARA_RAW_TAB, rawMock);
       return { mocked: true };
     }
@@ -293,9 +453,18 @@ export const dentalaraAdapter: LeadAdapter = {
       // (tradeoff documentado por la escritura en una sola llamada).
       const leadId = generateDentalaraLeadId();
       row.lead_id = leadId;
-      const values = leadRowToDentalaraValues(row, header);
+      // MISMA fecha en RRHH + LEADS (el paso 2 la preserva desde la fila).
+      const fechaISO = new Date().toISOString();
+      const values = leadRowToDentalaraValues(row, header, fechaISO);
       const sheetGid = await resolveDentalaraSheetGid({ fetchFn, accessToken, sheetId, tab });
       await appendDentalaraRowWithFormat({ fetchFn, accessToken, sheetId, sheetGid, row: values });
+      // Dual-write desde el paso 1: la fila nace en LEADS con ID + fecha
+      // + lo disponible (nombre/tel/email/slug/UTMs); el paso 2 la
+      // actualiza por ID. Si falla, el error se propaga igual que RRHH.
+      await appendDentalaraRaw(
+        { fetchFn, accessToken, sheetId },
+        leadRowToDentalaraRawValues(row, fechaISO),
+      );
       return undefined;
     }
     const sheetRow = await findRowIndexById({
@@ -342,19 +511,17 @@ export const dentalaraAdapter: LeadAdapter = {
       headerLength: header.length,
       row: leadRowToDentalaraValues(merged, header, fechaPaso1),
     });
-    // Fila bruta en LEADS con la MISMA fecha del paso 1 (igual que
-    // sanchez familia+bruta; el override de tab no aplica: siempre
-    // literal "LEADS"). ensureHeaderAndAppend solo escribe el header si
-    // el tab está vacío, nunca lo fuerza. Si falla, el error se propaga
-    // igual que la familia.
-    await ensureHeaderAndAppend({
-      fetchFn,
-      accessToken,
-      sheetId,
-      tab: DENTALARA_RAW_TAB,
-      header: [...DENTALARA_RAW_HEADER],
-      row: leadRowToDentalaraRawValues(merged, fechaPaso1),
-    });
+    // Fila bruta en LEADS: UPDATE por ID sobre la fila creada en el paso 1
+    // (misma fecha del paso 1; el override de tab no aplica: siempre
+    // literal "LEADS"). Si la fila falta (lead cuyo paso 1 es previo al
+    // dual-write en dos pasos, o filas legacy sin ID) → append de
+    // fallback. Si falla, el error se propaga igual que la familia
+    // (igual que sanchez familia+bruta).
+    await updateDentalaraRawById(
+      { fetchFn, accessToken, sheetId },
+      merged.lead_id ?? "",
+      leadRowToDentalaraRawValues(merged, fechaPaso1),
+    );
     return undefined;
   },
 };

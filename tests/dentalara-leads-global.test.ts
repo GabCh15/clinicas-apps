@@ -3,10 +3,12 @@ import {
   clearDentalaraMock,
   dentalaraAdapter,
   DENTALARA_RAW_HEADER,
+  DENTALARA_RAW_HEADER_LEGACY,
   DENTALARA_RAW_TAB,
   DENTALARA_TAB_COMERCIAL,
   generateDentalaraLeadId,
   getDentalaraMock,
+  isLegacyDentalaraRawHeader,
   leadRowToDentalaraRawValues,
 } from "../functions/api/adapters/dentalara";
 import { newEdadTempranaId } from "../functions/api/adapters/sanchez-arranz";
@@ -78,15 +80,16 @@ describe("dentalara ID igual que sanchez vuelta-cole (UUID pelado)", () => {
   });
 });
 
-describe("dentalara LEADS global (10 columnas)", () => {
+describe("dentalara LEADS global (11 columnas, ID primera)", () => {
   beforeEach(() => {
     clearDentalaraMock();
     clearRateLimit();
   });
 
-  it("header exacto: FECHA ENTRADA + contacto + SLUG + 5 UTMs", () => {
+  it("header exacto: ID + FECHA ENTRADA + contacto + SLUG + 5 UTMs", () => {
     expect(DENTALARA_RAW_TAB).toBe("LEADS");
     expect(DENTALARA_RAW_HEADER).toEqual([
+      "ID",
       "FECHA ENTRADA",
       "NOMBRE",
       "MÓVIL",
@@ -100,7 +103,26 @@ describe("dentalara LEADS global (10 columnas)", () => {
     ]);
   });
 
-  it("mapper: 10 valores en orden con UTMs de anuncio", () => {
+  it("header legacy (era c72db28): 10 columnas sin ID, para detectar y migrar", () => {
+    expect(DENTALARA_RAW_HEADER_LEGACY).toEqual([
+      "FECHA ENTRADA",
+      "NOMBRE",
+      "MÓVIL",
+      "EMAIL",
+      "SLUG",
+      "UTM_SOURCE",
+      "UTM_MEDIUM",
+      "UTM_CAMPAIGN",
+      "UTM_CONTENT",
+      "UTM_TERM",
+    ]);
+    expect(isLegacyDentalaraRawHeader([...DENTALARA_RAW_HEADER_LEGACY])).toBe(true);
+    expect(isLegacyDentalaraRawHeader([...DENTALARA_RAW_HEADER])).toBe(false);
+    expect(isLegacyDentalaraRawHeader([])).toBe(false);
+    expect(isLegacyDentalaraRawHeader(["ID", "OTRA"])).toBe(false);
+  });
+
+  it("mapper: 11 valores en orden, ID primero, con UTMs de anuncio", () => {
     const row: LeadRow = {
       nombre: "Ana Pérez",
       telefono: "612345678",
@@ -108,9 +130,11 @@ describe("dentalara LEADS global (10 columnas)", () => {
       slug: "reclutamiento-comercial",
       consent: true,
       clinic: "dentalara",
+      lead_id: "lead_abc123",
       utms: { ...AD_UTMS },
     };
     expect(leadRowToDentalaraRawValues(row, "2026-09-30T00:00:00.000Z")).toEqual([
+      "lead_abc123",
       "2026-09-30T00:00:00.000Z",
       "Ana Pérez",
       "612345678",
@@ -124,15 +148,17 @@ describe("dentalara LEADS global (10 columnas)", () => {
     ]);
   });
 
-  it("mapper: opcionales ausentes → ''", () => {
+  it("mapper: opcionales ausentes → '' (ID y fecha siempre presentes)", () => {
     const minimal: LeadRow = {
       nombre: "A",
       telefono: "612345678",
       consent: true,
       clinic: "dentalara",
+      lead_id: "lead_min",
       utms: {},
     };
     expect(leadRowToDentalaraRawValues(minimal, "f")).toEqual([
+      "lead_min",
       "f",
       "A",
       "612345678",
@@ -146,11 +172,23 @@ describe("dentalara LEADS global (10 columnas)", () => {
     ]);
   });
 
-  it("mock: paso 1 NO escribe en LEADS; paso 2 dual (RRHH + LEADS)", async () => {
+  it("mapper sin lead_id falla en voz alta (sin ID no hay update en paso 2)", () => {
+    expect(() =>
+      leadRowToDentalaraRawValues(
+        { nombre: "A", telefono: "612345678", consent: true, clinic: "dentalara", utms: {} },
+        "f",
+      ),
+    ).toThrow("missing_lead_id");
+  });
+
+  it("mock: paso 1 dual (RRHH + LEADS con ID); paso 2 actualiza la misma fila en ambos", async () => {
     const r1 = await handleLeadRequest(paso1Body(), ENV, dentalaraAdapter);
     const leadId = (r1.json as { lead_id: string }).lead_id;
     expect(getDentalaraMock(DENTALARA_TAB_COMERCIAL)).toHaveLength(1);
-    expect(getDentalaraMock(DENTALARA_RAW_TAB)).toHaveLength(0);
+    // LEADS nace en el paso 1 con ID + lo disponible.
+    const raw1 = getDentalaraMock(DENTALARA_RAW_TAB);
+    expect(raw1).toHaveLength(1);
+    expect(raw1[0].lead_id).toBe(leadId);
 
     const r2 = await handleLeadRequest(paso2Body(leadId), ENV, dentalaraAdapter);
     expect(r2.status).toBe(200);
@@ -159,14 +197,17 @@ describe("dentalara LEADS global (10 columnas)", () => {
     expect(rrhh).toHaveLength(1);
     expect(rrhh[0].lead_id).toBe(leadId);
     expect(rrhh[0].autonomo).toBe("Sí, estoy de alta");
-    // LEADS bruta: 1 fila con contacto + slug + UTMs.
+    // LEADS bruta: MISMA fila actualizada (invariante col A === lead_id),
+    // con contacto + slug + UTMs + campos del paso 2.
     const raw = getDentalaraMock(DENTALARA_RAW_TAB);
     expect(raw).toHaveLength(1);
+    expect(raw[0].lead_id).toBe(leadId);
     expect(raw[0].nombre).toBe("Ana Pérez");
     expect(raw[0].telefono).toBe("612345678");
     expect(raw[0].email).toBe("ana@example.com");
     expect(raw[0].slug).toBe("reclutamiento-comercial");
     expect(raw[0].utms).toMatchObject(AD_UTMS);
+    expect(raw[0].autonomo).toBe("Sí, estoy de alta");
   });
 
   it("mock: paso 2 conserva UTMs del paso 1 aunque el paso 2 los pierda", async () => {
@@ -174,6 +215,7 @@ describe("dentalara LEADS global (10 columnas)", () => {
     const leadId = (r1.json as { lead_id: string }).lead_id;
     const r2 = await handleLeadRequest(paso2Body(leadId, {}), ENV, dentalaraAdapter);
     expect(r2.status).toBe(200);
+    expect(getDentalaraMock(DENTALARA_RAW_TAB)).toHaveLength(1);
     expect(getDentalaraMock(DENTALARA_RAW_TAB)[0].utms).toMatchObject(AD_UTMS);
   });
 
@@ -205,14 +247,71 @@ async function ephemeralSaJson(): Promise<string> {
   return JSON.stringify({ client_email: "test@test.iam.gserviceaccount.com", private_key: pem });
 }
 
-describe("dentalara LEADS global en Sheet real (dual-write paso 2)", () => {
+function gidMetadataAll(): unknown {
+  return {
+    sheets: [
+      { properties: { sheetId: 21, title: DENTALARA_TAB_COMERCIAL } },
+      { properties: { sheetId: 99, title: DENTALARA_RAW_TAB } },
+    ],
+  };
+}
+
+describe("dentalara LEADS global en Sheet real (dual-write en dos pasos)", () => {
   beforeEach(() => {
     resetSheetsFetch();
     clearAccessTokenCache();
     clearDentalaraSheetGidCache();
   });
 
-  it("paso 2: 1 batchUpdate (RRHH updateCells) + 1 :append a 'LEADS' con misma fecha", async () => {
+  it("paso 1: batchUpdate RRHH + :append a 'LEADS' con ID primero y misma fecha", async () => {
+    const saJson = await ephemeralSaJson();
+    const seen: Array<{ url: string; method: string; body: unknown }> = [];
+    setSheetsFetch(async (url: string, init?: RequestInit) => {
+      if (url === "https://oauth2.googleapis.com/token") return jsonResponse({ access_token: "tok" });
+      seen.push({ url, method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : null });
+      if (url.includes(":batchUpdate")) return jsonResponse({});
+      // Header vivo del tab LEADS: ya el canónico (sin migración ni PUT).
+      if (decodeURIComponent(url).includes("'LEADS'")) return jsonResponse({ values: [DENTALARA_RAW_HEADER] });
+      if (url.includes("/spreadsheets/") && !url.includes("/values/") && !url.includes(":batchUpdate"))
+        return jsonResponse(gidMetadataAll());
+      return jsonResponse({});
+    });
+    const r1 = await handleLeadRequest(paso1Body(), { GOOGLE_SA_JSON: saJson }, dentalaraAdapter);
+    expect(r1.status).toBe(200);
+    const leadId = (r1.json as { lead_id: string }).lead_id;
+    expect(leadId).toMatch(UUID_RE);
+    // RRHH: 1 batchUpdate appendCells de 10.
+    const batch = seen.filter((s) => s.url.includes(":batchUpdate"));
+    expect(batch).toHaveLength(1);
+    const rrhhCells = (
+      batch[0].body as {
+        requests: Array<{ appendCells: { rows: Array<{ values: Array<{ userEnteredValue: { stringValue: string } }> }> } }>;
+      }
+    ).requests[0].appendCells.rows[0].values.map((c) => c.userEnteredValue.stringValue);
+    expect(rrhhCells[0]).toBe(leadId);
+    // LEADS: 1 :append de 11 con ID primero y la MISMA fecha que RRHH.
+    const appends = seen.filter((s) => s.url.includes(":append"));
+    expect(appends).toHaveLength(1);
+    expect(decodeURIComponent(appends[0].url)).toContain("'LEADS'");
+    const rawValues = (appends[0].body as { values: string[][] }).values[0];
+    expect(rawValues).toHaveLength(11);
+    expect(rawValues[0]).toBe(leadId);
+    expect(rawValues[1]).toBe(rrhhCells[1]);
+    expect(rawValues.slice(2)).toEqual([
+      "Ana Pérez",
+      "612345678",
+      "ana@example.com",
+      "reclutamiento-comercial",
+      "facebook",
+      "paid_social",
+      "123456789",
+      "987654321",
+      "555444333",
+    ]);
+    resetSheetsFetch();
+  });
+
+  it("paso 2: RRHH updateCells + LEADS update por ID (PUT, sin :append), misma fecha", async () => {
     const saJson = await ephemeralSaJson();
     const leadId = "11111111-1111-4111-8111-111111111111";
     const fechaPaso1 = "2026-09-30T10:00:00.000Z";
@@ -221,35 +320,162 @@ describe("dentalara LEADS global en Sheet real (dual-write paso 2)", () => {
     setSheetsFetch(async (url: string, init?: RequestInit) => {
       if (url === "https://oauth2.googleapis.com/token") return jsonResponse({ access_token: "tok" });
       seen.push({ url, method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : null });
+      const decoded = decodeURIComponent(url);
+      if (decoded.includes("'LEADS'")) {
+        if (url.includes("A%3AA")) return jsonResponse({ values: [["ID"], [leadId]] });
+        return jsonResponse({ values: [DENTALARA_RAW_HEADER] });
+      }
       if (url.includes("A%3AA")) return jsonResponse({ values: [["ID"], [leadId]] });
       if (url.includes(":batchUpdate")) return jsonResponse({});
-      // Header vivo del tab LEADS: el esperado (sin PUT de extensión).
-      if (decodeURIComponent(url).includes("'LEADS'")) return jsonResponse({ values: [DENTALARA_RAW_HEADER] });
       if (url.includes("/spreadsheets/") && !url.includes("/values/") && !url.includes(":batchUpdate"))
-        return jsonResponse({ sheets: [{ properties: { sheetId: 21, title: DENTALARA_TAB_COMERCIAL } }] });
+        return jsonResponse(gidMetadataAll());
       return jsonResponse({ values: [filaPaso1] });
     });
     const r2 = await handleLeadRequest(paso2Body(leadId), { GOOGLE_SA_JSON: saJson }, dentalaraAdapter);
     expect(r2.status).toBe(200);
+    // RRHH: 1 batchUpdate updateCells.
     const batch = seen.filter((s) => s.url.includes(":batchUpdate"));
     expect(batch).toHaveLength(1);
+    // LEADS: 0 appends — la fila del paso 1 se ACTUALIZA por ID.
+    expect(seen.filter((s) => s.url.includes(":append"))).toHaveLength(0);
+    const puts = seen.filter((s) => s.method === "PUT" && decodeURIComponent(s.url).includes("'LEADS'"));
+    // PUTs a LEADS: ninguno de header (ya canónico) + 1 de la fila.
+    expect(puts).toHaveLength(1);
+    expect(decodeURIComponent(puts[0].url)).toContain("A2");
+    const rawValues = (puts[0].body as { values: string[][] }).values[0];
+    expect(rawValues).toHaveLength(11);
+    expect(rawValues).toEqual(
+      leadRowToDentalaraRawValues(
+        {
+          nombre: "Ana Pérez",
+          telefono: "612345678",
+          email: "ana@example.com",
+          slug: "reclutamiento-comercial",
+          consent: true,
+          clinic: "dentalara",
+          lead_id: leadId,
+          utms: { ...AD_UTMS },
+        },
+        fechaPaso1,
+      ),
+    );
+    resetSheetsFetch();
+  });
+
+  it("paso 2 sin fila LEADS (paso 1 previo al dual-write): append de fallback sin duplicar", async () => {
+    const saJson = await ephemeralSaJson();
+    const leadId = "33333333-3333-4333-8333-333333333333";
+    const fechaPaso1 = "2026-09-30T10:00:00.000Z";
+    const filaPaso1 = [leadId, fechaPaso1, "Ana Pérez", "612345678", "ana@example.com", "", "", "", "", ""];
+    const seen: Array<{ url: string; method: string; body: unknown }> = [];
+    setSheetsFetch(async (url: string, init?: RequestInit) => {
+      if (url === "https://oauth2.googleapis.com/token") return jsonResponse({ access_token: "tok" });
+      seen.push({ url, method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : null });
+      const decoded = decodeURIComponent(url);
+      if (decoded.includes("'LEADS'")) {
+        // Col A sin la fila (el paso 1 no la creó) → fallback a append.
+        if (url.includes("A%3AA")) return jsonResponse({ values: [["ID"]] });
+        return jsonResponse({ values: [DENTALARA_RAW_HEADER] });
+      }
+      if (url.includes("A%3AA")) return jsonResponse({ values: [["ID"], [leadId]] });
+      if (url.includes(":batchUpdate")) return jsonResponse({});
+      if (url.includes("/spreadsheets/") && !url.includes("/values/") && !url.includes(":batchUpdate"))
+        return jsonResponse(gidMetadataAll());
+      return jsonResponse({ values: [filaPaso1] });
+    });
+    const r2 = await handleLeadRequest(paso2Body(leadId), { GOOGLE_SA_JSON: saJson }, dentalaraAdapter);
+    expect(r2.status).toBe(200);
     const appends = seen.filter((s) => s.url.includes(":append"));
     expect(appends).toHaveLength(1);
-    expect(decodeURIComponent(appends[0].url)).toContain("'LEADS'");
     const rawValues = (appends[0].body as { values: string[][] }).values[0];
-    expect(rawValues).toHaveLength(10);
-    expect(rawValues).toEqual(leadRowToDentalaraRawValues(
-      {
-        nombre: "Ana Pérez",
-        telefono: "612345678",
-        email: "ana@example.com",
-        slug: "reclutamiento-comercial",
-        consent: true,
-        clinic: "dentalara",
-        utms: { ...AD_UTMS },
-      },
-      fechaPaso1,
-    ));
+    expect(rawValues).toHaveLength(11);
+    expect(rawValues[0]).toBe(leadId);
+    expect(rawValues[1]).toBe(fechaPaso1);
+    resetSheetsFetch();
+  });
+
+  it("migración legacy: header de 10 cols → 1 batchUpdate (insertDimension + header) y luego append", async () => {
+    const saJson = await ephemeralSaJson();
+    const seen: Array<{ url: string; method: string; body: unknown }> = [];
+    setSheetsFetch(async (url: string, init?: RequestInit) => {
+      if (url === "https://oauth2.googleapis.com/token") return jsonResponse({ access_token: "tok" });
+      seen.push({ url, method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : null });
+      if (url.includes(":batchUpdate")) return jsonResponse({});
+      // Tab LEADS aún con el header legacy de 10 columnas sin ID.
+      if (decodeURIComponent(url).includes("'LEADS'"))
+        return jsonResponse({ values: [DENTALARA_RAW_HEADER_LEGACY] });
+      if (url.includes("/spreadsheets/") && !url.includes("/values/") && !url.includes(":batchUpdate"))
+        return jsonResponse(gidMetadataAll());
+      return jsonResponse({});
+    });
+    const r1 = await handleLeadRequest(paso1Body(), { GOOGLE_SA_JSON: saJson }, dentalaraAdapter);
+    expect(r1.status).toBe(200);
+    const leadId = (r1.json as { lead_id: string }).lead_id;
+    const batches = seen.filter((s) => s.url.includes(":batchUpdate"));
+    // 1 batch RRHH (appendCells) + 1 migración LEADS (insertDimension + header).
+    expect(batches).toHaveLength(2);
+    const migration = batches.find(
+      (b) =>
+        (b.body as { requests: Array<Record<string, unknown>> }).requests[0] !== undefined &&
+        "insertDimension" in
+          ((b.body as { requests: Array<Record<string, unknown>> }).requests[0] as Record<string, unknown>),
+    );
+    expect(migration).toBeDefined();
+    const reqs = (migration!.body as { requests: [{ insertDimension: { range: Record<string, unknown> } }, { updateCells: { range: Record<string, unknown>; rows: Array<{ values: Array<{ userEnteredValue: { stringValue: string } }> }> } }] }).requests;
+    expect(reqs[0].insertDimension.range).toMatchObject({
+      sheetId: 99,
+      dimension: "COLUMNS",
+      startIndex: 0,
+      endIndex: 1,
+    });
+    expect(reqs[1].updateCells.rows[0].values.map((c) => c.userEnteredValue.stringValue)).toEqual(
+      DENTALARA_RAW_HEADER,
+    );
+    // Tras migrar, el append lleva ID primero.
+    const appends = seen.filter((s) => s.url.includes(":append"));
+    expect(appends).toHaveLength(1);
+    expect((appends[0].body as { values: string[][] }).values[0][0]).toBe(leadId);
+    resetSheetsFetch();
+  });
+
+  it("tab LEADS vacío: PUT del header canónico y luego append", async () => {
+    const saJson = await ephemeralSaJson();
+    const seen: Array<{ url: string; method: string; body: unknown }> = [];
+    setSheetsFetch(async (url: string, init?: RequestInit) => {
+      if (url === "https://oauth2.googleapis.com/token") return jsonResponse({ access_token: "tok" });
+      seen.push({ url, method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : null });
+      if (url.includes(":batchUpdate")) return jsonResponse({});
+      if (decodeURIComponent(url).includes("'LEADS'")) return jsonResponse({ values: [] });
+      if (url.includes("/spreadsheets/") && !url.includes("/values/") && !url.includes(":batchUpdate"))
+        return jsonResponse(gidMetadataAll());
+      return jsonResponse({});
+    });
+    const r1 = await handleLeadRequest(paso1Body(), { GOOGLE_SA_JSON: saJson }, dentalaraAdapter);
+    expect(r1.status).toBe(200);
+    const headerPuts = seen.filter(
+      (s) => s.method === "PUT" && decodeURIComponent(s.url).includes("'LEADS'"),
+    );
+    expect(headerPuts).toHaveLength(1);
+    expect((headerPuts[0].body as { values: string[][] }).values[0]).toEqual(DENTALARA_RAW_HEADER);
+    expect(seen.filter((s) => s.url.includes(":append"))).toHaveLength(1);
+    resetSheetsFetch();
+  });
+
+  it("header LEADS inesperado sin ID → 502 sheets_header_mismatch (no se adivina)", async () => {
+    const saJson = await ephemeralSaJson();
+    setSheetsFetch(async (url: string) => {
+      if (url === "https://oauth2.googleapis.com/token") return jsonResponse({ access_token: "tok" });
+      if (url.includes(":batchUpdate")) return jsonResponse({});
+      if (decodeURIComponent(url).includes("'LEADS'"))
+        return jsonResponse({ values: [["FECHA", "NOMBRE", "OTRA"]] });
+      if (url.includes("/spreadsheets/") && !url.includes("/values/") && !url.includes(":batchUpdate"))
+        return jsonResponse(gidMetadataAll());
+      return jsonResponse({});
+    });
+    const r1 = await handleLeadRequest(paso1Body(), { GOOGLE_SA_JSON: saJson }, dentalaraAdapter);
+    expect(r1.status).toBe(502);
+    expect(r1.json).toMatchObject({ ok: false });
+    expect(String((r1.json as { error: string }).error)).toMatch(/^sheets_header_mismatch/);
     resetSheetsFetch();
   });
 
@@ -259,10 +485,15 @@ describe("dentalara LEADS global en Sheet real (dual-write paso 2)", () => {
     const filaPaso1 = [leadId, "2026-09-30T10:00:00.000Z", "Ana Pérez", "612345678", "ana@example.com", "", "", "", "", ""];
     setSheetsFetch(async (url: string, init?: RequestInit) => {
       if (url === "https://oauth2.googleapis.com/token") return jsonResponse({ access_token: "tok" });
+      const decoded = decodeURIComponent(url);
+      if (decoded.includes("'LEADS'")) {
+        // Sin fila LEADS → fallback a append, que falla con 403.
+        if (url.includes(":append")) return jsonResponse({ error: { status: "PERMISSION_DENIED" } }, 403);
+        if (url.includes("A%3AA")) return jsonResponse({ values: [["ID"]] });
+        return jsonResponse({ values: [DENTALARA_RAW_HEADER] });
+      }
       if (url.includes("A%3AA")) return jsonResponse({ values: [["ID"], [leadId]] });
       if (url.includes(":batchUpdate")) return jsonResponse({});
-      if (url.includes(":append")) return jsonResponse({ error: { status: "PERMISSION_DENIED" } }, 403);
-      if (decodeURIComponent(url).includes("'LEADS'")) return jsonResponse({ values: [DENTALARA_RAW_HEADER] });
       if (url.includes("/spreadsheets/") && !url.includes("/values/") && !url.includes(":batchUpdate"))
         return jsonResponse({ sheets: [{ properties: { sheetId: 21, title: DENTALARA_TAB_COMERCIAL } }] });
       return jsonResponse({ values: [filaPaso1] });
