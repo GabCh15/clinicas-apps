@@ -2,6 +2,7 @@ import type { Env, LeadAdapter, LeadRow } from "./base";
 import {
   appendDentalaraRowWithFormat,
   createServiceAccountJwt,
+  ensureHeaderAndAppend,
   findRowIndexById,
   getRowValues,
   requestAccessTokenCached,
@@ -151,10 +152,52 @@ export function leadRowToDentalaraValues(
   return header.map((col) => cell[col] ?? "");
 }
 
+/**
+ * ID estable de la fila (col A de los tabs RRHH): UUID pelado, MISMO
+ * cálculo que `newEdadTempranaId` de sanchez-arranz (vuelta-cole/peques).
+ * Opaco (sin PII ni timestamp): el paso 2 lo devuelve tal cual para
+ * localizar la fila con match exacto en columna A.
+ */
 export function generateDentalaraLeadId(): string {
-  return `lead_${Date.now().toString(36)}${Math.floor(Math.random() * 1e6)
-    .toString(36)
-    .padStart(4, "0")}`;
+  return crypto.randomUUID();
+}
+
+/** Pestaña bruta: los leads completados (paso 2) duplican aquí la fila. Siempre literal "LEADS". */
+export const DENTALARA_RAW_TAB = "LEADS";
+
+/**
+ * Exact column order of the LEADS raw tab (10 columnas): contacto +
+ * slug + UTMs de los anuncios (query params utm_source, utm_medium,
+ * utm_campaign={{campaign.id}}, utm_content={{ad.id}}, utm_term={{adset.id}}).
+ */
+export const DENTALARA_RAW_HEADER = [
+  "FECHA ENTRADA",
+  "NOMBRE",
+  "MÓVIL",
+  "EMAIL",
+  "SLUG",
+  "UTM_SOURCE",
+  "UTM_MEDIUM",
+  "UTM_CAMPAIGN",
+  "UTM_CONTENT",
+  "UTM_TERM",
+];
+
+/** Row values in DENTALARA_RAW_HEADER order. */
+export function leadRowToDentalaraRawValues(row: LeadRow, fechaISO = new Date().toISOString()): string[] {
+  const utms = row.utms ?? {};
+  return [
+    fechaISO,
+    row.nombre,
+    row.telefono,
+    row.email ?? "",
+    row.slug ?? "",
+    utms["utm_source"] ?? "",
+    utms["utm_medium"] ?? "",
+    utms["utm_campaign"] ?? "",
+    utms["utm_content"] ?? "",
+    utms["utm_term"] ?? "",
+  ];
 }
 
 /**
@@ -217,10 +260,22 @@ export const dentalaraAdapter: LeadAdapter = {
       }
       const idx = store.findIndex((r) => r.lead_id === row.lead_id);
       if (idx < 0) throw new Error("lead_not_found");
+      // Unión de UTMs: el paso 2 reenvía la query actual, pero si la URL
+      // perdió los params, se conservan los del paso 1 (atribución intacta).
+      const mergedMock: LeadRow = {
+        ...structuredClone(store[idx]),
+        ...structuredClone(row),
+        utms: { ...(store[idx].utms ?? {}), ...(row.utms ?? {}) },
+      };
       dentalaraMockStore.set(
         tab,
-        store.map((r, i) => (i === idx ? { ...structuredClone(r), ...structuredClone(row) } : r)),
+        store.map((r, i) => (i === idx ? mergedMock : r)),
       );
+      // Dual-write como sanchez (familia + LEADS bruta): solo paso 2
+      // (lead completado). El paso 1 no toca LEADS.
+      const rawMock = dentalaraMockStore.get(DENTALARA_RAW_TAB) ?? [];
+      rawMock.push(structuredClone(mergedMock));
+      dentalaraMockStore.set(DENTALARA_RAW_TAB, rawMock);
       return { mocked: true };
     }
     const sheetId = env.SHEET_ID_DENTALARA ?? DENTALARA_SHEET_ID_DEFAULT;
@@ -269,8 +324,11 @@ export const dentalaraAdapter: LeadAdapter = {
         (merged as Record<string, unknown>)[key] = value;
       }
     }
+    // Unión de UTMs (ver mock): los tabs RRHH no guardan UTMs, así que
+    // oldRow.utms siempre es {} en real; manda lo que reenvíe el paso 2.
+    merged.utms = { ...(oldRow.utms ?? {}), ...(row.utms ?? {}) };
     const fechaIdx = header.indexOf("FECHA ENTRADA");
-    const fechaPaso1 = (oldValues[fechaIdx] ?? "").trim();
+    const fechaPaso1 = (oldValues[fechaIdx] ?? "").trim() || new Date().toISOString();
     // UNA sola llamada batchUpdate (UpdateCells): valores mergeados +
     // formato embebido sobre el rango exacto de la fila. Fallo de la
     // llamada → error útil (el formato viaja dentro de la escritura).
@@ -282,7 +340,20 @@ export const dentalaraAdapter: LeadAdapter = {
       sheetGid,
       sheetRow,
       headerLength: header.length,
-      row: leadRowToDentalaraValues(merged, header, fechaPaso1 || new Date().toISOString()),
+      row: leadRowToDentalaraValues(merged, header, fechaPaso1),
+    });
+    // Fila bruta en LEADS con la MISMA fecha del paso 1 (igual que
+    // sanchez familia+bruta; el override de tab no aplica: siempre
+    // literal "LEADS"). ensureHeaderAndAppend solo escribe el header si
+    // el tab está vacío, nunca lo fuerza. Si falla, el error se propaga
+    // igual que la familia.
+    await ensureHeaderAndAppend({
+      fetchFn,
+      accessToken,
+      sheetId,
+      tab: DENTALARA_RAW_TAB,
+      header: [...DENTALARA_RAW_HEADER],
+      row: leadRowToDentalaraRawValues(merged, fechaPaso1),
     });
     return undefined;
   },

@@ -11,6 +11,7 @@ import {
   updateDentalaraRowWithFormat,
 } from "../functions/api/adapters/sheets";
 import {
+  DENTALARA_RAW_HEADER,
   DENTALARA_SHEET_ID_DEFAULT,
   DENTALARA_TAB_COMERCIAL,
   DENTALARA_TAB_TCAE,
@@ -157,6 +158,8 @@ describe("escritura dentalara en un único batchUpdate (valores+formato)", () =>
       seen.push({ url, method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : null });
       if (url.includes("A%3AA")) return jsonResponse({ values: [["ID"], [leadId]] });
       if (url.includes(":batchUpdate")) return jsonResponse({});
+      // Header vivo del tab LEADS: el esperado (dual-write sin PUT de extensión).
+      if (decodeURIComponent(url).includes("'LEADS'")) return jsonResponse({ values: [DENTALARA_RAW_HEADER] });
       return jsonResponse({ values: [filaPaso1] });
     });
     const res = await dentalaraAdapter.persistLead(
@@ -201,9 +204,23 @@ describe("escritura dentalara en un único batchUpdate (valores+formato)", () =>
     expect(cells[0]).toHaveProperty("userEnteredFormat");
     expect(upd.fields).toContain("userEnteredValue");
     expect(upd.fields).toContain("userEnteredFormat");
-    // Sin PUT values ni GET patrón.
+    // Sin PUT values ni GET patrón (el header vivo de LEADS ya es el esperado).
     expect(seen.some((s) => s.method === "PUT")).toBe(false);
     expect(seen.some((s) => s.url.includes("includeGridData"))).toBe(false);
+    // Dual-write paso 2: además del updateCells RRHH, 1 :append a 'LEADS'
+    // con la fila bruta de 10 columnas y la misma fecha del paso 1.
+    const appends = seen.filter((s) => s.url.includes(":append"));
+    expect(appends).toHaveLength(1);
+    expect(decodeURIComponent(appends[0].url)).toContain("'LEADS'");
+    const rawValues = (appends[0].body as { values: string[][] }).values[0];
+    expect(rawValues).toHaveLength(10);
+    expect(rawValues.slice(0, 5)).toEqual([
+      fechaPaso1,
+      "Prueba Borrar",
+      "612345678",
+      "p@example.com",
+      "reclutamiento-tcae",
+    ]);
     resetSheetsFetch();
   });
 
