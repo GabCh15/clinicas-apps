@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { handleLeadRequest, clearRateLimit } from "../functions/api/lead";
-import { sendLeadNotification, DEFAULT_NOTIFY_TO } from "../functions/api/_lib/notify";
+import { sendLeadNotification, DEFAULT_NOTIFY_FROM } from "../functions/api/_lib/notify";
 import type { Env, LeadAdapter } from "../functions/api/adapters/base";
 
 const NOTIFY_ENV: Env = {
@@ -167,6 +167,20 @@ describe("lead notify (Brevo)", () => {
     expect(res.status).toBe(200);
     expect(res.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
     expect(brevoCalls).toHaveLength(0);
+  });
+
+  it("con key pero sin NOTIFY_FROM → remitente default en código", async () => {
+    clearRateLimit();
+    const { fetchFn, brevoCalls } = mockFetchRouter();
+    const env: Env = { CLINIC: "sanchez-arranz", BREVO_API_KEY: "brevo_test_key" };
+    const res = await handleLeadRequest(sanchez7, env, okAdapter, {
+      ip: "10.9.0.9",
+      fetchFn,
+    });
+    expect(res.status).toBe(200);
+    expect(brevoCalls).toHaveLength(1);
+    const payload = JSON.parse(brevoCalls[0].init.body as string);
+    expect(payload.sender).toEqual({ email: DEFAULT_NOTIFY_FROM });
   });
 
   it("sendLeadNotification: slug ausente → 'general'; error de red → {sent:false} sin lanzar", async () => {

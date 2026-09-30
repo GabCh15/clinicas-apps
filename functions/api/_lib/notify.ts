@@ -3,6 +3,7 @@ import type { LeadRow } from "../adapters/base";
 export const BREVO_ENDPOINT = "https://api.brevo.com/v3/smtp/email";
 export const NOTIFY_TIMEOUT_MS = 6000;
 export const DEFAULT_NOTIFY_TO = "gabch15@hotmail.com,Seguimiento.leads@creativebrainly.com";
+export const DEFAULT_NOTIFY_FROM = "lead@publiparadentistas.com";
 
 export interface NotifyArgs {
   fetchFn: typeof fetch;
