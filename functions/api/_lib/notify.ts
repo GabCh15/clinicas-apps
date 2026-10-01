@@ -17,26 +17,95 @@ export interface NotifyArgs {
 
 export type NotifyResult = { sent: true } | { sent: false; reason: string };
 
+const CLINIC_SUBJECT: Record<string, { emoji: string; code: string }> = {
+  "sanchez-arranz": { emoji: "🔵", code: "SA" },
+  goi: { emoji: "🟢", code: "GOI" },
+  fades: { emoji: "🟠", code: "FA" },
+  dentalara: { emoji: "🔴", code: "DE" },
+};
+
+const SLUG_SUBJECT: Record<string, string> = {
+  "vuelta-cole": "VC",
+  implantes: "IMP",
+  "reclutamiento-tcae": "TCAE",
+  "reclutamiento-comercial": "COM",
+};
+
+function clinicSubject(clinic: string): { emoji: string; code: string } {
+  const hit = CLINIC_SUBJECT[clinic.trim().toLowerCase()];
+  if (hit) return hit;
+  return { emoji: "⚪", code: clinic.trim() || "general" };
+}
+
+function slugSubject(slug?: string): string {
+  const raw = slug?.trim() ? slug.trim() : "";
+  if (!raw) return "general";
+  return SLUG_SUBJECT[raw.toLowerCase()] ?? raw;
+}
+
+function subjectFor(row: LeadRow, clinic: string): string {
+  const { emoji, code } = clinicSubject(clinic);
+  const slugCode = slugSubject(row.slug);
+  const name = row.nombre?.trim() ? row.nombre.trim() : "Nuevo lead";
+  return `${emoji} ${code} · ${slugCode} — ${name}`;
+}
+
+// Una línea por campo presente del LeadRow, en este orden. `consent` se
+// omite a propósito (siempre true, ruido) y `utms` va al final una por línea.
+const ROW_FIELDS: Array<[keyof LeadRow, string]> = [
+  ["nombre", "Nombre"],
+  ["telefono", "Teléfono"],
+  ["email", "Email"],
+  ["hijo", "Hijo"],
+  ["horario", "Horario"],
+  ["edad", "Edad"],
+  ["slug", "Slug"],
+  ["consulta", "Consulta"],
+  ["situacion", "Situación"],
+  ["documento", "Documento"],
+  ["clinic", "Clínica"],
+  ["fbc", "fbc"],
+  ["fbp", "fbp"],
+  ["lead_id", "Lead ID"],
+  ["step", "Paso"],
+  ["estado", "Estado"],
+  ["autonomo", "Autónomo"],
+  ["exp_venta", "Experiencia venta"],
+  ["cierre_3k", "Cierre 3k"],
+  ["exp_dental", "Experiencia dental"],
+  ["exp_cierres", "Experiencia cierres"],
+  ["titulacion", "Titulación"],
+  ["experiencia", "Experiencia"],
+  ["manejo_radio", "Manejo radio"],
+  ["manejo_orto", "Manejo orto"],
+  ["manejo_cirugia", "Manejo cirugía"],
+  ["manejo_esterilizacion", "Manejo esterilización"],
+  ["manejo_gesden", "Manejo Gesden"],
+  ["manejo", "Manejo"],
+  ["apoyo_recepcion", "Apoyo recepción"],
+  ["motivacion", "Motivación"],
+];
+
 function textFor(row: LeadRow, clinic: string, redirect: string): string {
-  const dash = "—";
-  const slug = row.slug?.trim() ? row.slug : "general";
+  const lines: string[] = [];
+  for (const [key, label] of ROW_FIELDS) {
+    let value: unknown = row[key];
+    // La clínica siempre se muestra: si la fila viniera sin ella, se usa
+    // la clínica del endpoint.
+    if (key === "clinic" && (typeof value !== "string" || value.trim().length === 0)) {
+      value = clinic;
+    }
+    if (value === undefined || value === null) continue;
+    const text = String(value).trim();
+    if (text.length === 0) continue;
+    lines.push(`${label}: ${text}`);
+  }
+  lines.push(`Fecha entrada: ${new Date().toISOString()}`);
+  lines.push(`Destino: ${redirect}`);
   const utmEntries = Object.entries(row.utms ?? {}).filter(
     ([, v]) => typeof v === "string" && v.length > 0,
   );
-  const lines = [
-    `Fecha entrada: ${new Date().toISOString()}`,
-    `Nombre: ${row.nombre || dash}`,
-    `Móvil: ${row.telefono || dash}`,
-    `Email: ${row.email || dash}`,
-    `Clínica: ${clinic}`,
-    `Slug: ${slug}`,
-    `Edad: ${row.edad || dash}`,
-    `Consulta: ${row.consulta || dash}`,
-    `Destino: ${redirect}`,
-    utmEntries.length > 0
-      ? `UTMs: ${utmEntries.map(([k, v]) => `${k}=${v}`).join(", ")}`
-      : `UTMs: ${dash}`,
-  ];
+  for (const [k, v] of utmEntries) lines.push(`${k}=${v}`);
   return lines.join("\n");
 }
 
@@ -53,8 +122,7 @@ function brevoHeaders(apiKey: string): Record<string, string> {
  */
 export async function sendLeadNotification(args: NotifyArgs): Promise<NotifyResult> {
   const { fetchFn, apiKey, from, to, row, clinic, redirect } = args;
-  const slug = row.slug?.trim() ? row.slug : "general";
-  const subject = `[${clinic}] Nuevo lead — ${slug}`;
+  const subject = subjectFor(row, clinic);
   const text = textFor(row, clinic, redirect);
   // Destinos separados por coma (default: los dos correos de seguimiento).
   const recipients = to.split(",").map((s) => s.trim()).filter((s) => s.length > 0);

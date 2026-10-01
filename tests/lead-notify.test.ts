@@ -75,11 +75,12 @@ describe("lead notify (Brevo)", () => {
     const payload = JSON.parse(init.body as string);
     expect(payload.sender).toEqual({ email: "Clinica <leads@tudominio.com>" });
     expect(payload.to).toEqual([{ email: "gabch15@hotmail.com" }, { email: "Seguimiento.leads@creativebrainly.com" }]);
-    expect(payload.subject).toContain("sanchez-arranz");
-    expect(payload.subject).toContain("implantes");
-    expect(payload.textContent).toContain("Lucía Gil");
-    expect(payload.textContent).toContain("612345678");
-    expect(payload.textContent).toContain("implantes");
+    expect(payload.subject).toBe("🔵 SA · IMP — Lucía Gil");
+    expect(payload.textContent).toContain("Nombre: Lucía Gil");
+    expect(payload.textContent).toContain("Teléfono: 612345678");
+    expect(payload.textContent).toContain("Slug: implantes");
+    expect(payload.textContent).toContain("utm_source=meta");
+    expect(payload.textContent).not.toContain("consent");
   });
 
   it("llama a Brevo en peques ≤6 (redirect con ?id=)", async () => {
@@ -93,7 +94,8 @@ describe("lead notify (Brevo)", () => {
     expect(res.json).toEqual({ ok: true, redirect: "/gracias-vuelta-peques?id=uuid-test-1" });
     expect(brevoCalls).toHaveLength(1);
     const payload = JSON.parse(brevoCalls[0].init.body as string);
-    expect(payload.textContent).toContain("vuelta-cole");
+    expect(payload.subject).toBe("🔵 SA · VC — Lucía Gil");
+    expect(payload.textContent).toContain("Slug: vuelta-cole");
   });
 
   it("NO llama en spam (honeypot) ni en 400", async () => {
@@ -195,7 +197,10 @@ describe("lead notify (Brevo)", () => {
       redirect: "/gracias?lead_ok=1",
     });
     expect(ok).toEqual({ sent: true });
-    expect(JSON.parse(brevoCalls[0].init.body as string).subject).toBe("[goi] Nuevo lead — general");
+    const okPayload = JSON.parse(brevoCalls[0].init.body as string);
+    expect(okPayload.subject).toBe("🟢 GOI · general — A");
+    expect(okPayload.textContent).toContain("Nombre: A");
+    expect(okPayload.textContent).not.toContain("Slug:");
 
     const netErr = new Error("boom");
     const failing = mockFetchRouter({ failBrevo: netErr });
@@ -209,5 +214,67 @@ describe("lead notify (Brevo)", () => {
       redirect: "/gracias?lead_ok=1",
     });
     expect(bad).toEqual({ sent: false, reason: "boom" });
+  });
+
+  it("dentalara TCAE: subject 🔴 DE · TCAE y cuerpo con campos de reclutamiento", async () => {
+    const { fetchFn, brevoCalls } = mockFetchRouter();
+    const ok = await sendLeadNotification({
+      fetchFn,
+      apiKey: "k",
+      from: "f@dominio.com",
+      to: "t@example.com",
+      row: {
+        nombre: "Nerea Varela",
+        telefono: "600111222",
+        email: "nerea@example.com",
+        slug: "reclutamiento-tcae",
+        consent: true,
+        clinic: "dentalara",
+        utms: { utm_source: "meta" },
+        titulacion: "TCAE",
+        experiencia: "2 años",
+        manejo_radio: "Sí",
+        manejo_gesden: "No",
+        apoyo_recepcion: "Sí",
+        motivacion: "Quiero crecer",
+      },
+      clinic: "dentalara",
+      redirect: "/gracias?lead_ok=1",
+    });
+    expect(ok).toEqual({ sent: true });
+    const payload = JSON.parse(brevoCalls[0].init.body as string);
+    expect(payload.subject).toBe("🔴 DE · TCAE — Nerea Varela");
+    expect(payload.textContent).toContain("Slug: reclutamiento-tcae");
+    expect(payload.textContent).toContain("Titulación: TCAE");
+    expect(payload.textContent).toContain("Experiencia: 2 años");
+    expect(payload.textContent).toContain("Manejo radio: Sí");
+    expect(payload.textContent).toContain("Manejo Gesden: No");
+    expect(payload.textContent).toContain("Apoyo recepción: Sí");
+    expect(payload.textContent).toContain("Motivación: Quiero crecer");
+    expect(payload.textContent).toContain("utm_source=meta");
+  });
+
+  it("clínica desconocida → ⚪ + clínica en crudo", async () => {
+    const { fetchFn, brevoCalls } = mockFetchRouter();
+    const ok = await sendLeadNotification({
+      fetchFn,
+      apiKey: "k",
+      from: "f@dominio.com",
+      to: "t@example.com",
+      row: {
+        nombre: "Ana Ruiz",
+        telefono: "600333444",
+        slug: "implantes",
+        consent: true,
+        clinic: "acme-dental",
+        utms: {},
+      },
+      clinic: "acme-dental",
+      redirect: "/gracias?lead_ok=1",
+    });
+    expect(ok).toEqual({ sent: true });
+    const payload = JSON.parse(brevoCalls[0].init.body as string);
+    expect(payload.subject).toBe("⚪ acme-dental · IMP — Ana Ruiz");
+    expect(payload.textContent).toContain("Clínica: acme-dental");
   });
 });
