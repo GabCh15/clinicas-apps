@@ -224,7 +224,10 @@ const SCHEDULE_ITEMS = [
     .vc-hero-grid {
       display: grid;
       grid-template-columns: 1fr 1fr;
+      /* In-app WebView (IG/FB): 100vh salta con el chrome propio; svh/dvh lo estabilizan. */
       min-height: 100vh;
+      min-height: 100svh;
+      min-height: 100dvh;
       max-width: 1140px;
       margin: 0 auto;
     }
@@ -305,6 +308,9 @@ const SCHEDULE_ITEMS = [
       width: 100%;
       height: 100%;
       min-height: 100vh;
+      min-height: 100svh;
+      min-height: 100dvh;
+      aspect-ratio: 1 / 1;
       object-fit: cover;
     }
     /* ---------- STRIP ---------- */
@@ -868,6 +874,7 @@ const SCHEDULE_ITEMS = [
         grid-template-columns: 1fr;
       }
       .vc-hero-grid {
+        /* Móvil apilado: anula la cascada svh/dvh de desktop, el hero no fuerza alto de viewport. */
         min-height: 0;
       }
       .vc-hero-copy {
@@ -876,6 +883,7 @@ const SCHEDULE_ITEMS = [
       .vc-hero-media img {
         min-height: 0;
         max-height: 420px;
+        aspect-ratio: 1 / 1;
       }
       .vc-reviews-grid,
       .vc-visit-grid,
@@ -957,7 +965,10 @@ const SCHEDULE_ITEMS = [
           <img
             src="/img/sanchez-arranz/Foto-1.png"
             alt="Campaña vuelta al cole de Clínica Dental Sánchez Arranz"
+            width="700"
+            height="700"
             loading="eager"
+            fetchpriority="high"
           />
         </div>
       </div>
