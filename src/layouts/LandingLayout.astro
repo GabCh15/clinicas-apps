@@ -12,8 +12,10 @@ interface Props {
   bleed?: boolean;
   /** Override aditivo del fondo del body (p. ej. thank-you navy full-viewport). */
   bodyClass?: string;
+  /** Hoja de Google Fonts de la página (se sirve en <head> con preconnect + display=swap). */
+  fontsHref?: string;
 }
-const { title, description, clinic, pixelId, bleed = false, bodyClass } = Astro.props;
+const { title, description, clinic, pixelId, bleed = false, bodyClass, fontsHref } = Astro.props;
 ---
 <!doctype html>
 <html lang="es" data-clinic={clinic}>
@@ -25,6 +27,13 @@ const { title, description, clinic, pixelId, bleed = false, bodyClass } = Astro.
     <meta name="robots" content="noindex, nofollow" />
     <ViewTransitions fallback="none" />
     <link rel="icon" href="/favicon.ico" sizes="16x16" />
+    {fontsHref && (
+      <>
+        <link rel="preconnect" href="https://fonts.googleapis.com" />
+        <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+        <link href={fontsHref} rel="stylesheet" />
+      </>
+    )}
     <script type="text/javascript">
       (function(c,l,a,r,i,t,y){
         c[a]=c[a]||function(){(c[a].q=c[a].q||[]).push(arguments)};
