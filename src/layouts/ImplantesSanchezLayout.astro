@@ -530,5 +530,36 @@ const formRepeatCls =
         window.addEventListener('scroll', toggleWhatsapp, { passive: true });
       })();
     </script>
+    <script>
+      // Logger fantasma (Vía 2): SOLO observa y reporta a /api/iab-scroll-log.
+      // No modifica scroll, foco, estilos ni DOM. Ver odd/tasks/viewport-inapp-fix.md.
+      (function () {
+        var t0 = Date.now(), q = [], MAX = 60, rs = null, sc = null;
+        function act() {
+          var a = document.activeElement;
+          return a ? (a.tagName + '#' + (a.id || '')) : 'none';
+        }
+        function snap(w) {
+          if (q.length >= MAX) return;
+          q.push({ t: Date.now() - t0, w: w, y: window.scrollY, h: window.innerHeight, d: document.documentElement.scrollHeight, hash: location.hash, a: act() });
+        }
+        function send() {
+          if (!q.length) return;
+          var payload = { page: location.pathname, ua: navigator.userAgent, href: location.href, ev: q };
+          q = [];
+          try {
+            fetch('/api/iab-scroll-log', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload), keepalive: true });
+          } catch (e) {}
+        }
+        window.addEventListener('DOMContentLoaded', function () { snap('domcontentloaded'); send(); }, { once: true });
+        window.addEventListener('load', function () { snap('load'); send(); }, { once: true });
+        [2000, 4000, 8000].forEach(function (ms) {
+          setTimeout(function () { snap('+' + ms + 'ms'); send(); }, ms);
+        });
+        window.addEventListener('resize', function () { snap('resize'); clearTimeout(rs); rs = setTimeout(send, 500); });
+        window.addEventListener('scroll', function () { snap('scroll'); clearTimeout(sc); sc = setTimeout(send, 1500); }, { passive: true });
+        window.addEventListener('pagehide', send);
+      })();
+    </script>
   </div>
 </LandingLayout>
