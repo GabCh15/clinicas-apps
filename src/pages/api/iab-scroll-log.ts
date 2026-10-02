@@ -1,55 +1,117 @@
 import type { APIRoute } from "astro";
+import {
+  createServiceAccountJwt,
+  ensureHeaderAndAppend,
+  requestAccessToken,
+  resolveSheetsFetch,
+} from "../../../functions/api/adapters/sheets";
+import { serviceAccountFrom } from "../../../functions/api/adapters/sanchez-arranz";
+import type { Env } from "../../../functions/api/adapters/base";
 
 export const prerender = false;
 
-// Buffer en memoria con las últimas sesiones (por instancia; suficiente para
-// la ventana de prueba manual: se abre la landing y se lee enseguida).
+const TAB = "IAB_DEBUG";
+const HEADER = ["FECHA", "PAGE", "UA", "HREF", "TIMELINE", "MAX_Y", "RESIZES", "FOCUS"];
+
+// Buffer en memoria (por instancia; el Sheet es la fuente durable).
 const recent: Array<Record<string, unknown>> = [];
 const MAX_KEPT = 50;
+let lastSheet = "never";
 
-// Logger fantasma del salto en WebView Meta: solo observa y loguea.
-// Cero cambio visual y cero cambio de comportamiento (no toca scroll,
-// foco, estilos ni DOM). Ver odd/tasks/viewport-inapp-fix.md.
-export const POST: APIRoute = async ({ request }) => {
-  try {
-    const body = (await request.json()) as {
-      page?: string;
-      ua?: string;
-      href?: string;
-      ev?: Array<Record<string, unknown>>;
-    };
-    const ev = Array.isArray(body.ev) ? body.ev.slice(0, 60) : [];
-    recent.push({ at: new Date().toISOString(), page: body.page, href: body.href, ua: body.ua, ev });
-    while (recent.length > MAX_KEPT) recent.shift();
-    console.log(
-      `[iab-scroll-log] page=${body.page ?? '?'} href=${(body.href ?? '?').slice(0, 160)} ua=${(body.ua ?? '?').slice(0, 120)}`
-    );
-    for (const e of ev) {
-      console.log(
-        `  t=${e.t} ${e.w} scrollY=${e.y} innerH=${e.h} docH=${e.d} hash=${e.hash} active=${e.a}`
-      );
-    }
-    return new Response(JSON.stringify({ ok: true }), {
-      status: 200,
-      headers: { 'content-type': 'application/json' },
-    });
-  } catch {
-    return new Response(JSON.stringify({ ok: false }), {
-      status: 400,
-      headers: { 'content-type': 'application/json' },
-    });
+function serverEnv(locals: unknown, metaEnv: Record<string, unknown>): Env {
+  const runtime = (locals as { runtime?: { env?: Env } } | undefined)?.runtime;
+  const out: Env = {};
+  for (const [k, v] of Object.entries(metaEnv)) {
+    if (typeof v === "string") out[k] = v;
   }
+  try {
+    for (const [k, v] of Object.entries(process.env)) {
+      if (typeof v === "string" && !(k in out)) out[k] = v;
+    }
+  } catch {
+    // workerd has no process.env
+  }
+  if (runtime?.env) {
+    for (const [k, v] of Object.entries(runtime.env)) {
+      if (typeof v === "string") out[k] = v;
+    }
+  }
+  return out;
+}
+
+interface Evt {
+  t?: unknown;
+  w?: unknown;
+  y?: unknown;
+  h?: unknown;
+  d?: unknown;
+  hash?: unknown;
+  a?: unknown;
+}
+
+export const POST: APIRoute = async ({ request, locals }) => {
+  let body: { page?: string; ua?: string; href?: string; ev?: Evt[] };
+  try {
+    body = (await request.json()) as typeof body;
+  } catch {
+    return new Response(JSON.stringify({ ok: false }), { status: 400 });
+  }
+  const ev = Array.isArray(body.ev) ? body.ev.slice(0, 60) : [];
+  const at = new Date().toISOString();
+  recent.push({ at, page: body.page, href: body.href, ua: body.ua, ev });
+  while (recent.length > MAX_KEPT) recent.shift();
+
+  // Volcado durable al Sheet (pestaña IAB_DEBUG, crear vacía una vez).
+  // Nunca rompe la respuesta: la página no debe notar este logger.
+  const timeline = ev
+    .slice(0, 10)
+    .map((e) => `${e.w}@${e.t}y=${e.y}h=${e.h}d=${e.d}${e.hash ? `#${e.hash}` : ""}[${e.a}]`)
+    .join(" | ")
+    .slice(0, 900);
+  const maxY = ev.reduce((m, e) => Math.max(m, Number(e.y) || 0), 0);
+  const resizes = ev.filter((e) => e.w === "resize").length;
+  const focus = ev.map((e) => String(e.a ?? "")).find((a) => a && a !== "BODY#" && a !== "none") ?? "";
+  const row = [
+    at,
+    String(body.page ?? ""),
+    String(body.ua ?? "").slice(0, 120),
+    String(body.href ?? "").slice(0, 200),
+    timeline,
+    String(maxY),
+    String(resizes),
+    focus.slice(0, 60),
+  ];
+  try {
+    const env = serverEnv(locals, import.meta.env as Record<string, unknown>);
+    const sheetId = env.SHEET_ID_SANCHEZ_ARRANZ;
+    if (!sheetId) {
+      lastSheet = "skip:missing SHEET_ID_SANCHEZ_ARRANZ";
+    } else {
+      const sa = serviceAccountFrom(env);
+      const fetchFn = resolveSheetsFetch();
+      const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);
+      const token = await requestAccessToken(fetchFn, jwt);
+      await ensureHeaderAndAppend({ fetchFn, accessToken: token, sheetId, tab: TAB, header: HEADER, row });
+      lastSheet = `ok:${at}`;
+    }
+  } catch (e) {
+    lastSheet = `error:${e instanceof Error ? e.message.slice(0, 80) : "?"}`;
+  }
+
+  return new Response(JSON.stringify({ ok: true, sheets: lastSheet }), {
+    status: 200,
+    headers: { "content-type": "application/json" },
+  });
 };
 
-// Lector para el diagnóstico: devuelve las últimas sesiones capturadas.
-// Solo datos de telemetría del salto (scroll/resize/foco), sin PII de leads.
+// Lector de diagnóstico (buffer local + estado del volcado al Sheet).
 export const GET: APIRoute = async ({ request }) => {
-  const key = new URL(request.url).searchParams.get('key') ?? '';
-  if (key !== 'iab-debug') {
+  const key = new URL(request.url).searchParams.get("key") ?? "";
+  if (key !== "iab-debug") {
     return new Response(JSON.stringify({ ok: false }), { status: 403 });
   }
-  return new Response(JSON.stringify({ ok: true, count: recent.length, sessions: recent.slice(-10) }), {
-    status: 200,
-    headers: { 'content-type': 'application/json' },
-  });
+  return new Response(
+    JSON.stringify({ ok: true, count: recent.length, sessions: recent.slice(-10), sheets: lastSheet }),
+    { status: 200, headers: { "content-type": "application/json" } },
+  );
 };
