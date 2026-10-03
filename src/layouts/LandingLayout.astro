@@ -45,9 +45,14 @@ const { title, description, clinic, pixelId, bleed = false, bodyClass, fontsHref
   <body class={bodyClass ?? "min-h-screen bg-white text-slate-900 antialiased"}>
     {bleed ? <slot /> : <main class="mx-auto w-full max-w-3xl px-4 py-10"><slot /></main>}
     <PixelManager pixelId={pixelId} />
-    <script>
+    <script is:inline>
       // GUARD ANTI AUTO-SCROLL (WebView Meta IG/FB) — ver
       // odd/tasks/viewport-inapp-fix.md (2026-10-02, telemetría /api/iab-scroll-log).
+      //
+      // is:inline a propósito: el script debe viajar EN el HTML y ejecutarse
+      // durante el parseo (antes de load). Astro retira los <script> sin
+      // is:inline de este layout al empaquetar y el guard nunca llegaba a prod
+      // (bundle B3tpA_Tq.js huérfano, verificado 2026-10-03). NO quitar is:inline.
       //
       // Qué pasaba: al abrir landings desde anuncios de IG/FB, la página saltaba
       // sola hacia abajo (~0.2-1.5s, barrido 0 → ~10.000px) sin resize, sin foco
