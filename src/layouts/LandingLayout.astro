@@ -45,5 +45,35 @@ const { title, description, clinic, pixelId, bleed = false, bodyClass, fontsHref
   <body class={bodyClass ?? "min-h-screen bg-white text-slate-900 antialiased"}>
     {bleed ? <slot /> : <main class="mx-auto w-full max-w-3xl px-4 py-10"><slot /></main>}
     <PixelManager pixelId={pixelId} />
+    <script>
+      // GUARD ANTI AUTO-SCROLL (WebView Meta IG/FB) — ver
+      // odd/tasks/viewport-inapp-fix.md (2026-10-02, telemetría /api/iab-scroll-log).
+      //
+      // Qué pasaba: al abrir landings desde anuncios de IG/FB, la página saltaba
+      // sola hacia abajo (~0.2-1.5s, barrido 0 → ~10.000px) sin resize, sin foco
+      // y sin #hash. Flaky (~60/40), irreproducible en desktop.
+      //
+      // Qué hace: (1) scrollRestoration manual para que el navegador/WebView no
+      // restaure posiciones por su cuenta; (2) fija scroll arriba durante la
+      // carga y apaga el smooth hasta load+2s, ventana donde ocurrían los saltos.
+      // Visual-only: no toca copies, CTAs, anchors, forms, píxel ni backend.
+      //
+      // Si interfiere en el futuro (p. ej. se quiere respetar #hash inicial o
+      // restauración de scroll del navegador): borrar este bloque. Los CTAs
+      // href="#..." navegan por click y no dependen de este guard.
+      (function () {
+        try { history.scrollRestoration = 'manual'; } catch (e) {}
+        document.documentElement.style.scrollBehavior = 'auto';
+        function goTop() { window.scrollTo(0, 0); }
+        goTop();
+        document.addEventListener('DOMContentLoaded', goTop);
+        window.addEventListener('load', function () {
+          goTop();
+          setTimeout(function () {
+            document.documentElement.style.scrollBehavior = '';
+          }, 2000);
+        });
+      })();
+    </script>
   </body>
 </html>

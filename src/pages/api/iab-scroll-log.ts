@@ -61,7 +61,8 @@ export const POST: APIRoute = async ({ request, locals }) => {
   recent.push({ at, page: body.page, href: body.href, ua: body.ua, ev });
   while (recent.length > MAX_KEPT) recent.shift();
 
-  // Volcado durable al Sheet (pestaña IAB_DEBUG, crear vacía una vez).
+  // NOTA 2026-10-02: prefijo `'` para que Sheets no trague como fórmula las
+  // celdas que empiezan por `+2000ms` (daba #ERROR! y se perdía la fila).
   // Nunca rompe la respuesta: la página no debe notar este logger.
   const timeline = ev
     .slice(0, 10)
@@ -76,7 +77,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     String(body.page ?? ""),
     String(body.ua ?? "").slice(0, 120),
     String(body.href ?? "").slice(0, 200),
-    timeline,
+    timeline ? `'${timeline}` : timeline,
     String(maxY),
     String(resizes),
     focus.slice(0, 60),

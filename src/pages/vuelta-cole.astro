@@ -21,24 +21,32 @@ const CONSENT_VUELTA_COLE =
 const SENALES = [
   {
     img: "/img/sanchez-arranz/Manchas.png",
+    width: 270,
+    height: 192,
     alt: "Dientes con manchas blancas",
     title: "Dientes con manchas blancas",
     text: "Zonas más blancas que el resto del diente o cambios de color que antes no habías notado",
   },
   {
     img: "/img/sanchez-arranz/Torcidos.png",
+    width: 1493,
+    height: 1054,
     alt: "Dientes torcidos",
     title: "Dientes torcidos",
     text: "Dientes que empiezan a salir girados, montados o que parecen no tener suficiente espacio",
   },
   {
     img: "/img/sanchez-arranz/Caries.jpg",
+    width: 783,
+    height: 391,
     alt: "Dientes con caries",
     title: "Dientes con caries",
     text: "Manchas oscuras, pequeños agujeros o zonas del diente que empiezan a verse diferentes",
   },
   {
     img: "/img/sanchez-arranz/Definitivos-y-leche.jpg",
+    width: 294,
+    height: 171,
     alt: "Diente definitivo saliendo mientras permanece el diente de leche",
     title: "El definitivo sale y el de leche sigue ahí",
     text: "El nuevo diente empieza a salir mientras el diente de leche todavía no se ha caído",
@@ -983,11 +991,15 @@ const SCHEDULE_ITEMS = [
           <img
             src="/img/sanchez-arranz/Reviews-2.png"
             alt="Reseña de Google de Clínica Sánchez Arranz"
+            width="700"
+            height="700"
             loading="lazy"
           />
           <img
             src="/img/sanchez-arranz/Reviews.png"
             alt="Reseña de Google de Clínica Sánchez Arranz"
+            width="700"
+            height="700"
             loading="lazy"
           />
         </div>
@@ -1011,7 +1023,8 @@ const SCHEDULE_ITEMS = [
           {
             SENALES.map((s) => (
               <article class="vc-symptom-card">
-                <img src={s.img} alt={s.alt} loading="lazy" />
+                <!-- Reserva de hueco anti layout-shift (guard auto-scroll IAB, 2026-10-02). -->
+                <img src={s.img} alt={s.alt} width={s.width} height={s.height} loading="lazy" />
                 <h3>{s.title}</h3>
                 <p>{s.text}</p>
               </article>
@@ -1091,6 +1104,8 @@ const SCHEDULE_ITEMS = [
           <img
             src="/img/sanchez-arranz/Kit.png"
             alt="Kit de cuidado dental con cepillo eléctrico de Clínica Sánchez Arranz"
+            width="700"
+            height="700"
             loading="lazy"
           />
           <div class="vc-kit-box">
