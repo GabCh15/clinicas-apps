@@ -46,27 +46,30 @@ const { title, description, clinic, pixelId, bleed = false, bodyClass, fontsHref
     {bleed ? <slot /> : <main class="mx-auto w-full max-w-3xl px-4 py-10"><slot /></main>}
     <PixelManager pixelId={pixelId} />
     <script is:inline>
-      // GUARD ANTI AUTO-SCROLL (WebView Meta IG/FB) — ver
-      // odd/tasks/viewport-inapp-fix.md (2026-10-02, telemetría /api/iab-scroll-log).
+      // GUARD ANTI AUTO-SCROLL v2 (WebView Meta IG/FB) — ver
+      // odd/tasks/viewport-inapp-fix.md (telemetría /api/iab-scroll-log, Sheet IAB_DEBUG).
       //
-      // is:inline a propósito: el script debe viajar EN el HTML y ejecutarse
-      // durante el parseo (antes de load). Astro retira los <script> sin
-      // is:inline de este layout al empaquetar y el guard nunca llegaba a prod
-      // (bundle B3tpA_Tq.js huérfano, verificado 2026-10-03). NO quitar is:inline.
+      // is:inline a propósito: viaja EN el HTML y corre durante el parseo.
+      // Astro retira los <script> sin is:inline de este layout al empaquetar
+      // (bundle huérfano, verificado 2026-10-03). NO quitar is:inline.
       //
-      // Qué pasaba: al abrir landings desde anuncios de IG/FB, la página saltaba
-      // sola hacia abajo (~0.2-1.5s, barrido 0 → ~10.000px) sin resize, sin foco
-      // y sin #hash. Flaky (~60/40), irreproducible en desktop.
+      // Qué pasaba: barrido automático 0 → ~10.000px entre 0.2-1.5s, sin resize,
+      // sin foco y sin #hash. La v1 (goTop discreto en DCL/load) fallaba porque
+      // el barrido vive en los huecos: empieza después del load o re-salta
+      // 36ms después de ser devuelto (verificado en Sheet).
       //
-      // Qué hace: (1) scrollRestoration manual para que el navegador/WebView no
-      // restaure posiciones por su cuenta; (2) fija scroll arriba durante la
-      // carga y apaga el smooth hasta load+2s, ventana donde ocurrían los saltos.
+      // Qué hace v2: clamp continuo durante la ventana de carga (hasta load+2.5s,
+      // tope 15s). Si el scroll supera 2000px SIN dedo en pantalla, lo devuelve
+      // arriba. El scroll manual (touchstart activo) pasa siempre: no peleamos
+      // con el usuario. Tradeoff: un flick rapidísimo sin dedo en desktop en los
+      // primeros segundos también se devuelve una vez (raro y acotado).
       // Visual-only: no toca copies, CTAs, anchors, forms, píxel ni backend.
       //
-      // Si interfiere en el futuro (p. ej. se quiere respetar #hash inicial o
-      // restauración de scroll del navegador): borrar este bloque. Los CTAs
-      // href="#..." navegan por click y no dependen de este guard.
+      // Si interfiere en el futuro (p. ej. se quiere respetar #hash inicial):
+      // borrar este bloque. Los CTAs href="#..." navegan por click.
       (function () {
+        var WIN_MS = 2500, HOLD_Y = 2000, MAX_MS = 15000;
+        var t0 = Date.now(), touching = false, locked = true;
         try { history.scrollRestoration = 'manual'; } catch (e) {}
         document.documentElement.style.scrollBehavior = 'auto';
         function goTop() { window.scrollTo(0, 0); }
@@ -75,9 +78,20 @@ const { title, description, clinic, pixelId, bleed = false, bodyClass, fontsHref
         window.addEventListener('load', function () {
           goTop();
           setTimeout(function () {
+            locked = false;
             document.documentElement.style.scrollBehavior = '';
-          }, 2000);
+          }, WIN_MS);
         });
+        setTimeout(function () {
+          locked = false;
+          document.documentElement.style.scrollBehavior = '';
+        }, MAX_MS);
+        window.addEventListener('touchstart', function () { touching = true; }, { passive: true });
+        window.addEventListener('touchend', function () { touching = false; }, { passive: true });
+        window.addEventListener('touchcancel', function () { touching = false; }, { passive: true });
+        window.addEventListener('scroll', function () {
+          if (locked && !touching && (window.scrollY || 0) > HOLD_Y) goTop();
+        }, { passive: true });
       })();
     </script>
   </body>
