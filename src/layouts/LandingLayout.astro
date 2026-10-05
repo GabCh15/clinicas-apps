@@ -67,6 +67,34 @@ const { title, description, clinic, pixelId, bleed = false, bodyClass, fontsHref
       //
       // Si interfiere en el futuro (p. ej. se quiere respetar #hash inicial):
       // borrar este bloque. Los CTAs href="#..." navegan por click.
+      //
+      // TRAMPA CAZADORA v3 (2026-10-03, temporal: quitar al nombrar al culpable).
+      // Envuelve scrollTo/scrollBy/scrollIntoView y guarda el stack de cada
+      // llamado en window.__iabTrapCalls; el logger lo envía al Sheet (col TRAPS).
+      // Si el barrido pasa por aquí, el stack nombra la función exacta.
+      // Si barre sin disparar la trampa, es el WebView nativo (externo probado).
+      (function () {
+        function hook(name, obj) {
+          try {
+            var orig = obj[name];
+            if (typeof orig !== 'function' || orig.__iabTrap) return;
+            var wrapped = function () {
+              try {
+                var stack = (new Error('iab-trap:' + name)).stack || '';
+                (window.__iabTrapCalls = window.__iabTrapCalls || []).push(
+                  name + ' y=' + (window.scrollY || 0) + ' :: ' + stack.slice(0, 500)
+                );
+              } catch (e) {}
+              return orig.apply(this, arguments);
+            };
+            wrapped.__iabTrap = true;
+            obj[name] = wrapped;
+          } catch (e) {}
+        }
+        hook('scrollTo', window);
+        hook('scrollBy', window);
+        try { hook('scrollIntoView', Element.prototype); } catch (e) {}
+      })();
       (function () {
         var WIN_MS = 2500, HOLD_Y = 2000, MAX_MS = 15000;
         var t0 = Date.now(), touching = false, locked = true;

@@ -11,7 +11,7 @@ import type { Env } from "../../../functions/api/adapters/base";
 export const prerender = false;
 
 const TAB = "IAB_DEBUG";
-const HEADER = ["FECHA", "PAGE", "UA", "HREF", "TIMELINE", "MAX_Y", "RESIZES", "FOCUS"];
+const HEADER = ["FECHA", "PAGE", "UA", "HREF", "TIMELINE", "MAX_Y", "RESIZES", "FOCUS", "TRAPS"];
 
 // Buffer en memoria (por instancia; el Sheet es la fuente durable).
 const recent: Array<Record<string, unknown>> = [];
@@ -50,7 +50,7 @@ interface Evt {
 }
 
 export const POST: APIRoute = async ({ request, locals }) => {
-  let body: { page?: string; ua?: string; href?: string; ev?: Evt[] };
+  let body: { page?: string; ua?: string; href?: string; traps?: string; ev?: Evt[] };
   try {
     body = (await request.json()) as typeof body;
   } catch {
@@ -81,6 +81,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
     String(maxY),
     String(resizes),
     focus.slice(0, 60),
+    String(body.traps ?? "").slice(0, 500),
   ];
   try {
     const env = serverEnv(locals, import.meta.env as Record<string, unknown>);

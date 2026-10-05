@@ -1332,7 +1332,7 @@ const SCHEDULE_ITEMS = [
       }
       function send() {
         if (!q.length) return;
-        var payload = { page: location.pathname, ua: navigator.userAgent, href: location.href, ev: q };
+        var payload = { page: location.pathname, ua: navigator.userAgent, href: location.href, ev: q, traps: ((window.__iabTrapCalls || []).splice(0, 4)).join(' || ').slice(0, 500) };
         q = [];
         try {
           fetch('/api/iab-scroll-log', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(payload), keepalive: true });
