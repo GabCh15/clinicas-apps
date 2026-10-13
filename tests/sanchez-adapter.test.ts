@@ -47,8 +47,9 @@ describe("sanchezArranzAdapter", () => {
   });
 
   it("throws a PII-free error when the secret is missing", async () => {
+    // SHEET_ID vive en código (SANCHEZ_ARRANZ_SHEET_ID_DEFAULT): sin env solo falta la SA.
     await expect(sanchezArranzAdapter.persistLead(row, {})).rejects.toThrow(
-      /SHEET_ID_SANCHEZ_ARRANZ/,
+      /GOOGLE_SA_JSON/,
     );
     try {
       await sanchezArranzAdapter.persistLead(row, {});

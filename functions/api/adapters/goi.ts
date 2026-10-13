@@ -38,6 +38,8 @@ export const GOI_SHEET_HEADER = [
   "CAMPAÑA",
 ];
 
+export const GOI_SHEET_ID_DEFAULT = "13UH-myAJHopT89n3OiAMpcLqub9jFEOmvrCvoqciB5Q";
+
 export const GOI_SHEET_TAB_DEFAULT = "LEADS_IMPLANTES";
 
 /** Row values in GOI_SHEET_HEADER order. Campaign never blocks: "" when absent. */
@@ -86,8 +88,7 @@ export const goiAdapter: LeadAdapter = {
     // Explicit local/dev stub: SHEETS_MOCK=1 never touches Google.
     // Production Pages projects MUST NOT set this variable.
     if (env.SHEETS_MOCK === "1") return undefined;
-    const sheetId = sheetIdFor(row.clinic, env);
-    if (!sheetId) throw new Error("missing SHEET_ID_GOI");
+    const sheetId = sheetIdFor(row.clinic, env) ?? GOI_SHEET_ID_DEFAULT;
     const sa = serviceAccountFrom(env);
     const tab = env.SHEET_TAB_GOI || GOI_SHEET_TAB_DEFAULT;
     const fetchFn = resolveSheetsFetch();

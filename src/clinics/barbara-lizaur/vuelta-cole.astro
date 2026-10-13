@@ -1,0 +1,39 @@
+---
+export const prerender = false;
+
+import FormLead from "../../components/FormLead.astro";
+import LandingLayout from "../../layouts/LandingLayout.astro";
+import { getClinicConfig } from "../../config/clinic";
+
+const clinic = "barbara-lizaur";
+const config = getClinicConfig(clinic);
+
+// TODO(Codex): replace with the clinic's real WhatsApp number + prefilled text.
+// Keep the wa.me/<number>?text=<encoded> shape; no real number ships in _template.
+const WA_LINK = "https://wa.me/34000000000?text=TODO";
+---
+
+<LandingLayout
+  title="TODO: Vuelta al cole — title tag"
+  description="TODO: Vuelta al cole — meta description."
+  clinic={clinic}
+  pixelId={config.pixelId}
+  bleed
+>
+  <div>
+    <!-- TODO(Codex): HERO — headline + subheadline + registration form. -->
+    <section id="formulario">
+      <div>
+        <!-- TODO(Codex): hero copy (no real copy ships in _template). -->
+        {/* NOTE: FormLead real props are only clinic + submitLabel (no slug
+           prop) — it posts nombre/telefono/email/horario/consent. If the
+           clinic needs a slug-attributed lead, extend FormLead first. */}
+        <FormLead clinic={clinic} />
+      </div>
+    </section>
+
+    <!-- TODO(Codex): SEÑALES — warning-sign cards (image + title + text). -->
+    <!-- TODO(Codex): CUIDADOS — care-kit / september / visit sections. -->
+    <!-- TODO(Codex): CTAs — repeat form anchors + WhatsApp float (WA_LINK). -->
+  </div>
+</LandingLayout>

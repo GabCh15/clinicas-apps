@@ -52,7 +52,7 @@ describe("edad temprana: 6-o-menos va SOLO a LEADS_EDAD_TEMPRANA (ni familia ni 
     expect(res).toMatchObject({ mocked: true, id: expect.stringMatching(/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i) });
   });
 
-  it("Google: exige SHEET_ID con 6-o-menos (ya no hace early-return)", async () => {
+  it("Google: exige SA con 6-o-menos (SHEET_ID vive en código, ya no hace early-return)", async () => {
     let calls = 0;
     setSanchezFetch(async () => {
       calls += 1;
@@ -60,7 +60,7 @@ describe("edad temprana: 6-o-menos va SOLO a LEADS_EDAD_TEMPRANA (ni familia ni 
     });
     await expect(
       sanchezArranzAdapter.persistLead({ ...base, edad: "6-o-menos" }, {}),
-    ).rejects.toThrow(/SHEET_ID_SANCHEZ_ARRANZ/);
+    ).rejects.toThrow(/GOOGLE_SA_JSON/);
     expect(calls).toBe(0);
   });
 

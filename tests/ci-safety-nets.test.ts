@@ -10,9 +10,8 @@ import { parse as parseYaml } from "yaml";
  * - Job `deploy` con `needs: test` + solo en `main`.
  * - Deploy secuencial explícito por clínica (goi, dentalara, sanchez-arranz)
  *   vía wrangler-action, sin wrangler local ni package.json.
- *   fades NO se despliega: figura en ALLOWED_CLINICS del código pero no
- *   está implementada como clínica (sin páginas propias, píxel placeholder).
- *   Se agrega su bloque Build/Deploy cuando exista el proyecto.
+ *   fades SÍ se despliega desde 2026-10-13 (parciales + adapter + píxel real).
+ *   template NO se despliega: molde sin proyecto Pages.
  * - Nombre de proyecto Pages DERIVADO: `clinica-$CLINIC` (convención
  *   `clinica-<clinic>`). Sin vars CLOUDFLARE_PROJECT_*.
  * - El píxel se resuelve desde el código (src/config/clinic.ts PIXEL_IDS):
@@ -23,10 +22,18 @@ import { parse as parseYaml } from "yaml";
  */
 const ROOT = process.cwd();
 
-const CLINICS = ["goi", "dentalara", "sanchez-arranz"] as const;
+const CLINICS = [
+  "goi",
+  "dentalara",
+  "sanchez-arranz",
+  "fades",
+  "doctor-touron",
+  "barbara-lizaur",
+  "trinidad-fonolla",
+] as const;
 
-// Clínicas presentes en el código pero SIN proyecto Pages: no se despliegan.
-const NOT_DEPLOYED = ["fades"] as const;
+// Presente en el código pero SIN proyecto Pages: no se despliega.
+const NOT_DEPLOYED = ["template"] as const;
 
 function read(rel: string): string {
   return readFileSync(join(ROOT, rel), "utf8");
@@ -97,13 +104,12 @@ describe("gate de deploy: solo verde a main llega a Cloudflare", () => {
     expect(String(deploy?.if ?? "")).toMatch(/refs\/heads\/main/);
   });
 
-  it("despliega goi, dentalara y sanchez-arranz en pasos secuenciales explícitos; fades queda fuera del deploy", () => {
+  it("despliega las 7 clínicas en pasos secuenciales explícitos; template queda fuera del deploy", () => {
     const text = deployText();
     for (const clinic of CLINICS) {
       expect(text).toMatch(new RegExp(`CLINIC[^\\n]*${clinic}`));
     }
-    // fades figura en ALLOWED_CLINICS del código pero no tiene proyecto
-    // Pages: no se compila ni se despliega hasta que exista.
+    // template es molde sin proyecto Pages: no se compila ni se despliega.
     for (const clinic of NOT_DEPLOYED) {
       expect(text).not.toMatch(new RegExp(`CLINIC[^\\n]*${clinic}`));
     }

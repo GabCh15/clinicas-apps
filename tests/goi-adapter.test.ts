@@ -44,7 +44,8 @@ describe("goiAdapter", () => {
   });
 
   it("throws a PII-free error when the secret is missing", async () => {
-    await expect(goiAdapter.persistLead(row, {})).rejects.toThrow(/SHEET_ID_GOI/);
+    // SHEET_ID vive en código (GOI_SHEET_ID_DEFAULT): sin env solo falta la SA.
+    await expect(goiAdapter.persistLead(row, {})).rejects.toThrow(/GOOGLE_SA_JSON/);
     try {
       await goiAdapter.persistLead(row, {});
     } catch (e) {

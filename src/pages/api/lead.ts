@@ -3,6 +3,10 @@ import { handleLeadRequest } from "../../../functions/api/lead";
 import { goiAdapter } from "../../../functions/api/adapters/goi";
 import { sanchezArranzAdapter } from "../../../functions/api/adapters/sanchez-arranz";
 import { dentalaraAdapter } from "../../../functions/api/adapters/dentalara";
+import { fadesAdapter } from "../../../functions/api/adapters/fades";
+import { doctorTouronAdapter } from "../../../functions/api/adapters/doctor-touron";
+import { barbaraLizaurAdapter } from "../../../functions/api/adapters/barbara-lizaur";
+import { trinidadFonollaAdapter } from "../../../functions/api/adapters/trinidad-fonolla";
 import type { Env, LeadAdapter, LeadRow } from "../../../functions/api/adapters/base";
 import { isAllowedClinic } from "../../config/clinic";
 
@@ -22,6 +26,10 @@ const ADAPTERS: Record<string, LeadAdapter> = {
   goi: goiAdapter,
   "sanchez-arranz": sanchezArranzAdapter,
   dentalara: dentalaraAdapter,
+  fades: fadesAdapter,
+  "doctor-touron": doctorTouronAdapter,
+  "barbara-lizaur": barbaraLizaurAdapter,
+  "trinidad-fonolla": trinidadFonollaAdapter,
 };
 
 export function adapterFor(clinic: string): LeadAdapter | undefined {

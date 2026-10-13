@@ -15,9 +15,11 @@ export interface ClinicConfig {
   pixelId: string;
   copy: ClinicCopy;
   noindex: true;
+  /** WhatsApp en formato internacional sin "+" (p. ej. 34600112233). Vacío = sin botón WA. */
+  whatsapp?: string;
 }
 
-const ALLOWED_CLINICS = ["goi", "fades", "sanchez-arranz", "dentalara"] as const;
+const ALLOWED_CLINICS = ["goi", "fades", "sanchez-arranz", "dentalara", "template", "doctor-touron", "barbara-lizaur", "trinidad-fonolla"] as const;
 export type AllowedClinic = (typeof ALLOWED_CLINICS)[number];
 
 /**
@@ -58,9 +60,13 @@ export const DENTALARA_ONLY_SLUGS = [
 
 const PIXEL_IDS: Record<AllowedClinic, string> = {
   goi: process.env.PIXEL_ID_GOI ?? "1004549135289397",
-  fades: process.env.PIXEL_ID_FADES ?? "PIXEL_FADES_PLACEHOLDER",
+  fades: process.env.PIXEL_ID_FADES ?? "1527587988288882",
   "sanchez-arranz": process.env.PIXEL_ID_SANCHEZ_ARRANZ ?? "1937574170277776",
   dentalara: process.env.PIXEL_ID_DENTALARA ?? "2534401920409037",
+  template: process.env.PIXEL_ID_TEMPLATE ?? "PIXEL_TEMPLATE_PLACEHOLDER",
+  "doctor-touron": process.env.PIXEL_ID_DOCTOR_TOURON ?? "3725742400927534",
+  "barbara-lizaur": process.env.PIXEL_ID_BARBARA_LIZAUR ?? "2142007579998227",
+  "trinidad-fonolla": process.env.PIXEL_ID_TRINIDAD_FONOLLA ?? "PIXEL_TRINIDAD_FONOLLA_PLACEHOLDER",
 };
 
 export function isAllowedClinic(clinic: string): clinic is AllowedClinic {
@@ -72,6 +78,7 @@ export function getClinicConfig(clinic: string): ClinicConfig {
   return {
     clinic,
     pixelId: PIXEL_IDS[clinic],
+    whatsapp: "",
     copy: {
       headline: `${clinic} — implantes`,
       cta: "Pedir cita",

@@ -6,6 +6,11 @@ import LandingLayout from "../layouts/LandingLayout.astro";
 import { getClinicConfig } from "../config/clinic";
 
 const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+// Gate sanchez-only (patrón src/pages/[slug].astro): cualquier otra
+// clínica → 404. Contenido sanchez intacto debajo.
+if (clinic !== "sanchez-arranz") {
+  return new Response("Not found", { status: 404 });
+}
 const config = getClinicConfig(clinic);
 
 // Clon visual de https://www.lp.clinicasanchezarranz.com/vuelta-cole/ (verificado 2026-09-28).

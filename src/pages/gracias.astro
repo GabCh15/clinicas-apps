@@ -10,6 +10,9 @@ const config = getClinicConfig(clinic);
 //   Fraunces, WA 34683265008 jornada, NAP Burgos, testid tkp-card).
 // - resto de clínicas → contenido Goi actual intacto (testid thanks-card).
 const isSanchez = clinic === "sanchez-arranz";
+// Rama genérica neutra (sin marca goi) para clínicas nuevas sin diseño
+// propio de gracias. isSanchez intacto; resto sigue estilo goi como hoy.
+const isGeneric = ["fades", "doctor-touron", "barbara-lizaur", "trinidad-fonolla", "template"].includes(clinic);
 
 // Mismo número que la landing (implantes.astro WA_LINK): 34687559836.
 const WA_LINK_GOI =
@@ -21,10 +24,14 @@ const WA_LINK_SANCHEZ =
 
 const title = isSanchez
   ? "Tu valoración aún no ha sido reservada — Clínica Dental Sánchez Arranz"
-  : "Gracias — te llamamos enseguida";
+  : isGeneric
+    ? "Gracias — hemos recibido tu solicitud"
+    : "Gracias — te llamamos enseguida";
 const description = isSanchez
   ? "Te falta un último paso: te llamaremos para confirmar el día y la hora. Escríbenos por WhatsApp para asegurar tu cita."
-  : "Hemos recibido tu solicitud. Te contactaremos hoy mismo.";
+  : isGeneric
+    ? "Hemos recibido tu solicitud. Te llamaremos para confirmar tu visita."
+    : "Hemos recibido tu solicitud. Te contactaremos hoy mismo.";
 const bodyClass = isSanchez
   ? "min-h-screen bg-[#1f516f] font-[Fraunces,serif] text-slate-900 antialiased"
   : "min-h-screen bg-[#1f516f] font-[Poppins,sans-serif] text-slate-900 antialiased";
@@ -85,6 +92,31 @@ const bodyClass = isSanchez
           Clínica Dental Sánchez Arranz · C/ Progreso, 10 – Burgos 09002<br />
           947 200 375 / 683 26 50 08 · info@clinicasanchezarranz.com
         </p>
+      </div>
+    </section>
+  ) : isGeneric ? (
+    <section class="flex min-h-screen items-center justify-center bg-[#1f516f] px-5 py-10 text-white" style="min-height:100vh;min-height:100svh;min-height:100dvh">
+      <div
+        data-testid="thanks-generic"
+        class="w-full max-w-[760px] rounded-[30px] bg-white px-6 py-9 text-center text-[#1f516f] shadow-[0_20px_50px_rgba(0,0,0,0.22)] sm:px-10 sm:py-12 md:px-16 md:py-16"
+      >
+        <h1 class="mx-auto mb-6 text-4xl font-extrabold leading-[1.12] tracking-tight sm:text-5xl">
+          Gracias — hemos recibido tu solicitud
+        </h1>
+        <p class="mx-auto mb-7 max-w-[620px] text-base leading-relaxed text-[#406579] sm:text-lg">
+          Te llamaremos para confirmar tu visita.
+        </p>
+        {/* TODO(Codex): configurar whatsapp en getClinicConfig para activar el botón (sin números dummy). */}
+        {config.whatsapp ? (
+          <a
+            href={`https://wa.me/${config.whatsapp}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex min-h-[58px] w-full max-w-[460px] items-center justify-center rounded-full bg-[#25d366] px-6 py-4 text-[0.95rem] font-extrabold uppercase tracking-[0.05em] text-white shadow-[0_12px_24px_rgba(37,211,102,0.3)] transition-colors hover:bg-[#1eb856]"
+          >
+            Escribir por WhatsApp
+          </a>
+        ) : null}
       </div>
     </section>
   ) : (

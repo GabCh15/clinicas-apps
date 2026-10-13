@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   goiAdapter,
   GOI_SHEET_HEADER,
+  GOI_SHEET_ID_DEFAULT,
   leadRowToAppendValues,
   resetGoiFetch,
   setGoiFetch,
@@ -117,11 +118,14 @@ describe("sheets append (RED→GREEN)", () => {
     expect(leadRowToAppendValues(minimal).slice(1)).toEqual(["", "A", "+34600111222", "", ""]);
   });
 
-  it("throws PII-free errors for missing SHEET_ID / SA JSON / invalid JSON", async () => {
+  it("throws PII-free errors for missing SA JSON / invalid JSON and uses the code default for SHEET_ID", async () => {
     const sa = await makeSaJson();
-    await expect(goiAdapter.persistLead(row, { GOOGLE_SA_JSON: sa })).rejects.toThrow(
-      /SHEET_ID_GOI/,
-    );
+    // Default en código: sin SHEET_ID_GOI en env usa GOI_SHEET_ID_DEFAULT.
+    const defaultCalls = mockFetch({ headerValues: [EXPECTED_HEADER] });
+    await goiAdapter.persistLead(row, { GOOGLE_SA_JSON: sa });
+    const defaultAppend = defaultCalls.find((c) => c.url.includes(":append"));
+    expect(defaultAppend).toBeDefined();
+    expect(defaultAppend!.url).toContain(GOI_SHEET_ID_DEFAULT);
     await expect(
       goiAdapter.persistLead(row, { SHEET_ID_GOI: "s" }),
     ).rejects.toThrow(/GOOGLE_SA_JSON/);

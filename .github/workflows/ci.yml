@@ -13,9 +13,8 @@
 #   y en los scripts dev:*). ADEMÁS cada proyecto Pages lleva CLINIC como
 #   variable de entorno en runtime (las páginas son SSR prerender=false y
 #   leen import.meta.env.CLINIC ?? process.env.CLINIC).
-# - fades NO se despliega: figura en ALLOWED_CLINICS del código pero no está
-#   implementada como clínica (sin páginas propias, píxel placeholder).
-#   Se agrega su bloque Build/Deploy cuando se implemente.
+# - fades SÍ se despliega desde 2026-10-13 (parciales + adapter + píxel real).
+#   trinidad-fonolla deploya sin píxel real hasta que se configure.
 # - El píxel Meta se resuelve desde el código (src/config/clinic.ts PIXEL_IDS):
 #   sin secrets PIXEL_ID_* en el workflow.
 # - Únicos secrets necesarios: CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID.
@@ -81,3 +80,39 @@ jobs:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy dist --project-name clinica-sanchez-arranz
+
+      - name: Build fades
+        run: CLINIC=fades npm run build
+      - name: Deploy fades a Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name clinica-fades
+
+      - name: Build doctor-touron
+        run: CLINIC=doctor-touron npm run build
+      - name: Deploy doctor-touron a Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name clinica-doctor-touron
+
+      - name: Build barbara-lizaur
+        run: CLINIC=barbara-lizaur npm run build
+      - name: Deploy barbara-lizaur a Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name clinica-barbara-lizaur
+
+      - name: Build trinidad-fonolla
+        run: CLINIC=trinidad-fonolla npm run build
+      - name: Deploy trinidad-fonolla a Pages
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: pages deploy dist --project-name clinica-trinidad-fonolla

@@ -9,6 +9,8 @@ import {
   type FetchLike,
 } from "./sheets";
 
+export const SANCHEZ_ARRANZ_SHEET_ID_DEFAULT = "1ed8OE99TxnyLEQvlZCS_2f344UvcYBUgJkrS01vVLxU";
+
 /** Exact column order of the LEADS_JORNADA sheet tab (sanchez-arranz). */
 export const SANCHEZ_SHEET_HEADER = ["FECHA", "NOMBRE", "MÓVIL", "EMAIL", "HIJO", "EDAD"];
 
@@ -263,8 +265,7 @@ export const sanchezArranzAdapter: LeadAdapter = {
         sanchezMockStore.set(SANCHEZ_TAB_EDAD_TEMPRANA, store);
         return { mocked: true, id };
       }
-      const sheetId = env.SHEET_ID_SANCHEZ_ARRANZ;
-      if (!sheetId) throw new Error("missing SHEET_ID_SANCHEZ_ARRANZ");
+      const sheetId = env.SHEET_ID_SANCHEZ_ARRANZ ?? SANCHEZ_ARRANZ_SHEET_ID_DEFAULT;
       const sa = serviceAccountFrom(env);
       const fetchFn = resolveSheetsFetch();
       const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);
@@ -292,8 +293,7 @@ export const sanchezArranzAdapter: LeadAdapter = {
       sanchezMockStore.set(SANCHEZ_RAW_TAB, rawStore);
       return undefined;
     }
-    const sheetId = env.SHEET_ID_SANCHEZ_ARRANZ;
-    if (!sheetId) throw new Error("missing SHEET_ID_SANCHEZ_ARRANZ");
+    const sheetId = env.SHEET_ID_SANCHEZ_ARRANZ ?? SANCHEZ_ARRANZ_SHEET_ID_DEFAULT;
     const sa = serviceAccountFrom(env);
     const tab = env.SHEET_TAB_SANCHEZ_ARRANZ || resolveSanchezTab(row);
     const useImplantes = tab === SANCHEZ_TAB_IMPLANTES;
