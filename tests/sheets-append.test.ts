@@ -8,16 +8,54 @@ import {
   setGoiFetch,
   type GoFetch,
 } from "../functions/api/adapters/goi";
+import { toColLetters } from "../functions/api/adapters/sheets";
 import type { LeadRow } from "../functions/api/adapters/base";
 
-const EXPECTED_HEADER = [
+/**
+ * Fila 1 VIVA de LEADS_IMPLANTES (2026-10-15, A..AC, 29 columnas): sin
+ * `NOMBRE Y EDAD DEL NIÑO`, con 4 INTENTO, `TELEFONO` y
+ * `MOTIVO DE ACTUALIZACIÓN - ESTADO DEL CLIENTE`.
+ */
+const LIVE_IMPLANTES_HEADER = [
   "FECHA",
   "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
   "NOMBRE",
-  "MÓVIL",
+  "TELEFONO",
   "EMAIL",
-  "CAMPAÑA",
+  "INTENTO DE CONTACTO #1",
+  "INTENTO DE CONTACTO #2",
+  "INTENTO DE CONTACTO #3",
+  "INTENTO DE CONTACTO #4",
+  "ENLACE WHATSAPP",
+  "ENVIO WHATSAPP",
+  "FECHA CITA",
+  "¿AGENDADO?",
+  "RECORDATORIO DE ASISTENCIA 24H",
+  "RECORDATORIO DE ASISTENCIA 3H",
+  "¿ACUDIÓ?",
+  "¿COMPRÓ?",
+  "¿COMPRÓ MÁS?",
+  "OBSERVACIONES",
+  "PRESUPUESTO (€)",
+  "ACEPTADO (€)",
+  "FACTURACIÓN (€)",
+  "ESTADO",
+  "OBSERVACIONES POST PRESUPUESTO",
+  "ACTUALIZACIÓN SEMANAL",
+  "MOTIVO DE ACTUALIZACIÓN - ESTADO DEL CLIENTE",
+  "ID",
+  "UTM_SOURCE",
+  "UTM_MEDIUM",
 ];
+
+/** Cabecera canónica del adapter: viva + UTM_CAMPAIGN (AD). */
+const EXPECTED_HEADER = [...LIVE_IMPLANTES_HEADER, "UTM_CAMPAIGN"];
+
+/** 1-based 27..30 → AA, AB, AC, AD. */
+const ID_COL = toColLetters(27);
+const SOURCE_COL = toColLetters(28);
+const MEDIUM_COL = toColLetters(29);
+const CAMPAIGN_COL = toColLetters(30);
 
 const row: LeadRow = {
   nombre: "María López",
@@ -89,6 +127,19 @@ function mockFetch(routes: {
   return calls;
 }
 
+function appendRow(calls: Call[]): string[] {
+  const append = calls.find((c) => c.url.includes(":append"));
+  expect(append).toBeDefined();
+  return (JSON.parse(String(append!.init?.body)) as { values: string[][] }).values[0];
+}
+
+function putRow(calls: Call[]): string[] | undefined {
+  const put = calls.find((c) => (c.init?.method ?? "GET") === "PUT");
+  return put
+    ? (JSON.parse(String(put.init!.body)) as { values: string[][] }).values[0]
+    : undefined;
+}
+
 afterEach(() => {
   resetGoiFetch();
   vi.unstubAllGlobals();
@@ -97,17 +148,22 @@ afterEach(() => {
 describe("sheets append (RED→GREEN)", () => {
   it("exact column order contract", () => {
     expect(GOI_SHEET_HEADER).toEqual(EXPECTED_HEADER);
+    expect(GOI_SHEET_HEADER).toHaveLength(30);
     expect(leadRowToAppendValues(row)).toEqual([
       expect.any(String), // fechaISO
       "tarde",
       "María López",
       "+34612345678",
       "maria@example.com",
-      "implantes-goi",
+      ...Array(21).fill(""), // columnas de la clínica intactas (INTENTO..MOTIVO)
+      "lead-42", // ID
+      "meta", // UTM_SOURCE
+      "cpc", // UTM_MEDIUM
+      "implantes-goi", // UTM_CAMPAIGN
     ]);
   });
 
-  it("defaults empty optionals: email/horario → ''", () => {
+  it("defaults empty optionals: email/horario → '' and derives a non-empty ID", () => {
     const minimal: LeadRow = {
       nombre: "A",
       telefono: "+34600111222",
@@ -115,7 +171,12 @@ describe("sheets append (RED→GREEN)", () => {
       clinic: "goi",
       utms: {},
     };
-    expect(leadRowToAppendValues(minimal).slice(1)).toEqual(["", "A", "+34600111222", "", ""]);
+    const values = leadRowToAppendValues(minimal);
+    expect(values).toHaveLength(30);
+    expect(values.slice(1, 5)).toEqual(["", "A", "+34600111222", ""]);
+    expect(values.slice(5, 26)).toEqual(Array(21).fill(""));
+    expect(values[26]).toMatch(/^goi-[0-9a-f]{16}$/);
+    expect(values.slice(27)).toEqual(["", "", ""]);
   });
 
   it("throws PII-free errors for missing SA JSON / invalid JSON and uses the code default for SHEET_ID", async () => {
@@ -156,10 +217,44 @@ describe("sheets append (RED→GREEN)", () => {
     expect(append).toBeDefined();
     expect(append!.url).toContain("sheet-123");
     expect(append!.url).toContain("LEADS_IMPLANTES");
-    const payload = JSON.parse(String(append!.init?.body)) as { values: string[][] };
-    expect(payload.values[0][2]).toBe("María López");
-    expect(payload.values[0]).toHaveLength(6);
-    expect(payload.values[0][5]).toBe("implantes-goi");
+    const values = appendRow(calls);
+    expect(values[2]).toBe("María López");
+    expect(values).toHaveLength(30);
+    expect(values[26]).toBe("lead-42");
+    expect(values[27]).toBe("meta");
+    expect(values[28]).toBe("cpc");
+    expect(values[29]).toBe("implantes-goi");
+  });
+
+  it("(b) canonical offsets: ID→AA, UTM_SOURCE→AB, UTM_MEDIUM→AC, UTM_CAMPAIGN→AD", async () => {
+    const sa = await makeSaJson();
+    expect([ID_COL, SOURCE_COL, MEDIUM_COL, CAMPAIGN_COL]).toEqual(["AA", "AB", "AC", "AD"]);
+    // Header vivo de 29 columnas: falta UTM_CAMPAIGN → se extiende (PUT) y el
+    // valor cae al final (AD). ID/UTM_* van bajo su nombre (AA..AC).
+    const calls = mockFetch({ headerValues: [LIVE_IMPLANTES_HEADER] });
+    await goiAdapter.persistLead(row, { SHEET_ID_GOI: "sheet-123", GOOGLE_SA_JSON: sa });
+    const values = appendRow(calls);
+    expect(values).toHaveLength(30);
+    expect(values[26]).toBe("lead-42");
+    expect(values[27]).toBe("meta");
+    expect(values[28]).toBe("cpc");
+    expect(values[29]).toBe("implantes-goi");
+    expect(putRow(calls)).toEqual(EXPECTED_HEADER);
+  });
+
+  it("(c) sin UTMs appendea una fila de ancho canónico con atribución vacía", async () => {
+    const sa = await makeSaJson();
+    const noUtms: LeadRow = { ...row, utms: {}, lead_id: undefined };
+    const calls = mockFetch({ headerValues: [EXPECTED_HEADER] });
+    await goiAdapter.persistLead(noUtms, { SHEET_ID_GOI: "sheet-123", GOOGLE_SA_JSON: sa });
+    const values = appendRow(calls);
+    expect(values).toHaveLength(30);
+    expect(values[26]).toMatch(/^goi-[0-9a-f]{16}$/);
+    expect(values[27]).toBe("");
+    expect(values[28]).toBe("");
+    expect(values[29]).toBe("");
+    // Header ya canónico: ninguna escritura extra.
+    expect(putRow(calls)).toBeUndefined();
   });
 
   it("writes the header row when the sheet is empty, skips it when present", async () => {
@@ -168,6 +263,7 @@ describe("sheets append (RED→GREEN)", () => {
     const emptyCalls = mockFetch({ headerValues: [] });
     await goiAdapter.persistLead(row, env);
     expect(emptyCalls.some((c) => (c.init?.method ?? "") === "PUT")).toBe(true);
+    expect(putRow(emptyCalls)).toEqual(EXPECTED_HEADER);
 
     const fullCalls = mockFetch({ headerValues: [EXPECTED_HEADER] });
     await goiAdapter.persistLead(row, env);

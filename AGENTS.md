@@ -22,6 +22,28 @@ tab via `functions/api/adapters/<clinic>.ts`. No backend secrets ever ship to th
    add `dev:<nueva>` to `package.json`, add `SHEET_ID_<NUEVA>` / `SHEET_TAB_<NUEVA>` /
    `PIXEL_ID_<NUEVA>` (empty) to `.env.example`, and follow `docs/nueva-clinica.md`.
 
+## GOI lead sheet layout (LEADS_IMPLANTES)
+
+`functions/api/adapters/goi.ts` owns the GOI column contract. `GOI_SHEET_HEADER`
+declares the live `LEADS_IMPLANTES` row 1 verbatim (A..AC, 29 columns) plus
+`UTM_CAMPAIGN` last (AD). `ensureHeaderAndAppend` aligns new rows by column
+NAME against the real row 1, so a value is never placed by position: contact +
+horario land under their names, the app-owned attribution lands on `ID` (AA),
+`UTM_SOURCE` (AB), `UTM_MEDIUM` (AC) and `UTM_CAMPAIGN` (AD), and clinic-owned
+columns (intentos, recordatorios, ACUDIÓ/COMPRÓ, OBSERVACIONES, PRESUPUESTO/
+ACEPTADO/FACTURACIÓN, ESTADO, notas) are left empty.
+
+`ID` is never empty. An explicit `lead_id` is honored; otherwise it is a stable
+deterministic fingerprint `goi-<16 hex>` = FNV-1a 64 over the NUL-joined
+`telefono, email, nombre, horario, slug, hijo` with version tag `goi-lead-v1`.
+Same content ⇒ same ID; distinct contacts ⇒ distinct IDs; no timestamp or
+random. It is an opaque hash (not a security identifier).
+
+Caveat: `functions/api/adapters/sheets-columns.ts` still records the 2026-10-02
+IMPLANTES labels (`MÓVIL`, 3 INTENTO, `MOTIVO DE ACTUALIZACIÓN - ESTADO DEL
+CLIENTE`, with `NOMBRE Y EDAD DEL NIÑO`). That shared, additive-only file is left
+as-is; the GOI write path uses `GOI_SHEET_HEADER`.
+
 ## Do NOT touch
 
 - `src/lib/lead.ts` (core validation/payload contract), other clinics' partials/adapters,
