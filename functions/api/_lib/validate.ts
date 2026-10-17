@@ -83,6 +83,7 @@ export function validateLead(input: LeadInput): ValidateResult {
   // 6-/7+, ver abajo). Otros slugs/clínicas sin cambios.
   const slugEarly = typeof input.slug === "string" ? input.slug.trim() : "";
   const isVueltaCole = input.clinic === "sanchez-arranz" && slugEarly === "vuelta-cole";
+  const isEstetica = input.clinic === "sanchez-arranz" && slugEarly === "estetica";
   const nombre = (input.nombre ?? "").trim();
   if (nombre.length === 0) {
     if (!isVueltaCole) return { ok: false, error: "invalid_nombre" };
@@ -94,7 +95,7 @@ export function validateLead(input: LeadInput): ValidateResult {
   if (input.consent !== true) return { ok: false, error: "invalid_consent" };
   const email = (input.email ?? "").trim();
   if (!email) {
-    if (!isVueltaCole) return { ok: false, error: "invalid_email" };
+    if (!isVueltaCole && !isEstetica) return { ok: false, error: "invalid_email" };
   } else if (!isEmail(email)) {
     return { ok: false, error: "invalid_email" };
   }

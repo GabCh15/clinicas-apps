@@ -59,6 +59,12 @@ interface Props {
   telefonoPlaceholder?: string;
   emailPlaceholder?: string;
   consultaPlaceholder?: string;
+  /** Permite email vacío sin relajar el nombre. */
+  emailOptional?: boolean;
+  /** Altura visible del textarea de consulta. */
+  consultaRows?: number;
+  /** Finalidad mostrada en el aviso de privacidad del modo notice. */
+  noticePurpose?: string;
   /**
    * Tema implantes (fiel WP lp/ Touch): inputs radius 14, radios en línea,
    * botón NAVY pill con texto blanco. Por defecto false (jornada intacta).
@@ -70,7 +76,7 @@ interface Props {
    */
   dark?: boolean;
 }
-const { clinic, submitLabel = "QUIERO QUE ME LLAMEN…", instanceId = "a", variant = "medio", slug, consentText, fields, showEdadRadio = false, consentMode = "checkbox", relaxedRequired = false, nombrePlaceholder = "Tu nombre", telefonoPlaceholder = "Tu teléfono", emailPlaceholder = "Tu email", consultaPlaceholder = "Cuéntanos brevemente: si tienes dolor, te faltan dientes...", navySubmit = false, dark = false } = Astro.props;
+const { clinic, submitLabel = "QUIERO QUE ME LLAMEN…", instanceId = "a", variant = "medio", slug, consentText, fields, showEdadRadio = false, consentMode = "checkbox", relaxedRequired = false, nombrePlaceholder = "Tu nombre", telefonoPlaceholder = "Tu teléfono", emailPlaceholder = "Tu email", consultaPlaceholder = "Cuéntanos brevemente: si tienes dolor, te faltan dientes...", emailOptional = false, consultaRows = 3, noticePurpose = "una valoración infantil", navySubmit = false, dark = false } = Astro.props;
 const showHijo = fields?.hijo ?? true;
 // Vuelta-cole usa showEdadRadio; la antigua jornada-infantil (borrada
 // 2026-09-29) usaba fields.edad.
@@ -94,7 +100,7 @@ const radioCls = navySubmit
   id={fid("lead-form-sanchez")}
   data-clinic={clinic}
   data-slug={slug}
-  data-instance={instanceId} data-relaxed={relaxedRequired ? "1" : undefined} autocomplete={relaxedRequired ? "off" : undefined} method="post" action="/api/lead" class:list={["sanchez-form space-y-3", dark && "sanchez-dark"]} novalidate>
+  data-instance={instanceId} data-relaxed={relaxedRequired ? "1" : undefined} data-email-optional={emailOptional ? "1" : undefined} autocomplete={relaxedRequired ? "off" : undefined} method="post" action="/api/lead" class:list={["sanchez-form space-y-3", dark && "sanchez-dark"]} novalidate>
   {isSuperior && showHijo ? (
     <div>
       <label for={fid("lead-hijo")} class="sr-only">Nombre completo y edad de tu peque</label>
@@ -110,7 +116,7 @@ const radioCls = navySubmit
     </div>
   ) : null}
   <div>
-    <label for={fid("lead-nombre")} class="sr-only">{isSuperior ? "Tu nombre" : "Tu nombre"}</label>
+    <label for={fid("lead-nombre")} class="sr-only">{nombrePlaceholder}</label>
     <input
       id={fid("lead-nombre")}
       name="nombre"
@@ -135,7 +141,7 @@ const radioCls = navySubmit
     />
   </div>
   <div>
-    <label for={fid("lead-email")} class="sr-only">Tu email</label>
+    <label for={fid("lead-email")} class="sr-only">{emailPlaceholder}</label>
     <input
       id={fid("lead-email")}
       name="email"
@@ -166,7 +172,7 @@ const radioCls = navySubmit
     <textarea
       id={fid("lead-situacion")}
       name="situacion"
-      rows="3"
+      rows={consultaRows}
       maxlength="2000"
       placeholder="ej: me faltan varios dientes, llevo una prótesis que se mueve..."
       class={inputCls}
@@ -235,7 +241,7 @@ const radioCls = navySubmit
   <div>
     <input name="consent" type="hidden" value="on" />
     <p class="text-[11px] font-medium leading-snug text-[#406579]">
-      Enviando este formulario aceptas nuestra <a href={consentMode === "notice" ? "https://www.clinicasanchezarranz.com/politica-de-privacidad" : "https://sanchezarranz.com/politica-de-privacidad/"} target="_blank" rel="noopener" class="underline">política de privacidad</a> y que podamos llamarte para agendar una valoración infantil.
+      Enviando este formulario aceptas nuestra <a href={consentMode === "notice" ? "https://www.clinicasanchezarranz.com/politica-de-privacidad" : "https://sanchezarranz.com/politica-de-privacidad/"} target="_blank" rel="noopener" class="underline">política de privacidad</a> y que podamos llamarte para agendar {noticePurpose}.
     </p>
   </div>
   ) : (
@@ -310,7 +316,8 @@ const radioCls = navySubmit
       // Modo relaxed (vuelta-cole): email opcional — vacío OK, si viene debe
       // ser válido. Resto de instancias: email obligatorio como antes.
       const relaxed = form.dataset.relaxed === "1";
-      if (!relaxed) {
+      const emailOptional = relaxed || form.dataset.emailOptional === "1";
+      if (!emailOptional) {
         if (!email || !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
           showError(form, leadErrorMessage("invalid_email"));
           return;

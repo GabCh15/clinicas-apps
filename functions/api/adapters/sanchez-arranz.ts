@@ -41,7 +41,7 @@ const IMPLANTES_SLUGS = [
 
 /** Familia implantes → LEADS_IMPLANTES; vuelta-cole → LEADS_VUELTA AL COLE; resto (infantil/sin slug) → LEADS_JORNADA. */
 export function resolveSanchezTab(row: { slug?: string }): string {
-  if (row.slug === "vuelta-cole") {
+  if (row.slug === "vuelta-cole" || row.slug === "estetica") {
     return SANCHEZ_TAB_VUELTA_COLE;
   }
   if (row.slug && (IMPLANTES_SLUGS as readonly string[]).includes(row.slug)) {
