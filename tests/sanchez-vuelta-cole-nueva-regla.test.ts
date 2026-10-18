@@ -91,17 +91,16 @@ describe("nueva regla: layout real LEADS_VUELTA AL COLE (5 cols)", () => {
     expect(sinEmail).toEqual(["f", "", "Ana", "612345678", ""]);
   });
 
-  it("LEADS_JORNADA y LEADS_IMPLANTES intactos", () => {
+  it("LEADS_JORNADA intacta y LEADS IMPLANTES con el prefijo vivo", () => {
     expect(SANCHEZ_SHEET_HEADER).toEqual(["FECHA", "NOMBRE", "MÓVIL", "EMAIL", "HIJO", "EDAD"]);
+    // 2026-10-18: la pestaña real es "LEADS IMPLANTES" (con espacio) y la app
+    // solo escribe el prefijo A..E; el bloque de la clínica no se declara.
     expect(SANCHEZ_IMPLANTES_HEADER).toEqual([
-      "FECHA",
+      "FECHA ENTRADA",
+      "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
       "NOMBRE",
       "MÓVIL",
       "EMAIL",
-      "CONSULTA",
-      "SITUACION",
-      "DOCUMENTO",
-      "SLUG",
     ]);
   });
 });

@@ -38,10 +38,10 @@ const implanteRow = {
 };
 
 describe("resolveSanchezTab (tab por familia)", () => {
-  it("mapea familia implantes (implantes, lp-a1..a4) a LEADS_IMPLANTES", () => {
-    expect(SANCHEZ_TAB_IMPLANTES).toBe("LEADS_IMPLANTES");
+  it("mapea familia implantes (implantes, lp-a1..a4) a LEADS IMPLANTES", () => {
+    expect(SANCHEZ_TAB_IMPLANTES).toBe("LEADS IMPLANTES");
     for (const slug of ["implantes", "lp-a1", "lp-a2", "lp-a3", "lp-a4"]) {
-      expect(resolveSanchezTab({ ...implanteRow, slug })).toBe("LEADS_IMPLANTES");
+      expect(resolveSanchezTab({ ...implanteRow, slug })).toBe("LEADS IMPLANTES");
     }
   });
 
@@ -57,23 +57,35 @@ describe("resolveSanchezTab (tab por familia)", () => {
 });
 
 describe("leadRowToImplantesValues", () => {
-  it("ordena columnas según header de implantes con valores reales", () => {
+  it("ordena columnas según el prefijo vivo (motivo = consulta || situacion)", () => {
     const values = leadRowToImplantesValues(implanteRow, "2026-08-01T00:00:00.000Z");
-    expect(values[0]).toBe("2026-08-01T00:00:00.000Z");
-    expect(values).toContain("Ana Ruiz");
-    expect(values).toContain("+34612345678");
-    expect(values).toContain("ana@example.com");
-    expect(values).toContain("Implante unitario");
-    expect(values).toContain("Me falta un diente");
-    expect(values).toContain("DNI");
+    expect(values).toEqual([
+      "2026-08-01T00:00:00.000Z",
+      "Implante unitario",
+      "Ana Ruiz",
+      "+34612345678",
+      "ana@example.com",
+    ]);
+    // documento/slug quedan solo en la fila bruta LEADS, no en la cola.
+    expect(values).not.toContain("DNI");
+    expect(values).not.toContain("lp-a2");
     expect(values).toHaveLength(SANCHEZ_IMPLANTES_HEADER.length);
   });
 
-  it("deja CONSULTA/SITUACION/DOCUMENTO vacíos cuando están ausentes", () => {
-    const { consulta: _c, situacion: _s, documento: _d, ...minimal } = implanteRow;
+  it("cae a SITUACION y deja opcionales vacíos cuando están ausentes", () => {
+    const { consulta: _c, email: _e, ...situacionOnly } = implanteRow;
+    expect(leadRowToImplantesValues(situacionOnly, "f")).toEqual([
+      "f",
+      "Me falta un diente",
+      "Ana Ruiz",
+      "+34612345678",
+      "",
+    ]);
+    const { consulta: _c2, situacion: _s2, documento: _d, ...minimal } = implanteRow;
     const values = leadRowToImplantesValues(minimal, "f");
     expect(values).toHaveLength(SANCHEZ_IMPLANTES_HEADER.length);
     expect(values).not.toContain(undefined);
+    expect(values[1]).toBe("");
   });
 });
 

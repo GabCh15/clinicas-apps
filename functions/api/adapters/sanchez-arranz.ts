@@ -16,12 +16,28 @@ export const SANCHEZ_SHEET_HEADER = ["FECHA", "NOMBRE", "MÓVIL", "EMAIL", "HIJO
 
 export const SANCHEZ_SHEET_TAB_DEFAULT = "LEADS_JORNADA";
 
-/** Tab por familia: implantes (lote) vs infantil (jornada). */
-export const SANCHEZ_TAB_IMPLANTES = "LEADS_IMPLANTES";
+/** Tab por familia: implantes (lote) vs infantil (jornada). Nombre REAL del Sheet (espacio, sin guion bajo). */
+export const SANCHEZ_TAB_IMPLANTES = "LEADS IMPLANTES";
 export const SANCHEZ_TAB_INFANTIL = "LEADS_JORNADA";
 
 /** Pestaña propia vuelta-cole: header real del Sheet (5 columnas, sin HIJO ni EDAD). */
 export const SANCHEZ_TAB_VUELTA_COLE = "LEADS_VUELTA AL COLE";
+
+/** Pestaña propia estetica: separa el lead de la LP /estetica de vuelta-cole. */
+export const SANCHEZ_TAB_ESTETICA = "LEADS_ESTETICA";
+
+/**
+ * Exact column order of the LEADS_ESTETICA sheet tab. Mirrors the live row 1
+ * (created 2026-10-18) so `ensureHeaderAndAppend` name-alignment is a no-op.
+ */
+export const SANCHEZ_ESTETICA_HEADER = [
+  "FECHA ENTRADA",
+  "NOMBRE",
+  "MÓVIL",
+  "EMAIL",
+  "CONSULTA",
+  "SLUG",
+];
 
 /** Exact column order of the LEADS_VUELTA AL COLE sheet tab (real Sheet header). */
 export const SANCHEZ_VUELTA_COLE_HEADER = ["FECHA ENTRADA", "años", "NOMBRE", "MÓVIL", "EMAIL"];
@@ -39,10 +55,16 @@ const IMPLANTES_SLUGS = [
   "lp-a4-especialista-que-acompana",
 ] as const;
 
-/** Familia implantes → LEADS_IMPLANTES; vuelta-cole → LEADS_VUELTA AL COLE; resto (infantil/sin slug) → LEADS_JORNADA. */
+/**
+ * Familia implantes → LEADS IMPLANTES; vuelta-cole → LEADS_VUELTA AL COLE;
+ * estetica → LEADS_ESTETICA; resto (infantil/sin slug) → LEADS_JORNADA.
+ */
 export function resolveSanchezTab(row: { slug?: string }): string {
-  if (row.slug === "vuelta-cole" || row.slug === "estetica") {
+  if (row.slug === "vuelta-cole") {
     return SANCHEZ_TAB_VUELTA_COLE;
+  }
+  if (row.slug === "estetica") {
+    return SANCHEZ_TAB_ESTETICA;
   }
   if (row.slug && (IMPLANTES_SLUGS as readonly string[]).includes(row.slug)) {
     return SANCHEZ_TAB_IMPLANTES;
@@ -141,30 +163,27 @@ export function leadRowToRawValues(row: LeadRow, fechaISO = new Date().toISOStri
   ];
 }
 
-/** Exact column order of the LEADS_IMPLANTES sheet tab (sanchez-arranz lote). */
+/**
+ * App-owned identity PREFIX of the real `LEADS IMPLANTES` tab (live row 1,
+ * 2026-10-18), verbatim and in live order. The app writes only this prefix
+ * and never adds columns: from F (the clinic's working block) onward it does
+ * not read, write or reorder anything. `documento` and `slug` stay only in
+ * the raw `LEADS` row, never here.
+ */
 export const SANCHEZ_IMPLANTES_HEADER = [
-  "FECHA",
+  "FECHA ENTRADA",
+  "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
   "NOMBRE",
   "MÓVIL",
   "EMAIL",
-  "CONSULTA",
-  "SITUACION",
-  "DOCUMENTO",
-  "SLUG",
 ];
 
-/** Row values in SANCHEZ_IMPLANTES_HEADER order. */
+/**
+ * Row values in SANCHEZ_IMPLANTES_HEADER order (5 columns). Motivo de consulta
+ * = `consulta` (lp-a1..a4) or, failing that, the older `situacion`; one column.
+ */
 export function leadRowToImplantesValues(row: LeadRow, fechaISO = new Date().toISOString()): string[] {
-  return [
-    fechaISO,
-    row.nombre,
-    row.telefono,
-    row.email ?? "",
-    row.consulta ?? "",
-    row.situacion ?? "",
-    row.documento ?? "",
-    row.slug ?? "",
-  ];
+  return [fechaISO, row.consulta || row.situacion || "", row.nombre, row.telefono, row.email ?? ""];
 }
 
 /**
@@ -213,6 +232,11 @@ export function leadRowToSanchezValues(row: LeadRow, fechaISO = new Date().toISO
 /** Row values in SANCHEZ_VUELTA_COLE_HEADER order (columna "años" siempre ""). */
 export function leadRowToVueltaColeValues(row: LeadRow, fechaISO = new Date().toISOString()): string[] {
   return [fechaISO, "", row.nombre, row.telefono, row.email ?? ""];
+}
+
+/** Row values in SANCHEZ_ESTETICA_HEADER order (consulta + slug para atribución). */
+export function leadRowToEsteticaValues(row: LeadRow, fechaISO = new Date().toISOString()): string[] {
+  return [fechaISO, row.nombre, row.telefono, row.email ?? "", row.consulta ?? "", row.slug ?? ""];
 }
 
 // Fetch seam for tests: inject a mock so unit tests never hit real network.
@@ -298,6 +322,7 @@ export const sanchezArranzAdapter: LeadAdapter = {
     const tab = env.SHEET_TAB_SANCHEZ_ARRANZ || resolveSanchezTab(row);
     const useImplantes = tab === SANCHEZ_TAB_IMPLANTES;
     const useVueltaCole = tab === SANCHEZ_TAB_VUELTA_COLE;
+    const useEstetica = tab === SANCHEZ_TAB_ESTETICA;
     const fetchFn = resolveSheetsFetch();
     const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);
     const accessToken = await requestAccessToken(fetchFn, jwt);
@@ -312,12 +337,16 @@ export const sanchezArranzAdapter: LeadAdapter = {
         ? [...SANCHEZ_IMPLANTES_HEADER]
         : useVueltaCole
           ? [...SANCHEZ_VUELTA_COLE_HEADER]
-          : [...SANCHEZ_SHEET_HEADER],
+          : useEstetica
+            ? [...SANCHEZ_ESTETICA_HEADER]
+            : [...SANCHEZ_SHEET_HEADER],
       row: useImplantes
         ? leadRowToImplantesValues(row, fechaISO)
         : useVueltaCole
           ? leadRowToVueltaColeValues(row, fechaISO)
-          : leadRowToSanchezValues(row, fechaISO),
+          : useEstetica
+            ? leadRowToEsteticaValues(row, fechaISO)
+            : leadRowToSanchezValues(row, fechaISO),
     });
     // Fila bruta en LEADS (header ya existe en el Sheet: ensureHeaderAndAppend
     // solo lo escribe si el tab está vacío, nunca lo fuerza). El override

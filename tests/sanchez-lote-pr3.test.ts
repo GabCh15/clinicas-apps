@@ -108,7 +108,8 @@ describe("PR3 gracias sanchez (ex-tkp-jornada-infantil + ex-tkp-implantes, conso
 });
 
 describe("PR3 verify lote: tabs con slugs WP completos + assets + aislamiento", () => {
-  it("slugs WP completos LP mapean a LEADS_IMPLANTES (no caen a infantil)", () => {
+  it("slugs WP completos LP mapean a LEADS IMPLANTES (no caen a infantil)", () => {
+    expect(SANCHEZ_TAB_IMPLANTES).toBe("LEADS IMPLANTES");
     for (const slug of [
       "implantes",
       "lp-a1-no-esperes-a-que-empeore",
