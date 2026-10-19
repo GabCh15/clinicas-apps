@@ -5,6 +5,46 @@ export const NOTIFY_TIMEOUT_MS = 6000;
 export const DEFAULT_NOTIFY_TO = "gabch15@hotmail.com,Seguimiento.leads@creativebrainly.com";
 export const DEFAULT_NOTIFY_FROM = "lead@publiparadentistas.com";
 
+/**
+ * Destinatarios declarados POR CLÍNICA (regla del 2026-10-19, pedido del
+ * cliente): Sánchez Arranz SUMA el buzón de la clínica a los destinatarios
+ * actuales, así el aviso de cada lead le llega también a la clínica.
+ *
+ * `NOTIFY_TO` es una variable GLOBAL (la misma para las 7 clínicas): por eso
+ * el buzón de un cliente se declara acá y NUNCA se agrega al env, que mandaría
+ * los leads de las otras 6 clínicas al buzón de Sánchez Arranz. Una clínica sin
+ * declarar mantiene el comportamiento intacto (env, o el default del código).
+ */
+export const CLINIC_NOTIFY_TO: Record<string, string[]> = {
+  "sanchez-arranz": ["info@clinicasanchezarranz.com"],
+};
+
+function splitRecipients(raw: string): string[] {
+  return raw
+    .split(",")
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0);
+}
+
+/**
+ * Lista final de destinatarios: primero lo declarado por la clínica, después
+ * los destinatarios actuales (env, o el default si no hay env), sin duplicar
+ * (la comparación ignora mayúsculas y espacios).
+ */
+export function resolveNotifyTo(clinic: string, envValue?: string): string {
+  const current = splitRecipients(envValue?.trim() ? envValue : DEFAULT_NOTIFY_TO);
+  const declared = CLINIC_NOTIFY_TO[clinic.trim().toLowerCase()] ?? [];
+  const seen = new Set<string>();
+  const merged: string[] = [];
+  for (const email of [...declared, ...current]) {
+    const key = email.toLowerCase();
+    if (seen.has(key)) continue;
+    seen.add(key);
+    merged.push(email);
+  }
+  return merged.join(",");
+}
+
 export interface NotifyArgs {
   fetchFn: typeof fetch;
   apiKey: string;

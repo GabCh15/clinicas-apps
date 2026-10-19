@@ -1,6 +1,6 @@
 import type { Env, LeadAdapter, LeadRow } from "./adapters/base";
 import { validateLead, type LeadInput } from "./_lib/validate";
-import { DEFAULT_NOTIFY_FROM, DEFAULT_NOTIFY_TO, sendLeadNotification } from "./_lib/notify";
+import { DEFAULT_NOTIFY_FROM, resolveNotifyTo, sendLeadNotification } from "./_lib/notify";
 
 export interface LeadResponse {
   status: number;
@@ -129,7 +129,8 @@ async function notifyLead(
     const apiKey = env.BREVO_API_KEY;
     if (!apiKey) return;
     const from = env.NOTIFY_FROM?.trim() ? env.NOTIFY_FROM.trim() : DEFAULT_NOTIFY_FROM;
-    const to = env.NOTIFY_TO?.trim() ? env.NOTIFY_TO.trim() : DEFAULT_NOTIFY_TO;
+    // Destinatarios: lo declarado por la clínica + el env global (ver notify.ts).
+    const to = resolveNotifyTo(clinic, env.NOTIFY_TO);
     const fn = fetchFn ?? (typeof globalThis.fetch === "function" ? globalThis.fetch : undefined);
     if (!fn) return;
     await sendLeadNotification({ fetchFn: fn, apiKey, from, to, row, clinic, redirect });

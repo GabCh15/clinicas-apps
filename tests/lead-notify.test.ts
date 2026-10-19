@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { handleLeadRequest, clearRateLimit } from "../functions/api/lead";
-import { sendLeadNotification, DEFAULT_NOTIFY_FROM } from "../functions/api/_lib/notify";
+import { sendLeadNotification, DEFAULT_NOTIFY_FROM, DEFAULT_NOTIFY_TO, resolveNotifyTo } from "../functions/api/_lib/notify";
 import type { Env, LeadAdapter } from "../functions/api/adapters/base";
 
 const NOTIFY_ENV: Env = {
@@ -74,7 +74,13 @@ describe("lead notify (Brevo)", () => {
     expect((init.headers as Record<string, string>)["api-key"]).toBe("brevo_test_key");
     const payload = JSON.parse(init.body as string);
     expect(payload.sender).toEqual({ email: "Clinica <leads@tudominio.com>" });
-    expect(payload.to).toEqual([{ email: "gabch15@hotmail.com" }, { email: "Seguimiento.leads@creativebrainly.com" }]);
+    // Regla del 2026-10-19: Sánchez Arranz SUMA el buzón de la clínica a los
+    // destinatarios actuales (nadie pierde la copia del lead).
+    expect(payload.to).toEqual([
+      { email: "info@clinicasanchezarranz.com" },
+      { email: "gabch15@hotmail.com" },
+      { email: "Seguimiento.leads@creativebrainly.com" },
+    ]);
     expect(payload.subject).toBe("🔵 SA · IMP — Lucía Gil");
     expect(payload.textContent).toContain("Nombre: Lucía Gil");
     expect(payload.textContent).toContain("Teléfono: 612345678");
@@ -96,6 +102,40 @@ describe("lead notify (Brevo)", () => {
     const payload = JSON.parse(brevoCalls[0].init.body as string);
     expect(payload.subject).toBe("🔵 SA · VC — Lucía Gil");
     expect(payload.textContent).toContain("Slug: vuelta-cole");
+  });
+
+  it("sanchez-arranz con NOTIFY_TO propio: se suma al env y no duplica (ni con mayúsculas distintas)", async () => {
+    clearRateLimit();
+    const { fetchFn, brevoCalls } = mockFetchRouter();
+    const env: Env = {
+      ...NOTIFY_ENV,
+      NOTIFY_TO: "Seguimiento.leads@creativebrainly.com, Info@ClinicaSanchezArranz.com",
+    };
+    const res = await handleLeadRequest(sanchez7, env, okAdapter, { ip: "10.9.1.1", fetchFn });
+    expect(res.status).toBe(200);
+    expect(brevoCalls).toHaveLength(1);
+    const payload = JSON.parse(brevoCalls[0].init.body as string);
+    expect(payload.to).toEqual([
+      { email: "info@clinicasanchezarranz.com" },
+      { email: "Seguimiento.leads@creativebrainly.com" },
+    ]);
+  });
+
+  it("otra clínica: los destinatarios quedan intactos (el buzón de sánchez no se filtra)", async () => {
+    clearRateLimit();
+    const { fetchFn, brevoCalls } = mockFetchRouter();
+    const goi = { ...sanchez7, clinic: "goi", nombre: "Ana Ruiz", email: "ana@example.com", horario: "manana" };
+    const res = await handleLeadRequest(
+      goi,
+      { ...NOTIFY_ENV, NOTIFY_TO: "seguimiento@otra-clinica.com" },
+      okAdapter,
+      { ip: "10.9.1.2", fetchFn },
+    );
+    expect(res.status).toBe(200);
+    expect(brevoCalls).toHaveLength(1);
+    const payload = JSON.parse(brevoCalls[0].init.body as string);
+    expect(payload.to).toEqual([{ email: "seguimiento@otra-clinica.com" }]);
+    expect(payload.textContent).not.toContain("clinicasanchezarranz.com");
   });
 
   it("NO llama en spam (honeypot) ni en 400", async () => {
@@ -276,5 +316,26 @@ describe("lead notify (Brevo)", () => {
     const payload = JSON.parse(brevoCalls[0].init.body as string);
     expect(payload.subject).toBe("⚪ acme-dental · IMP — Ana Ruiz");
     expect(payload.textContent).toContain("Clínica: acme-dental");
+  });
+});
+
+describe("resolveNotifyTo (destinatarios por clínica)", () => {
+  it("clínica declarada: suma su buzón al env, o al default si no hay env", () => {
+    expect(resolveNotifyTo("sanchez-arranz", undefined)).toBe(
+      `info@clinicasanchezarranz.com,${DEFAULT_NOTIFY_TO}`,
+    );
+    expect(resolveNotifyTo("sanchez-arranz", "a@b.com")).toBe("info@clinicasanchezarranz.com,a@b.com");
+  });
+
+  it("clínica sin declarar: devuelve el env tal cual, o el default", () => {
+    expect(resolveNotifyTo("goi", "a@b.com, c@d.com")).toBe("a@b.com,c@d.com");
+    expect(resolveNotifyTo("goi", undefined)).toBe(DEFAULT_NOTIFY_TO);
+    expect(resolveNotifyTo("acme-dental", "")).toBe(DEFAULT_NOTIFY_TO);
+  });
+
+  it("no duplica y normaliza mayúsculas y espacios", () => {
+    expect(resolveNotifyTo("sanchez-arranz", " Info@ClinicaSanchezArranz.com , b@c.com ")).toBe(
+      "info@clinicasanchezarranz.com,b@c.com",
+    );
   });
 });
