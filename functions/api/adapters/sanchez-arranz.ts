@@ -27,8 +27,17 @@ export const SANCHEZ_TAB_VUELTA_COLE = "LEADS_VUELTA AL COLE";
 export const SANCHEZ_TAB_ESTETICA = "LEADS_ESTETICA";
 
 /**
- * Exact column order of the LEADS_ESTETICA sheet tab. Mirrors the live row 1
- * (created 2026-10-18) so `ensureHeaderAndAppend` name-alignment is a no-op.
+ * Columnas de identidad que la app escribe en `LEADS_ESTETICA`: SIEMPRE A..F.
+ *
+ * Ojo: la fila 1 viva del tab tiene 24 columnas (A..F de identidad y de G a X
+ * el bloque de trabajo de la clínica: intentos, cita, agendado/acudió/compró,
+ * observaciones, presupuesto/aceptado/facturación, estado, actualización
+ * semanal y motivo). Esta constante declara solo el prefijo que la app posee,
+ * igual que implantes: el bloque de la clínica no se lee, no se escribe y no
+ * se reordena. Como la fila 1 puede tener otro tecleo (o perder las celdas de
+ * identidad), el tab estetica se escribe con `missingColumnPolicy:
+ * "declared-position"`: los 6 valores caen en A..F por posición declarada y la
+ * fila 1 del cliente nunca se reescribe con un PUT.
  */
 export const SANCHEZ_ESTETICA_HEADER = [
   "FECHA ENTRADA",
@@ -347,6 +356,10 @@ export const sanchezArranzAdapter: LeadAdapter = {
           : useEstetica
             ? leadRowToEsteticaValues(row, fechaISO)
             : leadRowToSanchezValues(row, fechaISO),
+      // Estética: la identidad (A..F) no puede depender del tecleo de la fila 1
+      // ni provocar un PUT en la hoja del cliente. El resto de familias
+      // conserva el default (append al final + extensión del header).
+      missingColumnPolicy: useEstetica ? "declared-position" : "extend-header",
     });
     // Fila bruta en LEADS (header ya existe en el Sheet: ensureHeaderAndAppend
     // solo lo escribe si el tab está vacío, nunca lo fuerza). El override

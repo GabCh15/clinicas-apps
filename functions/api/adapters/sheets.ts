@@ -158,6 +158,39 @@ export interface AppendArgs {
   tab: string;
   header: string[];
   row: string[];
+  /**
+   * Qué hacer cuando un nombre declarado en `header` no existe en la fila 1
+   * viva del tab.
+   *
+   * - "extend-header" (default, comportamiento histórico): el valor se
+   *   appendea DESPUÉS de todo el ancho vivo y la fila 1 se reescribe con un
+   *   PUT para agregar el nombre faltante. Sirve cuando la app es dueña de
+   *   columnas al final del tab (p. ej. la atribución de GOI).
+   * - "declared-position": la fila del cliente NO se toca nunca y el valor
+   *   cae en su posición declarada (índice en `header`). Es lo que necesita
+   *   un prefijo de identidad en A..F: aunque la fila 1 tenga otro tecleo
+   *   (tilde compuesta, espacios de borde, alias, celda vacía) los valores
+   *   siguen entrando en A..F en vez de correrse a la derecha. En este modo
+   *   los nombres se comparan normalizados (ver `columnNameKey`).
+   */
+  missingColumnPolicy?: "extend-header" | "declared-position";
+}
+
+/**
+ * Clave de comparación de un nombre de columna contra la fila 1 viva, robusta
+ * a lo medido en estas hojas: BOM al inicio, espacios de borde o repetidos y
+ * forma Unicode (una tilde compuesta NFC vs descompuesta NFD).
+ *
+ * Mayúsculas/minúsculas NO se ignoran a propósito: en estos Sheets
+ * `LEADS_VUELTA AL COLE` tiene "AÑOS " y la app declara "años"; ese par debe
+ * seguir siendo distinto (default "extend-header" intacto).
+ */
+export function columnNameKey(name: string): string {
+  return String(name ?? "")
+    .replace(/^\ufeff/, "")
+    .normalize("NFC")
+    .trim()
+    .replace(/\s+/g, " ");
 }
 
 /** Referencia A1-safe al tab: siempre entre comillas simples (' doblada si la hay).
@@ -189,10 +222,16 @@ export function toColLetters(n: number): string {
  * (comparación sensible a tildes/mayúsculas, sin normalizar). Columnas
  * vivas desconocidas → "". Columnas esperadas ausentes en el vivo → su
  * valor se appendea al final de la fila y el header vivo se extiende con
- * el nombre faltante (un PUT) para que la próxima vez alinee. Tab vacío →
- * PUT del header esperado + append posicional (comportamiento original). */
+ * el nombre faltante (un PUT) para que la próxima vez alinee; con
+ * `missingColumnPolicy: "declared-position"` en cambio el valor cae en su
+ * posición declarada y la fila 1 del cliente no se modifica (ver AppendArgs).
+ * Tab vacío → PUT del header esperado + append posicional (comportamiento
+ * original). */
 export async function ensureHeaderAndAppend(args: AppendArgs): Promise<string | null> {
   const { fetchFn, accessToken, sheetId, tab, header, row } = args;
+  const keepDeclaredPosition = args.missingColumnPolicy === "declared-position";
+  // Solo el modo nuevo normaliza: el default compara byte a byte como siempre.
+  const nameKey = keepDeclaredPosition ? columnNameKey : (name: string) => name;
   const auth = { Authorization: `Bearer ${accessToken}` };
   const base = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values`;
   const expectedRange = encodeURIComponent(`${a1Tab(tab)}!A1:${toColLetters(header.length)}1`);
@@ -224,10 +263,31 @@ export async function ensureHeaderAndAppend(args: AppendArgs): Promise<string | 
   // Mapa nombre→valor desde el par (headerEsperado[i], row[i]); exacto, sin normalizar.
   let outRow: string[] = [...row];
   if (!needsHeader) {
-    const byName = new Map(header.map((name, i) => [name, String(row[i] ?? "")]));
-    outRow = liveHeader.map((col) => (byName.has(col) ? byName.get(col)! : ""));
-    const missing = header.filter((name) => !liveHeader.includes(name));
-    if (missing.length > 0) {
+    const byName = new Map(header.map((name, i) => [nameKey(name), String(row[i] ?? "")]));
+    const liveIndexByKey = new Map<string, number>();
+    liveHeader.forEach((col, i) => {
+      const key = nameKey(col);
+      if (key.length > 0 && !liveIndexByKey.has(key)) liveIndexByKey.set(key, i);
+    });
+    outRow = liveHeader.map((col) => {
+      const key = nameKey(col);
+      return key.length > 0 && byName.has(key) ? byName.get(key)! : "";
+    });
+    const missing = header.filter((name) => !liveIndexByKey.has(nameKey(name)));
+    if (missing.length > 0 && keepDeclaredPosition) {
+      // Filas ya colocadas por nombre: no se pisan con un fallback posicional.
+      const claimed = new Set<number>();
+      header.forEach((name) => {
+        const index = liveIndexByKey.get(nameKey(name));
+        if (index !== undefined) claimed.add(index);
+      });
+      header.forEach((name, i) => {
+        if (liveIndexByKey.has(nameKey(name))) return;
+        if (claimed.has(i)) return;
+        while (outRow.length <= i) outRow.push("");
+        outRow[i] = String(row[i] ?? "");
+      });
+    } else if (missing.length > 0) {
       const extended = [...liveHeader, ...missing];
       const putRange = encodeURIComponent(`${a1Tab(tab)}!A1:${toColLetters(extended.length)}1`);
       const putRes = await fetchFn(`${base}/${putRange}?valueInputOption=USER_ENTERED`, {
