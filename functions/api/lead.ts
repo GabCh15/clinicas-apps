@@ -125,6 +125,11 @@ async function notifyLead(
   redirect: string,
   fetchFn?: typeof fetch,
 ): Promise<void> {
+  // Corrida local o e2e (SHEETS_MOCK=1): mismo espiritu que en los adapters
+  // ("stub local/de desarrollo, no toca el mundo exterior"). Sin esto, un dev
+  // o un e2e con la BREVO_API_KEY real le manda correos de prueba al cliente:
+  // paso el 2026-10-22 con 9 avisos a info@clinicasanchezarranz.com.
+  if (env.SHEETS_MOCK === "1") return;
   try {
     const apiKey = env.BREVO_API_KEY;
     if (!apiKey) return;

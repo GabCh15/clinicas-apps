@@ -214,6 +214,20 @@ describe("lead notify (Brevo)", () => {
     expect(brevoCalls).toHaveLength(0);
   });
 
+  it("SHEETS_MOCK=1 (corrida local o e2e) → ningún aviso: ni Brevo ni push", async () => {
+    // El flag ya significa "stub local/de desarrollo, no toca el mundo
+    // exterior" en los adapters. Acá cierra el otro borde: una corrida local
+    // con la BREVO_API_KEY real le mandaba correos de prueba a la clínica.
+    clearRateLimit();
+    const { fetchFn, brevoCalls, otherCalls } = mockFetchRouter();
+    const env: Env = { ...NOTIFY_ENV, SHEETS_MOCK: "1", EXPO_PUSH_TOKENS: "ExponentPushToken[abc]" };
+    const res = await handleLeadRequest(sanchez7, env, okAdapter, { ip: "10.9.2.1", fetchFn });
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
+    expect(brevoCalls).toHaveLength(0);
+    expect(otherCalls.filter((c) => c.url.includes("exp.host"))).toHaveLength(0);
+  });
+
   it("con key pero sin NOTIFY_FROM → remitente default en código", async () => {
     clearRateLimit();
     const { fetchFn, brevoCalls } = mockFetchRouter();
