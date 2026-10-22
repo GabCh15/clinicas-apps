@@ -267,7 +267,7 @@ const radioCls = navySubmit
     <input id={fid("lead-hp")} name="hp" type="text" tabindex="-1" autocomplete="off" />
   </div>
   <p id={fid("lead-error")} role="alert" class="hidden text-sm text-red-600"></p>
-  <button type="submit" class={btnCls}>
+  <button type="submit" class={btnCls} data-label={submitLabel}>
     {submitLabel}
   </button>
 </form>
@@ -285,12 +285,42 @@ const radioCls = navySubmit
     errorEl.classList.remove("hidden");
   }
 
+  const SENDING_LABEL = "Enviando…";
+
+  function submitButton(form: HTMLFormElement) {
+    return form.querySelector<HTMLButtonElement>('button[type="submit"]');
+  }
+
+  // Estado de carga POR INSTANCIA (cada form de la página tiene su botón).
+  // La etiqueta original vive en el data-label del botón (markup), así que el
+  // texto de carga se puede pisar sin perderla nunca.
+  function startSending(form: HTMLFormElement) {
+    form.dataset.sending = "1";
+    const button = submitButton(form);
+    if (!button) return;
+    button.disabled = true;
+    button.setAttribute("aria-busy", "true");
+    button.textContent = SENDING_LABEL;
+  }
+
+  function stopSending(form: HTMLFormElement) {
+    delete form.dataset.sending;
+    const button = submitButton(form);
+    if (!button) return;
+    button.disabled = false;
+    button.removeAttribute("aria-busy");
+    if (button.dataset.label !== undefined) button.textContent = button.dataset.label;
+  }
+
   forms.forEach((form) => {
     // El <script> se ejecuta una vez por instancia del componente: evitar doble bind.
     if (form.dataset.sanchezBound === "1") return;
     form.dataset.sanchezBound = "1";
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
+      // Segundo submit (doble clic o Enter) mientras el lead está en vuelo:
+      // no se dispara otro fetch. Evita el lead duplicado en la hoja.
+      if (form.dataset.sending === "1") return;
       form.querySelector('[id^="lead-error-"]')?.classList.add("hidden");
       const data = new FormData(form);
       // Variante infantil con filtro de edad: el radio es obligatorio y el
@@ -343,6 +373,11 @@ const radioCls = navySubmit
       query: window.location.search,
       cookieHeader: document.cookie,
     });
+    // El estado de carga arranca recién acá: un submit inválido (edad,
+    // consentimiento, teléfono o email) sale antes y nunca deja el botón en
+    // "Enviando…".
+    let handedOff = false;
+    startSending(form);
     try {
       const res = await fetch("/api/lead", {
         method: "POST",
@@ -376,6 +411,7 @@ const radioCls = navySubmit
       // cumple actualice esa misma fila. Por eso se usa body.redirect tal cual, sin hardcodear.
       if (hasEdad && edad === "6-o-menos") {
         if (typeof body.redirect === "string" && body.redirect) {
+          handedOff = true;
           window.location.href = body.redirect;
           return;
         }
@@ -383,9 +419,15 @@ const radioCls = navySubmit
         return;
       }
       // user_lead fires ONLY from /gracias?lead_ok=1 after this backend ok.
+      handedOff = true;
       window.location.href = body.redirect ?? "/gracias?lead_ok=1";
     } catch {
       showError(form, "Sin conexión. Inténtalo de nuevo.");
+    } finally {
+      // Fallo (HTTP no-ok, body.error, redirect ausente o fetch roto): se
+      // restaura el botón para que la persona pueda reintentar. En el éxito el
+      // botón queda deshabilitado a propósito: la página se va.
+      if (!handedOff) stopSending(form);
     }
     });
   });
