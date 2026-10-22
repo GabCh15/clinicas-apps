@@ -14,6 +14,8 @@ export const DEFAULT_NOTIFY_FROM = "lead@publiparadentistas.com";
  * el buzón de un cliente se declara acá y NUNCA se agrega al env, que mandaría
  * los leads de las otras 6 clínicas al buzón de Sánchez Arranz. Una clínica sin
  * declarar mantiene el comportamiento intacto (env, o el default del código).
+ *
+ * Regla vigente: lo declarado acá (más `DEFAULT_NOTIFY_TO`) SIEMPRE recibe.
  */
 export const CLINIC_NOTIFY_TO: Record<string, string[]> = {
   "sanchez-arranz": ["info@clinicasanchezarranz.com"],
@@ -27,16 +29,19 @@ function splitRecipients(raw: string): string[] {
 }
 
 /**
- * Lista final de destinatarios: primero lo declarado por la clínica, después
- * los destinatarios actuales (env, o el default si no hay env), sin duplicar
- * (la comparación ignora mayúsculas y espacios).
+ * Lista final de destinatarios. Orden estable: buzón de la clínica, después la
+ * base del código (`DEFAULT_NOTIFY_TO`) y al final lo extra del env. El env
+ * SOLO agrega: nunca quita ni reemplaza lo declarado en el código (si viene
+ * incompleto, el resto de la base sigue recibiéndolo). Sin duplicados, con la
+ * comparación ignorando mayúsculas y espacios.
  */
 export function resolveNotifyTo(clinic: string, envValue?: string): string {
-  const current = splitRecipients(envValue?.trim() ? envValue : DEFAULT_NOTIFY_TO);
   const declared = CLINIC_NOTIFY_TO[clinic.trim().toLowerCase()] ?? [];
+  const base = splitRecipients(DEFAULT_NOTIFY_TO);
+  const extra = splitRecipients(envValue?.trim() ? envValue : "");
   const seen = new Set<string>();
   const merged: string[] = [];
-  for (const email of [...declared, ...current]) {
+  for (const email of [...declared, ...base, ...extra]) {
     const key = email.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);

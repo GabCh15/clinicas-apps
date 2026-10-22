@@ -104,37 +104,40 @@ describe("lead notify (Brevo)", () => {
     expect(payload.textContent).toContain("Slug: vuelta-cole");
   });
 
-  it("sanchez-arranz con NOTIFY_TO propio: se suma al env y no duplica (ni con mayúsculas distintas)", async () => {
+  it("sanchez-arranz con env incompleto: el env SOLO agrega (clínica + base) y no duplica gabch15 ni con mayúsculas distintas", async () => {
     clearRateLimit();
     const { fetchFn, brevoCalls } = mockFetchRouter();
-    const env: Env = {
-      ...NOTIFY_ENV,
-      NOTIFY_TO: "Seguimiento.leads@creativebrainly.com, Info@ClinicaSanchezArranz.com",
-    };
+    const env: Env = { ...NOTIFY_ENV, NOTIFY_TO: "GABCH15@Hotmail.com" };
     const res = await handleLeadRequest(sanchez7, env, okAdapter, { ip: "10.9.1.1", fetchFn });
     expect(res.status).toBe(200);
     expect(brevoCalls).toHaveLength(1);
     const payload = JSON.parse(brevoCalls[0].init.body as string);
+    // Regla: lo declarado en el código (clínica + base) siempre recibe; el env
+    // no puede quitar a nadie, solo agregar.
     expect(payload.to).toEqual([
       { email: "info@clinicasanchezarranz.com" },
+      { email: "gabch15@hotmail.com" },
       { email: "Seguimiento.leads@creativebrainly.com" },
     ]);
   });
 
-  it("otra clínica: los destinatarios quedan intactos (el buzón de sánchez no se filtra)", async () => {
+  it("otra clínica con env incompleto: recibe la base completa y el buzón de sánchez no se filtra", async () => {
     clearRateLimit();
     const { fetchFn, brevoCalls } = mockFetchRouter();
     const goi = { ...sanchez7, clinic: "goi", nombre: "Ana Ruiz", email: "ana@example.com", horario: "manana" };
     const res = await handleLeadRequest(
       goi,
-      { ...NOTIFY_ENV, NOTIFY_TO: "seguimiento@otra-clinica.com" },
+      { ...NOTIFY_ENV, NOTIFY_TO: "gabch15@hotmail.com" },
       okAdapter,
       { ip: "10.9.1.2", fetchFn },
     );
     expect(res.status).toBe(200);
     expect(brevoCalls).toHaveLength(1);
     const payload = JSON.parse(brevoCalls[0].init.body as string);
-    expect(payload.to).toEqual([{ email: "seguimiento@otra-clinica.com" }]);
+    expect(payload.to).toEqual([
+      { email: "gabch15@hotmail.com" },
+      { email: "Seguimiento.leads@creativebrainly.com" },
+    ]);
     expect(payload.textContent).not.toContain("clinicasanchezarranz.com");
   });
 
@@ -294,6 +297,29 @@ describe("lead notify (Brevo)", () => {
     expect(payload.textContent).toContain("utm_source=meta");
   });
 
+  it("PRESERVE: la salida sigue siendo lista por comas sin espacios y Brevo recibe un destinatario por entrada", async () => {
+    const { fetchFn, brevoCalls } = mockFetchRouter();
+    const to = resolveNotifyTo("sanchez-arranz", "extra@example.com");
+    expect(to).not.toContain(" ");
+    const ok = await sendLeadNotification({
+      fetchFn,
+      apiKey: "k",
+      from: "f@dominio.com",
+      to,
+      row: { nombre: "A", telefono: "123456", consent: true, clinic: "sanchez-arranz", utms: {} },
+      clinic: "sanchez-arranz",
+      redirect: "/gracias?lead_ok=1",
+    });
+    expect(ok).toEqual({ sent: true });
+    const payload = JSON.parse(brevoCalls[0].init.body as string);
+    expect(payload.to).toEqual([
+      { email: "info@clinicasanchezarranz.com" },
+      { email: "gabch15@hotmail.com" },
+      { email: "Seguimiento.leads@creativebrainly.com" },
+      { email: "extra@example.com" },
+    ]);
+  });
+
   it("clínica desconocida → ⚪ + clínica en crudo", async () => {
     const { fetchFn, brevoCalls } = mockFetchRouter();
     const ok = await sendLeadNotification({
@@ -320,22 +346,41 @@ describe("lead notify (Brevo)", () => {
 });
 
 describe("resolveNotifyTo (destinatarios por clínica)", () => {
-  it("clínica declarada: suma su buzón al env, o al default si no hay env", () => {
-    expect(resolveNotifyTo("sanchez-arranz", undefined)).toBe(
-      `info@clinicasanchezarranz.com,${DEFAULT_NOTIFY_TO}`,
-    );
-    expect(resolveNotifyTo("sanchez-arranz", "a@b.com")).toBe("info@clinicasanchezarranz.com,a@b.com");
+  const CLINIC_MAILBOX = "info@clinicasanchezarranz.com";
+
+  it("regla: el env NUNCA quita lo declarado — clínica sin declarar + env incompleto conserva la base completa", () => {
+    expect(resolveNotifyTo("goi", "gabch15@hotmail.com")).toBe(DEFAULT_NOTIFY_TO);
   });
 
-  it("clínica sin declarar: devuelve el env tal cual, o el default", () => {
-    expect(resolveNotifyTo("goi", "a@b.com, c@d.com")).toBe("a@b.com,c@d.com");
+  it("regla: env incompleto en clínica declarada → clínica + base, sin duplicar gabch15", () => {
+    expect(resolveNotifyTo("sanchez-arranz", "gabch15@hotmail.com")).toBe(
+      `${CLINIC_MAILBOX},${DEFAULT_NOTIFY_TO}`,
+    );
+  });
+
+  it("regla: el env SOLO agrega direcciones extra, al final (clínica → base → env)", () => {
+    expect(resolveNotifyTo("sanchez-arranz", "extra@example.com")).toBe(
+      `${CLINIC_MAILBOX},${DEFAULT_NOTIFY_TO},extra@example.com`,
+    );
+    expect(resolveNotifyTo("goi", "extra@example.com")).toBe(
+      `${DEFAULT_NOTIFY_TO},extra@example.com`,
+    );
+  });
+
+  it("regla: sin env → exactamente el default del código (más el buzón de la clínica si declara)", () => {
     expect(resolveNotifyTo("goi", undefined)).toBe(DEFAULT_NOTIFY_TO);
     expect(resolveNotifyTo("acme-dental", "")).toBe(DEFAULT_NOTIFY_TO);
+    expect(resolveNotifyTo("sanchez-arranz", undefined)).toBe(
+      `${CLINIC_MAILBOX},${DEFAULT_NOTIFY_TO}`,
+    );
   });
 
-  it("no duplica y normaliza mayúsculas y espacios", () => {
-    expect(resolveNotifyTo("sanchez-arranz", " Info@ClinicaSanchezArranz.com , b@c.com ")).toBe(
-      "info@clinicasanchezarranz.com,b@c.com",
-    );
+  it("no duplica (mayúsculas y espacios) ni altera el orden clínica → base → env", () => {
+    expect(
+      resolveNotifyTo(
+        "sanchez-arranz",
+        " Info@ClinicaSanchezArranz.com , seguimiento.leads@CREATIVEBRAINLY.com , b@c.com ",
+      ),
+    ).toBe(`${CLINIC_MAILBOX},${DEFAULT_NOTIFY_TO},b@c.com`);
   });
 });
