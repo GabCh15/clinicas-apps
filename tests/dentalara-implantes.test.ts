@@ -530,7 +530,7 @@ describe("dentalara implantes · landing /implantes (S1, S4, S6)", () => {
   it("la tarjeta de ubicación lleva el mapa real de la clínica (S7)", () => {
     const src = read(partial);
     expect(src).toContain("<iframe");
-    expect(src).toMatch(/google\.com\/maps\?q=43\.3547098,-8\.4006967/);
+    expect(src).toMatch(/google\.com\/maps\?q=Dentalara\+Calle\+Posse\+32\+A\+Coru/);
     expect(src).toContain('title="Mapa: Clínica Dental Dentalara');
     expect(src).toContain('loading="lazy"');
     expect(src).toMatch(/Fácil aparcamiento en la zona/);
