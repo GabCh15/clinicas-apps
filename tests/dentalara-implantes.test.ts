@@ -512,14 +512,24 @@ describe("dentalara implantes · landing /implantes (S1, S4, S6)", () => {
     expect(lower).not.toContain("position:fixed");
 
     // Los únicos recursos absolutos son la hoja de Google Fonts, el namespace
-    // SVG de los iconos inline y el CTA de WhatsApp de la clínica.
+    // SVG de los iconos inline, el CTA de WhatsApp de la clínica y el embed
+    // de Google Maps de la ubicación.
     const urls = [...src.matchAll(/https?:\/\/[^\s"'`)]+/g)].map((m) => m[0]);
     expect(urls.length, "la página pide fuentes").toBeGreaterThan(0);
     for (const url of urls) {
       expect(url, url).toMatch(
-        /^(https:\/\/fonts\.gstatic\.com\/|https:\/\/fonts\.googleapis\.com\/|http:\/\/www\.w3\.org\/2000\/svg$|https:\/\/wa\.me\/\$\{config\.whatsapp\}$)/,
+        /^(https:\/\/fonts\.gstatic\.com\/|https:\/\/fonts\.googleapis\.com\/|http:\/\/www\.w3\.org\/2000\/svg$|https:\/\/wa\.me\/\$\{config\.whatsapp\}$|https:\/\/www\.google\.com\/maps)/,
       );
     }
+  });
+
+  it("la tarjeta de ubicación lleva el mapa real de la clínica (S7)", () => {
+    const src = read(partial);
+    expect(src).toContain("<iframe");
+    expect(src).toMatch(/google\.com\/maps\?q=Calle\+Posse\+32/);
+    expect(src).toContain('title="Mapa: Clínica Dental Dentalara');
+    expect(src).toContain('loading="lazy"');
+    expect(src).toMatch(/Fácil aparcamiento en la zona/);
   });
 
   it("pide las fuentes del diseño en UNA sola petición (Plus Jakarta Sans + Playfair Display)", () => {
@@ -581,15 +591,18 @@ describe("dentalara implantes · landing /implantes (S1, S4, S6)", () => {
     // El número vive en un solo sitio (getClinicConfig) y cada CTA lo interpola.
     expect(src).toContain("wa.me/${config.whatsapp}");
     expect(src.match(/wa\.me/g) ?? [], "una sola definición del CTA").toHaveLength(1);
-    expect(src.match(/href=\{whatsappHref\}/g) ?? [], "CTA en barra y en contacto").toHaveLength(2);
+    expect(src.match(/href=\{whatsappHref\}/g) ?? [], "CTA en barra, hero y contacto").toHaveLength(3);
     expect(getClinicConfig("dentalara").whatsapp).toBe("34613722037");
   });
 
-  it("usa el NAP real de la clínica donde el diseño lo espera", () => {
+  it("usa el NAP real de la clínica donde el diseño lo espera (sin email)", () => {
     const src = read(partial);
     expect(src).toContain("Calle Posse 32 Bajo");
     expect(src).toContain("15009 A Coruña");
-    expect(src).toMatch(/href="mailto:info@dentalara\.com"/);
+    // La clínica no tiene email publicado: el contacto es por WhatsApp.
+    expect(src).not.toContain("info@dentalara");
+    expect(src).not.toContain("mailto:");
+    expect(src).toMatch(/Escríbenos por WhatsApp/);
     // Fuera el registro sanitario de relleno del diseño y sus enlaces muertos.
     expect(src).not.toContain("C-15-XXXXXX");
     expect(src).not.toContain('href="#"');
@@ -680,7 +693,9 @@ describe("dentalara implantes · gracias (S3)", () => {
     for (const forbidden of ["947 270 088", "34683265008", "34687559836", 'href="tel:']) {
       expect(branch.toLowerCase(), forbidden).not.toContain(forbidden.toLowerCase());
     }
-    expect(branch).toMatch(/info@dentalara\.com/);
+    // Sin email: la clínica no lo tiene publicado; el contacto es por WhatsApp.
+    expect(branch).not.toContain("info@dentalara");
+    expect(branch).not.toContain("mailto:");
   });
 
   it("el número de WhatsApp es el de dentalara en las dos gracias (implantes y rrhh)", () => {
