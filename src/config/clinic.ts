@@ -44,8 +44,11 @@ export function isSlugAllowed(clinic: string, slug: string | undefined): boolean
   if ((DENTALARA_ONLY_SLUGS as readonly string[]).includes(slug)) {
     return clinic === "dentalara";
   }
-  // CLINIC=dentalara solo sirve sus 3 rutas: cualquier otro slug → 404.
-  if (clinic === "dentalara") return false;
+  // CLINIC=dentalara solo sirve sus rutas: las exclusivas (reclutamiento)
+  // y las compartidas que cablea su propio parcial (`implantes`).
+  if (clinic === "dentalara") {
+    return (DENTALARA_SHARED_SLUGS as readonly string[]).includes(slug);
+  }
   return true;
 }
 
@@ -58,6 +61,15 @@ export const DENTALARA_ONLY_SLUGS = [
   "reclutamiento-tcae",
   "gracias-reclutamiento",
 ] as const;
+
+/**
+ * Slugs que dentalara sirve ADEMÁS de los suyos exclusivos y que el resto de
+ * clínicas también resuelve, cada una con su propio parcial: `implantes` es la
+ * landing de implantes de dentalara (clon de estructura de la de estética) y
+ * goi/sanchez/etc. conservan la suya. Por eso NO entra en la lista exclusiva:
+ * eso apagaría `/implantes` en las demás clínicas.
+ */
+export const DENTALARA_SHARED_SLUGS = ["implantes"] as const;
 
 const PIXEL_IDS: Record<AllowedClinic, string> = {
   goi: process.env.PIXEL_ID_GOI ?? "1004549135289397",
@@ -79,6 +91,9 @@ export function getClinicConfig(clinic: string): ClinicConfig {
   return {
     clinic,
     pixelId: PIXEL_IDS[clinic],
+    // Sin WhatsApp de dentalara en el repo: no se inventa ni se reusa el de
+    // otra clínica. Vacío = sin botón WA (landing y /gracias). Ver TODO(Codex)
+    // en src/clinics/dentalara/implantes.astro.
     whatsapp: "",
     copy: {
       headline: `${clinic} — implantes`,
@@ -93,6 +108,22 @@ export function getClinicConfig(clinic: string): ClinicConfig {
               offerTitle: "Revisión gratuita",
               offerBody:
                 "Durante más de 11 años hemos visto cómo pequeñas molestias se convierten en grandes problemas. Te llamamos en el horario que elijas — hacemos 3 intentos de contactarte.",
+            },
+          }
+        : {}),
+      // Landing de implantes de dentalara (clon de la de estética de Sánchez
+      // Arranz, con copy de implantes de la clínica). Sin copy de estética y
+      // sin marcas ni datos de otras clínicas: la ciudad es A Coruña.
+      ...(clinic === "dentalara"
+        ? {
+            implantes: {
+              heroEyebrow: "Clínica Dental Dentalara · A Coruña",
+              heroTitle: "Recupera tus dientes fijos y vuelve a comer y sonreír sin pensar",
+              heroSubtitle:
+                "Déjanos tus datos y cuéntanos tu caso: te llamamos para valorar qué piezas te faltan, cómo están tus encías y qué opciones tienes.",
+              offerTitle: "Valoración de tu caso sin coste",
+              offerBody:
+                "Antes de hablar de implantes revisamos qué dientes faltan, qué piezas pueden conservarse y cuánto hueso tienes. Después te explicamos, en A Coruña, qué solución te da más estabilidad y en qué plazos — hacemos tres intentos de llamada.",
             },
           }
         : {}),

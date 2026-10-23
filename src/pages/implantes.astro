@@ -7,6 +7,7 @@ import FadesImplantes from "../clinics/fades/implantes.astro";
 import DoctorTouronImplantes from "../clinics/doctor-touron/implantes.astro";
 import BarbaraLizaurImplantes from "../clinics/barbara-lizaur/implantes.astro";
 import TrinidadFonollaImplantes from "../clinics/trinidad-fonolla/implantes.astro";
+import DentalaraImplantes from "../clinics/dentalara/implantes.astro";
 import TemplateImplantes from "../clinics/_template/implantes.astro";
 
 // Router fino por CLINIC (sanchez-arranz-lote PR1; PR2 mueve parciales a
@@ -14,4 +15,4 @@ import TemplateImplantes from "../clinics/_template/implantes.astro";
 const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
 ---
 
-{clinic === "sanchez-arranz" ? <SanchezImplantes /> : clinic === "fades" ? <FadesImplantes /> : clinic === "doctor-touron" ? <DoctorTouronImplantes /> : clinic === "barbara-lizaur" ? <BarbaraLizaurImplantes /> : clinic === "trinidad-fonolla" ? <TrinidadFonollaImplantes /> : clinic === "template" ? <TemplateImplantes /> : <GoiImplantes />}
+{clinic === "sanchez-arranz" ? <SanchezImplantes /> : clinic === "fades" ? <FadesImplantes /> : clinic === "doctor-touron" ? <DoctorTouronImplantes /> : clinic === "barbara-lizaur" ? <BarbaraLizaurImplantes /> : clinic === "trinidad-fonolla" ? <TrinidadFonollaImplantes /> : clinic === "dentalara" ? <DentalaraImplantes /> : clinic === "template" ? <TemplateImplantes /> : <GoiImplantes />}

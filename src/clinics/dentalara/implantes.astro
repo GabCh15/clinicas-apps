@@ -1,0 +1,508 @@
+---
+export const prerender = false;
+
+import FormLeadSanchez from "../../components/FormLeadSanchez.astro";
+import LandingLayout from "../../layouts/LandingLayout.astro";
+import { getClinicConfig } from "../../config/clinic";
+
+// Landing de implantes de dentalara.
+//
+// S6: la clínica no tiene fotos propias, así que la página NO lleva ni un
+// bloque de imagen (no hay slots de foto, foto ancha, galería, imágenes de
+// reseñas ni mapa, ni ninguna etiqueta de imagen, ni fondos con recursos
+// externos) y tampoco hereda la identidad visual de la landing de estética de
+// la que salió el clon. Se sostiene con jerarquía tipográfica, pasos numerados,
+// checklist, lista de tratamientos y un bloque de NAP + email (sin mapa).
+//
+// Paleta neutra propia (oscuro sobrio + un solo acento) y UNA sola familia
+// tipográfica (stack del sistema, cero peticiones de fuente). Es un estado
+// neutro hasta que la clínica aporte su marca; por eso las dos variables
+// --ink y --accent están declaradas como tokens al principio del <style>.
+//
+// Es un clon de estructura, NO de datos: aquí no hay ni un solo dato de otra
+// clínica (teléfono, WhatsApp, dirección, fotos).
+const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+const config = getClinicConfig(clinic);
+const copy = config.copy.implantes!;
+
+// Flujo de UN solo paso (el de dentalara): FormLeadSanchez postea a
+// /api/lead y sigue el `redirect` que devuelve el backend (200 → /gracias).
+// No hay identificador oculto ni segundo paso (eso es solo reclutamiento).
+const formProps = {
+  clinic,
+  slug: "implantes",
+  submitLabel: "QUIERO QUE ME LLAMEN",
+  // Sin "notice": el aviso de ese modo enlaza a la política de otra clínica.
+  consentMode: "checkbox" as const,
+  consentText:
+    "Acepto la política de privacidad y que Clínica Dental Dentalara me contacte para valorar mi caso de implantes (RGPD).",
+  nombrePlaceholder: "Dinos tu nombre y apellido",
+  // El email es obligatorio en el backend de dentalara: no se marca opcional.
+  emailPlaceholder: "Tu email",
+  consultaPlaceholder:
+    "Cuéntanos brevemente tu caso (ej: me faltan varias piezas, llevo una prótesis que se mueve)",
+  consultaRows: 2,
+  fields: { hijo: false, consulta: true },
+};
+
+// Cómo es la valoración: proceso numerado, sin imágenes que lo ilustren.
+const pasos = [
+  {
+    title: "Dejas tus datos",
+    text: "Nombre, teléfono y un par de líneas sobre tu caso. La valoración no tiene coste y no te compromete a nada.",
+  },
+  {
+    title: "Te llamamos nosotros",
+    text: "Hacemos hasta tres intentos de llamada, en el horario que nos indiques, para encajar el día de la cita.",
+  },
+  {
+    title: "Estudiamos tu boca en consulta",
+    text: "Revisamos qué piezas te faltan, qué dientes pueden conservarse, cómo están tus encías y cuánto hueso tienes disponible.",
+  },
+  {
+    title: "Sales con un plan y un presupuesto",
+    text: "Antes de empezar sabes qué te vamos a hacer, cuánto dura, en qué plazos y qué cuesta.",
+  },
+];
+
+// Qué incluye la valoración: checklist en texto.
+const incluye = [
+  "Revisión de las piezas que te faltan y de las que todavía pueden conservarse.",
+  "Cómo están tus encías y cuánto hueso tienes disponible.",
+  "Qué opciones de implante encajan con tu caso, explicadas sin tecnicismos.",
+  "Un plan con fases, plazos y presupuesto antes de empezar.",
+  "Tres intentos de llamada para que no te quedes sin la valoración.",
+];
+
+const compromisos = [
+  {
+    title: "Primero estudiamos tu caso",
+    text: "No todas las personas necesitan lo mismo. Valoramos qué piezas faltan, qué dientes pueden conservarse, cómo están tus encías y cuánto hueso tienes antes de proponerte nada.",
+  },
+  {
+    title: "Te explicamos cada paso",
+    text: "Queremos que sepas qué te vamos a hacer, cuánto dura y en qué plazos, con un plan y un presupuesto claros antes de empezar. Sin sorpresas de última hora.",
+  },
+  {
+    title: "Seguimos contigo después",
+    text: "Un implante no termina el día de la cirugía: revisamos cómo evoluciona, ajustamos lo que haga falta y te acompañamos en las revisiones.",
+  },
+];
+
+const treatments = [
+  "Implantes dentales",
+  "Prótesis fija sobre implantes",
+  "Regeneración ósea",
+  "Coronas sobre implantes",
+];
+---
+
+<LandingLayout
+  title="Implantes dentales en A Coruña | Clínica Dental Dentalara"
+  description="Implantes dentales en A Coruña (Calle Posse 32 Bajo). Valoramos tu caso sin coste: qué piezas te faltan, cómo están tus encías y qué opciones tienes. Te llamamos."
+  clinic={clinic}
+  pixelId={config.pixelId}
+  bleed
+>
+  <div class="implantes-page">
+    <header class="encabezado">
+      <a class="marca" href="#inicio" aria-label="Clínica Dental Dentalara"><strong>Dentalara</strong><span>Implantes dentales · A Coruña</span></a>
+      <nav class="nav" aria-label="Navegación principal"><a href="#pasos">La valoración</a><a href="#tratamientos">Tratamientos</a><a href="#contacto">Contacto</a></nav>
+      <a class="cta" href="#valoracion">Pedir valoración</a>
+    </header>
+
+    <main>
+      <section id="inicio" class="hero section">
+        <div class="hero-copy">
+          <p class="eyebrow light hero-eyebrow">{copy.heroEyebrow}</p>
+          <h1>{copy.heroTitle}</h1>
+          <p class="hero-lead">{copy.heroSubtitle}</p>
+          <ul class="hero-puntos">
+            <li>{copy.offerTitle}</li>
+            <li>Tres intentos de llamada</li>
+            <li>A Coruña · Calle Posse 32 Bajo</li>
+          </ul>
+        </div>
+        <div id="valoracion" class="hero-form">
+          <p class="form-heading">Te llamamos para valorar tu caso</p>
+          <FormLeadSanchez {...formProps} instanceId="implantes-hero" variant="medio" />
+        </div>
+      </section>
+
+      <section id="pasos" class="pasos section">
+        <p class="eyebrow">Cómo es la valoración</p>
+        <h2>Cuatro pasos, sin sorpresas</h2>
+        <p class="muted">Desde que nos dejas tus datos hasta que sabes qué necesitas y cuánto cuesta, esto es todo lo que pasa.</p>
+        <ol class="paso-lista">
+          {pasos.map((paso) => (
+            <li class="paso">
+              <h3>{paso.title}</h3>
+              <p>{paso.text}</p>
+            </li>
+          ))}
+        </ol>
+      </section>
+
+      <section id="incluye" class="incluye section">
+        <div>
+          <p class="eyebrow">Qué incluye la valoración</p>
+          <h2>{copy.offerTitle}</h2>
+          <p class="muted">{copy.offerBody}</p>
+        </div>
+        <ul class="incluye-lista">
+          {incluye.map((item) => (
+            <li class="incluye-item"><span class="tick" aria-hidden="true">✓</span><span>{item}</span></li>
+          ))}
+        </ul>
+      </section>
+
+      <section id="compromiso" class="compromiso section">
+        <p class="eyebrow">Nuestro compromiso</p>
+        <h2>Tu caso, explicado antes de decidir</h2>
+        <blockquote>
+          Antes de empezar queremos que sepas qué dientes pueden conservarse, cuánto hueso tienes y qué alternativas hay. Sin prisas y sin letra pequeña.
+        </blockquote>
+        <div class="compromiso-grid">
+          {compromisos.map((compromiso) => (
+            <article>
+              <h3>{compromiso.title}</h3>
+              <p>{compromiso.text}</p>
+            </article>
+          ))}
+        </div>
+      </section>
+
+      <section id="tratamientos" class="tratamientos section">
+        <div>
+          <p class="eyebrow light">Tratamientos con implantes</p>
+          <h2>Cada boca necesita un plan distinto</h2>
+          <p class="muted">Estudiamos cuántas piezas faltan, qué se puede conservar y qué solución te da más estabilidad a largo plazo.</p>
+        </div>
+        <ol class="tratamiento-lista">
+          {treatments.map((treatment) => (
+            <li><a href="#valoracion-final">{treatment}</a></li>
+          ))}
+        </ol>
+      </section>
+
+      <section id="contacto" class="contacto section">
+        <div class="nap">
+          <p class="eyebrow light">Ven a conocernos</p>
+          <h2>Estamos en A Coruña</h2>
+          <dl class="nap-datos">
+            <div>
+              <dt>Dirección</dt>
+              <dd>Calle Posse 32 Bajo<br />15009 A Coruña</dd>
+            </div>
+            <div>
+              <dt>Email</dt>
+              <dd><a href="mailto:info@dentalara.com">info@dentalara.com</a></dd>
+            </div>
+          </dl>
+          <p class="nap-nota">Te atendemos con cita previa: primero nos dejas tus datos y te llamamos para encajar el día.</p>
+        </div>
+        <div id="valoracion-final" class="cierre">
+          <p class="eyebrow">Da el primer paso</p>
+          <h2>Cuéntanos qué quieres recuperar</h2>
+          <p class="muted">Déjanos tus datos y te llamaremos para valorar tu caso.</p>
+          <FormLeadSanchez {...formProps} instanceId="implantes-final" variant="medio" />
+        </div>
+      </section>
+    </main>
+
+    <footer class="pie">
+      <div class="marca"><strong>Dentalara</strong><span>Clínica dental · A Coruña</span></div>
+      <p>Implantes dentales con un plan claro antes de empezar.</p>
+      <div class="pie-enlaces"><a href="/privacidad">Política de privacidad</a></div>
+    </footer>
+    <!-- Sin teléfono ni botón flotante de WhatsApp: dentalara no tiene número
+         publicado. Pendiente si la clínica facilita su WhatsApp: configurarlo en
+         getClinicConfig("dentalara").whatsapp antes de añadir el flotante. -->
+  </div>
+
+  <style>
+    /* Paleta neutra PROVISIONAL de dentalara: oscuro sobrio + un solo acento.
+       No es la identidad de la clínica (todavía no hay una): cuando la aporten,
+       bastará con reescribir estos dos tokens y el acento de marca. */
+    .implantes-page {
+      --ink: #14171b;
+      --ink-soft: #5b6169;
+      --paper: #ffffff;
+      --paper-2: #f2f3f5;
+      --line: #dcdde2;
+      --dark: #12151a;
+      --dark-2: #1c2129;
+      --accent: #a8432b;
+      --accent-dark: #8c3723;
+      --accent-soft: #e6c4b9;
+
+      /* Una sola familia tipográfica para toda la página (stack del sistema:
+         cero peticiones de fuente y ninguna tipografía heredada). */
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+      color: var(--ink);
+      background: var(--paper);
+    }
+
+    :global(html) { scroll-behavior: smooth; }
+    :global(body) { margin: 0; background: #ffffff; }
+
+    .section { padding: clamp(52px, 6.5vw, 92px) max(20px, calc((100vw - 1120px) / 2)); }
+    h1, h2, h3, p { margin-top: 0; }
+    h1, h2, h3 { letter-spacing: -0.02em; }
+    h2 { margin-bottom: 14px; font-size: clamp(1.85rem, 3.4vw, 2.85rem); line-height: 1.1; }
+    .muted { max-width: 58ch; margin-bottom: 0; color: var(--ink-soft); font-size: 1.02rem; line-height: 1.7; }
+    .eyebrow { margin: 0 0 14px; color: var(--accent); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; }
+    .eyebrow.light { color: var(--accent-soft); }
+
+    /* Cabecera */
+    .encabezado {
+      position: sticky;
+      top: 0;
+      z-index: 20;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 18px;
+      padding: 12px max(20px, calc((100vw - 1120px) / 2));
+      border-bottom: 1px solid var(--line);
+      background: rgba(255, 255, 255, 0.94);
+      backdrop-filter: blur(8px);
+    }
+    .marca { display: grid; gap: 5px; color: inherit; text-decoration: none; line-height: 1; }
+    .marca strong { font-size: 1.05rem; font-weight: 800; }
+    .marca span { font-size: 0.58rem; letter-spacing: 0.18em; text-transform: uppercase; color: var(--ink-soft); }
+    .nav { display: flex; gap: 22px; }
+    .nav a { color: var(--ink-soft); text-decoration: none; font-size: 0.86rem; font-weight: 600; }
+    .nav a:hover { color: var(--ink); }
+    .cta {
+      display: inline-flex;
+      align-items: center;
+      min-height: 44px;
+      padding: 0 20px;
+      border-radius: 999px;
+      background: var(--accent);
+      color: #ffffff;
+      text-decoration: none;
+      font-size: 0.8rem;
+      font-weight: 700;
+      white-space: nowrap;
+    }
+    .cta:hover { background: var(--accent-dark); }
+
+    /* Hero partido: copy a la izquierda, formulario a la derecha. */
+    .hero {
+      display: grid;
+      grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
+      align-items: center;
+      gap: clamp(28px, 4vw, 64px);
+      background: linear-gradient(160deg, var(--dark), var(--dark-2));
+      color: #ffffff;
+    }
+    .hero-copy { min-width: 0; }
+    .hero h1 { max-width: 22ch; margin-bottom: 18px; font-size: clamp(2.05rem, 4.4vw, 3.55rem); line-height: 1.04; }
+    .hero-lead { max-width: 52ch; margin-bottom: 26px; color: #c6cad1; font-size: 1.04rem; line-height: 1.7; }
+    .hero-puntos {
+      display: grid;
+      gap: 10px;
+      margin: 0;
+      padding: 18px 0 0;
+      border-top: 1px solid rgba(255, 255, 255, 0.16);
+      list-style: none;
+    }
+    .hero-puntos li { display: flex; align-items: center; gap: 10px; color: #e7e9ec; font-size: 0.94rem; font-weight: 600; }
+    .hero-puntos li::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
+    .hero-form {
+      min-width: 0;
+      padding: 22px clamp(16px, 2vw, 26px);
+      border-radius: 18px;
+      background: var(--paper);
+      color: var(--ink);
+      box-shadow: 0 26px 60px rgba(0, 0, 0, 0.35);
+    }
+    .form-heading { margin: 0 0 14px; color: var(--ink); font-size: 0.95rem; font-weight: 700; text-align: center; }
+
+    /* Pasos numerados: el número es decorativo y lo pinta el contador
+       (cero imágenes, cero iconos). */
+    .paso-lista {
+      display: grid;
+      grid-template-columns: repeat(2, minmax(0, 1fr));
+      gap: 1px;
+      margin: clamp(26px, 4vw, 44px) 0 0;
+      padding: 0;
+      border: 1px solid var(--line);
+      border-radius: 16px;
+      background: var(--line);
+      list-style: none;
+      counter-reset: paso;
+      overflow: hidden;
+    }
+    .paso { padding: clamp(20px, 2.6vw, 32px); background: var(--paper); }
+    .paso::before {
+      content: counter(paso, decimal-leading-zero);
+      display: block;
+      margin-bottom: 12px;
+      color: var(--accent);
+      font-size: 0.78rem;
+      font-weight: 700;
+      letter-spacing: 0.14em;
+    }
+    .paso h3 { margin-bottom: 8px; font-size: 1.14rem; line-height: 1.25; }
+    .paso p { margin-bottom: 0; color: var(--ink-soft); font-size: 0.97rem; line-height: 1.65; }
+
+    /* Checklist */
+    .incluye {
+      display: grid;
+      grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
+      align-items: start;
+      gap: clamp(24px, 4vw, 56px);
+      background: var(--paper-2);
+    }
+    .incluye-lista { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
+    .incluye-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 12px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--line);
+      font-size: 0.98rem;
+      line-height: 1.6;
+    }
+    .incluye-item:last-child { padding-bottom: 0; border-bottom: 0; }
+    .tick {
+      display: grid;
+      place-items: center;
+      flex: none;
+      width: 22px;
+      height: 22px;
+      margin-top: 1px;
+      border-radius: 50%;
+      background: var(--accent);
+      color: #ffffff;
+      font-size: 0.72rem;
+      font-weight: 700;
+    }
+
+    /* Compromiso (sustituye a la sección de reseñas con fotos) */
+    .compromiso { background: var(--paper); }
+    .compromiso blockquote {
+      max-width: 58ch;
+      margin: 0 0 clamp(26px, 3.4vw, 40px);
+      padding-left: 18px;
+      border-left: 3px solid var(--accent);
+      color: var(--ink-soft);
+      font-size: 1.08rem;
+      line-height: 1.65;
+    }
+    .compromiso-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(20px, 3vw, 36px); }
+    .compromiso-grid article { padding-top: 16px; border-top: 2px solid var(--ink); }
+    .compromiso-grid h3 { margin-bottom: 8px; font-size: 1.06rem; line-height: 1.3; }
+    .compromiso-grid p { margin-bottom: 0; color: var(--ink-soft); font-size: 0.95rem; line-height: 1.65; }
+
+    /* Tratamientos como lista numerada */
+    .tratamientos {
+      display: grid;
+      grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+      align-items: start;
+      gap: clamp(28px, 4vw, 64px);
+      background: linear-gradient(160deg, var(--dark), var(--dark-2));
+      color: #ffffff;
+    }
+    .tratamientos .muted { color: #bdc2ca; }
+    .tratamiento-lista { margin: 0; padding: 0; border-top: 1px solid rgba(255, 255, 255, 0.2); list-style: none; counter-reset: tratamiento; }
+    .tratamiento-lista li {
+      display: grid;
+      grid-template-columns: 42px minmax(0, 1fr);
+      align-items: center;
+      border-bottom: 1px solid rgba(255, 255, 255, 0.2);
+      counter-increment: tratamiento;
+    }
+    .tratamiento-lista li::before {
+      content: counter(tratamiento, decimal-leading-zero);
+      color: var(--accent-soft);
+      font-size: 0.74rem;
+      font-weight: 700;
+      letter-spacing: 0.12em;
+    }
+    .tratamiento-lista a { display: block; padding: 18px 0; color: #ffffff; text-decoration: none; font-size: 1.06rem; font-weight: 600; }
+    .tratamiento-lista a:hover { color: var(--accent-soft); }
+
+    /* NAP (dirección + email, sin mapa) y cierre */
+    .contacto {
+      display: grid;
+      grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
+      align-items: start;
+      gap: clamp(24px, 4vw, 56px);
+      background: var(--paper-2);
+    }
+    .nap { padding: clamp(24px, 3vw, 38px); border-radius: 18px; background: var(--dark); color: #ffffff; }
+    .nap h2 { margin-bottom: 22px; color: #ffffff; font-size: clamp(1.7rem, 2.6vw, 2.25rem); }
+    .nap-datos { display: grid; gap: 16px; margin: 0; }
+    .nap-datos dt { margin-bottom: 4px; color: #9aa1ab; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
+    .nap-datos dd { margin: 0; color: #e7e9ec; line-height: 1.65; }
+    .nap-datos a { color: #ffffff; }
+    .nap-nota { margin: 20px 0 0; padding-top: 16px; border-top: 1px solid rgba(255, 255, 255, 0.18); color: #bdc2ca; font-size: 0.92rem; line-height: 1.6; }
+    .cierre { min-width: 0; padding: clamp(20px, 2.6vw, 30px); border: 1px solid var(--line); border-radius: 18px; background: var(--paper); }
+    .cierre h2 { font-size: clamp(1.6rem, 2.6vw, 2.1rem); }
+    .cierre .muted { margin-bottom: 20px; }
+
+    /* Pie */
+    .pie {
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      align-items: center;
+      gap: 16px 28px;
+      padding: 34px max(20px, calc((100vw - 1120px) / 2));
+      background: var(--dark);
+      color: #b9bec6;
+    }
+    .pie .marca strong { color: #ffffff; }
+    .pie .marca span { color: #8f959f; }
+    .pie p { margin: 0; font-size: 0.85rem; }
+    .pie-enlaces { display: flex; flex-wrap: wrap; gap: 10px 20px; justify-content: flex-end; }
+    .pie-enlaces a { color: #ffffff; font-size: 0.82rem; }
+
+    /* Formulario compartido, adaptado a la paleta neutra (solo visual). */
+    :global(.implantes-page .sanchez-form input),
+    :global(.implantes-page .sanchez-form textarea) {
+      border-color: var(--line);
+      border-radius: 10px;
+      background: var(--paper);
+      color: var(--ink);
+    }
+    :global(.implantes-page .sanchez-form textarea) { resize: vertical; }
+    :global(.implantes-page .sanchez-form label) { color: var(--ink-soft); }
+    :global(.implantes-page .sanchez-form button[type="submit"]) {
+      border-radius: 999px;
+      background: var(--accent);
+      color: #ffffff;
+      box-shadow: none;
+    }
+    :global(.implantes-page .sanchez-form button[type="submit"]:hover) { background: var(--accent-dark); }
+
+    @media (max-width: 900px) {
+      .nav { display: none; }
+      /* Hero apilado: el formulario sube justo detrás de la entradilla. */
+      .hero { grid-template-columns: minmax(0, 1fr); gap: 0; }
+      .hero-copy { display: contents; }
+      .hero-eyebrow { order: 1; }
+      .hero h1 { order: 2; }
+      .hero-lead { order: 3; }
+      .hero-form { order: 4; margin-top: 26px; }
+      .hero-puntos { order: 5; margin-top: 26px; }
+      .incluye,
+      .tratamientos,
+      .contacto { grid-template-columns: minmax(0, 1fr); }
+      .compromiso-grid { grid-template-columns: minmax(0, 1fr); gap: 22px; }
+      .pie { grid-template-columns: minmax(0, 1fr); justify-items: start; }
+      .pie-enlaces { justify-content: flex-start; }
+    }
+
+    @media (max-width: 520px) {
+      .paso-lista { grid-template-columns: minmax(0, 1fr); }
+      .encabezado { padding: 10px 16px; }
+      .marca span { font-size: 0.5rem; }
+      .cta { min-height: 40px; padding: 0 14px; font-size: 0.72rem; }
+      .hero h1 { max-width: none; }
+    }
+  </style>
+</LandingLayout>

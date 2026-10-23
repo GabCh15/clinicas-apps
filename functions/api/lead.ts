@@ -1,6 +1,8 @@
 import type { Env, LeadAdapter, LeadRow } from "./adapters/base";
+import { isDentalaraImplantesSlug } from "./adapters/dentalara";
 import { validateLead, type LeadInput } from "./_lib/validate";
 import { DEFAULT_NOTIFY_FROM, resolveNotifyTo, sendLeadNotification } from "./_lib/notify";
+import { parsePushTokens, pushBodyFor, pushTitleFor, sendExpoPush } from "./_lib/push";
 
 export interface LeadResponse {
   status: number;
@@ -37,7 +39,12 @@ function redirectFor(clinic: string, edad?: string, slug?: string): string {
     return "/gracias-vuelta-peques";
   }
   if (clinic === "sanchez-arranz") return "/gracias?lead_ok=1";
-  if (clinic === "dentalara") return "/gracias-reclutamiento?lead_ok=1";
+  // Dentalara: la landing de implantes es de UN paso y cierra en el /gracias
+  // compartido (misma página de gracias con su propia tarjeta). El
+  // reclutamiento conserva su gracias propia: su paso 2 sigue siendo 2 pasos.
+  if (clinic === "dentalara") {
+    return isDentalaraImplantesSlug(slug) ? "/gracias?lead_ok=1" : "/gracias-reclutamiento?lead_ok=1";
+  }
   return "/gracias?lead_ok=1";
 }
 
@@ -82,10 +89,16 @@ export async function handleLeadRequest(
   }
   // Reclutamiento dentalara en 2 pasos: paso 1 devuelve el ID para el
   // hidden+sessionStorage del form; paso 2 redirige al gracias compartido.
+  // La landing de implantes NO entra aquí: es un solo paso y responde con
+  // `redirect` como el resto de clínicas.
   // `mock: true` solo aparece cuando el adapter resolvió en memoria (dev sin
   // credenciales o SHEETS_MOCK=1): el form lo ignora, pero en DevTools deja
   // claro que NADA llegó al Sheet real (diagnóstico del "200 sin fila").
-  if (body.clinic === "dentalara" && (row.step ?? 1) === 1) {
+  if (
+    body.clinic === "dentalara" &&
+    (row.step ?? 1) === 1 &&
+    !isDentalaraImplantesSlug(row.slug ?? body.slug)
+  ) {
     return { status: 200, json: mocked ? { ok: true, lead_id: row.lead_id, mock: true } : { ok: true, lead_id: row.lead_id } };
   }
   // Peques (6-o-menos): el redirect lleva el ID estable (?id= uuid,
@@ -110,13 +123,11 @@ export async function handleLeadRequest(
 }
 
 /**
- * Aviso por email tras lead COMPLETADO (ok:true con redirect, post-persist).
- * No cubre: spam (retorna antes del persist), 4xx/5xx, ni paso 1 dentalara
- * (sin redirect). Sin BREVO_API_KEY → skip silencioso (from/to con default en código).
- * Await directo: esta arquitectura no expone waitUntil (función pura que
- * devuelve LeadResponse, no handler del runtime), así que el envío suma
- * unos ms al TTFB del lead; el timeout de 6s acota el peor caso y un fallo
- * de email jamás cambia el status/json del lead.
+ * Avisos tras lead COMPLETADO (ok:true con redirect, post-persist).
+ * - Email Brevo (si hay BREVO_API_KEY).
+ * - Push Expo (si hay EXPO_PUSH_TOKENS con tokens válidos).
+ * No cubre: spam, 4xx/5xx, ni paso 1 dentalara (sin redirect).
+ * Ningún aviso rompe la captura: fallos = skip silencioso.
  */
 async function notifyLead(
   env: Env,
@@ -125,21 +136,39 @@ async function notifyLead(
   redirect: string,
   fetchFn?: typeof fetch,
 ): Promise<void> {
-  // Corrida local o e2e (SHEETS_MOCK=1): mismo espiritu que en los adapters
+  // Corrida local o e2e (SHEETS_MOCK=1): mismo espíritu que en los adapters
   // ("stub local/de desarrollo, no toca el mundo exterior"). Sin esto, un dev
   // o un e2e con la BREVO_API_KEY real le manda correos de prueba al cliente:
-  // paso el 2026-10-22 con 9 avisos a info@clinicasanchezarranz.com.
+  // pasó el 2026-10-22 con 9 avisos a info@clinicasanchezarranz.com.
   if (env.SHEETS_MOCK === "1") return;
+  const fn = fetchFn ?? (typeof globalThis.fetch === "function" ? globalThis.fetch : undefined);
+  if (!fn) return;
+  // Email (ruta existente, intacta).
   try {
     const apiKey = env.BREVO_API_KEY;
-    if (!apiKey) return;
-    const from = env.NOTIFY_FROM?.trim() ? env.NOTIFY_FROM.trim() : DEFAULT_NOTIFY_FROM;
-    // Destinatarios: lo declarado por la clínica + el env global (ver notify.ts).
-    const to = resolveNotifyTo(clinic, env.NOTIFY_TO);
-    const fn = fetchFn ?? (typeof globalThis.fetch === "function" ? globalThis.fetch : undefined);
-    if (!fn) return;
-    await sendLeadNotification({ fetchFn: fn, apiKey, from, to, row, clinic, redirect });
+    if (apiKey) {
+      const from = env.NOTIFY_FROM?.trim() ? env.NOTIFY_FROM.trim() : DEFAULT_NOTIFY_FROM;
+      // Destinatarios: lo declarado por la clínica + el env global (ver notify.ts).
+      const to = resolveNotifyTo(clinic, env.NOTIFY_TO);
+      await sendLeadNotification({ fetchFn: fn, apiKey, from, to, row, clinic, redirect });
+    }
   } catch {
     // El email nunca rompe la captura del lead.
+  }
+  // Push Expo MVP: fan-out a tokens de prueba vía env.
+  // Sin EXPO_PUSH_TOKENS = skip silencioso (tests existentes intactos).
+  try {
+    const tokens = parsePushTokens(env.EXPO_PUSH_TOKENS);
+    if (tokens.length === 0) return;
+    await sendExpoPush({
+      fetchFn: fn,
+      tokens,
+      title: pushTitleFor(row, clinic),
+      body: pushBodyFor(row),
+      data: { clinic, slug: row.slug ?? null, nombre: row.nombre, telefono: row.telefono, redirect },
+      channelId: "leads",
+    });
+  } catch {
+    // El push nunca rompe la captura del lead.
   }
 }

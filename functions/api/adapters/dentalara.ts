@@ -1,9 +1,11 @@
 import type { Env, LeadAdapter, LeadRow } from "./base";
+import { DENTALARA_SHARED_SLUGS } from "../../../src/config/clinic";
 import {
   a1Tab,
   appendDentalaraRowWithFormat,
   appendValuesRow,
   createServiceAccountJwt,
+  ensureHeaderAndAppend,
   findRowIndexById,
   getRowValues,
   getTabHeaderRow,
@@ -20,6 +22,42 @@ import {
 export const DENTALARA_SHEET_ID_DEFAULT = "1TaTVk-G-WGbAHD_JEVXnxX68ukNaJeNFxYJN-gm9MxU";
 export const DENTALARA_TAB_COMERCIAL = "LEADS_RRHH_COMERCIAL";
 export const DENTALARA_TAB_TCAE = "LEADS_RRHH_TCAE";
+/**
+ * Cola de la landing de implantes (`/implantes`). La pestaña la crea y la
+ * trabaja la clínica a mano: 24 columnas = prefijo canónico de identidad (las
+ * 5 de abajo) + el bloque de trabajo copiado de `LEADS_CAMPAÑA XX`.
+ */
+export const DENTALARA_TAB_IMPLANTES = "LEADS_IMPLANTES";
+
+/**
+ * Prefijo de identidad que la app ESCRIBE en `LEADS_IMPLANTES`. Declara SOLO
+ * estas 5 columnas a propósito: el resto de la fila es trabajo de la clínica
+ * (intentos de llamada, cita, presupuesto…).
+ */
+export const DENTALARA_IMPLANTES_HEADER = [
+  "FECHA ENTRADA",
+  "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
+  "NOMBRE",
+  "MÓVIL",
+  "EMAIL",
+];
+
+/**
+ * Slugs dentalara que cierran en la landing de implantes (flujo de UN paso:
+ * `POST /api/lead` → 200 con `redirect`, igual que el resto de clínicas).
+ * El reclutamiento NO está aquí: sigue siendo 2 pasos y su propia cola.
+ *
+ * Se DERIVA de `DENTALARA_SHARED_SLUGS` (`src/config/clinic.ts`) para que el slug
+ * tenga una sola declaración: la allowlist de rutas y el destino en la hoja no
+ * pueden desincronizarse. Hoy todo slug compartido de dentalara es la landing
+ * de implantes; si algún día uno no lo fuera, el test de contrato de
+ * `tests/dentalara-implantes.test.ts` obliga a decidirlo explícitamente.
+ */
+export const DENTALARA_IMPLANTES_SLUGS = DENTALARA_SHARED_SLUGS;
+
+export function isDentalaraImplantesSlug(slug?: string | null): boolean {
+  return typeof slug === "string" && (DENTALARA_IMPLANTES_SLUGS as readonly string[]).includes(slug);
+}
 
 /**
  * Headers REALES leídos del Sheet (2026-09-25, solo lectura):
@@ -56,13 +94,15 @@ export const DENTALARA_TCAE_HEADER = [
 
 export function resolveDentalaraTab(row: { slug?: string }): string {
   if (row.slug === "reclutamiento-tcae") return DENTALARA_TAB_TCAE;
+  // Implantes va a SU cola: antes caía en la de reclutamiento (ver L2 del ODD).
+  if (isDentalaraImplantesSlug(row.slug)) return DENTALARA_TAB_IMPLANTES;
   return DENTALARA_TAB_COMERCIAL;
 }
 
 export function dentalaraHeaderForTab(tab: string): string[] {
-  return tab === DENTALARA_TAB_TCAE
-    ? [...DENTALARA_TCAE_HEADER]
-    : [...DENTALARA_COMERCIAL_HEADER];
+  if (tab === DENTALARA_TAB_TCAE) return [...DENTALARA_TCAE_HEADER];
+  if (tab === DENTALARA_TAB_IMPLANTES) return [...DENTALARA_IMPLANTES_HEADER];
+  return [...DENTALARA_COMERCIAL_HEADER];
 }
 
 /**
@@ -156,6 +196,25 @@ export function leadRowToDentalaraValues(
     MOTIVACION: row.motivacion ?? "",
   };
   return header.map((col) => cell[col] ?? "");
+}
+
+/**
+ * Fila de la cola de implantes en el orden del prefijo declarado. NO lleva ID:
+ * el prefijo de la pestaña no tiene columna ID (el ID vive en la ingesta
+ * `LEADS`, que es la que sostiene el dual-write).
+ */
+export function leadRowToDentalaraImplantesValues(
+  row: LeadRow,
+  fechaISO = new Date().toISOString(),
+): string[] {
+  const cell: Record<string, string> = {
+    "FECHA ENTRADA": fechaISO,
+    "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA": row.consulta ?? "",
+    NOMBRE: row.nombre,
+    "MÓVIL": row.telefono,
+    EMAIL: row.email ?? "",
+  };
+  return DENTALARA_IMPLANTES_HEADER.map((col) => cell[col] ?? "");
 }
 
 /**
@@ -381,6 +440,57 @@ export function clearDentalaraMock(): void {
   dentalaraMockStore.clear();
 }
 
+/**
+ * Landing de implantes: UN solo paso (sin `lead_id` de ida y vuelta).
+ *
+ * - Cola `LEADS_IMPLANTES` alineada por NOMBRE contra la fila 1 viva con
+ *   `missingColumnPolicy: "declared-position"`: la pestaña la trabaja la
+ *   clínica a mano, así que la app NUNCA reescribe ni extiende su header (un
+ *   nombre con otro tecleo cae en su columna declarada y la fila 1 queda
+ *   intacta). Si la pestaña está completamente vacía, `ensureHeaderAndAppend`
+ *   escribe el prefijo declarado — nunca ocurre con la pestaña viva creada
+ *   con sus 24 columnas.
+ * - Dual-write intacto a la ingesta canónica `LEADS` (ID + slug + UTMs), que
+ *   es la que guarda la atribución del anuncio.
+ */
+async function persistDentalaraImplantesLead(
+  row: LeadRow,
+  env: Env,
+): Promise<void | { mocked: true }> {
+  // El ID se genera igual que en el resto de la clínica: es la clave de la
+  // fila de `LEADS` (aquí no se escribe en la cola, que no tiene columna ID).
+  row.lead_id = generateDentalaraLeadId();
+  const fechaISO = new Date().toISOString();
+  if (shouldUseDentalaraMock(env)) {
+    const store = dentalaraMockStore.get(DENTALARA_TAB_IMPLANTES) ?? [];
+    store.push(structuredClone(row));
+    dentalaraMockStore.set(DENTALARA_TAB_IMPLANTES, store);
+    const rawMock = dentalaraMockStore.get(DENTALARA_RAW_TAB) ?? [];
+    rawMock.push(structuredClone(row));
+    dentalaraMockStore.set(DENTALARA_RAW_TAB, rawMock);
+    return { mocked: true };
+  }
+  const sheetId = env.SHEET_ID_DENTALARA ?? DENTALARA_SHEET_ID_DEFAULT;
+  const sa = serviceAccountFrom(env);
+  const fetchFn = resolveSheetsFetch();
+  const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);
+  const accessToken = await requestAccessTokenCached(fetchFn, jwt, sa.clientEmail);
+  await ensureHeaderAndAppend({
+    fetchFn,
+    accessToken,
+    sheetId,
+    tab: DENTALARA_TAB_IMPLANTES,
+    header: [...DENTALARA_IMPLANTES_HEADER],
+    row: leadRowToDentalaraImplantesValues(row, fechaISO),
+    missingColumnPolicy: "declared-position",
+  });
+  await appendDentalaraRaw(
+    { fetchFn, accessToken, sheetId },
+    leadRowToDentalaraRawValues(row, fechaISO),
+  );
+  return undefined;
+}
+
 function serviceAccountFrom(env: Env): { clientEmail: string; privateKey: string } {
   const raw = env.GOOGLE_SA_JSON;
   if (!raw) throw new Error("missing GOOGLE_SA_JSON");
@@ -398,6 +508,9 @@ function serviceAccountFrom(env: Env): { clientEmail: string; privateKey: string
 
 export const dentalaraAdapter: LeadAdapter = {
   async persistLead(row: LeadRow, env: Env): Promise<void | { mocked: true }> {
+    // Implantes es un flujo de UN paso: no hay `lead_id` de ida y vuelta ni
+    // merge posterior, así que no pasa por la máquina de estados step 1/2.
+    if (isDentalaraImplantesSlug(row.slug)) return persistDentalaraImplantesLead(row, env);
     const step = row.step ?? 1;
     const tab = resolveDentalaraTab(row);
     if (shouldUseDentalaraMock(env)) {

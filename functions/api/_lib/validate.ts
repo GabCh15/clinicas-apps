@@ -1,4 +1,5 @@
 import { isAllowedClinic } from "../../../src/config/clinic";
+import { isDentalaraImplantesSlug } from "../adapters/dentalara";
 import type { DocumentoTipo, LeadRow } from "../adapters/base";
 
 export const DOCUMENTOS = ["DNI", "NIE", "Otro"] as const;
@@ -196,7 +197,19 @@ function validateDentalara(
   row.step = step;
   if (typeof input.fbc === "string" && input.fbc) row.fbc = input.fbc;
   if (typeof input.fbp === "string" && input.fbp) row.fbp = input.fbp;
-  if (step === 1) return { ok: true, spam: base.spam, row };
+  if (step === 1) {
+    // Landing de implantes (UN paso): el motivo de consulta es el único texto
+    // libre del formulario y va a la columna "HORARIO PARA LLAMAR / MOTIVO DE
+    // CONSULTA" de la cola `LEADS_IMPLANTES`. Mismo límite y código de error
+    // que el `consulta` del resto de landings. El reclutamiento no cambia: su
+    // paso 1 no recoge texto libre.
+    if (isDentalaraImplantesSlug(slug)) {
+      const consulta = typeof input.consulta === "string" ? input.consulta.trim() : "";
+      if (consulta.length > 120) return { ok: false, error: "invalid_consulta" };
+      if (consulta) row.consulta = consulta;
+    }
+    return { ok: true, spam: base.spam, row };
+  }
   const leadId = typeof input.lead_id === "string" ? input.lead_id.trim() : "";
   if (!leadId) return { ok: false, error: "missing_lead_id" };
   row.lead_id = leadId;

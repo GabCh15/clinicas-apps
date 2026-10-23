@@ -8,8 +8,14 @@ const config = getClinicConfig(clinic);
 // Consolidación TKP (2026-09-29): /tkp-implantes muere, /gracias vive.
 // - sanchez-arranz → contenido EXACTO de la antigua tkp-implantes (card navy
 //   Fraunces, WA 34683265008 jornada, NAP Burgos, testid tkp-card).
+// - dentalara → MISMA estructura de tarjeta (implantes), con su propio testid
+//   y SIN WhatsApp ni teléfono: la clínica no tiene número publicado y no se
+//   reutiliza el de otra clínica (S3).
 // - resto de clínicas → contenido Goi actual intacto (testid thanks-card).
 const isSanchez = clinic === "sanchez-arranz";
+const isDentalara = clinic === "dentalara";
+// La tarjeta serif (Fraunces) la comparten la tarjeta de Sánchez y la de dentalara.
+const isSerifCard = isSanchez || isDentalara;
 // Rama genérica neutra (sin marca goi) para clínicas nuevas sin diseño
 // propio de gracias. isSanchez intacto; resto sigue estilo goi como hoy.
 const isGeneric = ["fades", "doctor-touron", "barbara-lizaur", "trinidad-fonolla", "template"].includes(clinic);
@@ -22,17 +28,21 @@ const WA_LINK_GOI =
 const WA_LINK_SANCHEZ =
   "https://wa.me/34683265008?text=Acabo%20de%20dejar%20mis%20datos%20para%20la%20Jornada%20Infantil%20y%20quiero%20confirmar%20mi%20visita";
 
-const title = isSanchez
-  ? "Tu valoración aún no ha sido reservada — Clínica Dental Sánchez Arranz"
-  : isGeneric
-    ? "Gracias — hemos recibido tu solicitud"
-    : "Gracias — te llamamos enseguida";
-const description = isSanchez
-  ? "Te falta un último paso: te llamaremos para confirmar el día y la hora. Escríbenos por WhatsApp para asegurar tu cita."
-  : isGeneric
-    ? "Hemos recibido tu solicitud. Te llamaremos para confirmar tu visita."
-    : "Hemos recibido tu solicitud. Te contactaremos hoy mismo.";
-const bodyClass = isSanchez
+const title = isDentalara
+  ? "Tu valoración aún no ha sido reservada — Clínica Dental Dentalara"
+  : isSanchez
+    ? "Tu valoración aún no ha sido reservada — Clínica Dental Sánchez Arranz"
+    : isGeneric
+      ? "Gracias — hemos recibido tu solicitud"
+      : "Gracias — te llamamos enseguida";
+const description = isDentalara
+  ? "Te falta un último paso: te llamaremos para confirmar el día y la hora de tu valoración de implantes en A Coruña."
+  : isSanchez
+    ? "Te falta un último paso: te llamaremos para confirmar el día y la hora. Escríbenos por WhatsApp para asegurar tu cita."
+    : isGeneric
+      ? "Hemos recibido tu solicitud. Te llamaremos para confirmar tu visita."
+      : "Hemos recibido tu solicitud. Te contactaremos hoy mismo.";
+const bodyClass = isSerifCard
   ? "min-h-screen bg-[#1f516f] font-[Fraunces,serif] text-slate-900 antialiased"
   : "min-h-screen bg-[#1f516f] font-[Poppins,sans-serif] text-slate-900 antialiased";
 ---
@@ -44,12 +54,46 @@ const bodyClass = isSanchez
   bleed
   bodyClass={bodyClass}
   fontsHref={
-    isSanchez
+    isSerifCard
       ? "https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700;9..144,900&display=swap"
       : "https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800;900&display=swap"
   }
 >
-  {isSanchez ? (
+  {isDentalara ? (
+    <section class="flex min-h-screen items-center justify-center bg-[#1f516f] px-5 py-10 text-white" style="min-height:100vh;min-height:100svh;min-height:100dvh">
+      <div
+        data-testid="thanks-dentalara"
+        class="w-full max-w-[760px] rounded-[30px] bg-white px-6 py-9 text-center text-[#1f516f] shadow-[0_20px_50px_rgba(0,0,0,0.22)] sm:px-10 sm:py-12 md:px-16 md:py-16"
+      >
+        <p class="mb-4 text-[0.78rem] font-extrabold uppercase tracking-[0.16em] text-[#6f8796]">
+          Clínica Dental Dentalara · A Coruña
+        </p>
+        <p class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-[#e8dcc8]" aria-hidden="true">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1f516f" stroke-width="2" stroke-linecap="round">
+            <path d="M6 2h12M6 22h12M7 2v4l5 5 5-5V2M7 22v-4l5-5 5 5v4" />
+          </svg>
+        </p>
+        <h1 class="mx-auto mb-6 font-[Fraunces,serif] text-4xl font-black leading-[1.12] tracking-tight sm:text-5xl">
+          Tu valoración aún no ha sido reservada
+        </h1>
+        <p class="mx-auto mb-4 max-w-[620px] text-base leading-relaxed text-[#406579] sm:text-lg">
+          Te falta un último paso: te llamaremos para confirmar el día y la hora, pero la reserva
+          no queda cerrada hasta que hablemos contigo.
+        </p>
+        <div class="mx-auto mt-5 max-w-[640px] rounded-2xl bg-[#f6fbff] px-5 py-4 text-[0.98rem] leading-relaxed text-[#1f516f]">
+          <strong>Importante:</strong> haremos tres intentos de llamada, pero no podemos insistir
+          más porque hay más gente esperando su turno.
+        </div>
+        <p class="mt-6 text-sm leading-relaxed text-[#6f8796]">
+          Te responderemos lo antes posible.
+        </p>
+        <p class="mt-6 text-sm leading-relaxed text-[#6f8796]">
+          Clínica Dental Dentalara · Calle Posse 32 Bajo, 15009 A Coruña<br />
+          <a href="mailto:info@dentalara.com" class="underline">info@dentalara.com</a>
+        </p>
+      </div>
+    </section>
+  ) : isSanchez ? (
     <section class="flex min-h-screen items-center justify-center bg-[#1f516f] px-5 py-10 text-white" style="min-height:100vh;min-height:100svh;min-height:100dvh">
       <div
         data-testid="tkp-card"
