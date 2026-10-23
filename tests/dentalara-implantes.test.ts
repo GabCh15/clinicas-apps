@@ -424,15 +424,12 @@ describe("dentalara implantes · landing /implantes (S1, S4, S6)", () => {
 
   it("calca las secciones y el orden del diseño (estructura 1:1)", () => {
     const src = read(partial);
-    // Orden del diseño (la barra informativa superior se eliminó para que el
-    // formulario se vea al entrar): cabecera → hero con la tarjeta del
-    // formulario → valoración en cuatro pasos → qué incluye → manifiesto →
-    // tratamientos → ubicación → CTA final → pie.
-    expect(src).not.toContain("BARRA SUPERIOR INFORMATIVA");
+    // Orden del diseño (sin barra informativa ni cabecera: la página abre
+    // directo en el hero para que el formulario sea el primer impacto):
+    // hero → tarjeta del formulario → valoración en cuatro pasos →
+    // qué incluye → manifiesto → tratamientos → ubicación → CTA final → pie.
+    expect(src).not.toContain("NAVEGACIÓN PRINCIPAL");
     const anclas = [
-      // Con salto de línea: el submitLabel del frontmatter contiene las mismas
-      // palabras pero en una sola línea de JS.
-      "Pedir valoración\n",
       'id="inicio"',
       'id="solicitar"',
       'id="como-funciona"',
@@ -462,10 +459,12 @@ describe("dentalara implantes · landing /implantes (S1, S4, S6)", () => {
       expect(src, titular).toContain(titular);
     }
 
-    // La navegación del diseño apunta a las secciones del diseño.
-    for (const href of ["#como-funciona", "#que-incluye", "#tratamientos", "#contacto", "#solicitar"]) {
-      expect(src, href).toContain(`href="${href}"`);
+    // Sin cabecera no hay navegación por secciones: los únicos enlaces
+    // internos apuntan al formulario (#solicitar).
+    for (const href of ["#como-funciona", "#que-incluye", "#tratamientos", "#contacto"]) {
+      expect(src, href).not.toContain(`href="${href}"`);
     }
+    expect(src.match(/href="#solicitar"/g) ?? [], "CTAs al formulario").not.toHaveLength(0);
 
     // Los bloques repetidos son datos + `.map` (cuatro pasos, cuatro checks de
     // la valoración, tres compromisos, cuatro tratamientos).
