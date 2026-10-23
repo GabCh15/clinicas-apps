@@ -37,12 +37,13 @@ const direccion = "Calle Posse 32 Bajo, 15009 A Coruña";
 const formProps = {
   clinic,
   slug: "implantes",
-  submitLabel: "QUIERO QUE ME LLAMEN",
+  submitLabel: "Pedir valoración sin coste →",
   // Sin "notice": el aviso de ese modo enlaza a la política de otra clínica.
   consentMode: "checkbox" as const,
   consentText:
     "Acepto la política de privacidad y que Clínica Dental Dentalara me contacte para valorar mi caso de implantes (RGPD).",
-  nombrePlaceholder: "Dinos tu nombre y apellido",
+  nombrePlaceholder: "Ej. Carmen Gómez",
+  telefonoPlaceholder: "Ej. 600 000 000",
   // El email es obligatorio en el backend de dentalara: no se marca opcional.
   emailPlaceholder: "Tu email",
   consultaPlaceholder:
@@ -146,7 +147,7 @@ const tratamientos = [
 
 <LandingLayout
   title="Implantes dentales en A Coruña | Clínica Dental Dentalara"
-  description="Implantes dentales en A Coruña (Calle Posse 32 Bajo). Valoramos tu caso sin coste: qué piezas te faltan, cómo están tus encías y qué opciones tienes. Te llamamos."
+  description="Implantes dentales en A Coruña (Calle Posse 32 Bajo). Valoramos tu caso sin coste: qué piezas te faltan y qué opciones tienes. Te llamamos."
   clinic={clinic}
   fontsHref="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;1,500&display=swap"
   pixelId={config.pixelId}
@@ -184,7 +185,7 @@ const tratamientos = [
           </div>
           <div>
             <span class="text-xl font-bold tracking-tight text-brand-charcoal block leading-tight">dentalara</span>
-            <span class="text-[11px] uppercase tracking-wider text-brand-slate font-medium block">Implantes Dentales · A Coruña</span>
+            <span class="text-[11px] uppercase tracking-wider text-brand-slate font-medium block">Implantes · A Coruña</span>
           </div>
         </a>
 
@@ -198,7 +199,7 @@ const tratamientos = [
 
         <!-- CTA Botón Cabecera -->
         <div class="flex items-center gap-3">
-          <a href="#solicitar" class="inline-flex items-center justify-center px-5 py-2.5 rounded-full text-sm font-semibold text-white bg-brand-terracotta hover:bg-brand-terracotta-dark shadow-sm hover:shadow transition-all duration-200">
+          <a href="#solicitar" class="inline-flex items-center justify-center whitespace-nowrap rounded-full bg-brand-terracotta px-4 py-2 text-xs font-semibold text-white shadow-sm transition-all duration-200 hover:bg-brand-terracotta-dark hover:shadow sm:px-5 sm:py-2.5 sm:text-sm">
             Pedir valoración
           </a>
         </div>
@@ -225,46 +226,13 @@ const tratamientos = [
               <p class="text-lg text-brand-slate leading-relaxed max-w-xl">
                 {copy.heroSubtitle} Sin compromiso ni diagnósticos acelerados.
               </p>
-
-              <!-- Badges de tranquilidad (Verde salvia) -->
-              <div class="pt-2 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-                <div class="flex items-start gap-3 p-3 rounded-xl bg-white/70 border border-brand-charcoal/5">
-                  <div class="w-6 h-6 rounded-full bg-brand-salvia-light flex items-center justify-center shrink-0 mt-0.5">
-                    <svg class="w-4 h-4 text-brand-salvia" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>
-                  </div>
-                  <div>
-                    <p class="text-xs font-bold text-brand-charcoal">{copy.offerTitle}</p>
-                    <p class="text-[11px] text-brand-slate">Revisión clínica completa y diagnóstico 3D previo.</p>
-                  </div>
-                </div>
-
-                <div class="flex items-start gap-3 p-3 rounded-xl bg-white/70 border border-brand-charcoal/5">
-                  <div class="w-6 h-6 rounded-full bg-brand-salvia-light flex items-center justify-center shrink-0 mt-0.5">
-                    <svg class="w-4 h-4 text-brand-salvia" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>
-                  </div>
-                  <div>
-                    <p class="text-xs font-bold text-brand-charcoal">Hasta 3 intentos de llamada</p>
-                    <p class="text-[11px] text-brand-slate">Nos adaptamos a tu horario sin insistencias agresivas.</p>
-                  </div>
-                </div>
-              </div>
-
-              <div class="flex items-center gap-3 pt-1 text-xs text-brand-slate">
-                <div class="flex -space-x-1.5 overflow-hidden">
-                  <div class="inline-block h-7 w-7 rounded-full bg-brand-arena-dark border-2 border-white flex items-center justify-center text-[10px] font-bold text-brand-charcoal">MG</div>
-                  <div class="inline-block h-7 w-7 rounded-full bg-brand-arena-dark border-2 border-white flex items-center justify-center text-[10px] font-bold text-brand-charcoal">RL</div>
-                  <div class="inline-block h-7 w-7 rounded-full bg-brand-arena-dark border-2 border-white flex items-center justify-center text-[10px] font-bold text-brand-charcoal">CT</div>
-                </div>
-                <span>Más de <strong>1.200 implantes</strong> colocados en pacientes de A Coruña y comarca.</span>
-              </div>
-
             </div>
 
             <!-- Columna Derecha: Tarjeta de Captación (Formulario) -->
             <div id="solicitar" class="lg:col-span-5">
               <div class="bg-white rounded-3xl p-6 sm:p-8 custom-shadow card-border relative">
                 <div class="border-b border-brand-arena pb-4 mb-5">
-                  <span class="text-xs font-bold uppercase tracking-wider text-brand-terracotta">Primer paso hacia tu nueva sonrisa</span>
+                  <span class="text-xs font-bold uppercase tracking-wider text-brand-terracotta">PRIMER PASO HACIA TU SONRISA</span>
                   <h2 class="text-xl font-bold text-brand-charcoal mt-1">Pide tu valoración de implantes</h2>
                   <p class="text-xs text-brand-slate mt-1">Te contactamos por teléfono de forma personalizada.</p>
                 </div>
@@ -276,8 +244,42 @@ const tratamientos = [
 
                 <div class="mt-4 flex items-center gap-2 text-[11px] text-brand-slate/80">
                   <svg class="w-4 h-4 text-brand-salvia shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
-                  <span>Tus datos solo se usarán para coordinar la cita clínica. Sin spam.</span>
+                  <span>Cita sin compromiso. Datos protegidos.</span>
                 </div>
+              </div>
+            </div>
+
+            <!-- Confianza bajo el formulario: badges y pacientes -->
+            <div class="lg:col-span-7">
+              <div class="pt-2 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div class="flex items-start gap-3 p-3 rounded-xl bg-white/70 border border-brand-charcoal/5">
+                  <div class="w-6 h-6 rounded-full bg-brand-salvia-light flex items-center justify-center shrink-0 mt-0.5">
+                    <svg class="w-4 h-4 text-brand-salvia" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>
+                  </div>
+                  <div>
+                    <p class="text-xs font-bold text-brand-charcoal">Valoración y escáner sin coste</p>
+                    <p class="text-[11px] text-brand-slate">Diagnóstico 3D individualizado previo.</p>
+                  </div>
+                </div>
+
+                <div class="flex items-start gap-3 p-3 rounded-xl bg-white/70 border border-brand-charcoal/5">
+                  <div class="w-6 h-6 rounded-full bg-brand-salvia-light flex items-center justify-center shrink-0 mt-0.5">
+                    <svg class="w-4 h-4 text-brand-salvia" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>
+                  </div>
+                  <div>
+                    <p class="text-xs font-bold text-brand-charcoal">Hasta 3 intentos de llamada</p>
+                    <p class="text-[11px] text-brand-slate">Nos adaptamos a tu tiempo con calma.</p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-3 pt-4 text-xs text-brand-slate">
+                <div class="flex -space-x-1.5 overflow-hidden">
+                  <div class="inline-block h-7 w-7 rounded-full bg-brand-arena-dark border-2 border-white flex items-center justify-center text-[10px] font-bold text-brand-charcoal">MG</div>
+                  <div class="inline-block h-7 w-7 rounded-full bg-brand-arena-dark border-2 border-white flex items-center justify-center text-[10px] font-bold text-brand-charcoal">RL</div>
+                  <div class="inline-block h-7 w-7 rounded-full bg-brand-arena-dark border-2 border-white flex items-center justify-center text-[10px] font-bold text-brand-charcoal">CT</div>
+                </div>
+                <span>Más de <strong>1.200 implantes</strong> realizados en A Coruña.</span>
               </div>
             </div>
 
@@ -504,7 +506,7 @@ const tratamientos = [
                 <div class="h-56 overflow-hidden rounded-2xl border border-brand-charcoal/10">
                   <iframe
                     title="Mapa: Clínica Dental Dentalara, Calle Posse 32 Bajo, A Coruña"
-                    src="https://www.google.com/maps?q=Dentalara&kgmid=/g/11hy9n0fr5&output=embed"
+                    src="https://www.google.com/maps?q=43.3547098,-8.4006967&z=17&output=embed"
                     class="h-full w-full border-0"
                     loading="lazy"
                     referrerpolicy="no-referrer-when-downgrade"

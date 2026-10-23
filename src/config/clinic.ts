@@ -120,7 +120,7 @@ export function getClinicConfig(clinic: string): ClinicConfig {
               heroEyebrow: "Clínica Dental Dentalara · A Coruña",
               heroTitle: "Recupera tus dientes fijos y vuelve a comer y sonreír sin pensar",
               heroSubtitle:
-                "Déjanos tus datos y cuéntanos tu caso: te llamamos para valorar qué piezas te faltan, cómo están tus encías y qué opciones tienes.",
+                "Déjanos tus datos y cuéntanos tu caso: te llamamos para valorar qué piezas te faltan y qué opciones tienes.",
               offerTitle: "Valoración de tu caso sin coste",
               offerBody:
                 "Antes de hablar de implantes revisamos qué dientes faltan, qué piezas pueden conservarse y cuánto hueso tienes. Después te explicamos, en A Coruña, qué solución te da más estabilidad y en qué plazos — hacemos tres intentos de llamada.",
