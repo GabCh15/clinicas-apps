@@ -643,25 +643,39 @@ describe("dentalara implantes · landing /implantes (S1, S4, S6)", () => {
 describe("dentalara implantes · gracias (S3)", () => {
   const src = read("src/pages/gracias.astro");
 
-  it("tiene rama propia con la estructura de la tarjeta de Sánchez Arranz y testid propio", () => {
+  it("tiene rama propia con el diseño de la clínica y testid propio", () => {
     expect(src).toMatch(/isDentalara/);
     expect(src).toContain('data-testid="thanks-dentalara"');
     expect(src).not.toContain('data-testid="tkp-card-dentalara"');
-    expect(src).toMatch(/Tu valoración aún no ha sido reservada/);
-    expect(src).toMatch(/tres intentos de llamada/);
-    expect(src).toMatch(/A Coruña/);
+    const start = src.indexOf('data-testid="thanks-dentalara"');
+    // Corte exacto al final de la rama (antes de que empiece la de Sánchez):
+    // cortar por testid incluiría la apertura de la sección de Sánchez.
+    const end = src.indexOf(') : isSanchez ? (', start);
+    expect(end).toBeGreaterThan(start);
+    const branch = src.slice(start, end);
+    // Copy del diseño de la clínica, no de la tarjeta vieja.
+    expect(branch).toMatch(/Solo nos queda confirmar/);
+    expect(branch).toMatch(/tu día y hora/);
+    expect(branch).toMatch(/Solicitud recibida/);
+    expect(branch).toMatch(/hasta 3 intentos/);
+    expect(branch).toMatch(/A Coruña/);
+    expect(branch).toMatch(/data-testid="thanks-dentalara"/);
+    // La rama vieja (fondo navy / Fraunces / título de Sánchez) desapareció de dentalara.
+    expect(branch).not.toMatch(/Tu valoración aún no ha sido reservada/);
+    expect(branch).not.toMatch(/1f516f/);
+    expect(branch).not.toMatch(/Fraunces/);
   });
 
   it("la rama de dentalara lleva su propio WhatsApp y ningún dato ajeno", () => {
     const start = src.indexOf('data-testid="thanks-dentalara"');
     expect(start).toBeGreaterThan(-1);
-    // La tarjeta de Sánchez Arranz (tkp-card) viene después en el archivo.
-    const end = src.indexOf('data-testid="tkp-card"', start);
+    // Corte exacto al final de la rama: no incluir la sección de Sánchez.
+    const end = src.indexOf(') : isSanchez ? (', start);
     expect(end).toBeGreaterThan(start);
     const branch = src.slice(start, end);
     // CTA de WhatsApp propio declarado como constante (una sola fuente del número).
     expect(branch).toContain("WA_LINK_DENTALARA");
-    expect(branch).toMatch(/Escribir por WhatsApp/);
+    expect(branch).toMatch(/Confirmar ahora por WhatsApp/);
     // Nunca números ni teléfonos de otra clínica.
     for (const forbidden of ["947 270 088", "34683265008", "34687559836", 'href="tel:']) {
       expect(branch.toLowerCase(), forbidden).not.toContain(forbidden.toLowerCase());

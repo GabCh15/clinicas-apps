@@ -18,6 +18,8 @@ export default {
           "arena-dark": "#e9e4d9",
           salvia: "#4e6b5d",
           "salvia-light": "#edf3f0",
+          whatsapp: "#25D366",
+          "whatsapp-dark": "#1fa851",
         },
       },
       // Fuentes del diseño (las pide la landing en una sola hoja de Google

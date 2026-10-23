@@ -8,9 +8,9 @@ const config = getClinicConfig(clinic);
 // Consolidación TKP (2026-09-29): /tkp-implantes muere, /gracias vive.
 // - sanchez-arranz → contenido EXACTO de la antigua tkp-implantes (card navy
 //   Fraunces, WA 34683265008 jornada, NAP Burgos, testid tkp-card).
-// - dentalara → MISMA estructura de tarjeta (implantes), con su propio testid
-//   y SIN WhatsApp ni teléfono: la clínica no tiene número publicado y no se
-//   reutiliza el de otra clínica (S3).
+// - dentalara → port del diseño de la clínica (Plus Jakarta + Playfair, tokens
+//   terracota/whatsapp, CERO imágenes): tarjeta "tu día y hora" con su propio
+//   testid y CTA de WhatsApp al +34 613 72 20 37 (S3+S7). Sin teléfono inventado.
 // - resto de clínicas → contenido Goi actual intacto (testid thanks-card).
 const isSanchez = clinic === "sanchez-arranz";
 const isDentalara = clinic === "dentalara";
@@ -28,27 +28,34 @@ const WA_LINK_GOI =
 const WA_LINK_SANCHEZ =
   "https://wa.me/34683265008?text=Acabo%20de%20dejar%20mis%20datos%20para%20la%20Jornada%20Infantil%20y%20quiero%20confirmar%20mi%20visita";
 
-// Dentalara: mismo número para implantes y para reclutamiento (+34 613 72 20 37).
+// Dentalara: mismo número para implantes y para reclutamiento (+34 613 72 20 37),
+// con el texto del diseño de la clínica.
 const WA_LINK_DENTALARA =
-  "https://wa.me/34613722037?text=Hola%2C%20acabo%20de%20dejar%20mis%20datos%20en%20Dentalara%20y%20quiero%20confirmar%20mi%20cita";
+  "https://wa.me/34613722037?text=Hola%2C%20acabo%20de%20dejar%20mis%20datos%20en%20Dentalara%20y%20quiero%20confirmar%20el%20horario%20de%20mi%20cita%20de%20implantes";
+
+// Fuentes del diseño de la clínica (las mismas que la landing de implantes).
+const DENTALARA_FONTS =
+  "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;1,500&display=swap";
 
 const title = isDentalara
-  ? "Tu valoración aún no ha sido reservada — Clínica Dental Dentalara"
+  ? "Confirmación de Valoración · Dentalara Implantes A Coruña"
   : isSanchez
     ? "Tu valoración aún no ha sido reservada — Clínica Dental Sánchez Arranz"
     : isGeneric
       ? "Gracias — hemos recibido tu solicitud"
       : "Gracias — te llamamos enseguida";
 const description = isDentalara
-  ? "Te falta un último paso: te llamaremos para confirmar el día y la hora de tu valoración de implantes en A Coruña."
+  ? "Hemos recibido tus datos correctamente. Te llamaremos para confirmar tu cita de implantes en A Coruña."
   : isSanchez
     ? "Te falta un último paso: te llamaremos para confirmar el día y la hora. Escríbenos por WhatsApp para asegurar tu cita."
     : isGeneric
       ? "Hemos recibido tu solicitud. Te llamaremos para confirmar tu visita."
       : "Hemos recibido tu solicitud. Te contactaremos hoy mismo.";
-const bodyClass = isSerifCard
-  ? "min-h-screen bg-[#1f516f] font-[Fraunces,serif] text-slate-900 antialiased"
-  : "min-h-screen bg-[#1f516f] font-[Poppins,sans-serif] text-slate-900 antialiased";
+const bodyClass = isDentalara
+  ? "min-h-screen bg-brand-lino font-sans text-brand-slate antialiased"
+  : isSerifCard
+    ? "min-h-screen bg-[#1f516f] font-[Fraunces,serif] text-slate-900 antialiased"
+    : "min-h-screen bg-[#1f516f] font-[Poppins,sans-serif] text-slate-900 antialiased";
 ---
 <LandingLayout
   title={title}
@@ -58,56 +65,104 @@ const bodyClass = isSerifCard
   bleed
   bodyClass={bodyClass}
   fontsHref={
-    isSerifCard
-      ? "https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700;9..144,900&display=swap"
-      : "https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800;900&display=swap"
+    isDentalara
+      ? DENTALARA_FONTS
+      : isSerifCard
+        ? "https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700;9..144,900&display=swap"
+        : "https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800;900&display=swap"
   }
 >
   {isDentalara ? (
-    <section class="flex min-h-screen items-center justify-center bg-[#1f516f] px-5 py-10 text-white" style="min-height:100vh;min-height:100svh;min-height:100dvh">
-      <div
-        data-testid="thanks-dentalara"
-        class="w-full max-w-[760px] rounded-[30px] bg-white px-6 py-9 text-center text-[#1f516f] shadow-[0_20px_50px_rgba(0,0,0,0.22)] sm:px-10 sm:py-12 md:px-16 md:py-16"
-      >
-        <p class="mb-4 text-[0.78rem] font-extrabold uppercase tracking-[0.16em] text-[#6f8796]">
-          Clínica Dental Dentalara · A Coruña
-        </p>
-        <p class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-[#e8dcc8]" aria-hidden="true">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1f516f" stroke-width="2" stroke-linecap="round">
-            <path d="M6 2h12M6 22h12M7 2v4l5 5 5-5V2M7 22v-4l5-5 5 5v4" />
-          </svg>
-        </p>
-        <h1 class="mx-auto mb-6 font-[Fraunces,serif] text-4xl font-black leading-[1.12] tracking-tight sm:text-5xl">
-          Tu valoración aún no ha sido reservada
-        </h1>
-        <p class="mx-auto mb-4 max-w-[620px] text-base leading-relaxed text-[#406579] sm:text-lg">
-          Te falta un último paso: te llamaremos para confirmar el día y la hora, pero la reserva
-          no queda cerrada hasta que hablemos contigo.
-        </p>
-        <div class="mx-auto mt-5 max-w-[640px] rounded-2xl bg-[#f6fbff] px-5 py-4 text-[0.98rem] leading-relaxed text-[#1f516f]">
-          <strong>Importante:</strong> haremos tres intentos de llamada, pero no podemos insistir
-          más porque hay más gente esperando su turno.
+    <div class="flex min-h-screen flex-col justify-between">
+      <header class="border-b border-brand-charcoal/5 bg-brand-lino">
+        <div class="mx-auto flex h-16 max-w-4xl items-center justify-between px-4 sm:h-20">
+          <a href="/implantes" class="group flex items-center gap-2.5 sm:gap-3">
+            <div class="flex h-9 w-9 items-center justify-center rounded-xl border border-brand-terracotta/20 bg-brand-terracotta-light font-serif text-lg font-bold text-brand-terracotta transition-transform group-hover:scale-105 sm:h-10 sm:w-10 sm:text-xl">
+              D
+            </div>
+            <div>
+              <span class="block text-base font-bold leading-tight tracking-tight text-brand-charcoal sm:text-lg">
+                dentalara
+              </span>
+              <span class="block text-[10px] font-medium uppercase tracking-wider text-brand-slate sm:text-[11px]">
+                Implantes Dentales · A Coruña
+              </span>
+            </div>
+          </a>
+          <div class="text-right">
+            <span class="hidden text-[11px] font-medium text-brand-slate sm:inline">
+              Calle Posse, 32 Bajo
+            </span>
+            <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-charcoal sm:ml-3">
+              <span class="h-2 w-2 animate-pulse rounded-full bg-brand-salvia"></span>
+              Atención activa
+            </span>
+          </div>
         </div>
-        <p class="mt-6 text-base font-semibold leading-relaxed text-[#1f516f]">
-          Si quieres asegurar tu cita cuanto antes, escríbenos por WhatsApp.
-        </p>
-        <a
-          href={WA_LINK_DENTALARA}
-          target="_blank"
-          rel="noopener noreferrer"
-          class="mt-4 inline-flex min-h-[58px] w-full max-w-[460px] items-center justify-center rounded-full bg-[#25d366] px-6 py-4 text-[0.95rem] font-extrabold uppercase tracking-[0.05em] text-white shadow-[0_12px_24px_rgba(37,211,102,0.3)] transition-colors hover:bg-[#1eb856]"
-        >
-          Escribir por WhatsApp
-        </a>
-        <p class="mt-6 text-sm leading-relaxed text-[#6f8796]">
-          Te responderemos lo antes posible.
-        </p>
-        <p class="mt-6 text-sm leading-relaxed text-[#6f8796]">
-          Clínica Dental Dentalara · Calle Posse 32 Bajo, 15009 A Coruña<br />
-          <a href="mailto:info@dentalara.com" class="underline">info@dentalara.com</a>
-        </p>
-      </div>
-    </section>
+      </header>
+
+      <main class="flex flex-1 items-center justify-center px-4 py-8 sm:py-12">
+        <div class="w-full max-w-[440px]">
+          <div
+            data-testid="thanks-dentalara"
+            class="custom-shadow card-border relative overflow-hidden rounded-3xl bg-white p-6 text-center sm:p-8"
+          >
+            <div class="mb-5 inline-flex items-center gap-2 rounded-full border border-brand-terracotta/15 bg-brand-terracotta-light px-3.5 py-1.5 text-[11px] font-bold tracking-wide text-brand-terracotta">
+              <svg class="h-3.5 w-3.5 text-brand-terracotta" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
+              </svg>
+              Solicitud recibida · Cita en valoración
+            </div>
+
+            <h1 class="mb-3 text-2xl font-extrabold leading-[1.2] tracking-tight text-brand-charcoal sm:text-[26px]">
+              Solo nos queda confirmar{" "}
+              <span class="font-serif font-normal italic text-brand-terracotta">tu día y hora</span>
+            </h1>
+
+            <p class="mb-6 px-1 text-[13px] leading-relaxed text-brand-slate sm:text-sm">
+              Hemos recibido tus datos correctamente. Para coordinar tu consulta en{" "}
+              <strong class="font-semibold text-brand-charcoal">Calle Posse 32</strong>, te
+              llamaremos en breve (haremos hasta 3 intentos).
+            </p>
+
+            <div class="mb-5 space-y-3 rounded-2xl border border-brand-charcoal/5 bg-brand-lino p-4">
+              <p class="text-[11.5px] font-semibold text-brand-charcoal">
+                ¿Prefieres resolverlo ahora mismo sin esperar a la llamada?
+              </p>
+              <a
+                href={WA_LINK_DENTALARA}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="inline-flex w-full transform items-center justify-center gap-2.5 rounded-xl bg-brand-whatsapp px-5 py-3.5 text-sm font-bold text-white shadow-sm transition-all hover:bg-brand-whatsapp-dark hover:shadow-md active:scale-[0.98]"
+              >
+                <svg class="h-5 w-5 shrink-0 fill-current" viewBox="0 0 24 24">
+                  <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766.001-3.187-2.575-5.77-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.502-2.961-2.617-.087-.116-.708-.94-.708-1.793s.448-1.273.607-1.446c.159-.173.346-.217.462-.217l.332.006c.106.005.249-.04.39.298.144.347.491 1.2.534 1.287.043.087.072.188.014.304-.058.116-.087.188-.173.289l-.26.304c-.087.086-.177.18-.076.354.101.174.449.741.964 1.201.662.591 1.2.821 1.745.945.546.124.71-.06.797-.193.087-.133.376-.433.477-.577.101-.145.202-.122.347-.069s.924.434 1.083.513c.159.079.265.118.304.184.039.066.039.383-.105.788z" />
+                </svg>
+                <span>Confirmar ahora por WhatsApp</span>
+              </a>
+              <span class="block text-[10.5px] text-brand-slate">
+                Atención directa por el equipo de coordinación clínica
+              </span>
+            </div>
+
+            <div class="flex items-center justify-center gap-1.5 border-t border-brand-arena pt-3 text-[11px] font-medium text-brand-slate">
+              <span class="h-1.5 w-1.5 rounded-full bg-brand-salvia"></span>
+              <span>Diagnóstico y estudio 3D previo sin coste incluido</span>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <footer class="border-t border-brand-charcoal/5 bg-brand-lino py-5 text-center text-xs text-brand-slate/80">
+        <div class="mx-auto flex max-w-4xl flex-col items-center justify-between gap-2 px-4 text-[11px] sm:flex-row">
+          <p>© 2026 Clínica Dental Dentalara · Implantes</p>
+          <p class="font-medium text-brand-charcoal">
+            Calle Posse 32, Bajo · A Coruña ·{" "}
+            <a href="mailto:info@dentalara.com" class="underline">info@dentalara.com</a>
+          </p>
+        </div>
+      </footer>
+    </div>
   ) : isSanchez ? (
     <section class="flex min-h-screen items-center justify-center bg-[#1f516f] px-5 py-10 text-white" style="min-height:100vh;min-height:100svh;min-height:100dvh">
       <div
