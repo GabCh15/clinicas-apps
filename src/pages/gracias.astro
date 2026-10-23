@@ -28,6 +28,10 @@ const WA_LINK_GOI =
 const WA_LINK_SANCHEZ =
   "https://wa.me/34683265008?text=Acabo%20de%20dejar%20mis%20datos%20para%20la%20Jornada%20Infantil%20y%20quiero%20confirmar%20mi%20visita";
 
+// Dentalara: mismo número para implantes y para reclutamiento (+34 613 72 20 37).
+const WA_LINK_DENTALARA =
+  "https://wa.me/34613722037?text=Hola%2C%20acabo%20de%20dejar%20mis%20datos%20en%20Dentalara%20y%20quiero%20confirmar%20mi%20cita";
+
 const title = isDentalara
   ? "Tu valoración aún no ha sido reservada — Clínica Dental Dentalara"
   : isSanchez
@@ -84,6 +88,17 @@ const bodyClass = isSerifCard
           <strong>Importante:</strong> haremos tres intentos de llamada, pero no podemos insistir
           más porque hay más gente esperando su turno.
         </div>
+        <p class="mt-6 text-base font-semibold leading-relaxed text-[#1f516f]">
+          Si quieres asegurar tu cita cuanto antes, escríbenos por WhatsApp.
+        </p>
+        <a
+          href={WA_LINK_DENTALARA}
+          target="_blank"
+          rel="noopener noreferrer"
+          class="mt-4 inline-flex min-h-[58px] w-full max-w-[460px] items-center justify-center rounded-full bg-[#25d366] px-6 py-4 text-[0.95rem] font-extrabold uppercase tracking-[0.05em] text-white shadow-[0_12px_24px_rgba(37,211,102,0.3)] transition-colors hover:bg-[#1eb856]"
+        >
+          Escribir por WhatsApp
+        </a>
         <p class="mt-6 text-sm leading-relaxed text-[#6f8796]">
           Te responderemos lo antes posible.
         </p>

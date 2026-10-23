@@ -387,8 +387,8 @@ describe("dentalara implantes · allowlist y copy (S1, S4)", () => {
     const flat = JSON.stringify(copy).toLowerCase();
     expect(flat).not.toMatch(/sánchez|sanchez|burgos|947 270 088|34683265008|progreso/);
     expect(flat).toMatch(/implante/);
-    // Sin WhatsApp inventado: la clínica no tiene número publicado.
-    expect(getClinicConfig("dentalara").whatsapp ?? "").toBe("");
+    // WhatsApp propio de la clínica (+34 613 72 20 37), nunca el de otra clínica.
+    expect(getClinicConfig("dentalara").whatsapp ?? "").toBe("34613722037");
   });
 });
 
@@ -452,15 +452,16 @@ describe("dentalara implantes · landing /implantes (S1, S4, S6)", () => {
     expect(lower).not.toContain("position:fixed");
   });
 
-  it("no depende de ningún asset gráfico ni de fuentes de terceros (S6)", () => {
+  it("no depende de ningún asset gráfico (S6)", () => {
     const src = read(partial);
     // Ni ruta de asset con extensión de imagen, ni carpeta de assets de la landing hermana.
     expect(src).not.toMatch(/\.(png|jpe?g|webp|avif|gif|svg|ico)\b/i);
     expect(src).not.toContain("/img/");
-    // Un solo sitio donde se declara la tipografía: el stack del sistema, sin
-    // petición a Google Fonts (y por tanto sin DM Sans ni Manrope).
-    expect(src).not.toContain("fonts.googleapis.com");
-    expect(src).not.toContain("fontsHref");
+    // La tipografía es la misma que la de la landing de estética hermana
+    // (DM Sans + Manrope), pedida explícitamente: una sola petición de fuente.
+    expect(src).toContain("fonts.googleapis.com/css2?family=DM+Sans");
+    expect(src).toContain("Manrope");
+    expect(src.match(/fontsHref=/g) ?? []).toHaveLength(1);
   });
 
   it("se reestructura en secciones que se sostienen sin fotos (S6)", () => {
@@ -521,7 +522,7 @@ describe("dentalara implantes · landing /implantes (S1, S4, S6)", () => {
     }
   });
 
-  it("no hereda la paleta ni la tipografía de Sánchez Arranz (S6)", () => {
+  it("no hereda la paleta de Sánchez Arranz (S6)", () => {
     const lower = read(partial).toLowerCase();
     for (const token of [
       "#0d5c55",
@@ -533,19 +534,20 @@ describe("dentalara implantes · landing /implantes (S1, S4, S6)", () => {
       "#e6efec",
       "#d9e8e3",
       "#9dc9bf",
-      "dm sans",
-      "manrope",
     ]) {
       expect(lower, token).not.toContain(token);
     }
   });
 
-  it("usa una sola familia tipográfica y una paleta neutra propia (S6)", () => {
+  it("usa la tipografía de la landing hermana y una paleta neutra propia (S6)", () => {
     const src = read(partial);
     const familias = new Set([...src.matchAll(/font-family:\s*([^;}\n]+)/g)].map((m) => m[1].trim()));
-    expect([...familias], "una sola familia tipográfica").toHaveLength(1);
-    const familia = [...familias][0];
-    expect(familia).toMatch(/system-ui|-apple-system|Segoe UI/);
+    // Dos declaraciones, las mismas que la landing de estética hermana:
+    // DM Sans para el texto y Manrope para los títulos. Una sola petición.
+    expect([...familias], "dos familias: texto y títulos").toHaveLength(2);
+    const [texto, titulos] = [...familias];
+    expect(texto.toLowerCase()).toContain("dm sans");
+    expect(titulos.toLowerCase()).toContain("manrope");
     // Paleta propia declarada como tokens: oscuro sobrio + un acento.
     expect(src).toMatch(/--ink:\s*#[0-9a-f]{6}/i);
     expect(src).toMatch(/--accent:\s*#[0-9a-f]{6}/i);
@@ -585,17 +587,26 @@ describe("dentalara implantes · gracias (S3)", () => {
     expect(src).toMatch(/A Coruña/);
   });
 
-  it("la rama de dentalara no lleva WhatsApp ni teléfono de ninguna clase", () => {
+  it("la rama de dentalara lleva su propio WhatsApp y ningún dato ajeno", () => {
     const start = src.indexOf('data-testid="thanks-dentalara"');
     expect(start).toBeGreaterThan(-1);
     // La tarjeta de Sánchez Arranz (tkp-card) viene después en el archivo.
     const end = src.indexOf('data-testid="tkp-card"', start);
     expect(end).toBeGreaterThan(start);
     const branch = src.slice(start, end);
-    for (const forbidden of ["wa.me", "api.whatsapp.com", 'href="tel:', "wa_link", "947 270 088", "34683265008"]) {
+    // CTA de WhatsApp propio declarado como constante (una sola fuente del número).
+    expect(branch).toContain("WA_LINK_DENTALARA");
+    expect(branch).toMatch(/Escribir por WhatsApp/);
+    // Nunca números ni teléfonos de otra clínica.
+    for (const forbidden of ["947 270 088", "34683265008", "34687559836", 'href="tel:']) {
       expect(branch.toLowerCase(), forbidden).not.toContain(forbidden.toLowerCase());
     }
     expect(branch).toMatch(/info@dentalara\.com/);
+  });
+
+  it("el número de WhatsApp es el de dentalara en las dos gracias (implantes y rrhh)", () => {
+    expect(src).toMatch(/wa\.me\/34613722037/);
+    expect(read("src/pages/gracias-reclutamiento.astro")).toMatch(/wa\.me\/34613722037/);
   });
 
   it("las ramas de las otras clínicas siguen intactas (PRESERVE)", () => {

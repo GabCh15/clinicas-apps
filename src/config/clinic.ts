@@ -94,7 +94,7 @@ export function getClinicConfig(clinic: string): ClinicConfig {
     // Sin WhatsApp de dentalara en el repo: no se inventa ni se reusa el de
     // otra clínica. Vacío = sin botón WA (landing y /gracias). Ver TODO(Codex)
     // en src/clinics/dentalara/implantes.astro.
-    whatsapp: "",
+    whatsapp: clinic === "dentalara" ? "34613722037" : "",
     copy: {
       headline: `${clinic} — implantes`,
       cta: "Pedir cita",
