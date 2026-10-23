@@ -526,7 +526,7 @@ describe("dentalara implantes · landing /implantes (S1, S4, S6)", () => {
   it("la tarjeta de ubicación lleva el mapa real de la clínica (S7)", () => {
     const src = read(partial);
     expect(src).toContain("<iframe");
-    expect(src).toMatch(/google\.com\/maps\?q=Calle\+Posse\+32/);
+    expect(src).toMatch(/google\.com\/maps\?q=Dentalara&kgmid=\/g\/11hy9n0fr5/);
     expect(src).toContain('title="Mapa: Clínica Dental Dentalara');
     expect(src).toContain('loading="lazy"');
     expect(src).toMatch(/Fácil aparcamiento en la zona/);
