@@ -423,14 +423,16 @@ describe("dentalara implantes · landing /implantes (S1, S4, S6)", () => {
 
   it("calca las secciones y el orden del diseño (estructura 1:1)", () => {
     const src = read(partial);
-    // Orden del diseño: barra informativa → cabecera → hero con la tarjeta del
+    // Orden del diseño (la barra informativa superior se eliminó para que el
+    // formulario se vea al entrar): cabecera → hero con la tarjeta del
     // formulario → valoración en cuatro pasos → qué incluye → manifiesto →
     // tratamientos → ubicación → CTA final → pie.
+    expect(src).not.toContain("BARRA SUPERIOR INFORMATIVA");
     const anclas = [
-      "Calle Posse 32 Bajo · A Coruña",
       // Con salto de línea: el submitLabel del frontmatter contiene las mismas
       // palabras pero en una sola línea de JS.
       "Pedir valoración\n",
+      'id="inicio"',
       'id="solicitar"',
       'id="como-funciona"',
       'id="que-incluye"',
@@ -593,8 +595,11 @@ describe("dentalara implantes · landing /implantes (S1, S4, S6)", () => {
     // El número vive en un solo sitio (getClinicConfig) y cada CTA lo interpola.
     expect(src).toContain("wa.me/${config.whatsapp}");
     expect(src.match(/wa\.me/g) ?? [], "una sola definición del CTA").toHaveLength(1);
-    expect(src.match(/href=\{whatsappHref\}/g) ?? [], "CTA en barra, hero y contacto").toHaveLength(3);
+    expect(src.match(/href=\{whatsappHref\}/g) ?? [], "CTA en contacto y en tarjeta del mapa").toHaveLength(2);
     expect(getClinicConfig("dentalara").whatsapp).toBe("34613722037");
+    expect(getClinicConfig("dentalara").copy.implantes?.heroEyebrow).toContain(
+      "Primera valoración sin coste",
+    );
   });
 
   it("usa el NAP real de la clínica donde el diseño lo espera (sin email)", () => {

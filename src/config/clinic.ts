@@ -117,7 +117,7 @@ export function getClinicConfig(clinic: string): ClinicConfig {
       ...(clinic === "dentalara"
         ? {
             implantes: {
-              heroEyebrow: "Clínica Dental Dentalara · A Coruña",
+              heroEyebrow: "Clínica Dental Dentalara · A Coruña · Primera valoración sin coste",
               heroTitle: "Recupera tus dientes fijos y vuelve a comer y sonreír sin pensar",
               heroSubtitle:
                 "Déjanos tus datos y cuéntanos tu caso: te llamamos para valorar qué piezas te faltan y qué opciones tienes.",
