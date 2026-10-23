@@ -597,9 +597,7 @@ describe("dentalara implantes · landing /implantes (S1, S4, S6)", () => {
     expect(src.match(/wa\.me/g) ?? [], "una sola definición del CTA").toHaveLength(1);
     expect(src.match(/href=\{whatsappHref\}/g) ?? [], "un solo CTA de WhatsApp, en contacto").toHaveLength(1);
     expect(getClinicConfig("dentalara").whatsapp).toBe("34613722037");
-    expect(getClinicConfig("dentalara").copy.implantes?.heroEyebrow).toContain(
-      "Primera valoración sin coste",
-    );
+    expect(getClinicConfig("dentalara").copy.implantes?.heroEyebrow).toBe("Valoración sin coste");
   });
 
   it("usa el NAP real de la clínica donde el diseño lo espera (sin email)", () => {
