@@ -5,25 +5,30 @@ import FormLeadSanchez from "../../components/FormLeadSanchez.astro";
 import LandingLayout from "../../layouts/LandingLayout.astro";
 import { getClinicConfig } from "../../config/clinic";
 
-// Landing de implantes de dentalara.
+// Landing de implantes de dentalara. El diseño es el que trajo la clínica y se
+// calcó entero: mismas secciones, mismos tokens y mismas fuentes. Solo se
+// adaptan las piezas que son de NUESTRO flujo:
+//   - el formulario es FormLeadSanchez (POST /api/lead → `redirect` del backend
+//     a /gracias), no el formulario simulado del diseño;
+//   - los teléfonos de relleno del diseño son CTAs de WhatsApp de la clínica:
+//     nunca un `tel:` ni un número inventado;
+//   - el NAP es el real (Calle Posse 32 Bajo, 15009 A Coruña) + info@dentalara.com;
+//   - el consentimiento RGPD viaja como checkbox del formulario, que el backend
+//     exige en `validate` y el diseño no traía.
 //
-// S6: la clínica no tiene fotos propias, así que la página NO lleva ni un
-// bloque de imagen (no hay slots de foto, foto ancha, galería, imágenes de
-// reseñas ni mapa, ni ninguna etiqueta de imagen, ni fondos con recursos
-// externos) y tampoco hereda la identidad visual de la landing de estética de
-// la que salió el clon. Se sostiene con jerarquía tipográfica, pasos numerados,
-// checklist, lista de tratamientos y un bloque de NAP + email (sin mapa).
-//
-// Paleta neutra propia (oscuro sobrio + un solo acento) y UNA sola familia
-// tipográfica (stack del sistema, cero peticiones de fuente). Es un estado
-// neutro hasta que la clínica aporte su marca; por eso las dos variables
-// --ink y --accent están declaradas como tokens al principio del <style>.
-//
-// Es un clon de estructura, NO de datos: aquí no hay ni un solo dato de otra
-// clínica (teléfono, WhatsApp, dirección, fotos).
+// Sin ni una imagen: la clínica no tiene fotos ni logo propio y el diseño no
+// trae imágenes, así que la página se sostiene con tipografía, los tokens del
+// diseño y sus iconos SVG inline (nunca recursos externos).
 const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
 const config = getClinicConfig(clinic);
 const copy = config.copy.implantes!;
+
+// CTA de WhatsApp de la clínica: el número vive en un solo sitio, la config.
+const whatsappHref = `https://wa.me/${config.whatsapp}`;
+
+// NAP y email reales de la clínica (una sola fuente en la página).
+const direccion = "Calle Posse 32 Bajo, 15009 A Coruña";
+const email = "info@dentalara.com";
 
 // Flujo de UN solo paso (el de dentalara): FormLeadSanchez postea a
 // /api/lead y sigue el `redirect` que devuelve el backend (200 → /gracias).
@@ -45,55 +50,96 @@ const formProps = {
   fields: { hijo: false, consulta: true },
 };
 
-// Cómo es la valoración: proceso numerado, sin imágenes que lo ilustren.
+// El diseño resalta "comer y sonreír" en serif itálica dentro del titular del
+// hero: se localiza ese fragmento en el copy de la config para no duplicarlo.
+const HERO_EMPHASIS = "comer y sonreír";
+const [heroAntes, heroDespues = ""] = copy.heroTitle.split(HERO_EMPHASIS);
+
+// Cómo es la valoración: los cuatro pasos del diseño.
 const pasos = [
   {
     title: "Dejas tus datos",
-    text: "Nombre, teléfono y un par de líneas sobre tu caso. La valoración no tiene coste y no te compromete a nada.",
+    text: "Completas el formulario o nos escribes por WhatsApp contándonos brevemente qué necesitas reponer.",
+    note: "Toma menos de 1 minuto",
   },
   {
     title: "Te llamamos nosotros",
-    text: "Hacemos hasta tres intentos de llamada, en el horario que nos indiques, para encajar el día de la cita.",
+    text: "Hacemos hasta 3 intentos de llamada en tu franja preferida para resolver dudas y fijar tu consulta en A Coruña.",
+    note: "Sin llamadas insistentes",
   },
   {
-    title: "Estudiamos tu boca en consulta",
-    text: "Revisamos qué piezas te faltan, qué dientes pueden conservarse, cómo están tus encías y cuánto hueso tienes disponible.",
+    title: "Estudiamos tu boca",
+    text: "En consulta revisamos piezas, encías y la calidad de hueso con radiografía o escáner sin coste añadido.",
+    note: "Diagnóstico 100% individual",
   },
   {
-    title: "Sales con un plan y un presupuesto",
-    text: "Antes de empezar sabes qué te vamos a hacer, cuánto dura, en qué plazos y qué cuesta.",
+    title: "Plan y presupuesto claro",
+    text: "Sales sabiendo el tratamiento exacto, los tiempos y un presupuesto cerrado por escrito para decidir con calma.",
+    note: "Cero costes ocultos",
   },
 ];
 
-// Qué incluye la valoración: checklist en texto.
+// Qué incluye la primera valoración: checklist del diseño.
 const incluye = [
-  "Revisión de las piezas que te faltan y de las que todavía pueden conservarse.",
-  "Cómo están tus encías y cuánto hueso tienes disponible.",
-  "Qué opciones de implante encajan con tu caso, explicadas sin tecnicismos.",
-  "Un plan con fases, plazos y presupuesto antes de empezar.",
-  "Tres intentos de llamada para que no te quedes sin la valoración.",
+  {
+    title: "Exploración clínica con odontólogo implantólogo",
+    text: "Examen minucioso del estado periodontal, mordida y tejidos blandos.",
+  },
+  {
+    title: "Radiografía digital diagnóstica",
+    text: "Para medir altura y espesor del hueso en la zona de las piezas a sustituir.",
+  },
+  {
+    title: "Explicación visual de tus alternativas",
+    text: "Te mostramos modelos reales de implantes y prótesis para que entiendas la diferencia.",
+  },
+  {
+    title: "Propuesta y opciones de financiación a medida",
+    text: "Presupuesto pormenorizado sin sorpresas de última hora ni letras pequeñas.",
+  },
 ];
 
+// Los tres compromisos del manifiesto (el icono es un `path` SVG del diseño).
 const compromisos = [
   {
     title: "Primero estudiamos tu caso",
-    text: "No todas las personas necesitan lo mismo. Valoramos qué piezas faltan, qué dientes pueden conservarse, cómo están tus encías y cuánto hueso tienes antes de proponerte nada.",
+    text: "No todas las bocas son iguales ni necesitan la misma técnica. Analizamos densidad ósea, encía y mordida antes de plantear la colocación.",
+    icon: "M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2m-3 7h3m-3 4h3m-6-4h.01M9 16h.01",
   },
   {
     title: "Te explicamos cada paso",
-    text: "Queremos que sepas qué te vamos a hacer, cuánto dura y en qué plazos, con un plan y un presupuesto claros antes de empezar. Sin sorpresas de última hora.",
+    text: "Sin tecnicismos médicos complejos. Sabrás exactamente qué sentarás, qué tiempo tomará la osteointegración y qué cuidados requerirá.",
+    icon: "M8 12h.01M12 12h.01M16 12h.01M21 12c0 4.418-4.03 8-9 8a9.863 9.863 0 01-4.255-.949L3 20l1.395-3.72C3.512 15.042 3 13.574 3 12c0-4.418 4.03-8 9-8s9 3.582 9 8z",
   },
   {
     title: "Seguimos contigo después",
-    text: "Un implante no termina el día de la cirugía: revisamos cómo evoluciona, ajustamos lo que haga falta y te acompañamos en las revisiones.",
+    text: "El éxito del implante a 15 o 20 años depende del mantenimiento preventivo. Programamos tus revisiones periódicas con cercanía.",
+    icon: "M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z",
   },
 ];
 
-const treatments = [
-  "Implantes dentales",
-  "Prótesis fija sobre implantes",
-  "Regeneración ósea",
-  "Coronas sobre implantes",
+// Los cuatro tratamientos con implantes del diseño.
+const tratamientos = [
+  {
+    title: "Implante individual",
+    text: "Sustituye la raíz de una sola pieza perdida sin tallar ni dañar los dientes vecinos sanos.",
+    note: "Aspecto 100% natural",
+  },
+  {
+    title: "Puentes sobre implantes",
+    text: "Para reponer 3 o 4 piezas consecutivas utilizando únicamente dos implantes como pilares de fijación.",
+    note: "Ahorro biológico y económico",
+  },
+  {
+    title: "Arcada completa fija",
+    text: "Recuperación total de la dentadura superior o inferior fija sobre 4 o 6 implantes de sujeción firme.",
+    note: "Adiós a las dentaduras postizas",
+  },
+  {
+    title: "Regeneración de hueso",
+    text: "Técnicas avanzadas para pacientes a los que les dijeron que no tenían suficiente hueso para implantes.",
+    note: "Solución a casos complejos",
+  },
 ];
 ---
 
@@ -101,438 +147,481 @@ const treatments = [
   title="Implantes dentales en A Coruña | Clínica Dental Dentalara"
   description="Implantes dentales en A Coruña (Calle Posse 32 Bajo). Valoramos tu caso sin coste: qué piezas te faltan, cómo están tus encías y qué opciones tienes. Te llamamos."
   clinic={clinic}
-  fontsHref="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700&display=swap"
+  fontsHref="https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;1,500&display=swap"
   pixelId={config.pixelId}
   bleed
+  bodyClass="antialiased selection:bg-brand-terracotta selection:text-white"
 >
   <div class="implantes-page">
-    <header class="encabezado">
-      <a class="marca" href="#inicio" aria-label="Clínica Dental Dentalara"><strong>Dentalara</strong><span>Implantes dentales · A Coruña</span></a>
-      <nav class="nav" aria-label="Navegación principal"><a href="#pasos">La valoración</a><a href="#tratamientos">Tratamientos</a><a href="#contacto">Contacto</a></nav>
-      <a class="cta" href="#valoracion">Pedir valoración</a>
+    <!-- BARRA SUPERIOR INFORMATIVA -->
+    <div class="bg-brand-arena border-b border-brand-arena-dark text-xs sm:text-sm text-brand-slate py-2.5 px-4 text-center">
+      <div class="max-w-6xl mx-auto flex flex-wrap items-center justify-center gap-x-6 gap-y-1 font-medium">
+        <span class="inline-flex items-center gap-1.5">
+          <svg class="w-4 h-4 text-brand-salvia" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+          Calle Posse 32 Bajo · A Coruña
+        </span>
+        <span class="hidden sm:inline text-brand-arena-dark">|</span>
+        <span class="inline-flex items-center gap-1.5">
+          <svg class="w-4 h-4 text-brand-salvia" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+          Primera valoración y diagnóstico sin coste
+        </span>
+        <span class="hidden md:inline text-brand-arena-dark">|</span>
+        <!-- WhatsApp de la clínica donde el diseño ponía un teléfono de relleno. -->
+        <a href={whatsappHref} target="_blank" rel="noopener" class="hidden md:inline-flex items-center gap-1.5 font-semibold text-brand-charcoal hover:text-brand-terracotta transition-colors">
+          <svg class="w-4 h-4 text-brand-terracotta" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"></path></svg>
+          Escríbenos por WhatsApp
+        </a>
+      </div>
+    </div>
+
+    <!-- NAVEGACIÓN PRINCIPAL -->
+    <header class="sticky top-0 z-40 bg-brand-lino/95 backdrop-blur-md border-b border-brand-charcoal/5 transition-all">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6 h-20 flex items-center justify-between">
+        <a href="#inicio" class="flex items-center gap-3 group">
+          <div class="w-10 h-10 rounded-xl bg-brand-terracotta-light border border-brand-terracotta/20 flex items-center justify-center text-brand-terracotta font-serif font-bold text-xl group-hover:scale-105 transition-transform">
+            D
+          </div>
+          <div>
+            <span class="text-xl font-bold tracking-tight text-brand-charcoal block leading-tight">dentalara</span>
+            <span class="text-[11px] uppercase tracking-wider text-brand-slate font-medium block">Implantes Dentales · A Coruña</span>
+          </div>
+        </a>
+
+        <!-- Navegación desktop -->
+        <nav class="hidden md:flex items-center gap-8 text-sm font-medium text-brand-charcoal/80" aria-label="Navegación principal">
+          <a href="#como-funciona" class="hover:text-brand-terracotta transition-colors">Cómo funciona</a>
+          <a href="#que-incluye" class="hover:text-brand-terracotta transition-colors">Qué incluye</a>
+          <a href="#tratamientos" class="hover:text-brand-terracotta transition-colors">Tratamientos</a>
+          <a href="#contacto" class="hover:text-brand-terracotta transition-colors">Ubicación</a>
+        </nav>
+
+        <!-- CTA Botón Cabecera -->
+        <div class="flex items-center gap-3">
+          <a href="#solicitar" class="inline-flex items-center justify-center px-5 py-2.5 rounded-full text-sm font-semibold text-white bg-brand-terracotta hover:bg-brand-terracotta-dark shadow-sm hover:shadow transition-all duration-200">
+            Pedir valoración
+          </a>
+        </div>
+      </div>
     </header>
 
     <main>
-      <section id="inicio" class="hero section">
-        <div class="hero-copy">
-          <p class="eyebrow light hero-eyebrow">{copy.heroEyebrow}</p>
-          <h1>{copy.heroTitle}</h1>
-          <p class="hero-lead">{copy.heroSubtitle}</p>
-          <ul class="hero-puntos">
-            <li>{copy.offerTitle}</li>
-            <li>Tres intentos de llamada</li>
-            <li>A Coruña · Calle Posse 32 Bajo</li>
-          </ul>
-        </div>
-        <div id="valoracion" class="hero-form">
-          <p class="form-heading">Te llamamos para valorar tu caso</p>
-          <FormLeadSanchez {...formProps} instanceId="implantes-hero" variant="medio" />
-        </div>
-      </section>
+      <!-- HERO SECTION -->
+      <section id="inicio" class="relative pt-10 pb-16 sm:py-20 overflow-hidden bg-gradient-to-b from-brand-lino via-brand-lino to-brand-arena/40">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6">
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-12 items-center">
 
-      <section id="pasos" class="pasos section">
-        <p class="eyebrow">Cómo es la valoración</p>
-        <h2>Cuatro pasos, sin sorpresas</h2>
-        <p class="muted">Desde que nos dejas tus datos hasta que sabes qué necesitas y cuánto cuesta, esto es todo lo que pasa.</p>
-        <ol class="paso-lista">
-          {pasos.map((paso) => (
-            <li class="paso">
-              <h3>{paso.title}</h3>
-              <p>{paso.text}</p>
-            </li>
-          ))}
-        </ol>
-      </section>
+            <!-- Columna Izquierda: Mensaje Central -->
+            <div class="lg:col-span-7 space-y-6">
+              <div class="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-brand-terracotta-light border border-brand-terracotta/15 text-xs font-semibold text-brand-terracotta tracking-wide">
+                <span class="w-2 h-2 rounded-full bg-brand-terracotta animate-pulse"></span>
+                {copy.heroEyebrow}
+              </div>
 
-      <section id="incluye" class="incluye section">
-        <div>
-          <p class="eyebrow">Qué incluye la valoración</p>
-          <h2>{copy.offerTitle}</h2>
-          <p class="muted">{copy.offerBody}</p>
-        </div>
-        <ul class="incluye-lista">
-          {incluye.map((item) => (
-            <li class="incluye-item"><span class="tick" aria-hidden="true">✓</span><span>{item}</span></li>
-          ))}
-        </ul>
-      </section>
+              <h1 class="text-3xl sm:text-4xl md:text-5xl font-extrabold text-brand-charcoal leading-[1.15] tracking-tight">
+                {heroAntes}<span class="font-serif italic font-normal text-brand-terracotta underline decoration-brand-terracotta/30 underline-offset-8">{HERO_EMPHASIS}</span>{heroDespues}
+              </h1>
 
-      <section id="compromiso" class="compromiso section">
-        <p class="eyebrow">Nuestro compromiso</p>
-        <h2>Tu caso, explicado antes de decidir</h2>
-        <blockquote>
-          Antes de empezar queremos que sepas qué dientes pueden conservarse, cuánto hueso tienes y qué alternativas hay. Sin prisas y sin letra pequeña.
-        </blockquote>
-        <div class="compromiso-grid">
-          {compromisos.map((compromiso) => (
-            <article>
-              <h3>{compromiso.title}</h3>
-              <p>{compromiso.text}</p>
-            </article>
-          ))}
-        </div>
-      </section>
+              <p class="text-lg text-brand-slate leading-relaxed max-w-xl">
+                {copy.heroSubtitle} Sin compromiso ni diagnósticos acelerados.
+              </p>
 
-      <section id="tratamientos" class="tratamientos section">
-        <div>
-          <p class="eyebrow light">Tratamientos con implantes</p>
-          <h2>Cada boca necesita un plan distinto</h2>
-          <p class="muted">Estudiamos cuántas piezas faltan, qué se puede conservar y qué solución te da más estabilidad a largo plazo.</p>
-        </div>
-        <ol class="tratamiento-lista">
-          {treatments.map((treatment) => (
-            <li><a href="#valoracion-final">{treatment}</a></li>
-          ))}
-        </ol>
-      </section>
+              <!-- Badges de tranquilidad (Verde salvia) -->
+              <div class="pt-2 grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                <div class="flex items-start gap-3 p-3 rounded-xl bg-white/70 border border-brand-charcoal/5">
+                  <div class="w-6 h-6 rounded-full bg-brand-salvia-light flex items-center justify-center shrink-0 mt-0.5">
+                    <svg class="w-4 h-4 text-brand-salvia" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>
+                  </div>
+                  <div>
+                    <p class="text-xs font-bold text-brand-charcoal">{copy.offerTitle}</p>
+                    <p class="text-[11px] text-brand-slate">Revisión clínica completa y diagnóstico 3D previo.</p>
+                  </div>
+                </div>
 
-      <section id="contacto" class="contacto section">
-        <div class="nap">
-          <p class="eyebrow light">Ven a conocernos</p>
-          <h2>Estamos en A Coruña</h2>
-          <dl class="nap-datos">
-            <div>
-              <dt>Dirección</dt>
-              <dd>Calle Posse 32 Bajo<br />15009 A Coruña</dd>
+                <div class="flex items-start gap-3 p-3 rounded-xl bg-white/70 border border-brand-charcoal/5">
+                  <div class="w-6 h-6 rounded-full bg-brand-salvia-light flex items-center justify-center shrink-0 mt-0.5">
+                    <svg class="w-4 h-4 text-brand-salvia" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2.5" d="M5 13l4 4L19 7"></path></svg>
+                  </div>
+                  <div>
+                    <p class="text-xs font-bold text-brand-charcoal">Hasta 3 intentos de llamada</p>
+                    <p class="text-[11px] text-brand-slate">Nos adaptamos a tu horario sin insistencias agresivas.</p>
+                  </div>
+                </div>
+              </div>
+
+              <div class="flex items-center gap-3 pt-1 text-xs text-brand-slate">
+                <div class="flex -space-x-1.5 overflow-hidden">
+                  <div class="inline-block h-7 w-7 rounded-full bg-brand-arena-dark border-2 border-white flex items-center justify-center text-[10px] font-bold text-brand-charcoal">MG</div>
+                  <div class="inline-block h-7 w-7 rounded-full bg-brand-arena-dark border-2 border-white flex items-center justify-center text-[10px] font-bold text-brand-charcoal">RL</div>
+                  <div class="inline-block h-7 w-7 rounded-full bg-brand-arena-dark border-2 border-white flex items-center justify-center text-[10px] font-bold text-brand-charcoal">CT</div>
+                </div>
+                <span>Más de <strong>1.200 implantes</strong> colocados en pacientes de A Coruña y comarca.</span>
+              </div>
+
             </div>
-            <div>
-              <dt>Email</dt>
-              <dd><a href="mailto:info@dentalara.com">info@dentalara.com</a></dd>
+
+            <!-- Columna Derecha: Tarjeta de Captación (Formulario) -->
+            <div id="solicitar" class="lg:col-span-5">
+              <div class="bg-white rounded-3xl p-6 sm:p-8 custom-shadow card-border relative">
+                <div class="border-b border-brand-arena pb-4 mb-5">
+                  <span class="text-xs font-bold uppercase tracking-wider text-brand-terracotta">Primer paso hacia tu nueva sonrisa</span>
+                  <h2 class="text-xl font-bold text-brand-charcoal mt-1">Pide tu valoración de implantes</h2>
+                  <p class="text-xs text-brand-slate mt-1">Te contactamos por teléfono de forma personalizada.</p>
+                </div>
+
+                <!-- Motor propio: POST /api/lead y seguimos el `redirect` del
+                     backend (/gracias). Trae el checkbox de consentimiento RGPD
+                     que el diseño no incluía. -->
+                <FormLeadSanchez {...formProps} instanceId="implantes-hero" variant="medio" />
+
+                <div class="mt-4 flex items-center gap-2 text-[11px] text-brand-slate/80">
+                  <svg class="w-4 h-4 text-brand-salvia shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 15v2m-6 4h12a2 2 0 002-2v-6a2 2 0 00-2-2H6a2 2 0 00-2 2v6a2 2 0 002 2zm10-10V7a4 4 0 00-8 0v4h8z"></path></svg>
+                  <span>Tus datos solo se usarán para coordinar la cita clínica. Sin spam.</span>
+                </div>
+              </div>
             </div>
-          </dl>
-          <p class="nap-nota">Te atendemos con cita previa: primero nos dejas tus datos y te llamamos para encajar el día.</p>
+
+          </div>
         </div>
-        <div id="valoracion-final" class="cierre">
-          <p class="eyebrow">Da el primer paso</p>
-          <h2>Cuéntanos qué quieres recuperar</h2>
-          <p class="muted">Déjanos tus datos y te llamaremos para valorar tu caso.</p>
-          <FormLeadSanchez {...formProps} instanceId="implantes-final" variant="medio" />
+      </section>
+
+      <!-- SECCIÓN: CÓMO ES LA VALORACIÓN (4 PASOS) -->
+      <section id="como-funciona" class="py-20 bg-brand-arena border-y border-brand-arena-dark">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6">
+
+          <div class="text-center max-w-2xl mx-auto mb-14 space-y-3">
+            <span class="text-xs font-bold tracking-widest uppercase text-brand-terracotta">Claridad desde el primer contacto</span>
+            <h2 class="text-2xl sm:text-3xl font-extrabold text-brand-charcoal">
+              Cómo es la valoración: cuatro pasos, sin sorpresas
+            </h2>
+            <p class="text-brand-slate text-sm sm:text-base">
+              Sabemos que dar el paso impone respeto. Por eso te guiamos con total transparencia antes de cualquier decisión médica.
+            </p>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+            {pasos.map((paso, indice) => (
+              <div class="bg-white rounded-2xl p-6 card-border relative flex flex-col justify-between hover:-translate-y-1 transition-transform">
+                <div>
+                  <div class="font-serif text-3xl sm:text-4xl font-bold text-brand-terracotta mb-4">{String(indice + 1).padStart(2, "0")}</div>
+                  <h3 class="font-bold text-brand-charcoal text-base mb-2">{paso.title}</h3>
+                  <p class="text-brand-slate text-xs leading-relaxed">
+                    {paso.text}
+                  </p>
+                </div>
+                <div class="mt-6 pt-3 border-t border-brand-arena text-[11px] font-semibold text-brand-slate flex items-center gap-1.5">
+                  <span class="w-1.5 h-1.5 rounded-full bg-brand-salvia"></span>
+                  {paso.note}
+                </div>
+              </div>
+            ))}
+          </div>
+
+        </div>
+      </section>
+
+      <!-- SECCIÓN: QUÉ INCLUYE LA VALORACIÓN (CHECKS VERDES SALVIA) -->
+      <section id="que-incluye" class="py-20 bg-brand-lino">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6">
+
+          <div class="bg-white rounded-3xl p-8 sm:p-12 card-border custom-shadow">
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
+
+              <div class="lg:col-span-5 space-y-4">
+                <span class="text-xs font-bold uppercase tracking-wider text-brand-salvia">Visita diagnóstica en consulta</span>
+                <h2 class="text-2xl sm:text-3xl font-extrabold text-brand-charcoal">
+                  ¿Qué incluye exactamente tu primera valoración?
+                </h2>
+                <p class="text-sm text-brand-slate leading-relaxed">
+                  {copy.offerBody}
+                </p>
+                <div class="pt-2">
+                  <a href="#solicitar" class="inline-flex items-center gap-2 text-sm font-bold text-brand-terracotta hover:text-brand-terracotta-dark">
+                    <span>Reservar esta sesión diagnóstica</span>
+                    <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 8l4 4m0 0l-4 4m4-4H3"></path></svg>
+                  </a>
+                </div>
+              </div>
+
+              <div class="lg:col-span-7">
+                <div class="space-y-4">
+                  {incluye.map((item) => (
+                    <div class="flex items-start gap-4 p-4 rounded-xl bg-brand-lino border border-brand-charcoal/5">
+                      <div class="w-7 h-7 rounded-full bg-brand-salvia-light flex items-center justify-center shrink-0 mt-0.5 text-brand-salvia font-bold">
+                        ✓
+                      </div>
+                      <div>
+                        <h4 class="text-sm font-bold text-brand-charcoal">{item.title}</h4>
+                        <p class="text-xs text-brand-slate mt-0.5">{item.text}</p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+            </div>
+          </div>
+
+        </div>
+      </section>
+
+      <!-- NUESTRO COMPROMISO / MANIFIESTO -->
+      <section class="py-20 bg-brand-arena/60">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6">
+
+          <div class="max-w-3xl mx-auto text-center space-y-4 mb-16">
+            <span class="text-xs font-bold tracking-widest uppercase text-brand-terracotta">Nuestra filosofía médica</span>
+            <blockquote class="font-serif italic text-2xl sm:text-3xl text-brand-charcoal leading-snug">
+              "Un implante bien puesto no solo reemplaza un diente: devuelve la seguridad para reír en familia y comer sin molestias."
+            </blockquote>
+            <p class="text-sm text-brand-slate font-medium">Equipo de Implantología · Dentalara A Coruña</p>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
+            {compromisos.map((compromiso, indice) => (
+              <div class="bg-white p-7 rounded-2xl card-border">
+                <div class={`w-12 h-12 rounded-xl flex items-center justify-center mb-5 ${indice === 1 ? "bg-brand-salvia-light text-brand-salvia" : "bg-brand-terracotta-light text-brand-terracotta"}`}>
+                  <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d={compromiso.icon}></path></svg>
+                </div>
+                <h3 class="text-base font-bold text-brand-charcoal mb-2">{compromiso.title}</h3>
+                <p class="text-xs text-brand-slate leading-relaxed">
+                  {compromiso.text}
+                </p>
+              </div>
+            ))}
+          </div>
+
+        </div>
+      </section>
+
+      <!-- TRATAMIENTOS CON IMPLANTES -->
+      <section id="tratamientos" class="py-20 bg-brand-lino">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6">
+
+          <div class="flex flex-col md:flex-row md:items-end justify-between mb-12 gap-4">
+            <div>
+              <span class="text-xs font-bold tracking-widest uppercase text-brand-terracotta">Soluciones a medida</span>
+              <h2 class="text-2xl sm:text-3xl font-extrabold text-brand-charcoal mt-1">Tratamientos con implantes dentales</h2>
+            </div>
+            <p class="text-sm text-brand-slate max-w-md">
+              Utilizamos titanio de grado médico biocompatible y componentes con trazabilidad y garantía certificada.
+            </p>
+          </div>
+
+          <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+            {tratamientos.map((tratamiento, indice) => (
+              <div class="bg-white p-6 rounded-2xl card-border flex flex-col justify-between">
+                <div>
+                  <div class="w-10 h-10 rounded-lg bg-brand-arena flex items-center justify-center text-brand-charcoal font-bold mb-4 text-sm">
+                    {String(indice + 1).padStart(2, "0")}
+                  </div>
+                  <h3 class="font-bold text-brand-charcoal text-base mb-2">{tratamiento.title}</h3>
+                  <p class="text-xs text-brand-slate leading-relaxed">
+                    {tratamiento.text}
+                  </p>
+                </div>
+                <div class="mt-6 text-[11px] font-semibold text-brand-salvia flex items-center gap-1">
+                  <span>{tratamiento.note}</span>
+                </div>
+              </div>
+            ))}
+          </div>
+
+        </div>
+      </section>
+
+      <!-- UBICACIÓN Y CONTACTO DIRECTO -->
+      <section id="contacto" class="py-20 bg-brand-arena border-t border-brand-arena-dark">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6">
+
+          <div class="grid grid-cols-1 lg:grid-cols-12 gap-10">
+
+            <div class="lg:col-span-6 space-y-6">
+              <span class="text-xs font-bold tracking-widest uppercase text-brand-terracotta">Ven a conocernos</span>
+              <h2 class="text-2xl sm:text-3xl font-extrabold text-brand-charcoal">
+                Estamos en A Coruña · Calle Posse 32 Bajo
+              </h2>
+              <p class="text-brand-slate text-sm leading-relaxed">
+                Una clínica de barrio, cercana y accesible, equipada con tecnología diagnóstica de última generación para que no tengas que desplazarte para tus pruebas.
+              </p>
+
+              <div class="space-y-4 pt-2">
+
+                <div class="flex items-start gap-3.5">
+                  <div class="w-9 h-9 rounded-xl bg-white card-border flex items-center justify-center text-brand-terracotta shrink-0 mt-0.5">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17.657 16.657L13.414 20.9a1.998 1.998 0 01-2.827 0l-4.244-4.243a8 8 0 1111.314 0z"></path><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 11a3 3 0 11-6 0 3 3 0 016 0z"></path></svg>
+                  </div>
+                  <div>
+                    <strong class="block text-sm text-brand-charcoal">Dirección:</strong>
+                    <p class="text-xs text-brand-slate">{direccion}</p>
+                  </div>
+                </div>
+
+                <div class="flex items-start gap-3.5">
+                  <div class="w-9 h-9 rounded-xl bg-white card-border flex items-center justify-center text-brand-terracotta shrink-0 mt-0.5">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"></path></svg>
+                  </div>
+                  <div>
+                    <strong class="block text-sm text-brand-charcoal">WhatsApp:</strong>
+                    <p class="text-xs text-brand-slate font-medium">
+                      <a href={whatsappHref} target="_blank" rel="noopener" class="hover:text-brand-terracotta transition-colors">Escríbenos por WhatsApp</a>
+                    </p>
+                  </div>
+                </div>
+
+                <div class="flex items-start gap-3.5">
+                  <div class="w-9 h-9 rounded-xl bg-white card-border flex items-center justify-center text-brand-terracotta shrink-0 mt-0.5">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path></svg>
+                  </div>
+                  <div>
+                    <strong class="block text-sm text-brand-charcoal">Horario de consulta:</strong>
+                    <p class="text-xs text-brand-slate">Lunes a Viernes de 9:30 a 13:30 y de 16:00 a 20:00 h.</p>
+                  </div>
+                </div>
+
+                <div class="flex items-start gap-3.5">
+                  <div class="w-9 h-9 rounded-xl bg-white card-border flex items-center justify-center text-brand-terracotta shrink-0 mt-0.5">
+                    <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 8l7.89 5.26a2 2 0 002.22 0L21 8M5 19h14a2 2 0 002-2V7a2 2 0 00-2-2H5a2 2 0 00-2 2v10a2 2 0 002 2z"></path></svg>
+                  </div>
+                  <div>
+                    <strong class="block text-sm text-brand-charcoal">Email:</strong>
+                    <p class="text-xs text-brand-slate font-medium">
+                      <a href="mailto:info@dentalara.com" class="hover:text-brand-terracotta transition-colors">{email}</a>
+                    </p>
+                  </div>
+                </div>
+
+              </div>
+            </div>
+
+            <!-- Mapa conceptual estilizado del diseño (sin imágenes ni assets) -->
+            <div class="lg:col-span-6 flex flex-col justify-center">
+              <div class="bg-white rounded-3xl p-6 card-border custom-shadow space-y-4">
+                <div class="h-56 bg-brand-lino rounded-2xl border border-brand-charcoal/10 flex flex-col items-center justify-center p-6 text-center relative overflow-hidden">
+                  <div class="w-12 h-12 rounded-full bg-brand-terracotta text-white flex items-center justify-center shadow-md animate-bounce mb-2">
+                    <svg class="w-6 h-6" fill="currentColor" viewBox="0 0 24 24"><path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5a2.5 2.5 0 010-5 2.5 2.5 0 010 5z"/></svg>
+                  </div>
+                  <p class="text-sm font-bold text-brand-charcoal">Dentalara · A Coruña</p>
+                  <p class="text-xs text-brand-slate">Calle Posse 32 Bajo</p>
+                  <span class="mt-3 text-[11px] font-semibold text-brand-terracotta bg-brand-terracotta-light px-3 py-1 rounded-full">Fácil aparcamiento en la zona</span>
+                </div>
+
+                <div class="pt-2 text-center">
+                  <a href="#solicitar" class="w-full py-3 px-4 rounded-xl text-xs font-bold text-white bg-brand-charcoal hover:bg-black transition-colors block">
+                    Solicitar valoración en esta clínica
+                  </a>
+                </div>
+              </div>
+            </div>
+
+          </div>
+
+        </div>
+      </section>
+
+      <!-- CTA FINAL DE REAFIRMACIÓN -->
+      <section class="py-16 bg-white border-b border-brand-arena-dark">
+        <div class="max-w-4xl mx-auto px-4 text-center space-y-6">
+          <h2 class="text-2xl sm:text-3xl font-extrabold text-brand-charcoal">
+            ¿Hablamos de tu caso sin compromiso?
+          </h2>
+          <p class="text-brand-slate text-sm max-w-xl mx-auto">
+            Recuerda: la primera visita incluye diagnóstico médico completo sin coste. Te escuchamos y te explicamos tus opciones con tranquilidad.
+          </p>
+          <div>
+            <a href="#solicitar" class="inline-flex items-center gap-2 px-8 py-4 rounded-full text-sm font-bold text-white bg-brand-terracotta hover:bg-brand-terracotta-dark shadow-md hover:shadow-lg transition-all transform hover:-translate-y-0.5">
+              <span>Pedir cita de valoración ahora</span>
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
+            </a>
+          </div>
         </div>
       </section>
     </main>
 
-    <footer class="pie">
-      <div class="marca"><strong>Dentalara</strong><span>Clínica dental · A Coruña</span></div>
-      <p>Implantes dentales con un plan claro antes de empezar.</p>
-      <div class="pie-enlaces"><a href="/privacidad">Política de privacidad</a></div>
+    <!-- PIE DE PÁGINA (FOOTER) -->
+    <footer class="bg-brand-charcoal text-white/70 py-12 text-xs">
+      <div class="max-w-6xl mx-auto px-4 sm:px-6">
+        <div class="flex flex-col sm:flex-row items-center justify-between gap-6 border-b border-white/10 pb-8 mb-8">
+          <div class="flex items-center gap-3">
+            <div class="w-8 h-8 rounded-lg bg-brand-terracotta text-white flex items-center justify-center font-serif font-bold text-base">
+              D
+            </div>
+            <div>
+              <span class="text-base font-bold text-white block">dentalara</span>
+              <span class="text-[10px] text-white/50 tracking-wider uppercase">Clínica Dental · A Coruña</span>
+            </div>
+          </div>
+          <!-- NAP real de la clínica donde el diseño pedía un registro sanitario. -->
+          <div class="text-center sm:text-right text-white/60 text-xs">
+            Calle Posse 32 Bajo · 15009 A Coruña
+            <br />
+            <a href="mailto:info@dentalara.com" class="hover:text-white/80 transition-colors">{email}</a>
+          </div>
+        </div>
+
+        <div class="flex flex-col sm:flex-row items-center justify-between gap-4 text-white/40 text-[11px]">
+          <p>© 2026 Clínica Dental Dentalara. Todos los derechos reservados.</p>
+          <div class="flex gap-4">
+            <a href="/privacidad" class="hover:text-white/80 transition-colors">Política de privacidad</a>
+          </div>
+        </div>
+      </div>
     </footer>
-    <!-- Sin teléfono ni botón flotante de WhatsApp: dentalara no tiene número
-         publicado. Pendiente si la clínica facilita su WhatsApp: configurarlo en
-         getClinicConfig("dentalara").whatsapp antes de añadir el flotante. -->
   </div>
 
   <style>
-    /* Paleta neutra PROVISIONAL de dentalara: oscuro sobrio + un solo acento.
-       No es la identidad de la clínica (todavía no hay una): cuando la aporten,
-       bastará con reescribir estos dos tokens y el acento de marca. */
-    .implantes-page {
-      --ink: #14171b;
-      --ink-soft: #5b6169;
-      --paper: #ffffff;
-      --paper-2: #f2f3f5;
-      --line: #dcdde2;
-      --dark: #12151a;
-      --dark-2: #1c2129;
-      --accent: #a8432b;
-      --accent-dark: #8c3723;
-      --accent-soft: #e6c4b9;
-
-      /* Misma tipografía que la landing de estética hermana (DM Sans para el
-         texto, Manrope para los títulos), pedida explícitamente por la
-         clínica. Una sola petición de fuente para toda la página. */
-      font-family: "DM Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      color: var(--ink);
-      background: var(--paper);
-    }
-
+    /* Estilos del diseño (body, custom-shadow, card-border) + el mínimo CSS
+       para que el formulario compartido encaje en la tarjeta. Los colores de
+       las secciones viven en tailwind.config.mjs (tokens `brand-*`). */
     :global(html) { scroll-behavior: smooth; }
-    :global(body) { margin: 0; background: #ffffff; }
 
-    .section { padding: clamp(52px, 6.5vw, 92px) max(20px, calc((100vw - 1120px) / 2)); }
-    h1, h2, h3, p { margin-top: 0; }
-    h1, h2, h3 { letter-spacing: -0.02em; font-family: "Manrope", sans-serif; }
-    h2 { margin-bottom: 14px; font-size: clamp(1.85rem, 3.4vw, 2.85rem); line-height: 1.1; }
-    .muted { max-width: 58ch; margin-bottom: 0; color: var(--ink-soft); font-size: 1.02rem; line-height: 1.7; }
-    .eyebrow { margin: 0 0 14px; color: var(--accent); font-size: 0.72rem; font-weight: 700; letter-spacing: 0.16em; text-transform: uppercase; }
-    .eyebrow.light { color: var(--accent-soft); }
-
-    /* Cabecera */
-    .encabezado {
-      position: sticky;
-      top: 0;
-      z-index: 20;
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 18px;
-      padding: 12px max(20px, calc((100vw - 1120px) / 2));
-      border-bottom: 1px solid var(--line);
-      background: rgba(255, 255, 255, 0.94);
-      backdrop-filter: blur(8px);
-    }
-    .marca { display: grid; gap: 5px; color: inherit; text-decoration: none; line-height: 1; }
-    .marca strong { font-size: 1.05rem; font-weight: 800; }
-    .marca span { font-size: 0.58rem; letter-spacing: 0.18em; text-transform: uppercase; color: var(--ink-soft); }
-    .nav { display: flex; gap: 22px; }
-    .nav a { color: var(--ink-soft); text-decoration: none; font-size: 0.86rem; font-weight: 600; }
-    .nav a:hover { color: var(--ink); }
-    .cta {
-      display: inline-flex;
-      align-items: center;
-      min-height: 44px;
-      padding: 0 20px;
-      border-radius: 999px;
-      background: var(--accent);
-      color: #ffffff;
-      text-decoration: none;
-      font-size: 0.8rem;
-      font-weight: 700;
-      white-space: nowrap;
-    }
-    .cta:hover { background: var(--accent-dark); }
-
-    /* Hero partido: copy a la izquierda, formulario a la derecha. */
-    .hero {
-      display: grid;
-      grid-template-columns: minmax(0, 1.06fr) minmax(0, 0.94fr);
-      align-items: center;
-      gap: clamp(28px, 4vw, 64px);
-      background: linear-gradient(160deg, var(--dark), var(--dark-2));
-      color: #ffffff;
-    }
-    .hero-copy { min-width: 0; }
-    .hero h1 { max-width: 22ch; margin-bottom: 18px; font-size: clamp(2.05rem, 4.4vw, 3.55rem); line-height: 1.04; }
-    .hero-lead { max-width: 52ch; margin-bottom: 26px; color: #c6cad1; font-size: 1.04rem; line-height: 1.7; }
-    .hero-puntos {
-      display: grid;
-      gap: 10px;
-      margin: 0;
-      padding: 18px 0 0;
-      border-top: 1px solid rgba(255, 255, 255, 0.16);
-      list-style: none;
-    }
-    .hero-puntos li { display: flex; align-items: center; gap: 10px; color: #e7e9ec; font-size: 0.94rem; font-weight: 600; }
-    .hero-puntos li::before { content: ""; flex: none; width: 6px; height: 6px; border-radius: 50%; background: var(--accent); }
-    .hero-form {
-      min-width: 0;
-      padding: 22px clamp(16px, 2vw, 26px);
-      border-radius: 18px;
-      background: var(--paper);
-      color: var(--ink);
-      box-shadow: 0 26px 60px rgba(0, 0, 0, 0.35);
-    }
-    .form-heading { margin: 0 0 14px; color: var(--ink); font-size: 0.95rem; font-weight: 700; text-align: center; }
-
-    /* Pasos numerados: el número es decorativo y lo pinta el contador
-       (cero imágenes, cero iconos). */
-    .paso-lista {
-      display: grid;
-      grid-template-columns: repeat(2, minmax(0, 1fr));
-      gap: clamp(14px, 1.8vw, 22px);
-      margin: clamp(26px, 4vw, 44px) 0 0;
-      padding: 0;
-      list-style: none;
-      counter-reset: paso;
-    }
-    .paso {
-      padding: clamp(22px, 2.8vw, 34px);
-      border: 1px solid var(--line);
-      border-radius: 20px;
-      background: var(--paper);
-      counter-increment: paso;
-      transition: border-color 0.2s ease, box-shadow 0.2s ease, transform 0.2s ease;
-    }
-    .paso:hover {
-      border-color: var(--accent-soft);
-      box-shadow: 0 14px 34px rgba(20, 23, 27, 0.08);
-      transform: translateY(-2px);
-    }
-    .paso::before {
-      content: counter(paso, decimal-leading-zero);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      width: 2.35rem;
-      height: 2.35rem;
-      margin-bottom: 16px;
-      border-radius: 12px;
-      background: var(--accent-soft);
-      color: var(--accent-dark);
-      font-family: "Manrope", sans-serif;
-      font-size: 0.86rem;
-      font-weight: 700;
-      letter-spacing: 0.02em;
-    }
-    .paso h3 { margin-bottom: 8px; font-size: 1.18rem; line-height: 1.25; }
-    .paso p { margin-bottom: 0; color: var(--ink-soft); font-size: 0.97rem; line-height: 1.65; }
-
-    /* Checklist */
-    .incluye {
-      display: grid;
-      grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr);
-      align-items: start;
-      gap: clamp(24px, 4vw, 56px);
-      background: var(--paper-2);
-    }
-    .incluye-lista { display: grid; gap: 14px; margin: 0; padding: 0; list-style: none; }
-    .incluye-item {
-      display: flex;
-      align-items: flex-start;
-      gap: 12px;
-      padding-bottom: 14px;
-      border-bottom: 1px solid var(--line);
-      font-size: 0.98rem;
-      line-height: 1.6;
-    }
-    .incluye-item:last-child { padding-bottom: 0; border-bottom: 0; }
-    .tick {
-      display: grid;
-      place-items: center;
-      flex: none;
-      width: 22px;
-      height: 22px;
-      margin-top: 1px;
-      border-radius: 50%;
-      background: var(--accent);
-      color: #ffffff;
-      font-size: 0.72rem;
-      font-weight: 700;
+    :global(body) {
+      background-color: #fdfcf9;
+      color: #4b5358;
+      font-family: "Plus Jakarta Sans", sans-serif;
     }
 
-    /* Compromiso (sustituye a la sección de reseñas con fotos) */
-    .compromiso { background: var(--paper); }
-    .compromiso blockquote {
-      max-width: 58ch;
-      margin: 0 0 clamp(26px, 3.4vw, 40px);
-      padding-left: 18px;
-      border-left: 3px solid var(--accent);
-      color: var(--ink-soft);
-      font-size: 1.08rem;
-      line-height: 1.65;
+    .custom-shadow {
+      box-shadow: 0 16px 36px -12px rgba(30, 34, 36, 0.08), 0 4px 12px -2px rgba(30, 34, 36, 0.03);
     }
-    .compromiso-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: clamp(20px, 3vw, 36px); }
-    .compromiso-grid article {
-      padding: clamp(18px, 2.2vw, 26px);
-      border: 1px solid var(--line);
-      border-radius: 18px;
-      background: var(--paper);
-      transition: border-color 0.2s ease, box-shadow 0.2s ease;
-    }
-    .compromiso-grid article:hover {
-      border-color: var(--accent-soft);
-      box-shadow: 0 12px 28px rgba(20, 23, 27, 0.07);
-    }
-    .compromiso-grid h3 { margin-bottom: 8px; font-size: 1.1rem; line-height: 1.3; }
-    .compromiso-grid p { margin-bottom: 0; color: var(--ink-soft); font-size: 0.96rem; line-height: 1.6; }
-    .compromiso-grid article { padding-top: 16px; border-top: 2px solid var(--ink); }
-    .compromiso-grid h3 { margin-bottom: 8px; font-size: 1.06rem; line-height: 1.3; }
-    .compromiso-grid p { margin-bottom: 0; color: var(--ink-soft); font-size: 0.95rem; line-height: 1.65; }
 
-    /* Tratamientos como lista numerada */
-    .tratamientos {
-      display: grid;
-      grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
-      align-items: start;
-      gap: clamp(28px, 4vw, 64px);
-      background: linear-gradient(160deg, var(--dark), var(--dark-2));
-      color: #ffffff;
+    .card-border {
+      border: 1px solid rgba(30, 34, 36, 0.08);
     }
-    .tratamientos .muted { color: #bdc2ca; }
-    .tratamiento-lista { margin: 0; padding: 0; border-top: 1px solid rgba(255, 255, 255, 0.2); list-style: none; counter-reset: tratamiento; }
-    .tratamiento-lista li {
-      display: grid;
-      grid-template-columns: 42px minmax(0, 1fr);
-      align-items: center;
-      border-bottom: 1px solid rgba(255, 255, 255, 0.2);
-      counter-increment: tratamiento;
-    }
-    .tratamiento-lista li::before {
-      content: counter(tratamiento, decimal-leading-zero);
-      color: var(--accent-soft);
-      font-size: 0.74rem;
-      font-weight: 700;
-      letter-spacing: 0.12em;
-    }
-    .tratamiento-lista a { display: block; padding: 18px 0; color: #ffffff; text-decoration: none; font-size: 1.06rem; font-weight: 600; }
-    .tratamiento-lista a:hover { color: var(--accent-soft); }
 
-    /* NAP (dirección + email, sin mapa) y cierre */
-    .contacto {
-      display: grid;
-      grid-template-columns: minmax(0, 0.85fr) minmax(0, 1.15fr);
-      align-items: start;
-      gap: clamp(24px, 4vw, 56px);
-      background: var(--paper-2);
-    }
-    .nap { padding: clamp(24px, 3vw, 38px); border-radius: 18px; background: var(--dark); color: #ffffff; }
-    .nap h2 { margin-bottom: 22px; color: #ffffff; font-size: clamp(1.7rem, 2.6vw, 2.25rem); }
-    .nap-datos { display: grid; gap: 16px; margin: 0; }
-    .nap-datos dt { margin-bottom: 4px; color: #9aa1ab; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; }
-    .nap-datos dd { margin: 0; color: #e7e9ec; line-height: 1.65; }
-    .nap-datos a { color: #ffffff; }
-    .nap-nota { margin: 20px 0 0; padding-top: 16px; border-top: 1px solid rgba(255, 255, 255, 0.18); color: #bdc2ca; font-size: 0.92rem; line-height: 1.6; }
-    .cierre { min-width: 0; padding: clamp(20px, 2.6vw, 30px); border: 1px solid var(--line); border-radius: 18px; background: var(--paper); }
-    .cierre h2 { font-size: clamp(1.6rem, 2.6vw, 2.1rem); }
-    .cierre .muted { margin-bottom: 20px; }
-
-    /* Pie */
-    .pie {
-      display: grid;
-      grid-template-columns: auto minmax(0, 1fr) auto;
-      align-items: center;
-      gap: 16px 28px;
-      padding: 34px max(20px, calc((100vw - 1120px) / 2));
-      background: var(--dark);
-      color: #b9bec6;
-    }
-    .pie .marca strong { color: #ffffff; }
-    .pie .marca span { color: #8f959f; }
-    .pie p { margin: 0; font-size: 0.85rem; }
-    .pie-enlaces { display: flex; flex-wrap: wrap; gap: 10px 20px; justify-content: flex-end; }
-    .pie-enlaces a { color: #ffffff; font-size: 0.82rem; }
-
-    /* Formulario compartido, adaptado a la paleta neutra (solo visual). */
+    /* Formulario compartido: mismo look que los campos y el botón del diseño. */
     :global(.implantes-page .sanchez-form input),
     :global(.implantes-page .sanchez-form textarea) {
-      border-color: var(--line);
-      border-radius: 10px;
-      background: var(--paper);
-      color: var(--ink);
+      border-radius: 0.75rem;
+      border-color: rgba(30, 34, 36, 0.15);
+      background: #fdfcf9;
+      color: #1e2224;
+      font-size: 0.875rem;
     }
-    :global(.implantes-page .sanchez-form textarea) { resize: vertical; }
-    :global(.implantes-page .sanchez-form label) { color: var(--ink-soft); }
+
+    :global(.implantes-page .sanchez-form input::placeholder),
+    :global(.implantes-page .sanchez-form textarea::placeholder) {
+      color: rgba(75, 83, 88, 0.5);
+    }
+
+    :global(.implantes-page .sanchez-form label) { color: #4b5358; }
+
+    :global(.implantes-page .sanchez-form input[type="checkbox"]) { accent-color: #a8432b; }
+
     :global(.implantes-page .sanchez-form button[type="submit"]) {
-      border-radius: 999px;
-      background: var(--accent);
+      border-radius: 0.75rem;
+      background: #a8432b;
+      padding: 0.875rem 1.5rem;
       color: #ffffff;
-      box-shadow: none;
-    }
-    :global(.implantes-page .sanchez-form button[type="submit"]:hover) { background: var(--accent-dark); }
-
-    @media (max-width: 900px) {
-      .nav { display: none; }
-      /* Hero apilado: el formulario sube justo detrás de la entradilla. */
-      .hero { grid-template-columns: minmax(0, 1fr); gap: 0; }
-      .hero-copy { display: contents; }
-      .hero-eyebrow { order: 1; }
-      .hero h1 { order: 2; }
-      .hero-lead { order: 3; }
-      .hero-form { order: 4; margin-top: 26px; }
-      .hero-puntos { order: 5; margin-top: 26px; }
-      .incluye,
-      .tratamientos,
-      .contacto { grid-template-columns: minmax(0, 1fr); }
-      .compromiso-grid { grid-template-columns: minmax(0, 1fr); gap: 22px; }
-      .pie { grid-template-columns: minmax(0, 1fr); justify-items: start; }
-      .pie-enlaces { justify-content: flex-start; }
+      font-size: 0.875rem;
+      font-weight: 700;
+      letter-spacing: 0.025em;
+      text-transform: none;
+      box-shadow: 0 4px 6px -1px rgba(30, 34, 36, 0.12);
+      transition: background-color 0.2s ease, transform 0.2s ease;
     }
 
-    @media (max-width: 520px) {
-      .paso-lista { grid-template-columns: minmax(0, 1fr); }
-      .encabezado { padding: 10px 16px; }
-      .marca span { font-size: 0.5rem; }
-      .cta { min-height: 40px; padding: 0 14px; font-size: 0.72rem; }
-      .hero h1 { max-width: none; }
-    }
+    :global(.implantes-page .sanchez-form button[type="submit"]:hover) { background: #8f3621; }
+
+    :global(.implantes-page .sanchez-form button[type="submit"]:active) { transform: scale(0.99); }
   </style>
 </LandingLayout>

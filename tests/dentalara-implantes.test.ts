@@ -421,10 +421,66 @@ describe("dentalara implantes · landing /implantes (S1, S4, S6)", () => {
     expect(src).toMatch(/implantes/i);
   });
 
-  it("no tiene ni un bloque de imagen, ni placeholders grises, ni botón flotante (S6)", () => {
+  it("calca las secciones y el orden del diseño (estructura 1:1)", () => {
+    const src = read(partial);
+    // Orden del diseño: barra informativa → cabecera → hero con la tarjeta del
+    // formulario → valoración en cuatro pasos → qué incluye → manifiesto →
+    // tratamientos → ubicación → CTA final → pie.
+    const anclas = [
+      "Calle Posse 32 Bajo · A Coruña",
+      "Pedir valoración",
+      'id="solicitar"',
+      'id="como-funciona"',
+      'id="que-incluye"',
+      "Nuestra filosofía médica",
+      'id="tratamientos"',
+      'id="contacto"',
+      "¿Hablamos de tu caso sin compromiso?",
+      "Clínica Dental · A Coruña",
+    ];
+    const posiciones = anclas.map((ancla) => src.indexOf(ancla));
+    expect(
+      posiciones.filter((p) => p === -1),
+      `anclas ausentes: ${anclas.filter((_, i) => posiciones[i] === -1).join(", ")}`,
+    ).toEqual([]);
+    expect(posiciones).toEqual([...posiciones].sort((a, b) => a - b));
+
+    // Los titulares del diseño, tal cual.
+    for (const titular of [
+      "Claridad desde el primer contacto",
+      "Cómo es la valoración: cuatro pasos, sin sorpresas",
+      "¿Qué incluye exactamente tu primera valoración?",
+      "Tratamientos con implantes dentales",
+      "Estamos en A Coruña · Calle Posse 32 Bajo",
+      "¿Hablamos de tu caso sin compromiso?",
+    ]) {
+      expect(src, titular).toContain(titular);
+    }
+
+    // La navegación del diseño apunta a las secciones del diseño.
+    for (const href of ["#como-funciona", "#que-incluye", "#tratamientos", "#contacto", "#solicitar"]) {
+      expect(src, href).toContain(`href="${href}"`);
+    }
+
+    // Los bloques repetidos son datos + `.map` (cuatro pasos, cuatro checks de
+    // la valoración, tres compromisos, cuatro tratamientos).
+    for (const lista of ["pasos", "incluye", "compromisos", "tratamientos"]) {
+      expect(src, lista).toContain(`const ${lista} = [`);
+      expect(src.match(new RegExp(`\\{${lista}\\.map\\(`, "g")) ?? [], lista).toHaveLength(1);
+    }
+    const datosPasos = src.slice(src.indexOf("const pasos = ["), src.indexOf("];", src.indexOf("const pasos = [")));
+    expect([...datosPasos.matchAll(/title: "/g)], "cuatro pasos").toHaveLength(4);
+    const datosTratamientos = src.slice(
+      src.indexOf("const tratamientos = ["),
+      src.indexOf("];", src.indexOf("const tratamientos = [")),
+    );
+    expect([...datosTratamientos.matchAll(/title: "/g)], "cuatro tratamientos").toHaveLength(4);
+  });
+
+  it("no lleva ni una imagen ni un asset externo: solo iconos SVG inline (S6)", () => {
     const src = read(partial);
     const lower = src.toLowerCase();
-    for (const forbidden of [
+    for (const prohibido of [
       // bloques de imagen de la landing de estética
       "photo-slot",
       "wide-photo",
@@ -434,96 +490,129 @@ describe("dentalara implantes · landing /implantes (S1, S4, S6)", () => {
       // cualquier otra forma de pintar una imagen
       "<img",
       "<picture",
-      "<svg",
+      "<image",
       "srcset",
       'role="img"',
       "background-image",
       "url(",
+      // ni CDN de Tailwind: el repo compila Tailwind v3 local
+      "cdn.tailwindcss.com",
     ]) {
-      expect(lower, forbidden).not.toContain(forbidden);
+      expect(lower, prohibido).not.toContain(prohibido);
     }
-    // Ni un TODO pidiendo fotos de la clínica.
+    // Ni una ruta con extensión de imagen, ni la carpeta de assets de otra clínica.
+    expect(src).not.toMatch(/\.(png|jpe?g|webp|avif|gif|svg|ico)\b/i);
+    expect(src).not.toContain("/img/");
+    // Ni un TODO pidiendo fotos de la clínica, ni los rótulos grises de antes.
     expect(src).not.toMatch(/todo\(codex\)[^\n]*foto/i);
-    // Ni los rótulos de los placeholders que se mostraban en gris.
     for (const rotulo of ["Foto de la clínica", "Foto del equipo", "Foto del tratamiento", "Mapa de la clínica"]) {
       expect(lower, rotulo).not.toContain(rotulo.toLowerCase());
     }
-    // Sin botón flotante de WhatsApp (dentalara no tiene número publicado).
+    // Sin botón flotante.
     expect(lower).not.toContain("position:fixed");
-  });
 
-  it("no depende de ningún asset gráfico (S6)", () => {
-    const src = read(partial);
-    // Ni ruta de asset con extensión de imagen, ni carpeta de assets de la landing hermana.
-    expect(src).not.toMatch(/\.(png|jpe?g|webp|avif|gif|svg|ico)\b/i);
-    expect(src).not.toContain("/img/");
-    // La tipografía es la misma que la de la landing de estética hermana
-    // (DM Sans + Manrope), pedida explícitamente: una sola petición de fuente.
-    expect(src).toContain("fonts.googleapis.com/css2?family=DM+Sans");
-    expect(src).toContain("Manrope");
-    expect(src.match(/fontsHref=/g) ?? []).toHaveLength(1);
-  });
-
-  it("se reestructura en secciones que se sostienen sin fotos (S6)", () => {
-    const src = read(partial);
-    // Orden del documento: hero partido → pasos → checklist → compromiso →
-    // tratamientos → NAP/cierre → footer.
-    const ids = [
-      'id="inicio"',
-      'id="valoracion"',
-      'id="pasos"',
-      'id="incluye"',
-      'id="compromiso"',
-      'id="tratamientos"',
-      'id="contacto"',
-      'id="valoracion-final"',
-    ];
-    const posiciones = ids.map((id) => src.indexOf(id));
-    expect(posiciones.filter((p) => p === -1), `ids ausentes: ${ids.filter((_, i) => posiciones[i] === -1).join(", ")}`).toEqual([]);
-    expect(posiciones).toEqual([...posiciones].sort((a, b) => a - b));
-
-    // Hero partido: copy + formulario, con layout de dos columnas y apilado en móvil.
-    expect(src).toContain("hero-copy");
-    expect(src).toContain("hero-form");
-    expect(src).toMatch(/grid-template-columns:\s*minmax\(0,\s*[\d.]+fr\)\s+minmax\(0,\s*[\d.]+fr\)/);
-    expect(src).toMatch(/@media\s*\(max-width:\s*900px\)/);
-
-    // Pasos numerados 01..04 dentro de su sección: lista ordenada con cuatro
-    // pasos y contador CSS (el número no es una imagen ni un icono).
-    const pasos = src.slice(src.indexOf('id="pasos"'), src.indexOf('id="incluye"'));
-    expect(pasos).toContain('<ol class="paso-lista">');
-    expect(pasos).toMatch(/\{pasos\.map\(/);
-    const datosPasos = src.slice(src.indexOf("const pasos = ["), src.indexOf("];", src.indexOf("const pasos = [")));
-    expect([...datosPasos.matchAll(/title: "/g)]).toHaveLength(4);
-    expect(src).toContain("counter-reset: paso");
-    expect(src).toMatch(/counter\(paso,\s*decimal-leading-zero\)/);
-
-    // Checklist de "qué incluye la valoración".
-    const incluye = src.slice(src.indexOf('id="incluye"'), src.indexOf('id="compromiso"'));
-    expect(incluye).toContain('class="incluye-item"');
-    expect(incluye).toMatch(/\{incluye\.map\(/);
-    const datosIncluye = src.slice(src.indexOf("const incluye = ["), src.indexOf("];", src.indexOf("const incluye = [")));
-    const itemsIncluye = datosIncluye.split("\n").filter((linea) => linea.trim().startsWith('"'));
-    expect(itemsIncluye.length, "ítems del checklist").toBeGreaterThanOrEqual(4);
-
-    // Tratamientos como lista numerada (datos de la clínica + CTA al formulario de cierre).
-    const tratamientos = src.slice(src.indexOf('id="tratamientos"'), src.indexOf('id="contacto"'));
-    expect(tratamientos).toContain('<ol class="tratamiento-lista">');
-    expect(tratamientos).toMatch(/\{treatments\.map\(/);
-    expect(tratamientos).toMatch(/<a href="#valoracion-final">\{treatment\}<\/a>/);
-    const datosTratamientos = src.slice(src.indexOf("const treatments = ["), src.indexOf("];", src.indexOf("const treatments = [")));
-    for (const tratamiento of [
-      "Implantes dentales",
-      "Prótesis fija sobre implantes",
-      "Regeneración ósea",
-      "Coronas sobre implantes",
-    ]) {
-      expect(datosTratamientos, tratamiento).toContain(tratamiento);
+    // Los únicos recursos absolutos son la hoja de Google Fonts, el namespace
+    // SVG de los iconos inline y el CTA de WhatsApp de la clínica.
+    const urls = [...src.matchAll(/https?:\/\/[^\s"'`)]+/g)].map((m) => m[0]);
+    expect(urls.length, "la página pide fuentes").toBeGreaterThan(0);
+    for (const url of urls) {
+      expect(url, url).toMatch(
+        /^(https:\/\/fonts\.gstatic\.com\/|https:\/\/fonts\.googleapis\.com\/|http:\/\/www\.w3\.org\/2000\/svg$|https:\/\/wa\.me\/\$\{config\.whatsapp\}$)/,
+      );
     }
   });
 
-  it("no hereda la paleta de Sánchez Arranz (S6)", () => {
-    const lower = read(partial).toLowerCase();
+  it("pide las fuentes del diseño en UNA sola petición (Plus Jakarta Sans + Playfair Display)", () => {
+    const src = read(partial);
+    expect(src.match(/fontsHref=/g) ?? [], "una sola hoja de fuentes").toHaveLength(1);
+    expect(src.match(/fonts\.googleapis\.com/g) ?? [], "una sola petición a Google Fonts").toHaveLength(1);
+    expect(src).toContain("family=Plus+Jakarta+Sans");
+    expect(src).toContain("family=Playfair+Display");
+    // El diseño usa la serif itálica en el titular del hero.
+    expect(src).toMatch(/font-serif/);
+    expect(src).toContain('"Plus Jakarta Sans"');
+  });
+
+  it("declara los tokens del diseño en tailwind.config.mjs", () => {
+    const cfg = read("tailwind.config.mjs");
+    const tokens: Record<string, string> = {
+      terracotta: "#a8432b",
+      "terracotta-dark": "#8f3621",
+      "terracotta-light": "#fbf1ee",
+      charcoal: "#1e2224",
+      slate: "#4b5358",
+      lino: "#fdfcf9",
+      arena: "#f4f1eb",
+      "arena-dark": "#e9e4d9",
+      salvia: "#4e6b5d",
+      "salvia-light": "#edf3f0",
+    };
+    for (const [nombre, hex] of Object.entries(tokens)) {
+      expect(cfg.toLowerCase(), nombre).toMatch(new RegExp(`["']?${nombre}["']?:\\s*["']${hex}["']`));
+    }
+    // Las dos familias del diseño.
+    expect(cfg).toContain("Plus Jakarta Sans");
+    expect(cfg).toContain("Playfair Display");
+
+    // La página usa esos tokens de Tailwind (no hex sueltos por las secciones).
+    const src = read(partial);
+    for (const clase of [
+      "bg-brand-terracotta",
+      "hover:bg-brand-terracotta-dark",
+      "bg-brand-terracotta-light",
+      "text-brand-charcoal",
+      "text-brand-slate",
+      "bg-brand-lino",
+      "bg-brand-arena",
+      "border-brand-arena-dark",
+      "text-brand-salvia",
+      "bg-brand-salvia-light",
+      "font-serif",
+    ]) {
+      expect(src, clase).toContain(clase);
+    }
+  });
+
+  it("los teléfonos de relleno del diseño son CTAs de WhatsApp de la clínica, nunca `tel:`", () => {
+    const src = read(partial);
+    for (const prohibido of ["981 00 00 00", "600 00 00 00", 'href="tel:', "Tel:", "api.whatsapp.com"]) {
+      expect(src, prohibido).not.toContain(prohibido);
+    }
+    // El número vive en un solo sitio (getClinicConfig) y cada CTA lo interpola.
+    expect(src).toContain("wa.me/${config.whatsapp}");
+    expect(src.match(/wa\.me/g) ?? [], "una sola definición del CTA").toHaveLength(1);
+    expect(src.match(/href=\{whatsappHref\}/g) ?? [], "CTA en barra y en contacto").toHaveLength(2);
+    expect(getClinicConfig("dentalara").whatsapp).toBe("34613722037");
+  });
+
+  it("usa el NAP real de la clínica donde el diseño lo espera", () => {
+    const src = read(partial);
+    expect(src).toContain("Calle Posse 32 Bajo");
+    expect(src).toContain("15009 A Coruña");
+    expect(src).toMatch(/href="mailto:info@dentalara\.com"/);
+    // Fuera el registro sanitario de relleno del diseño y sus enlaces muertos.
+    expect(src).not.toContain("C-15-XXXXXX");
+    expect(src).not.toContain('href="#"');
+  });
+
+  it("conserva layout, píxel, prerender y consentimiento RGPD (PRESERVE)", () => {
+    const src = read(partial);
+    expect(src).toContain("export const prerender = false;");
+    expect(src).toMatch(/<LandingLayout/);
+    expect(src).toMatch(/pixelId=\{config\.pixelId\}/);
+    expect(src).toMatch(/clinic=\{clinic\}/);
+    expect(src).toContain('const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";');
+    expect(src).toMatch(/bleed/);
+    // El consentimiento es el checkbox del motor, con texto RGPD propio.
+    expect(src).toMatch(/consentMode: "checkbox"/);
+    expect(src).toMatch(/consentText:/);
+    expect(src).toMatch(/RGPD/);
+    expect(src).toMatch(/<FormLeadSanchez \{\.\.\.formProps\} instanceId="implantes-hero"/);
+  });
+
+  it("no hereda la paleta ni las marcas de otras clínicas (S6)", () => {
+    const src = read(partial);
+    const lower = src.toLowerCase();
     for (const token of [
       "#0d5c55",
       "#073e3a",
@@ -537,41 +626,17 @@ describe("dentalara implantes · landing /implantes (S1, S4, S6)", () => {
     ]) {
       expect(lower, token).not.toContain(token);
     }
-  });
-
-  it("usa la tipografía de la landing hermana y una paleta neutra propia (S6)", () => {
-    const src = read(partial);
-    const familias = new Set([...src.matchAll(/font-family:\s*([^;}\n]+)/g)].map((m) => m[1].trim()));
-    // Dos declaraciones, las mismas que la landing de estética hermana:
-    // DM Sans para el texto y Manrope para los títulos. Una sola petición.
-    expect([...familias], "dos familias: texto y títulos").toHaveLength(2);
-    const [texto, titulos] = [...familias];
-    expect(texto.toLowerCase()).toContain("dm sans");
-    expect(titulos.toLowerCase()).toContain("manrope");
-    // Paleta propia declarada como tokens: oscuro sobrio + un acento.
-    expect(src).toMatch(/--ink:\s*#[0-9a-f]{6}/i);
-    expect(src).toMatch(/--accent:\s*#[0-9a-f]{6}/i);
-  });
-
-  it("no reutiliza datos ni marcas de Sánchez Arranz, y no inventa teléfono ni WhatsApp", () => {
-    const src = read("src/clinics/dentalara/implantes.astro");
-    for (const forbidden of [
-      "Sánchez Arranz",
-      "Sanchez Arranz",
-      "947 270 088",
-      "Calle del Progreso",
-      "34683265008",
-      "/img/sanchez-arranz/",
-      "wa.me",
-      "api.whatsapp.com",
-      'href="tel:',
-      "Burgos",
-    ]) {
-      expect(src, forbidden).not.toContain(forbidden);
+    // El copy visible (markup + estilos, sin el fallback de CLINIC del
+    // frontmatter) no arrastra marcas ni ciudades de otras clínicas. Ojo:
+    // `FormLeadSanchez` / `.sanchez-form` son el motor compartido, no una marca.
+    const cuerpo = src.split(/^---$/m).slice(2).join("---");
+    for (const marca of ["sánchez", "arranz", "burgos", "ciudad real", "clínica dental goi", "sanchezarranz"]) {
+      expect(cuerpo.toLowerCase(), marca).not.toContain(marca);
     }
-    // NAP real de la clínica + contacto por email.
-    expect(src).toContain("Calle Posse 32 Bajo");
-    expect(src).toContain("info@dentalara.com");
+    // Y ningún dato de contacto ajeno.
+    for (const dato of ["947 270 088", "34683265008", "34687559836", "Calle del Progreso", "/img/sanchez-arranz/"]) {
+      expect(src, dato).not.toContain(dato);
+    }
   });
 });
 
