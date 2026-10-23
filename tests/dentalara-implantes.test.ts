@@ -379,8 +379,9 @@ describe("dentalara implantes · allowlist y copy (S1, S4)", () => {
   it("expone el copy de implantes de dentalara en A Coruña, sin marcas de Sánchez Arranz", () => {
     const copy = getClinicConfig("dentalara").copy.implantes;
     expect(copy).toBeDefined();
-    expect(copy!.heroEyebrow).toMatch(/Dentalara/);
-    expect(copy!.heroEyebrow).toMatch(/A Coruña/);
+    // El eyebrow es solo la etiqueta "sin coste"; la identidad de la clínica
+    // vive en el NAP y el pie (testeados aparte), no en el copy.
+    expect(copy!.heroEyebrow).toBe("Valoración sin coste");
     expect(copy!.heroTitle.length).toBeGreaterThan(10);
     expect(copy!.heroSubtitle.length).toBeGreaterThan(10);
     expect(copy!.offerBody.length).toBeGreaterThan(10);
