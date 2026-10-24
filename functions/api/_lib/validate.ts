@@ -86,7 +86,6 @@ export function validateLead(input: LeadInput): ValidateResult {
   // 6-/7+, ver abajo). Otros slugs/clínicas sin cambios.
   const slugEarly = typeof input.slug === "string" ? input.slug.trim() : "";
   const isVueltaCole = input.clinic === "sanchez-arranz" && slugEarly === "vuelta-cole";
-  const isEstetica = input.clinic === "sanchez-arranz" && slugEarly === "estetica";
   const nombre = (input.nombre ?? "").trim();
   if (nombre.length === 0) {
     if (!isVueltaCole) return { ok: false, error: "invalid_nombre" };
@@ -97,9 +96,10 @@ export function validateLead(input: LeadInput): ValidateResult {
   if (!tel) return { ok: false, error: "invalid_telefono" };
   if (input.consent !== true) return { ok: false, error: "invalid_consent" };
   const email = (input.email ?? "").trim();
-  if (!email) {
-    if (!isVueltaCole && !isEstetica) return { ok: false, error: "invalid_email" };
-  } else if (!isEmail(email)) {
+  // Email opcional en todos los formularios de pacientes (RGPD): si viene,
+  // debe tener formato válido. El reclutamiento sigue exigiéndolo (ver
+  // validateDentalara) y sus formularios no se tocan.
+  if (email && !isEmail(email)) {
     return { ok: false, error: "invalid_email" };
   }
   const HORARIOS = ["manana", "mediodia", "tarde"] as const;
@@ -211,9 +211,14 @@ function validateDentalara(
     clinic: input.clinic,
     utms: sanitizeUtms((input.utms ?? {}) as Record<string, unknown>),
   };
-  row.email = base.email;
   const slug = typeof input.slug === "string" ? input.slug.trim() : "";
   if (slug.length > 120) return { ok: false, error: "invalid_slug" };
+  // Reclutamiento: el email sigue siendo obligatorio (flujo de empleo
+  // intacto). Solo la landing de implantes lo tiene opcional.
+  if (!isDentalaraImplantesSlug(slug) && !base.email) {
+    return { ok: false, error: "invalid_email" };
+  }
+  if (base.email) row.email = base.email;
   if (slug) row.slug = slug;
   const step = typeof input.step === "number" && Number.isFinite(input.step) ? input.step : 1;
   row.step = step;

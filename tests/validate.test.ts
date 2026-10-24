@@ -75,14 +75,14 @@ describe("validateLead", () => {
     expect(validateLead({ ...base, email: "a@b.es" }).ok).toBe(true);
   });
 
-  it("requires email (missing or empty is invalid_email)", () => {
+  it("email opcional: ausente o vacio es ok y no persiste email; con formato malo es invalid_email", () => {
     const { email: _e, ...noEmail } = base;
     const missing = validateLead({ ...noEmail });
-    expect(missing.ok).toBe(false);
-    if (!missing.ok) expect(missing.error).toBe("invalid_email");
+    expect(missing.ok).toBe(true);
+    if (missing.ok) expect(missing.row.email).toBeUndefined();
     const empty = validateLead({ ...base, email: "" });
-    expect(empty.ok).toBe(false);
-    if (!empty.ok) expect(empty.error).toBe("invalid_email");
+    expect(empty.ok).toBe(true);
+    if (empty.ok) expect(empty.row.email).toBeUndefined();
     const bad = validateLead({ ...base, email: "not-an-email" });
     expect(bad.ok).toBe(false);
     if (!bad.ok) expect(bad.error).toBe("invalid_email");
@@ -128,14 +128,17 @@ describe("validateLead sanchez-arranz (jornada infantil)", () => {
     if (r.ok) expect(r.row.hijo).toBe("Hugo, 6 años");
   });
 
-  it("rejects a sanchez lead without email (invalid_email)", () => {
+  it("email opcional en sanchez: ausente o vacio es ok; con formato malo es invalid_email", () => {
     const { email: _e, ...noEmail } = sanchez;
     const missing = validateLead({ ...noEmail });
-    expect(missing.ok).toBe(false);
-    if (!missing.ok) expect(missing.error).toBe("invalid_email");
+    expect(missing.ok).toBe(true);
+    if (missing.ok) expect(missing.row.email).toBeUndefined();
     const empty = validateLead({ ...sanchez, email: "" });
-    expect(empty.ok).toBe(false);
-    if (!empty.ok) expect(empty.error).toBe("invalid_email");
+    expect(empty.ok).toBe(true);
+    if (empty.ok) expect(empty.row.email).toBeUndefined();
+    const bad = validateLead({ ...sanchez, email: "not-an-email" });
+    expect(bad.ok).toBe(false);
+    if (!bad.ok) expect(bad.error).toBe("invalid_email");
   });
 
   it("rejects hijo longer than 120 chars (invalid_hijo)", () => {

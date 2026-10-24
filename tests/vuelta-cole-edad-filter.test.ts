@@ -338,7 +338,7 @@ describe("vuelta-cole relaxed: solo teléfono + edad obligatorios", () => {
     if (!r.ok) expect(r.error).toBe("invalid_edad");
   });
 
-  it("no regresión: sin nombre/email en otro slug sigue fallando", () => {
+  it("no regresión: sin nombre en otro slug sigue fallando; email vacío ahora es ok", () => {
     const sinNombre = validateLead({
       clinic: "sanchez-arranz",
       nombre: "",
@@ -358,8 +358,8 @@ describe("vuelta-cole relaxed: solo teléfono + edad obligatorios", () => {
       consent: true,
       utms: {},
     });
-    expect(sinEmail.ok).toBe(false);
-    if (!sinEmail.ok) expect(sinEmail.error).toBe("invalid_email");
+    expect(sinEmail.ok).toBe(true);
+    if (sinEmail.ok) expect(sinEmail.row.email).toBeUndefined();
   });
 
   it("form: relaxedRequired default false, vuelta-cole f68/f12/f13 lo activan, teléfono y form con autocomplete off", () => {

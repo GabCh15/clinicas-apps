@@ -213,11 +213,10 @@ describe("PR2 layout fiel WP: barra oferta + form dashed primero + H1 despues", 
 });
 
 describe("PR2 form por familia: campos agosto + redirect TKP", () => {
-  it("FormLeadSanchez soporta horario/motivo/documento + slug (RGPD sin texto libre) sin romper jornada", () => {
+  it("FormLeadSanchez sin texto libre ni dropdowns medicos: solo contacto neutro + horario/documento", () => {
     const form = read("src/components/FormLeadSanchez.astro");
     for (const needle of [
       'name="horario"',
-      'name="motivo"',
       'name="documento"',
       "data-slug",
       'fields',
@@ -232,9 +231,11 @@ describe("PR2 form por familia: campos agosto + redirect TKP", () => {
     expect(form).toMatch(/name="email"/);
     expect(form).toMatch(/name="consent"/);
     expect(form).toMatch(/buildLeadPayload/);
-    // motivo viaja al backend (payload incluye motivo), sin textareas libres
-    expect(form).toMatch(/motivo/);
+    // Sin textareas libres ni selects de motivo: solo campos neutros.
     expect(form).not.toMatch(/<textarea/);
+    expect(form).not.toContain('name="motivo"');
+    expect(form).not.toContain('name="consulta"');
+    expect(form).not.toContain('name="situacion"');
   });
 
   it("mapa campo-por-slug RGPD: hijo solo infantil, motivo+documento solo implantes (sin texto libre)", () => {
