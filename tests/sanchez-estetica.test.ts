@@ -60,6 +60,7 @@ async function makeSaJson(): Promise<string> {
 interface Append {
   tab: string;
   values: string[][];
+  range: string;
 }
 
 /**
@@ -88,9 +89,10 @@ function mockSheets() {
     if ((init?.method ?? "GET") === "PUT") return Response.json({});
     if (url.includes(":append")) {
       const decoded = decodeURIComponent(url.split("/values/")[1] ?? "");
-      const tab = decoded.split(":append")[0].replace(/^'|'$/g, "");
+      const range = decoded.split(":append")[0];
+      const tab = range.split("!")[0].replace(/^'|'$/g, "");
       const parsed = JSON.parse(String(init?.body)) as { values: string[][] };
-      appends.push({ tab, values: parsed.values });
+      appends.push({ tab, values: parsed.values, range });
       return Response.json({ updates: { updatedRange: "X!A2:L2" } });
     }
     return Response.json({});
@@ -233,6 +235,10 @@ describe("Sánchez Arranz /estetica", () => {
     expect(raw).toBeDefined();
     expect(appends.some((a) => a.tab === SANCHEZ_TAB_VUELTA_COLE)).toBe(false);
     // Misma fecha ISO en familia y bruta; valores en el orden del header.
+    // Estética appendea acotada a A:F (el formato del cliente no la desplaza).
+    expect(estetica!.range).toBe(`'${SANCHEZ_TAB_ESTETICA}'!A:F`);
+    expect(estetica!.values[0]).toHaveLength(6);
+    expect(raw!.range).toBe(`'${SANCHEZ_RAW_TAB}'`);
     const fecha = raw!.values[0][0];
     expect(estetica!.values[0]).toEqual(leadRowToEsteticaValues(esteticaRow, fecha));
     expect(raw!.values[0]).toEqual(leadRowToRawValues(esteticaRow, fecha));

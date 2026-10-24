@@ -174,6 +174,14 @@ export interface AppendArgs {
    *   los nombres se comparan normalizados (ver `columnNameKey`).
    */
   missingColumnPolicy?: "extend-header" | "declared-position";
+  /**
+   * Acota el append a `'TAB'!A:<ancho declarado>` (solo declared-position).
+   * Sin esto, values.append con el tab entero detecta la tabla sobre TODA la
+   * hoja y el formato del cliente (checkboxes, validaciones) empuja los
+   * leads al fondo. Con el rango acotado, la fila cae siempre justo debajo
+   * del último lead, sin tocar el formato.
+   */
+  scopeAppendToDeclaredWidth?: boolean;
 }
 
 /**
@@ -300,12 +308,17 @@ export async function ensureHeaderAndAppend(args: AppendArgs): Promise<string | 
     }
   }
 
+  const appendRange = args.scopeAppendToDeclaredWidth
+    ? `${a1Tab(tab)}!A:${toColLetters(header.length)}`
+    : a1Tab(tab);
+  const appendRow =
+    args.scopeAppendToDeclaredWidth && keepDeclaredPosition ? outRow.slice(0, header.length) : outRow;
   const appendRes = await fetchFn(
-    `${base}/${encodeURIComponent(a1Tab(tab))}:append?valueInputOption=USER_ENTERED`,
+    `${base}/${encodeURIComponent(appendRange)}:append?valueInputOption=USER_ENTERED`,
     {
       method: "POST",
       headers: { ...auth, "Content-Type": "application/json" },
-      body: JSON.stringify({ values: [outRow] }),
+      body: JSON.stringify({ values: [appendRow] }),
     },
   );
   if (!appendRes.ok) throw new Error(`sheets_append_failed:${await googleErrorSuffix(appendRes)}`);

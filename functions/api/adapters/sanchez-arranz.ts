@@ -360,6 +360,9 @@ export const sanchezArranzAdapter: LeadAdapter = {
       // ni provocar un PUT en la hoja del cliente. El resto de familias
       // conserva el default (append al final + extensión del header).
       missingColumnPolicy: useEstetica ? "declared-position" : "extend-header",
+      // El formato del cliente (checkboxes/validaciones en muchas filas)
+      // empuja el append de tab entero al fondo: acotar a A:F (ver sheets.ts).
+      scopeAppendToDeclaredWidth: useEstetica,
     });
     // Fila bruta en LEADS (header ya existe en el Sheet: ensureHeaderAndAppend
     // solo lo escribe si el tab está vacío, nunca lo fuerza). El override

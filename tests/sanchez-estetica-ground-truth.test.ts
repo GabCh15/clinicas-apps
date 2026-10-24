@@ -152,13 +152,18 @@ function mockSheets(liveByTab: Record<string, string[]>) {
   return { calls };
 }
 
-function appendValues(calls: Call[], tab: string): string[] {
-  const append = calls.find(
-    (c) => c.method === "POST" && c.url.includes(`${encodeURIComponent(`'${tab}'`)}:append`),
+function appendCall(calls: Call[], tab: string): Call {
+  const found = calls.find(
+    (c) => c.method === "POST" && decodeURIComponent(c.url).includes(`'${tab}'`) && c.url.includes(":append"),
   );
-  expect(append).toBeDefined();
-  expect(append!.values).toHaveLength(1);
-  return append!.values![0];
+  expect(found).toBeDefined();
+  return found!;
+}
+
+function appendValues(calls: Call[], tab: string): string[] {
+  const append = appendCall(calls, tab);
+  expect(append.values).toHaveLength(1);
+  return append.values![0];
 }
 
 function headerPuts(calls: Call[]): Call[] {
@@ -211,7 +216,12 @@ describe("sanchez estetica ground truth (live LEADS_ESTETICA row 1)", () => {
     });
 
     const estetica = appendValues(calls, SANCHEZ_TAB_ESTETICA);
-    expect(estetica).toHaveLength(LIVE_ESTETICA_ROW_1.length);
+    // Append acotado a A:F (scopeAppendToDeclaredWidth): el formato del
+    // cliente más allá de F no desplaza el append y no se toca.
+    expect(decodeURIComponent(appendCall(calls, SANCHEZ_TAB_ESTETICA).url)).toContain(
+      `'${SANCHEZ_TAB_ESTETICA}'!A:F:append`,
+    );
+    expect(estetica).toHaveLength(APP_PREFIX_LENGTH);
     const fecha = estetica[0];
     expect(fecha).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
     expect(estetica.slice(1, APP_PREFIX_LENGTH)).toEqual([
@@ -221,10 +231,7 @@ describe("sanchez estetica ground truth (live LEADS_ESTETICA row 1)", () => {
       "Quiero una valoración",
       "estetica",
     ]);
-    // G..X (bloque de la clínica) intacto.
-    expect(estetica.slice(APP_PREFIX_LENGTH)).toEqual(
-      Array(LIVE_ESTETICA_ROW_1.length - APP_PREFIX_LENGTH).fill(""),
-    );
+    // G..X (bloque de la clínica) intacto: fuera del rango del append.
     // La fila 1 del cliente nunca se reescribe.
     expect(headerPuts(calls)).toHaveLength(0);
   });
@@ -241,6 +248,9 @@ describe("sanchez estetica ground truth (live LEADS_ESTETICA row 1)", () => {
     });
 
     const estetica = appendValues(calls, SANCHEZ_TAB_ESTETICA);
+    expect(decodeURIComponent(appendCall(calls, SANCHEZ_TAB_ESTETICA).url)).toContain(
+      `'${SANCHEZ_TAB_ESTETICA}'!A:F:append`,
+    );
     const fecha = estetica[0];
     expect(fecha).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
     expect(estetica.slice(1, APP_PREFIX_LENGTH)).toEqual([
