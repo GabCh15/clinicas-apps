@@ -14,6 +14,8 @@ export interface LeadInput {
   slug?: string;
   consulta?: string;
   situacion?: string;
+  /** Selector cerrado de catálogo comercial (RGPD: sustituye al texto libre). */
+  motivo?: string;
   documento?: string;
   /** Tramo de edad infantil (solo lo envía la variante con fields.edad). */
   edad?: string;
@@ -167,6 +169,15 @@ export function validateLead(input: LeadInput): ValidateResult {
 
 const DENTALARA_MAX_SELECT = 200;
 
+/** Catálogo comercial cerrado del selector `motivo` (RGPD: sin texto libre). */
+export const DENTALARA_MOTIVOS = [
+  "Valoración de implantes",
+  "Valoración general",
+  "Ortodoncia / Alineación",
+  "Estética dental",
+  "Otro",
+] as const;
+
 function dentalaraSelect(input: LeadInput, key: keyof LeadInput, code: string): string | { ok: false; error: string } {
   const v = typeof input[key] === "string" ? (input[key] as string).trim() : "";
   if (!v || v.length > DENTALARA_MAX_SELECT) return { ok: false, error: code };
@@ -198,15 +209,23 @@ function validateDentalara(
   if (typeof input.fbc === "string" && input.fbc) row.fbc = input.fbc;
   if (typeof input.fbp === "string" && input.fbp) row.fbp = input.fbp;
   if (step === 1) {
-    // Landing de implantes (UN paso): el motivo de consulta es el único texto
-    // libre del formulario y va a la columna "HORARIO PARA LLAMAR / MOTIVO DE
-    // CONSULTA" de la cola `LEADS_IMPLANTES`. Mismo límite y código de error
-    // que el `consulta` del resto de landings. El reclutamiento no cambia: su
-    // paso 1 no recoge texto libre.
+    // Landing de implantes (UN paso): la columna "HORARIO PARA LLAMAR /
+    // MOTIVO DE CONSULTA" de `LEADS_IMPLANTES` se alimenta SOLO del selector
+    // cerrado `motivo` (catálogo comercial RGPD) o, en compatibilidad con
+    // envíos previos, del `consulta` legacy. Nunca texto libre nuevo: un
+    // motivo fuera del catálogo se rechaza con el mismo código histórico.
     if (isDentalaraImplantesSlug(slug)) {
-      const consulta = typeof input.consulta === "string" ? input.consulta.trim() : "";
-      if (consulta.length > 120) return { ok: false, error: "invalid_consulta" };
-      if (consulta) row.consulta = consulta;
+      const motivo = typeof input.motivo === "string" ? input.motivo.trim() : "";
+      if (motivo) {
+        if (!(DENTALARA_MOTIVOS as readonly string[]).includes(motivo)) {
+          return { ok: false, error: "invalid_consulta" };
+        }
+        row.consulta = motivo;
+      } else {
+        const consulta = typeof input.consulta === "string" ? input.consulta.trim() : "";
+        if (consulta.length > 120) return { ok: false, error: "invalid_consulta" };
+        if (consulta) row.consulta = consulta;
+      }
     }
     return { ok: true, spam: base.spam, row };
   }

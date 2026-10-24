@@ -243,6 +243,29 @@ describe("dentalara implantes · flujo de un solo paso (S2)", () => {
     expect(getDentalaraMock(DENTALARA_TAB_IMPLANTES)).toHaveLength(0);
     expect(getDentalaraMock("LEADS")).toHaveLength(0);
   });
+
+  it("el motivo del catálogo cerrado se acepta y cae en la columna B", async () => {
+    const r = await handleLeadRequest(
+      implantesBody({ consulta: undefined, motivo: "Otro" }),
+      { SHEETS_MOCK: "1" },
+      dentalaraAdapter,
+    );
+    expect(r.status).toBe(200);
+    const implantes = getDentalaraMock(DENTALARA_TAB_IMPLANTES);
+    expect(implantes).toHaveLength(1);
+    expect(implantes[0]).toMatchObject({ consulta: "Otro", slug: "implantes" });
+  });
+
+  it("un motivo fuera del catálogo se rechaza sin persistir nada", async () => {
+    const r = await handleLeadRequest(
+      implantesBody({ consulta: undefined, motivo: "Me duele mucho al masticar" }),
+      { SHEETS_MOCK: "1" },
+      dentalaraAdapter,
+    );
+    expect(r).toEqual({ status: 400, json: { ok: false, error: "invalid_consulta" } });
+    expect(getDentalaraMock(DENTALARA_TAB_IMPLANTES)).toHaveLength(0);
+    expect(getDentalaraMock("LEADS")).toHaveLength(0);
+  });
 });
 
 describe("dentalara implantes · escritura alineada por nombre contra la fila 1 viva", () => {
@@ -270,8 +293,8 @@ describe("dentalara implantes · escritura alineada por nombre contra la fila 1 
     // Nunca se reescribe el header de una pestaña que la clínica trabaja a mano.
     expect(decoded.some((c) => c.method === "PUT")).toBe(false);
 
-    const append = decoded.find((c) => c.method === "POST" && c.decoded.includes(`'${DENTALARA_TAB_IMPLANTES}':append`));
-    expect(append, "append a LEADS_IMPLANTES").toBeDefined();
+    const append = decoded.find((c) => c.method === "POST" && c.decoded.includes(`'${DENTALARA_TAB_IMPLANTES}'!A:E:append`));
+    expect(append, "append a LEADS_IMPLANTES acotado a A:E").toBeDefined();
     const row = (JSON.parse(String(append!.body)) as { values: string[][] }).values[0];
     expect(row).toHaveLength(5);
     expect(row[0]).toMatch(/^\d{4}-\d{2}-\d{2}T/);
@@ -305,7 +328,8 @@ describe("dentalara implantes · escritura alineada por nombre contra la fila 1 
     await handleLeadRequest(implantesBody(), { GOOGLE_SA_JSON: saJson }, dentalaraAdapter);
     const decoded = calls.map((c) => ({ ...c, decoded: decodeURIComponent(c.url) }));
     expect(decoded.some((c) => c.method === "PUT")).toBe(false);
-    const append = decoded.find((c) => c.method === "POST" && c.decoded.includes(`'${DENTALARA_TAB_IMPLANTES}':append`));
+    const append = decoded.find((c) => c.method === "POST" && c.decoded.includes(`'${DENTALARA_TAB_IMPLANTES}'!A:E:append`));
+    expect(append, "append a LEADS_IMPLANTES acotado a A:E").toBeDefined();
     const row = (JSON.parse(String(append!.body)) as { values: string[][] }).values[0];
     expect(row[1]).toBe("Me faltan tres piezas abajo y la prótesis se me mueve");
     expect(row).toHaveLength(5);

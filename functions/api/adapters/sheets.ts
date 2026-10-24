@@ -355,11 +355,22 @@ export async function appendValuesRow(args: {
   sheetId: string;
   tab: string;
   row: string[];
+  /**
+   * Rango A1 explícito del append (p. ej. `'TAB'!A:E`). Por defecto el tab
+   * entero. IMPORTANTE: con el tab entero, Sheets puede arrancar la
+   * escritura fuera de la columna A cuando la hoja tiene regiones de datos
+   * discontiguas (medido en LEADS_IMPLANTES: fila de 5 valores cayendo en
+   * Z:AD). Para filas angostas en hojas anchas, pasar siempre el rango de
+   * columnas destino: la detección de tabla y el inicio de escritura quedan
+   * acotados a ese rango.
+   */
+  range?: string;
 }): Promise<void> {
   const { fetchFn, accessToken, sheetId, tab, row } = args;
   const base = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values`;
+  const range = args.range ?? a1Tab(tab);
   const res = await fetchFn(
-    `${base}/${encodeURIComponent(a1Tab(tab))}:append?valueInputOption=USER_ENTERED`,
+    `${base}/${encodeURIComponent(range)}:append?valueInputOption=USER_ENTERED`,
     {
       method: "POST",
       headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },

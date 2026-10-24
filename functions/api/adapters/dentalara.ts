@@ -475,17 +475,19 @@ async function persistDentalaraImplantesLead(
   const fetchFn = resolveSheetsFetch();
   const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);
   const accessToken = await requestAccessTokenCached(fetchFn, jwt, sa.clientEmail);
-  // Positional append to A-E: the header's first 5 are the identity and are
-  // already frozen; name-based mapping proved brittle when the sheet has
-  // trailing empty columns beyond the 5, so we write positionally.
+  // Append acotado a A:E: con el tab entero como rango, Sheets arranca la
+  // escritura fuera de la columna A cuando la hoja tiene regiones de datos
+  // discontiguas (medido en vivo: fila de 5 valores cayendo en Z:AD). Con el
+  // rango de columnas explícito, la tabla y el inicio de escritura quedan
+  // dentro de A:E y la fila cae siempre en A-E.
   const implRow = leadRowToDentalaraImplantesValues(row, fechaISO);
-  console.log(JSON.stringify({ implRowLen: implRow.length, implRow }));
   await appendValuesRow({
     fetchFn,
     accessToken,
     sheetId,
     tab: DENTALARA_TAB_IMPLANTES,
     row: implRow,
+    range: `${a1Tab(DENTALARA_TAB_IMPLANTES)}!A:E`,
   });
   await appendDentalaraRaw(
     { fetchFn, accessToken, sheetId },
