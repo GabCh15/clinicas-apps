@@ -1,0 +1,167 @@
+---
+const WHATSAPP_URL =
+  "https://wa.me/34672562638?text=Vengo%20por%20la%20jornada%20preventiva%2C%20os%20he%20visto%20en%20Instagram";
+---
+
+<section class="lp-touron-thanks">
+  <div class="lp-touron-thanks__box">
+    <p class="lp-touron-thanks__eyebrow">Jornada dental gratuita preventiva</p>
+
+    <h1>TU PLAZA HA SIDO RESERVADA</h1>
+
+    <p class="lp-touron-thanks__text">
+      Te llamaremos lo antes posible para confirmar tu cita.
+    </p>
+
+    <p class="lp-touron-thanks__warning">
+      Recuerda que haremos tres intentos de llamada, pero no podemos insistir más porque hay más
+      gente esperando.
+    </p>
+
+    <p class="lp-touron-thanks__text">
+      Si quieres asegurar tu cita, escríbenos ahora por WhatsApp.
+    </p>
+
+    <a
+      class="lp-touron-thanks__button"
+      href={WHATSAPP_URL}
+      target="_blank"
+      rel="noopener noreferrer"
+    >
+      Asegurar mi cita por WhatsApp
+    </a>
+
+    <p class="lp-touron-thanks__small">
+      Clínica Dental Doctor Tourón · Vilagarcía de Arousa
+    </p>
+  </div>
+</section>
+
+<style>
+  @import url("https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;700;800&display=swap");
+
+  :global(html),
+  :global(body) {
+    margin: 0;
+    padding: 0;
+    background: #111111;
+  }
+
+  .lp-touron-thanks,
+  .lp-touron-thanks * {
+    box-sizing: border-box;
+  }
+
+  .lp-touron-thanks {
+    --lp-cta: #f3c93b;
+    min-height: 100vh;
+    min-height: 100svh;
+    background: #111111;
+    color: #ffffff;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 40px 20px;
+    font-family: "DM Sans", Arial, sans-serif;
+  }
+
+  .lp-touron-thanks__box {
+    width: min(760px, 100%);
+    padding: clamp(34px, 6vw, 64px);
+    border-radius: 30px;
+    background: #ffffff;
+    color: #111111;
+    text-align: center;
+    box-shadow: 0 20px 50px rgba(0, 0, 0, 0.28);
+  }
+
+  .lp-touron-thanks__eyebrow {
+    margin: 0 0 16px;
+    color: #777777;
+    font-size: 0.78rem;
+    font-weight: 800;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
+
+  .lp-touron-thanks h1 {
+    margin: 0 0 22px;
+    color: #333333;
+    font-size: clamp(2.4rem, 6vw, 4.8rem);
+    font-weight: 800;
+    line-height: 1;
+    letter-spacing: -0.05em;
+  }
+
+  .lp-touron-thanks__text {
+    max-width: 600px;
+    margin: 0 auto 18px;
+    color: #555555;
+    font-size: clamp(1.05rem, 2.4vw, 1.28rem);
+    line-height: 1.65;
+  }
+
+  .lp-touron-thanks__warning {
+    max-width: 620px;
+    margin: 22px auto 30px;
+    padding: 18px 20px;
+    border-radius: 18px;
+    background: #f7f7f7;
+    color: #333333;
+    font-size: 1rem;
+    line-height: 1.55;
+  }
+
+  .lp-touron-thanks__button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: min(100%, 460px);
+    min-height: 58px;
+    padding: 16px 22px;
+    border-radius: 999px;
+    background: var(--lp-cta);
+    color: #111111;
+    font-size: 0.95rem;
+    font-weight: 800;
+    letter-spacing: 0.05em;
+    text-decoration: none;
+    text-transform: uppercase;
+    box-shadow: 0 12px 24px rgba(243, 201, 59, 0.28);
+    transition: opacity 160ms ease;
+  }
+
+  .lp-touron-thanks__button:hover {
+    opacity: 0.94;
+  }
+
+  .lp-touron-thanks__button:focus-visible {
+    outline: 3px solid #111111;
+    outline-offset: 4px;
+  }
+
+  .lp-touron-thanks__small {
+    margin: 22px 0 0;
+    color: #777777;
+    font-size: 0.9rem;
+    line-height: 1.5;
+  }
+
+  @media (max-width: 720px) {
+    .lp-touron-thanks {
+      align-items: flex-start;
+      padding: 24px 14px;
+    }
+
+    .lp-touron-thanks__box {
+      margin-top: 24px;
+      padding: 34px 22px;
+      border-radius: 20px;
+    }
+
+    .lp-touron-thanks h1 {
+      font-size: 2.35rem;
+      line-height: 1.08;
+    }
+  }
+</style>
