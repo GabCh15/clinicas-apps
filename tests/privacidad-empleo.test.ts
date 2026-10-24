@@ -23,10 +23,12 @@ describe("privacidad empleo: la política laboral vive en /privacidad-empleo", (
     }
   });
 
-  it("el formulario de reclutamiento sigue intacto (sin enlaces de pacientes)", () => {
+  it("el checkbox de reclutamiento enlaza su política laboral", () => {
     const src = read("src/components/FormLeadDentalara.astro");
-    expect(src).not.toContain('href="/privacidad"');
-    expect(src).not.toContain("privacidad-empleo");
+    expect(src).toContain('href="/privacidad-empleo"');
+    expect(src).toContain('target="_blank"');
+    // ...pero nunca la de pacientes.
+    expect(src).not.toMatch(/href="\/privacidad"/);
   });
 });
 
