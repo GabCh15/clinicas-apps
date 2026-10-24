@@ -478,12 +478,14 @@ async function persistDentalaraImplantesLead(
   // Positional append to A-E: the header's first 5 are the identity and are
   // already frozen; name-based mapping proved brittle when the sheet has
   // trailing empty columns beyond the 5, so we write positionally.
+  const implRow = leadRowToDentalaraImplantesValues(row, fechaISO);
+  console.log(JSON.stringify({ implRowLen: implRow.length, implRow }));
   await appendValuesRow({
     fetchFn,
     accessToken,
     sheetId,
     tab: DENTALARA_TAB_IMPLANTES,
-    row: leadRowToDentalaraImplantesValues(row, fechaISO),
+    row: implRow,
   });
   await appendDentalaraRaw(
     { fetchFn, accessToken, sheetId },
