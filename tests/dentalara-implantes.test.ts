@@ -379,11 +379,10 @@ describe("dentalara implantes · allowlist y copy (S1, S4)", () => {
   it("expone el copy de implantes de dentalara en A Coruña, sin marcas de Sánchez Arranz", () => {
     const copy = getClinicConfig("dentalara").copy.implantes;
     expect(copy).toBeDefined();
-    // El eyebrow es solo la etiqueta "sin coste"; la identidad de la clínica
-    // vive en el NAP y el pie (testeados aparte), no en el copy.
-    expect(copy!.heroEyebrow).toBe("Valoración sin coste");
+    // Sin etiqueta ni entradilla: el hero es solo el titular y el formulario.
+    expect(copy!.heroEyebrow).toBeUndefined();
+    expect(copy!.heroSubtitle).toBeUndefined();
     expect(copy!.heroTitle.length).toBeGreaterThan(10);
-    expect(copy!.heroSubtitle.length).toBeGreaterThan(10);
     expect(copy!.offerBody.length).toBeGreaterThan(10);
     const flat = JSON.stringify(copy).toLowerCase();
     expect(flat).not.toMatch(/sánchez|sanchez|burgos|947 270 088|34683265008|progreso/);
@@ -597,7 +596,9 @@ describe("dentalara implantes · landing /implantes (S1, S4, S6)", () => {
     expect(src.match(/wa\.me/g) ?? [], "una sola definición del CTA").toHaveLength(1);
     expect(src.match(/href=\{whatsappHref\}/g) ?? [], "un solo CTA de WhatsApp, en contacto").toHaveLength(1);
     expect(getClinicConfig("dentalara").whatsapp).toBe("34613722037");
-    expect(getClinicConfig("dentalara").copy.implantes?.heroEyebrow).toBe("Valoración sin coste");
+    // Sin etiqueta ni entradilla en el hero: el parcial ya no lee esos campos.
+    expect(src).not.toContain("copy.heroEyebrow");
+    expect(src).not.toContain("copy.heroSubtitle");
   });
 
   it("usa el NAP real de la clínica donde el diseño lo espera (sin email)", () => {
