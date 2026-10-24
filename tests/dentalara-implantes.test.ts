@@ -253,7 +253,7 @@ describe("dentalara implantes · escritura alineada por nombre contra la fila 1 
     clearDentalaraSheetGidCache();
   });
 
-  it("appendea en LEADS_IMPLANTES alineado al header VIVO de 24 columnas, sin reescribir la fila 1", async () => {
+  it("appendea en LEADS_IMPLANTES posicionado en A-E, sin reescribir la fila 1", async () => {
     const saJson = await ephemeralSaJson();
     const { calls, fetchFn } = recordCalls((tab) => {
       if (tab === DENTALARA_TAB_IMPLANTES) return LIVE_IMPLANTES_HEADER;
@@ -273,14 +273,12 @@ describe("dentalara implantes · escritura alineada por nombre contra la fila 1 
     const append = decoded.find((c) => c.method === "POST" && c.decoded.includes(`'${DENTALARA_TAB_IMPLANTES}':append`));
     expect(append, "append a LEADS_IMPLANTES").toBeDefined();
     const row = (JSON.parse(String(append!.body)) as { values: string[][] }).values[0];
-    expect(row).toHaveLength(LIVE_IMPLANTES_HEADER.length);
+    expect(row).toHaveLength(5);
     expect(row[0]).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     expect(row[1]).toBe("Me faltan tres piezas abajo y la prótesis se me mueve");
     expect(row[2]).toBe("Marta Varela");
     expect(row[3]).toBe("612345678");
     expect(row[4]).toBe("marta@example.com");
-    // El bloque de trabajo de la clínica nace vacío (lo llena ella al llamar).
-    expect(row.slice(5)).toEqual(Array(LIVE_IMPLANTES_HEADER.length - 5).fill(""));
 
     // Dual-write intacto: la ingesta LEADS recibe su fila de 11 columnas.
     const rawAppend = decoded.find((c) => c.method === "POST" && c.decoded.includes("'LEADS':append"));
@@ -292,7 +290,7 @@ describe("dentalara implantes · escritura alineada por nombre contra la fila 1 
     resetSheetsFetch();
   });
 
-  it("con la fila 1 viva con otro tecleo, el valor cae en su columna declarada y la fila 1 no se toca", async () => {
+  it("con la fila 1 viva con otro tecleo, el valor cae en A-E y la fila 1 no se toca", async () => {
     const saJson = await ephemeralSaJson();
     // Typo real de la clínica: la columna B no lleva el sufijo completo.
     const live = [...LIVE_IMPLANTES_HEADER];
@@ -310,7 +308,7 @@ describe("dentalara implantes · escritura alineada por nombre contra la fila 1 
     const append = decoded.find((c) => c.method === "POST" && c.decoded.includes(`'${DENTALARA_TAB_IMPLANTES}':append`));
     const row = (JSON.parse(String(append!.body)) as { values: string[][] }).values[0];
     expect(row[1]).toBe("Me faltan tres piezas abajo y la prótesis se me mueve");
-    expect(row).toHaveLength(live.length);
+    expect(row).toHaveLength(5);
     resetSheetsFetch();
   });
 });

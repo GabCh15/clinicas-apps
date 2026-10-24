@@ -475,14 +475,15 @@ async function persistDentalaraImplantesLead(
   const fetchFn = resolveSheetsFetch();
   const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);
   const accessToken = await requestAccessTokenCached(fetchFn, jwt, sa.clientEmail);
-  await ensureHeaderAndAppend({
+  // Positional append to A-E: the header's first 5 are the identity and are
+  // already frozen; name-based mapping proved brittle when the sheet has
+  // trailing empty columns beyond the 5, so we write positionally.
+  await appendValuesRow({
     fetchFn,
     accessToken,
     sheetId,
     tab: DENTALARA_TAB_IMPLANTES,
-    header: [...DENTALARA_IMPLANTES_HEADER],
     row: leadRowToDentalaraImplantesValues(row, fechaISO),
-    missingColumnPolicy: "declared-position",
   });
   await appendDentalaraRaw(
     { fetchFn, accessToken, sheetId },
