@@ -115,8 +115,7 @@ describe("Sánchez Arranz /estetica", () => {
     expect(source).not.toContain("showEdadRadio");
     expect(source).toContain('nombrePlaceholder: "Dinos tu nombre y apellido"');
     expect(source).toContain('emailPlaceholder: "Tu email (opcional)"');
-    expect(source).toContain("consultaRows: 2");
-    expect(source).toContain("fields: { hijo: false, consulta: true }");
+    expect(source).toContain("fields: { hijo: false, motivo: true }");
     expect(isSlugAllowed("sanchez-arranz", "estetica")).toBe(true);
     expect(isSlugAllowed("goi", "estetica")).toBe(false);
   });

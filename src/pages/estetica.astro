@@ -6,7 +6,7 @@ import { getClinicConfig } from "../config/clinic";
 const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
 if (clinic !== "sanchez-arranz") return new Response("Not found", { status: 404 });
 const config = getClinicConfig(clinic);
-const formProps = { clinic, slug: "estetica", submitLabel: "QUIERO MI VALORACIÓN", consentMode: "notice" as const, emailOptional: true, nombrePlaceholder: "Dinos tu nombre y apellido", emailPlaceholder: "Tu email (opcional)", consultaPlaceholder: "Escribe brevemente que te gustaría mejorar (ej: tengo los dientes amarillos, la forma de mis dientes, un diente oscuro)", consultaRows: 2, noticePurpose: "una valoración estética", fields: { hijo: false, consulta: true } };
+const formProps = { clinic, slug: "estetica", submitLabel: "QUIERO MI VALORACIÓN", consentMode: "notice" as const, emailOptional: true, nombrePlaceholder: "Dinos tu nombre y apellido", emailPlaceholder: "Tu email (opcional)", noticePurpose: "una valoración estética", fields: { hijo: false, motivo: true } };
 const pillars = [
   { title: "Experiencia y criterio clínico", text: "Valoramos tu sonrisa en conjunto para recomendarte únicamente aquello que puede aportarte un resultado natural y saludable.", image: "/img/sanchez-arranz/olga-profesional-estetica.png?v=1" },
   { title: "Un equipo que te escucha", text: "Queremos entender qué te preocupa, resolver tus dudas y acompañarte durante todo el proceso con cercanía y claridad.", image: "/img/sanchez-arranz/dra-olga-sanchez-arranz.jpg" },
@@ -27,7 +27,7 @@ const treatments = ["Blanqueamiento dental", "Carillas estéticas", "Estética r
         <div class="hero-shade"></div>
         <div class="hero-content">
           <h1>Corrige lo que no te gusta de tus dientes hoy</h1>
-          <div id="valoracion" class="hero-form"><div class="form-heading"><span>Te llamaremos lo antes posible para conocer tu caso</span></div><FormLeadSanchez {...formProps} instanceId="estetica-hero" variant="medio" /></div>
+          <div id="valoracion" class="hero-form"><div class="form-heading"><span>Te llamaremos lo antes posible para tu valoración</span></div><FormLeadSanchez {...formProps} instanceId="estetica-hero" variant="medio" /></div>
         </div>
         <div class="contact-strip"><a href="tel:+34947270088">Llámanos · 947 270 088</a><span>Atención cercana y personalizada</span><a href="#contacto">C/ Progreso, 10 · Burgos</a></div>
       </section>
@@ -36,7 +36,7 @@ const treatments = ["Blanqueamiento dental", "Carillas estéticas", "Estética r
         <p class="eyebrow">CLÍNICA DENTAL SÁNCHEZ ARRANZ</p><h2>Una sonrisa que realce tus rasgos y refleje lo mejor de ti</h2>
         <p class="lead">La estética dental no consiste en cambiar quién eres, sino en encontrar la versión de tu sonrisa con la que vuelves a sentirte tú.</p>
         <div class="wide-photo"><img src="/img/sanchez-arranz/equipo-estetica.png" alt="Equipo de Clínica Dental Sánchez Arranz" width="1456" height="1092" loading="lazy" /></div>
-        <div class="section-form-card"><p class="eyebrow">CUÉNTANOS TU CASO</p><h3>Descubre qué opción encaja contigo</h3><FormLeadSanchez {...formProps} instanceId="estetica-intro" variant="medio" /></div>
+        <div class="section-form-card"><p class="eyebrow">SOLICITA TU VALORACIÓN</p><h3>Descubre qué opción encaja contigo</h3><FormLeadSanchez {...formProps} instanceId="estetica-intro" variant="medio" /></div>
       </section>
 
       <section class="pillars section">
@@ -51,13 +51,13 @@ const treatments = ["Blanqueamiento dental", "Carillas estéticas", "Estética r
 
       <section class="gallery section"><h2>Tu sonrisa, en buenas manos</h2><div class="gallery-grid"><img src="/img/sanchez-arranz/galeria-escaner.png" alt="Escáner digital durante una valoración dental" width="800" height="800" loading="lazy" /><img src="/img/sanchez-arranz/galeria-clinica.png" alt="Sala de espera de Clínica Sánchez Arranz" width="800" height="800" loading="lazy" /><img src="/img/sanchez-arranz/galeria-tratamiento.png" alt="Tratamiento dental de precisión" width="800" height="800" loading="lazy" /></div></section>
 
-      <section class="gallery-form section"><div><p class="eyebrow light">DA EL PRIMER PASO</p><h2>Cuéntanos qué te gustaría mejorar</h2><p>Te llamaremos lo antes posible para conocer tu caso.</p></div><FormLeadSanchez {...formProps} instanceId="estetica-gallery" variant="medio" /></section>
+      <section class="gallery-form section"><div><p class="eyebrow light">DA EL PRIMER PASO</p><h2>Solicita tu valoración</h2><p>Te llamaremos lo antes posible para tu valoración.</p></div><FormLeadSanchez {...formProps} instanceId="estetica-gallery" variant="medio" /></section>
 
       <section class="reviews section"><div><p class="eyebrow">LO QUE DICEN NUESTROS PACIENTES</p><h2>Confianza que se construye sonrisa a sonrisa</h2><blockquote>Nuestro objetivo es que te sientas acompañado, entiendas cada paso y reconozcas tu sonrisa en el resultado.</blockquote></div><div class="review-images"><img src="/img/sanchez-arranz/review-ivan.png?v=1" alt="Reseña de Iván sobre Clínica Sánchez Arranz" width="800" height="800" loading="lazy" /><img src="/img/sanchez-arranz/reviews-adrian-y-yulay.png?v=1" alt="Reseñas de Adrián y Yulay sobre Clínica Sánchez Arranz" width="800" height="800" loading="lazy" /></div></section>
 
       <section id="contacto" class="contact section">
         <div class="location-card"><p class="eyebrow light">VEN A CONOCERNOS</p><h2>Estamos en el centro de Burgos</h2><p>Calle del Progreso, 10<br />09002 Burgos</p><p><strong>947 270 088</strong><br />Te atendemos con cita previa</p><div class="map-mark map-photo" role="img" aria-label="Fachada de Clínica Sánchez Arranz"></div></div>
-        <div id="valoracion-final" class="final-form"><p class="eyebrow">DA EL PRIMER PASO</p><h2>Cuéntanos qué quieres mejorar</h2><p class="muted">Déjanos tus datos y te llamaremos para conocer tu caso.</p><FormLeadSanchez {...formProps} instanceId="estetica-final" variant="medio" /></div>
+        <div id="valoracion-final" class="final-form"><p class="eyebrow">DA EL PRIMER PASO</p><h2>Solicita tu valoración</h2><p class="muted">Déjanos tus datos y te llamaremos para tu valoración.</p><FormLeadSanchez {...formProps} instanceId="estetica-final" variant="medio" /></div>
       </section>
     </main>
     <footer><div class="brand"><strong>SÁNCHEZ ARRANZ</strong><span>CLÍNICA DENTAL · BURGOS</span></div><p>Estética dental con naturalidad, precisión y cercanía.</p><div class="footer-links"><a href="https://clinicasanchezarranz.com/aviso-legal/" target="_blank" rel="noopener">Aviso legal</a><a href="https://clinicasanchezarranz.com/aviso-legal-y-politica-de-privacidad/" target="_blank" rel="noopener">Política de privacidad</a><a href="https://clinicasanchezarranz.com/politica-de-cookies/" target="_blank" rel="noopener">Política de cookies</a></div></footer>

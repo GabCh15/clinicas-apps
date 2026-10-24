@@ -47,6 +47,7 @@ export interface LeadFormInput {
   hijo?: string;
   horario?: HorarioSlot;
   slug?: string;
+  motivo?: string;
   consulta?: string;
   situacion?: string;
   documento?: DocumentoTipo;
@@ -71,6 +72,7 @@ export interface LeadPayload {
   hijo?: string;
   horario?: HorarioSlot;
   slug?: string;
+  motivo?: string;
   consulta?: string;
   situacion?: string;
   documento?: DocumentoTipo;
@@ -95,6 +97,7 @@ export function buildLeadPayload(input: LeadFormInput): LeadPayload {
   if (input.hijo?.trim()) payload.hijo = input.hijo.trim();
   if (input.horario) payload.horario = input.horario;
   if (input.slug?.trim()) payload.slug = input.slug.trim();
+  if (input.motivo?.trim()) payload.motivo = input.motivo.trim();
   if (input.consulta?.trim()) payload.consulta = input.consulta.trim();
   if (input.situacion?.trim()) payload.situacion = input.situacion.trim();
   if (input.documento) payload.documento = input.documento;

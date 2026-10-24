@@ -408,7 +408,7 @@ describe("dentalara implantes · landing /implantes (S1, S4, S6)", () => {
     expect(src).toMatch(/import FormLeadSanchez from "\.\.\/\.\.\/components\/FormLeadSanchez\.astro";/);
     expect(src).toMatch(/slug: "implantes"/);
     expect(src).toMatch(/consentMode: "checkbox"/);
-    expect(src).toMatch(/fields:\s*\{\s*hijo:\s*false,\s*consulta:\s*true\s*\}/);
+    expect(src).toMatch(/fields:\s*\{\s*hijo:\s*false,\s*motivo:\s*true\s*\}/);
     expect(src).not.toMatch(/lead_id/);
     expect(src).not.toMatch(/step/);
     // El copy sale de la config de la clínica, no está duplicado en la página.

@@ -213,12 +213,11 @@ describe("PR2 layout fiel WP: barra oferta + form dashed primero + H1 despues", 
 });
 
 describe("PR2 form por familia: campos agosto + redirect TKP", () => {
-  it("FormLeadSanchez soporta horario/situacion/consulta/documento + slug (agosto) sin romper jornada", () => {
+  it("FormLeadSanchez soporta horario/motivo/documento + slug (RGPD sin texto libre) sin romper jornada", () => {
     const form = read("src/components/FormLeadSanchez.astro");
     for (const needle of [
       'name="horario"',
-      'name="situacion"',
-      'name="consulta"',
+      'name="motivo"',
       'name="documento"',
       "data-slug",
       'fields',
@@ -233,34 +232,33 @@ describe("PR2 form por familia: campos agosto + redirect TKP", () => {
     expect(form).toMatch(/name="email"/);
     expect(form).toMatch(/name="consent"/);
     expect(form).toMatch(/buildLeadPayload/);
-    // consulta viaja al backend (payload incluye consulta)
-    expect(form).toMatch(/consulta/);
+    // motivo viaja al backend (payload incluye motivo), sin textareas libres
+    expect(form).toMatch(/motivo/);
+    expect(form).not.toMatch(/<textarea/);
   });
 
-  it("mapa campo-por-slug fiel a CF7 WP: hijo solo infantil, situacion+documento solo agosto, consulta solo a1-a4", () => {
+  it("mapa campo-por-slug RGPD: hijo solo infantil, motivo+documento solo implantes (sin texto libre)", () => {
     const { SANCHEZ_IMPLANTES_COPY: copy } = { SANCHEZ_IMPLANTES_COPY };
-    // agosto (form CF7 494): situacion + documento, sin consulta, sin hijo
+    // agosto: motivo + documento, sin hijo
     expect(copy.agosto.form).toMatchObject({
       hijo: false,
       horario: true,
-      situacion: true,
-      consulta: false,
+      motivo: true,
       documento: true,
     });
-    // a1-a4 (forms CF7 343/367/383/396): horario + consulta, sin situacion/documento/hijo
+    // a1-a4: horario + motivo, sin documento/hijo
     for (const v of ["a1", "a2", "a3", "a4"] as const) {
       expect(copy[v].form, `variant ${v}`).toMatchObject({
         hijo: false,
         horario: true,
-        situacion: false,
-        consulta: true,
+        motivo: true,
         documento: false,
       });
     }
     // el layout propaga el mapa completo al form (hijo apagado en implantes)
     const layout = read("src/layouts/ImplantesSanchezLayout.astro");
     expect(layout).toMatch(/hijo: copy\.form\.hijo/);
-    expect(layout).toMatch(/consulta: copy\.form\.consulta/);
+    expect(layout).toMatch(/motivo: copy\.form\.motivo/);
   });
 });
 

@@ -32,10 +32,12 @@ export interface ImplanteFormConfig {
   /** hijo SIEMPRE false en familia implantes (campo solo infantil). */
   hijo: boolean;
   horario: boolean;
-  /** situacion SOLO agosto (form CF7 494). */
-  situacion: boolean;
-  /** consulta SOLO lp a1-a4 (forms CF7 343/367/383/396). */
-  consulta: boolean;
+  /** selector comercial cerrado (RGPD). Sustituye cualquier textarea libre previo. */
+  motivo: boolean;
+  /** @deprecated RGPD: no usar textareas libres. Mantener solo por compatibilidad. */
+  situacion?: boolean;
+  /** @deprecated RGPD: no usar textareas libres. Mantener solo por compatibilidad. */
+  consulta?: boolean;
   /** documento SOLO agosto (form CF7 494). */
   documento: boolean;
 }
@@ -90,8 +92,7 @@ export const SANCHEZ_IMPLANTES_COPY: Record<ImplanteVariant, ImplanteCopy> = {
         "Acepto la política de privacidad y quiero que se comuniquen conmigo para agendar una Revisión Gratuita en Clínica Dental Sanchez Arranz en Burgos.",
       hijo: false,
       horario: true,
-      situacion: true,
-      consulta: false,
+      motivo: true,
       documento: true,
     },
     consent:
@@ -159,7 +160,7 @@ export const SANCHEZ_IMPLANTES_COPY: Record<ImplanteVariant, ImplanteCopy> = {
     oferta: "¿Te falta una pieza dental? No dejes que el problema crezca en silencio.",
     nombrePlaceholder: "Nombre completo",
     waPrefill: `${WA_BASE}Hola%2C%20os%20he%20visto%20y%20quiero%20una%20valoraci%C3%B3n%20sobre%20una%20pieza%20dental%20que%20me%20falta.`,
-    form: { submit: "PEDIR MI VALORACIÓN GRATUITA", consent: CONSENT_VISITA, hijo: false, horario: true, situacion: false, consulta: true, documento: false },
+    form: { submit: "PEDIR MI VALORACIÓN GRATUITA", consent: CONSENT_VISITA, hijo: false, horario: true, motivo: true, documento: false },
     consent: CONSENT_VISITA,
     submit: "PEDIR MI VALORACIÓN GRATUITA",
     sections: [
@@ -233,7 +234,7 @@ export const SANCHEZ_IMPLANTES_COPY: Record<ImplanteVariant, ImplanteCopy> = {
     oferta: "Un equipo especialista que te acompaña en cada paso.",
     nombrePlaceholder: "Nombre completo",
     waPrefill: `${WA_BASE}Hola%2C%20os%20he%20visto%20y%20me%20gustar%C3%ADa%20pedir%20una%20visita%20para%20volver%20a%20sonre%C3%ADr%20con%20seguridad.`,
-    form: { submit: "PEDIR MI VALORACIÓN GRATUITA", consent: CONSENT_VISITA, hijo: false, horario: true, situacion: false, consulta: true, documento: false },
+    form: { submit: "PEDIR MI VALORACIÓN GRATUITA", consent: CONSENT_VISITA, hijo: false, horario: true, motivo: true, documento: false },
     consent: CONSENT_VISITA,
     submit: "PEDIR MI VALORACIÓN GRATUITA",
     sections: [
@@ -301,7 +302,7 @@ export const SANCHEZ_IMPLANTES_COPY: Record<ImplanteVariant, ImplanteCopy> = {
     oferta: "Implantes dentales en un solo día, con opciones de pago a tu medida.",
     nombrePlaceholder: "Nombre y apellido",
     waPrefill: `${WA_BASE}Hola%2C%20os%20he%20visto%20y%20quiero%20una%20consulta%20sobre%20implantes%20en%20un%20solo%20d%C3%ADa.`,
-    form: { submit: "RESERVAR MI VISITA GRATUITA", consent: CONSENT_VISITA, hijo: false, horario: true, situacion: false, consulta: true, documento: false },
+    form: { submit: "RESERVAR MI VISITA GRATUITA", consent: CONSENT_VISITA, hijo: false, horario: true, motivo: true, documento: false },
     consent: CONSENT_VISITA,
     submit: "RESERVAR MI VISITA GRATUITA",
     sections: [
@@ -371,7 +372,7 @@ export const SANCHEZ_IMPLANTES_COPY: Record<ImplanteVariant, ImplanteCopy> = {
     oferta: "Un equipo especialista que te acompaña en cada paso.",
     nombrePlaceholder: "Nombre y apellido",
     waPrefill: `${WA_BASE}Hola%2C%20os%20he%20visto%20y%20quiero%20hablar%20con%20la%20cl%C3%ADnica%20sobre%20mi%20caso.`,
-    form: { submit: "AGENDA TU VISITA", consent: CONSENT_VISITA, hijo: false, horario: true, situacion: false, consulta: true, documento: false },
+    form: { submit: "AGENDA TU VISITA", consent: CONSENT_VISITA, hijo: false, horario: true, motivo: true, documento: false },
     consent: CONSENT_VISITA,
     submit: "AGENDA TU VISITA",
     sections: [

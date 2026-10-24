@@ -36,21 +36,17 @@ interface Props {
   /** Texto de privacidad propio de la familia (WP). Si se omite, usa el de jornada. */
   consentText?: string;
    /**
-    * Campos por familia (fiel a los forms CF7 WP en _migrar/sanchez1 + sanchez2).
-    * - `hijo`: input "Nombre y edad de tu hijo" (SOLO infantil: vuelta-cole;
-    *   la antigua jornada-infantil se borró 2026-09-29).
-    *   Por defecto true; la familia implantes lo pasa en false.
-    * - `edad`: radios "6 o menos" / "7 o más" (SOLO infantil con filtro;
-    *   hoy vuelta-cole vía showEdadRadio, legacy fields.edad de la antigua jornada).
-    *   Por defecto false (implantes y resto intactos). Activa además el
-    *   consentimiento implícito (aviso sin checkbox) y el redirect a
-    *   /gracias-vuelta-peques cuando el tramo es 6-o-menos.
-    * - `horario`: radios Mañana/Mediodía/Tarde (implantes + a1-a4).
-    * - `situacion`: textarea libre (SOLO implantes/agosto, form 494).
-    * - `consulta`: textarea libre (SOLO lp a1-a4, forms 343/367/383/396).
+    * Campos por familia (RGPD/Meta 2026: sin texto libre de salud).
+    * - `hijo`: input "Nombre y edad de tu hijo" (SOLO infantil: vuelta-cole).
+    * - `edad`: radios "6 o menos" / "7 o más" (SOLO infantil con filtro).
+    * - `horario`: radios Mañana/Mediodía/Tarde (pacientes).
     * - `documento`: radios DNI/NIE/Otro (SOLO implantes/agosto, form 494).
+    * - `motivo`: select cerrado catálogo comercial neutro (RGPD). Sustituye
+    *   cualquier textarea libre previo (situacion/consulta).
+    * Legacy `situacion`/`consulta` se ignoran (no renderizan) para
+    *   compatibilidad; no reintroducir textareas.
     */
-   fields?: { hijo?: boolean; edad?: boolean; horario?: boolean; situacion?: boolean; consulta?: boolean; documento?: boolean };
+   fields?: { hijo?: boolean; edad?: boolean; horario?: boolean; situacion?: boolean; consulta?: boolean; documento?: boolean; motivo?: boolean };
   /**
    * Placeholders fieles al CF7 WP por slug (familia implantes).
    * Por defecto los de jornada (intactos).
@@ -76,7 +72,7 @@ interface Props {
    */
   dark?: boolean;
 }
-const { clinic, submitLabel = "QUIERO QUE ME LLAMEN…", instanceId = "a", variant = "medio", slug, consentText, fields, showEdadRadio = false, consentMode = "checkbox", relaxedRequired = false, nombrePlaceholder = "Tu nombre", telefonoPlaceholder = "Tu teléfono", emailPlaceholder = "Tu email", consultaPlaceholder = "Cuéntanos brevemente: si tienes dolor, te faltan dientes...", emailOptional = false, consultaRows = 3, noticePurpose = "una valoración infantil", navySubmit = false, dark = false } = Astro.props;
+const { clinic, submitLabel = "QUIERO QUE ME LLAMEN…", instanceId = "a", variant = "medio", slug, consentText, fields, showEdadRadio = false, consentMode = "checkbox", relaxedRequired = false, nombrePlaceholder = "Tu nombre", telefonoPlaceholder = "Tu teléfono", emailPlaceholder = "Tu email", emailOptional = false, noticePurpose = "una valoración infantil", navySubmit = false, dark = false } = Astro.props;
 const showHijo = fields?.hijo ?? true;
 // Vuelta-cole usa showEdadRadio; la antigua jornada-infantil (borrada
 // 2026-09-29) usaba fields.edad.
@@ -166,30 +162,16 @@ const radioCls = navySubmit
     />
   </div>
   ) : null}
-  {(fields?.situacion) && (
+  {(fields?.motivo) && (
   <div>
-    <label for={fid("lead-situacion")} class="mb-1 block text-sm font-semibold text-[#1a4a5e]">Cuéntanos un poco tu situación</label>
-    <textarea
-      id={fid("lead-situacion")}
-      name="situacion"
-      rows={consultaRows}
-      maxlength="2000"
-      placeholder="ej: me faltan varios dientes, llevo una prótesis que se mueve..."
-      class={inputCls}
-    ></textarea>
-  </div>
-  )}
-  {(fields?.consulta) && (
-  <div>
-    <label for={fid("lead-consulta")} class="sr-only">Cuéntanos brevemente tu caso</label>
-    <textarea
-      id={fid("lead-consulta")}
-      name="consulta"
-      rows="3"
-      maxlength="2000"
-      placeholder={consultaPlaceholder}
-      class={inputCls}
-    ></textarea>
+    <label for={fid("lead-motivo")} class="mb-1 block text-sm font-semibold text-[#1a4a5e]">¿Qué te gustaría valorar?</label>
+    <select id={fid("lead-motivo")} name="motivo" required class={inputCls}>
+      <option value="">Selecciona una opción</option>
+      <option value="Valoración de implantes">Valoración de implantes</option>
+      <option value="Valoración general">Valoración general</option>
+      <option value="Ortodoncia / Alineación">Ortodoncia / Alineación</option>
+      <option value="Estética dental">Estética dental</option>
+    </select>
   </div>
   )}
   {showEdad && (
@@ -356,6 +338,11 @@ const radioCls = navySubmit
         showError(form, leadErrorMessage("invalid_email"));
         return;
       }
+    const motivo = String(data.get("motivo") ?? "").trim();
+    if (form.querySelector('[name="motivo"]') && !motivo) {
+      showError(form, "Selecciona qué te gustaría valorar.");
+      return;
+    }
     const payload = buildLeadPayload({
       clinic: form.dataset.clinic ?? "",
       slug: form.dataset.slug || undefined,
@@ -364,8 +351,7 @@ const radioCls = navySubmit
       email,
       hijo: String(data.get("hijo") ?? ""),
       horario: (String(data.get("horario") ?? "") || undefined) as "manana" | "mediodia" | "tarde" | undefined,
-      consulta: String(data.get("consulta") ?? "") || undefined,
-      situacion: String(data.get("situacion") ?? "") || undefined,
+      motivo: motivo || undefined,
       documento: (String(data.get("documento") ?? "") || undefined) as "DNI" | "NIE" | "Otro" | undefined,
       edad: (edad || undefined) as "6-o-menos" | "7-o-mas" | undefined,
       consent,
