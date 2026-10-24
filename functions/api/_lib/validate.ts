@@ -153,7 +153,16 @@ export function validateLead(input: LeadInput): ValidateResult {
   if (hijo) row.hijo = hijo;
   if (edad) row.edad = edad as (typeof EDADES)[number];
   if (slug) row.slug = slug;
-  if (consulta) row.consulta = consulta;
+  const motivo = typeof input.motivo === "string" ? input.motivo.trim() : "";
+  if (motivo) {
+    // Selector cerrado (todas las clínicas): solo catálogo. Un valor fuera
+    // del catálogo se rechaza con el código histórico; el frontend ya no
+    // envía texto libre. Gana al `consulta` legacy si vinieran ambos.
+    if (!(MOTIVOS_CATALOGO as readonly string[]).includes(motivo)) {
+      return { ok: false, error: "invalid_consulta" };
+    }
+    row.consulta = motivo;
+  } else if (consulta) row.consulta = consulta;
   if (situacion) row.situacion = situacion;
   if (documento) row.documento = documento as DocumentoTipo;
   if (typeof input.horario === "string" && (HORARIOS as readonly string[]).includes(input.horario)) {
@@ -169,8 +178,8 @@ export function validateLead(input: LeadInput): ValidateResult {
 
 const DENTALARA_MAX_SELECT = 200;
 
-/** Catálogo comercial cerrado del selector `motivo` (RGPD: sin texto libre). */
-export const DENTALARA_MOTIVOS = [
+/** Catálogo comercial cerrado del selector `motivo` (RGPD: sin texto libre). Vale para todas las clínicas: son etiquetas genéricas de catálogo. */
+export const MOTIVOS_CATALOGO = [
   "Valoración de implantes",
   "Valoración general",
   "Ortodoncia / Alineación",
@@ -217,7 +226,7 @@ function validateDentalara(
     if (isDentalaraImplantesSlug(slug)) {
       const motivo = typeof input.motivo === "string" ? input.motivo.trim() : "";
       if (motivo) {
-        if (!(DENTALARA_MOTIVOS as readonly string[]).includes(motivo)) {
+        if (!(MOTIVOS_CATALOGO as readonly string[]).includes(motivo)) {
           return { ok: false, error: "invalid_consulta" };
         }
         row.consulta = motivo;

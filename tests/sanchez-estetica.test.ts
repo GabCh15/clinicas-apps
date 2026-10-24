@@ -120,6 +120,37 @@ describe("Sánchez Arranz /estetica", () => {
     expect(isSlugAllowed("goi", "estetica")).toBe(false);
   });
 
+  it("el motivo del catálogo cerrado cae en la columna CONSULTA de la hoja", () => {
+    const result = validateLead({
+      clinic: "sanchez-arranz",
+      nombre: "Laura García",
+      telefono: "612345678",
+      email: "",
+      slug: "estetica",
+      motivo: "Estética dental",
+      consent: true,
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) {
+      expect(result.row.consulta).toBe("Estética dental");
+      expect(leadRowToEsteticaValues(result.row, "2026-10-21T15:06:34.499Z")[4]).toBe("Estética dental");
+    }
+  });
+
+  it("un motivo fuera del catálogo se rechaza sin guardar nada", () => {
+    expect(
+      validateLead({
+        clinic: "sanchez-arranz",
+        nombre: "Laura García",
+        telefono: "612345678",
+        email: "",
+        slug: "estetica",
+        motivo: "Me duele al masticar",
+        consent: true,
+      }),
+    ).toEqual({ ok: false, error: "invalid_consulta" });
+  });
+
   it("exige nombre, permite email vacío y no exige edad", () => {
     const result = validateLead({
       clinic: "sanchez-arranz",
