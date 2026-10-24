@@ -240,7 +240,10 @@ describe("vuelta-cole-edad-filter: form con props opt-in", () => {
   it("modo notice muestra el aviso con link y envía consent implícito", () => {
     const form = read("src/components/FormLeadSanchez.astro");
     expect(form).toContain('consentMode="notice"');
-    expect(form).toContain("www.clinicasanchezarranz.com/politica-de-privacidad");
+    // /privacidad es la política de Dentalara: el resto de clínicas conserva su URL externa.
+    expect(form).toContain('href={privacyHref}');
+    expect(form).toContain('"/privacidad"');
+    expect(form).toContain("sanchezarranz.com/politica-de-privacidad");
     expect(form).toMatch(/Enviando este formulario aceptas nuestra.*valoraci.n infantil/s);
     expect(form).toMatch(/name="consent" type="hidden" value="on"/);
     // Rama checkbox intacta para el resto de instancias

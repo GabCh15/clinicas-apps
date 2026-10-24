@@ -5,6 +5,10 @@ interface Props {
   submitLabel?: string;
 }
 const { clinic, submitLabel = "QUIERO VISITAROS" } = Astro.props;
+// /privacidad es la política de Dentalara: solo esa clínica la enlaza; el resto
+// conserva su URL externa propia.
+const privacyHref =
+  clinic === "dentalara" ? "/privacidad" : "https://clinicadentalgoi.es/politica-de-privacidad/";
 ---
 <form id="lead-form" data-clinic={clinic} method="post" action="/api/lead" class="goi-form space-y-3" novalidate>
   <div>
@@ -61,7 +65,7 @@ const { clinic, submitLabel = "QUIERO VISITAROS" } = Astro.props;
   <div class="flex items-start gap-2">
     <input id="lead-consent" name="consent" type="checkbox" required class="mt-1 h-4 w-4 shrink-0 accent-[#1f516f]" />
     <label for="lead-consent" class="text-[11px] font-medium leading-snug text-[#406579]">
-      Acepto la <a href="https://clinicadentalgoi.es/politica-de-privacidad/" target="_blank" rel="noopener" class="underline">política de privacidad</a> y quiero que se comuniquen conmigo para agendar una <strong>Revisión Gratuita</strong> en Clínica Dental Goi en <strong>Ciudad Real</strong> (RGPD).
+      Acepto la <a href={privacyHref} target="_blank" rel="noopener noreferrer" class="underline hover:text-neutral-900">política de privacidad</a> y quiero que se comuniquen conmigo para agendar una <strong>Revisión Gratuita</strong> en Clínica Dental Goi en <strong>Ciudad Real</strong> (RGPD).
     </label>
   </div>
   <div class="hidden" aria-hidden="true">
