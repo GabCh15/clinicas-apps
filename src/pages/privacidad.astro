@@ -3,15 +3,20 @@ export const prerender = false;
 
 import LandingLayout from "../layouts/LandingLayout.astro";
 import { getClinicConfig } from "../config/clinic";
+import { PRIVACY_CONTROLLERS } from "../lib/privacy";
 
 // Página genérica SIN gating por isSlugAllowed: debe ser pública
 // para CLINIC=dentalara (Meta la exige en la revisión de la app).
 const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
 const config = getClinicConfig(clinic);
+// Responsable verificado de esta clínica; sin entrada verificada se omiten
+// las líneas de NAP en vez de inventarlas (ver src/lib/privacy.ts).
+const controller = PRIVACY_CONTROLLERS[clinic];
+const controllerName = controller?.name ?? "La clínica dental titular de este sitio web";
 ---
 <LandingLayout
-  title="Política de privacidad — Clínica Dental Dentalara"
-  description="Política de privacidad de Clínica Dental Dentalara: qué datos recogemos en los formularios de contacto de pacientes, con qué finalidad y cómo ejercer tus derechos RGPD."
+  title={`Política de privacidad — ${controllerName}`}
+  description={`Política de privacidad de ${controllerName}: qué datos recogemos en los formularios de contacto de pacientes, con qué finalidad y cómo ejercer tus derechos RGPD.`}
   clinic={clinic}
   pixelId={config.pixelId}
   bleed
@@ -31,9 +36,19 @@ const config = getClinicConfig(clinic);
       <section class="rounded-2xl border border-[#e8ecec] bg-white p-6">
         <h2 class="mb-2 text-lg font-bold">1. Responsable del tratamiento</h2>
         <ul class="list-disc pl-4 text-[15px] text-[#333]">
-          <li><strong>Responsable:</strong> Clínica Dental Dentalara</li>
-          <li><strong>Dirección:</strong> Calle Posse 32 Bajo, 15009 A Coruña (España)</li>
-          <li><strong>Correo de contacto para privacidad:</strong> <a href="mailto:info@dentalara.com" class="underline">info@dentalara.com</a></li>
+          <li><strong>Responsable:</strong> {controllerName}</li>
+          {controller?.address && (
+            <li><strong>Dirección:</strong> {controller.address}</li>
+          )}
+          {controller?.email && (
+            <li><strong>Correo de contacto para privacidad:</strong> <a href={`mailto:${controller.email}`} class="underline">{controller.email}</a></li>
+          )}
+          {controller?.phone && (
+            <li><strong>Teléfono:</strong> {controller.phone}</li>
+          )}
+          {!controller && (
+            <li>Puedes contactar con el responsable a través del formulario de contacto de este sitio.</li>
+          )}
         </ul>
       </section>
 
@@ -75,8 +90,11 @@ const config = getClinicConfig(clinic);
         <p class="text-[15px] text-[#333]">
           La base jurídica del tratamiento es tu <strong>consentimiento</strong> (art. 6.1.a del RGPD),
           que otorgas al marcar la casilla de aceptación de la política de privacidad y enviar el
-          formulario. Puedes retirarlo en cualquier momento escribiendo a
-          <a href="mailto:info@dentalara.com" class="underline">info@dentalara.com</a>, sin que ello
+          formulario. Puedes retirarlo en cualquier momento{controller?.email ? (
+            <span> escribiendo a <a href={`mailto:${controller.email}`} class="underline">{controller.email}</a></span>
+          ) : (
+            <span> contactando con la clínica a través del formulario de este sitio</span>
+          )}, sin que ello
           afecte a la licitud del tratamiento previo.
         </p>
       </section>
@@ -94,10 +112,13 @@ const config = getClinicConfig(clinic);
         <h2 class="mb-2 text-lg font-bold">6. Tus derechos</h2>
         <p class="mb-2 text-[15px] text-[#333]">
           Puedes ejercer tus derechos de <strong>acceso, rectificación, supresión, oposición,
-          limitación del tratamiento y portabilidad</strong> escribiendo a
-          <a href="mailto:info@dentalara.com" class="underline">info@dentalara.com</a> indicando
-          «Protección de datos» en el asunto y adjuntando copia de tu DNI o documento equivalente
-          para verificar tu identidad.
+          limitación del tratamiento y portabilidad</strong>{controller?.email ? (
+            <span> escribiendo a <a href={`mailto:${controller.email}`} class="underline">{controller.email}</a> indicando
+            «Protección de datos» en el asunto y adjuntando copia de tu DNI o documento equivalente
+            para verificar tu identidad</span>
+          ) : (
+            <span> contactando con la clínica a través del formulario de este sitio e indicando «Protección de datos»</span>
+          )}.
         </p>
         <p class="text-[15px] text-[#333]">
           Si consideras que no hemos atendido correctamente tu solicitud, puedes reclamar ante la
@@ -140,7 +161,7 @@ const config = getClinicConfig(clinic);
     </div>
 
     <p class="mt-6 text-center text-xs text-[#9aa8ab]">
-      © Clínica Dental Dentalara — Calle Posse 32 Bajo, 15009 A Coruña.
+      © {controllerName}{controller?.address ? ` — ${controller.address.replace(/ \(España\)$/, "")}` : ""}.
     </p>
   </div>
 </LandingLayout>

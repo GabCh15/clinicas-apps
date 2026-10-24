@@ -5,10 +5,8 @@ interface Props {
   submitLabel?: string;
 }
 const { clinic, submitLabel = "QUIERO VISITAROS" } = Astro.props;
-// /privacidad es la política de Dentalara: solo esa clínica la enlaza; el resto
-// conserva su URL externa propia.
-const privacyHref =
-  clinic === "dentalara" ? "/privacidad" : "https://clinicadentalgoi.es/politica-de-privacidad/";
+// /privacidad renderiza el responsable de cada CLINIC (ver src/lib/privacy.ts).
+const privacyHref = "/privacidad";
 ---
 <form id="lead-form" data-clinic={clinic} method="post" action="/api/lead" class="goi-form space-y-3" novalidate>
   <div>
