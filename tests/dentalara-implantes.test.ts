@@ -608,7 +608,9 @@ describe("dentalara implantes · landing /implantes (S1, S4, S6)", () => {
     // La clínica no tiene email publicado: el contacto es por WhatsApp.
     expect(src).not.toContain("info@dentalara");
     expect(src).not.toContain("mailto:");
-    expect(src).toMatch(/Escríbenos por WhatsApp/);
+    // El número visible enlaza al WhatsApp de la clínica (una sola fuente).
+    expect(src).toMatch(/\+34 613 72 20 37/);
+    expect(src).toContain("WhatsApp:");
     // Fuera el registro sanitario de relleno del diseño y sus enlaces muertos.
     expect(src).not.toContain("C-15-XXXXXX");
     expect(src).not.toContain('href="#"');
