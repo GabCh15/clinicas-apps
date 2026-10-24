@@ -153,7 +153,9 @@ export function validateLead(input: LeadInput): ValidateResult {
   if (hijo) row.hijo = hijo;
   if (edad) row.edad = edad as (typeof EDADES)[number];
   if (slug) row.slug = slug;
-  const motivo = typeof input.motivo === "string" ? input.motivo.trim() : "";
+  // NFC: teclados/IMEs pueden emitir la tilde descompuesta (NFD) y el
+  // catálogo está en NFC; sin normalizar, un valor válido se rechazaría.
+  const motivo = typeof input.motivo === "string" ? input.motivo.normalize("NFC").trim() : "";
   if (motivo) {
     // Selector cerrado (todas las clínicas): solo catálogo. Un valor fuera
     // del catálogo se rechaza con el código histórico; el frontend ya no
@@ -224,7 +226,7 @@ function validateDentalara(
     // envíos previos, del `consulta` legacy. Nunca texto libre nuevo: un
     // motivo fuera del catálogo se rechaza con el mismo código histórico.
     if (isDentalaraImplantesSlug(slug)) {
-      const motivo = typeof input.motivo === "string" ? input.motivo.trim() : "";
+      const motivo = typeof input.motivo === "string" ? input.motivo.normalize("NFC").trim() : "";
       if (motivo) {
         if (!(MOTIVOS_CATALOGO as readonly string[]).includes(motivo)) {
           return { ok: false, error: "invalid_consulta" };

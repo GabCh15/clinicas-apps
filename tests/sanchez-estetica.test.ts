@@ -137,6 +137,22 @@ describe("Sánchez Arranz /estetica", () => {
     }
   });
 
+  it("acepta el motivo con tilde descompuesta (NFD de teclados/IMEs)", () => {
+    const nfd = "Estética dental".normalize("NFD");
+    expect(nfd).not.toBe("Estética dental");
+    const result = validateLead({
+      clinic: "sanchez-arranz",
+      nombre: "Laura García",
+      telefono: "612345678",
+      email: "",
+      slug: "estetica",
+      motivo: nfd,
+      consent: true,
+    });
+    expect(result.ok).toBe(true);
+    if (result.ok) expect(result.row.consulta).toBe("Estética dental");
+  });
+
   it("un motivo fuera del catálogo se rechaza sin guardar nada", () => {
     expect(
       validateLead({
