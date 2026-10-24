@@ -533,8 +533,9 @@ describe("dentalara implantes · landing /implantes (S1, S4, S6)", () => {
     for (const rotulo of ["Foto de la clínica", "Foto del equipo", "Foto del tratamiento", "Mapa de la clínica"]) {
       expect(lower, rotulo).not.toContain(rotulo.toLowerCase());
     }
-    // Sin botón flotante.
-    expect(lower).not.toContain("position:fixed");
+    // El único `position:fixed` es el botón flotante de WhatsApp.
+    expect(src.match(/position:\s*fixed/g) ?? [], "solo el flotante es fixed").toHaveLength(1);
+    expect(src).toMatch(/\.whatsapp-float\s*\{[^}]*position:\s*fixed/);
 
     // Los únicos recursos absolutos son la hoja de Google Fonts, el namespace
     // SVG de los iconos inline, el CTA de WhatsApp de la clínica y el embed
@@ -616,11 +617,32 @@ describe("dentalara implantes · landing /implantes (S1, S4, S6)", () => {
     // El número vive en un solo sitio (getClinicConfig) y cada CTA lo interpola.
     expect(src).toContain("wa.me/${config.whatsapp}");
     expect(src.match(/wa\.me/g) ?? [], "una sola definición del CTA").toHaveLength(1);
-    expect(src.match(/href=\{whatsappHref\}/g) ?? [], "un solo CTA de WhatsApp, en contacto").toHaveLength(1);
+    expect(src.match(/href=\{whatsappHref\}/g) ?? [], "contacto + flotante").toHaveLength(2);
     expect(getClinicConfig("dentalara").whatsapp).toBe("34613722037");
     // Sin etiqueta ni entradilla en el hero: el parcial ya no lee esos campos.
     expect(src).not.toContain("copy.heroEyebrow");
     expect(src).not.toContain("copy.heroSubtitle");
+  });
+
+  it("muestra un botón flotante de WhatsApp solo al hacer scroll", () => {
+    const src = read(partial);
+    // Reutiliza la única fuente del número (sin duplicar el literal wa.me).
+    expect(src.match(/href=\{whatsappHref\}/g) ?? [], "contacto + flotante").toHaveLength(2);
+    expect(src).toContain("whatsapp-float");
+    expect(src).toContain('aria-label="Hablar por WhatsApp"');
+    expect(src).toContain("<span>WhatsApp</span>");
+    // Oculto por defecto (Tailwind) y visible con `.is-visible`.
+    expect(src).toMatch(/class="whatsapp-float[^"]*opacity-0/);
+    expect(src).toContain("is-visible");
+    // Toggle por scroll más allá de 300px, con listener pasivo y sin librerías.
+    expect(src).toMatch(/scrollY\s*>\s*300/);
+    expect(src).toMatch(/classList\.toggle\(\s*"is-visible"/);
+    expect(src).toMatch(/addEventListener\(\s*"scroll"/);
+    expect(src).toMatch(/\{\s*passive:\s*true\s*\}/);
+    // Estilos propios con los colores del diseño y respeto a reduced-motion.
+    expect(src).toMatch(/\.whatsapp-float\.is-visible/);
+    expect(src).toContain("whatsapp-float-pulse");
+    expect(src).toMatch(/prefers-reduced-motion:\s*reduce/);
   });
 
   it("usa el NAP real de la clínica donde el diseño lo espera (sin email)", () => {
