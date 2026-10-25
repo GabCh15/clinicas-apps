@@ -31,3 +31,13 @@ describe("PixelManager user_lead (continuidad aprendizaje WP)", () => {
     expect(pixel).toMatch(/lead_ok/);
   });
 });
+
+describe("PixelManager: una sola emisión por vista", () => {
+  it("deduplica por path+search para no mandar dos PageView por carga", () => {
+    const src = readFileSync(join(__dirname, "../src/components/PixelManager.astro"), "utf8");
+    // Guard de vista repetida (onPageLoad corre en arranque + astro:page-load).
+    expect(src).toContain("var lastSeen = null;");
+    expect(src).toMatch(/if \(lastSeen === key\) return;/);
+    expect(src).toMatch(/var key = window\.location\.pathname \+ window\.location\.search;/);
+  });
+});

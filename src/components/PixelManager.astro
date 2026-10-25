@@ -69,10 +69,17 @@ const { pixelId } = Astro.props;
         sessionStorage.setItem("lead_fired", "1");
       } catch {}
     }
+    // Una sola emisión por vista: onPageLoad se invoca al arrancar Y en
+    // astro:page-load (que también dispara en la carga inicial), lo que
+    // mandaba DOS PageView por visita (y duplicaba conversiones medidas
+    // por URL). Con la clave path+search, cada navegación cuenta una vez.
+    var lastSeen = null;
     function onPageLoad() {
       // Direct mode (user decision, no consent gate): pixel loads always.
       // NOTE: firing Meta tracking without prior consent breaches EU GDPR.
-      // Se ejecuta en cada vista (carga inicial + astro:page-load tras transición).
+      var key = window.location.pathname + window.location.search;
+      if (lastSeen === key) return;
+      lastSeen = key;
       trackPageView();
       maybeFireLead();
     }
