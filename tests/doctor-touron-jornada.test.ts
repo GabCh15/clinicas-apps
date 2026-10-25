@@ -6,6 +6,7 @@ import {
   resolveDoctorTouronCampaign,
   leadRowToAppendValues,
 } from "../functions/api/adapters/doctor-touron";
+import { ensureHeaderAndAppend } from "../functions/api/adapters/sheets";
 
 const root = join(__dirname, "..");
 const read = (p: string) => readFileSync(join(root, p), "utf8");
@@ -57,5 +58,50 @@ describe("doctor touron jornada-implantes-octubre", () => {
       slug: "jornada-implantes-octubre",
     };
     expect(leadRowToAppendValues(row, "F")[5]).toBe("jornada-implantes-octubre");
+  });
+
+  it("placeAfterLastContentRow: escribe con PUT en A justo debajo del último lead (sin POST append)", async () => {
+    const live = ["FECHA", "HORARIO", "NOMBRE", "MÓVIL", "EMAIL", "CAMPAÑA"];
+    const calls: { url: string; method: string; body?: string }[] = [];
+    const fetchFn = (async (url: string, init?: { method?: string; body?: string }) => {
+      const method = init?.method ?? "GET";
+      calls.push({ url, method, body: init?.body ? String(init.body) : undefined });
+      if (method === "GET" && decodeURIComponent(url).includes("!1:1")) {
+        return Response.json({ values: [live] });
+      }
+      if (method === "GET") {
+        const m = decodeURIComponent(url).match(/A(\d+):BK(\d+)/);
+        // Solo el primer bloque trae contenido; el resto vacío (fin de hoja).
+        if (m && Number(m[1]) > 1) return Response.json({ values: [] });
+        // Escaneo A:BK: cabecera + 2 leads + fila de totales con SUM.
+        return Response.json({
+          values: [
+            live,
+            ["2026-10-24T10:00:00.000Z", "manana", "A", "600000001", "", ""],
+            ["", "", "", "", "", ""],
+            ["", "", "", "", "", ""],
+            ["", "", "", "", "", "=SUM(F1:F4)"],
+          ],
+        });
+      }
+      return Response.json({});
+    }) as typeof fetch;
+    const where = await ensureHeaderAndAppend({
+      fetchFn,
+      accessToken: "tok",
+      sheetId: "sheet-1",
+      tab: "LEADS_IMPLANTES",
+      header: [...live],
+      row: ["F", "manana", "Prueba", "600000099", "", "jornada-implantes-octubre"],
+      placeAfterLastContentRow: true,
+    });
+    // La última fila con contenido es la 5 (totales con SUM): PUT en A6:F6.
+    expect(where).toBe("'LEADS_IMPLANTES'!A6:F6");
+    expect(calls.some((c) => c.method === "POST" && c.url.includes(":append"))).toBe(false);
+    const put = calls.find((c) => c.method === "PUT" && decodeURIComponent(c.url).includes("A6:F6"));
+    expect(put).toBeDefined();
+    expect(JSON.parse(put!.body!).values).toEqual([
+      ["F", "manana", "Prueba", "600000099", "", "jornada-implantes-octubre"],
+    ]);
   });
 });

@@ -105,6 +105,10 @@ export const doctorTouronAdapter: LeadAdapter = {
       tab,
       header: [...DOCTOR_TOURON_SHEET_HEADER],
       row: leadRowToAppendValues(row),
+      // La hoja vive con 1100 filas formateadas: el append por tab entero
+      // coloca la fila en columnas arbitrarias. Se escribe con PUT justo
+      // debajo de la última fila con contenido, sin tocar el formato.
+      placeAfterLastContentRow: true,
     });
     return undefined;
   },

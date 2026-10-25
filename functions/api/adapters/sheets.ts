@@ -182,6 +182,15 @@ export interface AppendArgs {
    * del último lead, sin tocar el formato.
    */
   scopeAppendToDeclaredWidth?: boolean;
+  /**
+   * En vez de values.append, escribe con PUT en la primera fila vacía
+   * después de la última con contenido (cualquier columna A..BK).
+   * Para hojas grandes con mucho formato/validaciones donde la detección
+   * de tabla del append coloca la fila en columnas arbitrarias (medido en
+   * vivo). El PUT escribe exactamente en A y no toca el formato.
+   * Solo tiene sentido con filas de ancho completo ya alineadas por nombre.
+   */
+  placeAfterLastContentRow?: boolean;
 }
 
 /**
@@ -210,6 +219,7 @@ export function a1Tab(tab: string): string {
 }
 
 /** Número de columna 1-based → letras ("A".."Z","AA"..). Idéntico al cálculo anterior para n≤26. */
+
 export function toColLetters(n: number): string {
   let out = "";
   let x = n;
@@ -219,6 +229,34 @@ export function toColLetters(n: number): string {
     x = Math.floor((x - 1) / 26);
   }
   return out;
+}
+
+/**
+ * Última fila (1-based) con algún valor visible en el tab (cualquier
+ * columna A..BK). Las celdas con solo formato/validación no cuentan.
+ * Escanea por bloques hasta el primer bloque totalmente vacío (tope 1500
+ * filas). Base del modo placeAfterLastContentRow.
+ */
+export async function findLastContentRow(args) {
+  const { fetchFn, accessToken, sheetId, tab } = args;
+  const auth = { Authorization: `Bearer ${accessToken}` };
+  const base = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values`;
+  const STEP = 200;
+  let last = 0;
+  for (let start = 1; start <= 1500; start += STEP) {
+    const range = encodeURIComponent(`${a1Tab(tab)}!A${start}:BK${start + STEP - 1}`);
+    const res = await fetchFn(`${base}/${range}`, { headers: auth });
+    if (!res.ok) throw new Error(`sheets_read_failed:${await googleErrorSuffix(res)}`);
+    const json = await res.json();
+    const rows = Array.isArray(json.values) ? json.values : [];
+    rows.forEach((rr, i) => {
+      if (Array.isArray(rr) && rr.some((c) => String(c ?? "").trim().length > 0)) {
+        last = start + i;
+      }
+    });
+    if (rows.length === 0) break;
+  }
+  return last;
 }
 
 /** GET header range → PUT header when empty → POST append row (USER_ENTERED).
@@ -306,6 +344,19 @@ export async function ensureHeaderAndAppend(args: AppendArgs): Promise<string | 
       if (!putRes.ok) throw new Error(`sheets_append_failed:${await googleErrorSuffix(putRes)}`);
       outRow = [...outRow, ...missing.map((name) => byName.get(name)!)];
     }
+  }
+
+  if (args.placeAfterLastContentRow) {
+    const last = await findLastContentRow({ fetchFn, accessToken, sheetId, tab });
+    const next = Math.max(last + 1, 2);
+    const putRange = `${a1Tab(tab)}!A${next}:${toColLetters(outRow.length)}${next}`;
+    const putRes = await fetchFn(`${base}/${encodeURIComponent(putRange)}?valueInputOption=USER_ENTERED`, {
+      method: "PUT",
+      headers: { ...auth, "Content-Type": "application/json" },
+      body: JSON.stringify({ values: [outRow] }),
+    });
+    if (!putRes.ok) throw new Error(`sheets_append_failed:${await googleErrorSuffix(putRes)}`);
+    return putRange;
   }
 
   const appendRange = args.scopeAppendToDeclaredWidth
