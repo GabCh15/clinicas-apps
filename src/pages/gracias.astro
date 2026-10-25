@@ -9,7 +9,7 @@ const config = getClinicConfig(clinic);
 // - sanchez-arranz → contenido EXACTO de la antigua tkp-implantes (card navy
 //   Fraunces, WA 34683265008 jornada, NAP Burgos, testid tkp-card).
 // - dentalara → port del diseño de la clínica (Plus Jakarta + Playfair, tokens
-//   terracota/whatsapp, CERO imágenes): tarjeta "tu día y hora" con su propio
+//   terracota/whatsapp): tarjeta "tu día y hora" con su propio
 //   testid y CTA de WhatsApp al +34 613 72 20 37 (S3+S7). Sin teléfono inventado.
 // - resto de clínicas → contenido Goi actual intacto (testid thanks-card).
 const isSanchez = clinic === "sanchez-arranz";
@@ -32,6 +32,66 @@ const WA_LINK_SANCHEZ =
 // con el texto del diseño de la clínica.
 const WA_LINK_DENTALARA =
   "https://wa.me/34613722037?text=Hola%2C%20acabo%20de%20dejar%20mis%20datos%20en%20Dentalara%20y%20quiero%20confirmar%20el%20horario%20de%20mi%20cita%20de%20implantes";
+
+const DENTALARA_SEDES = [
+  "/images/dentalara/sede-1.png?v=20261025",
+  "/images/dentalara/sede-2.png?v=20261025",
+  "/images/dentalara/sede-3.png?v=20261025",
+  "/images/dentalara/sede-4.png?v=20261025",
+];
+
+const DENTALARA_REVIEWS = [
+  {
+    name: "Jose G.",
+    age: "Hace 4 años",
+    text: "Muy profesionales, un trato excelente y un trabajo impecable, te dan muchas facilidades en el tema del pago de tu presupuesto y una implicación hacia el cliente inmejorable.",
+  },
+  {
+    name: "Ricardo R.",
+    age: "Hace 4 meses",
+    text: "Muy educados, grandes profesionales con gran interés de ayudar a mejorar volveré y lo saben",
+  },
+  {
+    name: "Himno A.",
+    age: "Hace 4 años",
+    text: "Llevo yendo varios años a la clínica de los Mallos y me atienden muy bien. He hecho unas cuantas limpiezas y algunos empastes y siempre muy amables, tanto la chica de recepción como la auxiliar. Estoy súper contento con el doctor, siempre me atendió muy bien y con mucho cuidado (que yo soy un quejica) y nunca tuve ningún problema.",
+  },
+  {
+    name: "Salustiano V.",
+    age: "Hace 3 años",
+    text: "Siempre muy atentos, tanto el doctor como la auxiliar. Trabajos bien hechos. Precios razonables.",
+  },
+  {
+    name: "Aurora M.",
+    age: "Hace 6 años",
+    text: "Excelente atención.",
+  },
+  {
+    name: "Alain H.",
+    age: "Hace 5 años",
+    text: "maravilloso gente estupenda profesional como nadie te ponen en confianza y un trabajo de podium se merecen la medalla al profesionalismo y la simpatía os lo recomiendo",
+  },
+  {
+    name: "Alain H.",
+    age: "Hace 5 años",
+    text: "Atención de 10. precios asequible. Profesional. 100% recomendable.",
+  },
+  {
+    name: "Elena S.",
+    age: "Hace 4 años",
+    text: "¡Mejor clínica dental en Coruña! Muy profesionales. Quizás la mejor limpieza bucal que haya recibido. Explican todo al detalle, de forma personalizada y atenta.",
+  },
+  {
+    name: "Erik V.",
+    age: "Hace 4 años",
+    text: "¡El mejor dentista de Coruña! Sin duda, lograron limpiarme los dientes sin dolor y con un enfoque brillante y elegante para el tratamiento posterior. La mejor explicación científica de por qué es necesario realizar algunos tratamientos. Después de años viajando, debo decir que me encantaría volver a esta clínica. ¡Gracias!",
+  },
+  {
+    name: "Elena B.",
+    age: "Hace un año",
+    text: "Atención increíble, chica majísima y con resultados al momento. Además, a muy buen precio. Repetiré sin duda.",
+  },
+];
 
 // Fuentes del diseño de la clínica (las mismas que la landing de implantes).
 const DENTALARA_FONTS =
@@ -74,33 +134,6 @@ const bodyClass = isDentalara
 >
   {isDentalara ? (
     <div class="flex min-h-screen flex-col justify-between">
-      <header class="border-b border-brand-charcoal/5 bg-brand-lino">
-        <div class="mx-auto flex h-16 max-w-4xl items-center justify-between px-4 sm:h-20">
-          <a href="/implantes" class="group flex items-center gap-2.5 sm:gap-3">
-            <div class="flex h-9 w-9 items-center justify-center rounded-xl border border-brand-terracotta/20 bg-brand-terracotta-light font-serif text-lg font-bold text-brand-terracotta transition-transform group-hover:scale-105 sm:h-10 sm:w-10 sm:text-xl">
-              D
-            </div>
-            <div>
-              <span class="block text-base font-bold leading-tight tracking-tight text-brand-charcoal sm:text-lg">
-                dentalara
-              </span>
-              <span class="block text-[10px] font-medium uppercase tracking-wider text-brand-slate sm:text-[11px]">
-                Implantes Dentales · A Coruña
-              </span>
-            </div>
-          </a>
-          <div class="text-right">
-            <span class="hidden text-[11px] font-medium text-brand-slate sm:inline">
-              Calle Posse, 32 Bajo
-            </span>
-            <span class="inline-flex items-center gap-1.5 text-xs font-semibold text-brand-charcoal sm:ml-3">
-              <span class="h-2 w-2 animate-pulse rounded-full bg-brand-salvia"></span>
-              Atención activa
-            </span>
-          </div>
-        </div>
-      </header>
-
       <main class="flex flex-1 items-center justify-center px-4 py-8 sm:py-12">
         <div class="w-full max-w-[440px]">
           <div
@@ -116,13 +149,14 @@ const bodyClass = isDentalara
 
             <h1 class="mb-3 text-2xl font-extrabold leading-[1.2] tracking-tight text-brand-charcoal sm:text-[26px]">
               Solo nos queda confirmar{" "}
-              <span class="font-serif font-normal italic text-brand-terracotta">tu día y hora</span>
+              <span class="text-brand-terracotta">tu día y hora</span>
             </h1>
 
-            <p class="mb-6 px-1 text-[13px] leading-relaxed text-brand-slate sm:text-sm">
+            <p class="mb-6 px-1 text-sm leading-relaxed text-brand-slate sm:text-[15px]">
               Hemos recibido tus datos correctamente. Para coordinar tu consulta en{" "}
-              <strong class="font-semibold text-brand-charcoal">Calle Posse 32</strong>, te
-              llamaremos en breve (haremos hasta 3 intentos).
+              <strong class="font-semibold text-brand-charcoal">Clínica Dental Dentalara</strong>, te
+              llamaremos en breve.
+              <span class="mt-2 block">Haremos hasta 3 intentos de llamada.</span>
             </p>
 
             <div class="mb-5 space-y-3 rounded-2xl border border-brand-charcoal/5 bg-brand-lino p-4">
@@ -144,6 +178,101 @@ const bodyClass = isDentalara
                 Atención directa por el equipo de coordinación clínica
               </span>
             </div>
+
+            <section class="border-t border-brand-charcoal/5 pt-6" aria-labelledby="dentalara-sedes-title">
+              <h2 id="dentalara-sedes-title" class="mb-3 text-lg font-bold text-brand-charcoal">
+                Nuestras sedes
+              </h2>
+              <div class="dentalara-carousel" data-venue-carousel>
+                <div class="relative overflow-hidden rounded-2xl bg-brand-lino">
+                  <div
+                    class="flex snap-x snap-mandatory overflow-x-auto scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                    data-venue-track
+                  >
+                    {DENTALARA_SEDES.map((src, index) => (
+                      <figure class="min-w-full snap-center" data-venue-slide>
+                        <img
+                          src={src}
+                          alt={`Fachada de una sede de Clínica Dental Dentalara (${index + 1} de ${DENTALARA_SEDES.length})`}
+                          width="800"
+                          height="500"
+                          loading={index === 0 ? "eager" : "lazy"}
+                          decoding="async"
+                          class="aspect-[8/5] w-full object-cover"
+                        />
+                      </figure>
+                    ))}
+                  </div>
+                  <button
+                    type="button"
+                    class="absolute left-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-brand-charcoal shadow-md backdrop-blur transition hover:bg-white"
+                    aria-label="Ver sede anterior"
+                    data-carousel-prev
+                  >
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="m15 18-6-6 6-6" />
+                    </svg>
+                  </button>
+                  <button
+                    type="button"
+                    class="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-brand-charcoal shadow-md backdrop-blur transition hover:bg-white"
+                    aria-label="Ver sede siguiente"
+                    data-carousel-next
+                  >
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="m9 18 6-6-6-6" />
+                    </svg>
+                  </button>
+                </div>
+                <div class="mt-3 flex items-center justify-center gap-2" aria-label="Seleccionar sede">
+                  {DENTALARA_SEDES.map((_, index) => (
+                    <button
+                      type="button"
+                      class:list={[
+                        "h-2 rounded-full transition-all",
+                        index === 0
+                          ? "w-6 bg-brand-terracotta"
+                          : "w-2 bg-brand-charcoal/20 hover:bg-brand-charcoal/35",
+                      ]}
+                      aria-label={`Ver sede ${index + 1}`}
+                      aria-current={index === 0 ? "true" : undefined}
+                      data-carousel-dot
+                      data-index={index}
+                    ></button>
+                  ))}
+                </div>
+              </div>
+            </section>
+
+            <section class="mt-7 border-t border-brand-charcoal/5 pt-6" aria-labelledby="dentalara-reviews-title">
+              <h2 id="dentalara-reviews-title" class="mb-3 text-lg font-bold text-brand-charcoal">
+                Lo que dicen de nosotros
+              </h2>
+              <div class="space-y-3">
+                {DENTALARA_REVIEWS.map((review) => (
+                  <article class="rounded-2xl border border-brand-charcoal/5 bg-brand-lino p-5 text-left">
+                    <div class="mb-4 flex items-start justify-between gap-4">
+                      <div>
+                        <p class="font-bold text-brand-charcoal">{review.name}</p>
+                        <p class="mt-0.5 text-[11px] text-brand-slate">{review.age}</p>
+                      </div>
+                      <span
+                        role="img"
+                        aria-label="Google"
+                        class="bg-clip-text text-2xl font-extrabold leading-none text-transparent"
+                        style="background-image:conic-gradient(from -45deg,#4285f4 0 25%,#34a853 25% 45%,#fbbc05 45% 65%,#ea4335 65% 82%,#4285f4 82% 100%);"
+                      >G</span>
+                    </div>
+                    <p class="mb-3 text-sm tracking-[0.08em] text-[#f4b400]" aria-label="5 de 5 estrellas">
+                      ★★★★★
+                    </p>
+                    <blockquote class="text-sm leading-relaxed text-brand-slate">
+                      “{review.text}”
+                    </blockquote>
+                  </article>
+                ))}
+              </div>
+            </section>
           </div>
         </div>
       </main>
@@ -265,3 +394,56 @@ const bodyClass = isDentalara
     </section>
   )}
 </LandingLayout>
+
+<script>
+  function initDentalaraCarousels() {
+    document.querySelectorAll<HTMLElement>("[data-venue-carousel]").forEach((carousel) => {
+      if (carousel.dataset.bound === "1") return;
+      carousel.dataset.bound = "1";
+
+      const track = carousel.querySelector<HTMLElement>("[data-venue-track]");
+      const slides = Array.from(carousel.querySelectorAll<HTMLElement>("[data-venue-slide]"));
+      const dots = Array.from(carousel.querySelectorAll<HTMLButtonElement>("[data-carousel-dot]"));
+      const previous = carousel.querySelector<HTMLButtonElement>("[data-carousel-prev]");
+      const next = carousel.querySelector<HTMLButtonElement>("[data-carousel-next]");
+      if (!track || slides.length === 0) return;
+
+      let activeIndex = 0;
+      let scrollFrame = 0;
+
+      function paintDots(index: number) {
+        dots.forEach((dot, dotIndex) => {
+          const active = dotIndex === index;
+          dot.classList.toggle("w-6", active);
+          dot.classList.toggle("bg-brand-terracotta", active);
+          dot.classList.toggle("w-2", !active);
+          dot.classList.toggle("bg-brand-charcoal/20", !active);
+          dot.setAttribute("aria-current", active ? "true" : "false");
+        });
+      }
+
+      function showSlide(index: number) {
+        activeIndex = (index + slides.length) % slides.length;
+        track?.scrollTo({ left: slides[activeIndex].offsetLeft, behavior: "smooth" });
+        paintDots(activeIndex);
+      }
+
+      previous?.addEventListener("click", () => showSlide(activeIndex - 1));
+      next?.addEventListener("click", () => showSlide(activeIndex + 1));
+      dots.forEach((dot, index) => dot.addEventListener("click", () => showSlide(index)));
+
+      track.addEventListener("scroll", () => {
+        cancelAnimationFrame(scrollFrame);
+        scrollFrame = requestAnimationFrame(() => {
+          const width = track.clientWidth;
+          if (width === 0) return;
+          activeIndex = Math.max(0, Math.min(slides.length - 1, Math.round(track.scrollLeft / width)));
+          paintDots(activeIndex);
+        });
+      }, { passive: true });
+    });
+  }
+
+  initDentalaraCarousels();
+  document.addEventListener("astro:page-load", initDentalaraCarousels);
+</script>
