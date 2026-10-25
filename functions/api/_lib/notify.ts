@@ -6,19 +6,25 @@ export const DEFAULT_NOTIFY_TO = "gabch15@hotmail.com,Seguimiento.leads@creative
 export const DEFAULT_NOTIFY_FROM = "lead@publiparadentistas.com";
 
 /**
- * Destinatarios declarados POR CLÍNICA (regla del 2026-10-19, pedido del
- * cliente): Sánchez Arranz SUMA el buzón de la clínica a los destinatarios
- * actuales, así el aviso de cada lead le llega también a la clínica.
+ * Destinatarios declarados POR CLÍNICA (pedido del cliente 2026-10-25): cada
+ * buzón de clínica SUMA a los destinatarios actuales, así el aviso de cada
+ * lead le llega también a la clínica dueña de ese lead.
  *
- * `NOTIFY_TO` es una variable GLOBAL (la misma para las 7 clínicas): por eso
- * el buzón de un cliente se declara acá y NUNCA se agrega al env, que mandaría
- * los leads de las otras 6 clínicas al buzón de Sánchez Arranz. Una clínica sin
+ * `NOTIFY_TO` es una variable GLOBAL (la misma para todas las clínicas): por eso
+ * los buzones de cliente se declaran acá y NUNCA se agregan al env, que mandaría
+ * los leads de todas las clínicas a los buzones de todas. Una clínica sin
  * declarar mantiene el comportamiento intacto (env, o el default del código).
  *
  * Regla vigente: lo declarado acá (más `DEFAULT_NOTIFY_TO`) SIEMPRE recibe.
  */
 export const CLINIC_NOTIFY_TO: Record<string, string[]> = {
-  "sanchez-arranz": ["info@clinicasanchezarranz.com"],
+  goi: ["info@clinicadentalgoi.es"],
+  "sanchez-arranz": ["info@clinicasanchezarranz.com", "alvaro@clinicasanchezarranz.com"],
+  dentalara: ["dentalara@gmx.com"],
+  fades: ["fades@clinicafades.com"],
+  "doctor-touron": ["clinicadoctortouron@gmail.com"],
+  "trinidad-fonolla": ["info@clinicatrinidadfonolla.com"],
+  "barbara-lizaur": ["recepcion@clinicadentalbarbaralizaur.com", "clinica.barbara.lizaur@gmail.com"],
 };
 
 function splitRecipients(raw: string): string[] {

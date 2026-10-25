@@ -78,6 +78,7 @@ describe("lead notify (Brevo)", () => {
     // destinatarios actuales (nadie pierde la copia del lead).
     expect(payload.to).toEqual([
       { email: "info@clinicasanchezarranz.com" },
+      { email: "alvaro@clinicasanchezarranz.com" },
       { email: "gabch15@hotmail.com" },
       { email: "Seguimiento.leads@creativebrainly.com" },
     ]);
@@ -116,6 +117,7 @@ describe("lead notify (Brevo)", () => {
     // no puede quitar a nadie, solo agregar.
     expect(payload.to).toEqual([
       { email: "info@clinicasanchezarranz.com" },
+      { email: "alvaro@clinicasanchezarranz.com" },
       { email: "gabch15@hotmail.com" },
       { email: "Seguimiento.leads@creativebrainly.com" },
     ]);
@@ -135,6 +137,7 @@ describe("lead notify (Brevo)", () => {
     expect(brevoCalls).toHaveLength(1);
     const payload = JSON.parse(brevoCalls[0].init.body as string);
     expect(payload.to).toEqual([
+      { email: "info@clinicadentalgoi.es" },
       { email: "gabch15@hotmail.com" },
       { email: "Seguimiento.leads@creativebrainly.com" },
     ]);
@@ -328,6 +331,7 @@ describe("lead notify (Brevo)", () => {
     const payload = JSON.parse(brevoCalls[0].init.body as string);
     expect(payload.to).toEqual([
       { email: "info@clinicasanchezarranz.com" },
+      { email: "alvaro@clinicasanchezarranz.com" },
       { email: "gabch15@hotmail.com" },
       { email: "Seguimiento.leads@creativebrainly.com" },
       { email: "extra@example.com" },
@@ -361,31 +365,34 @@ describe("lead notify (Brevo)", () => {
 
 describe("resolveNotifyTo (destinatarios por clínica)", () => {
   const CLINIC_MAILBOX = "info@clinicasanchezarranz.com";
+  const ALVARO_MAILBOX = "alvaro@clinicasanchezarranz.com";
+  // Clínica sin buzón declarado (usa solo la base del código).
+  const UNDECLARED = "template";
 
   it("regla: el env NUNCA quita lo declarado — clínica sin declarar + env incompleto conserva la base completa", () => {
-    expect(resolveNotifyTo("goi", "gabch15@hotmail.com")).toBe(DEFAULT_NOTIFY_TO);
+    expect(resolveNotifyTo(UNDECLARED, "gabch15@hotmail.com")).toBe(DEFAULT_NOTIFY_TO);
   });
 
-  it("regla: env incompleto en clínica declarada → clínica + base, sin duplicar gabch15", () => {
+  it("regla: env incompleto en clínica declarada → clínica(s) + base, sin duplicar gabch15", () => {
     expect(resolveNotifyTo("sanchez-arranz", "gabch15@hotmail.com")).toBe(
-      `${CLINIC_MAILBOX},${DEFAULT_NOTIFY_TO}`,
+      `${CLINIC_MAILBOX},${ALVARO_MAILBOX},${DEFAULT_NOTIFY_TO}`,
     );
   });
 
   it("regla: el env SOLO agrega direcciones extra, al final (clínica → base → env)", () => {
     expect(resolveNotifyTo("sanchez-arranz", "extra@example.com")).toBe(
-      `${CLINIC_MAILBOX},${DEFAULT_NOTIFY_TO},extra@example.com`,
+      `${CLINIC_MAILBOX},${ALVARO_MAILBOX},${DEFAULT_NOTIFY_TO},extra@example.com`,
     );
-    expect(resolveNotifyTo("goi", "extra@example.com")).toBe(
+    expect(resolveNotifyTo(UNDECLARED, "extra@example.com")).toBe(
       `${DEFAULT_NOTIFY_TO},extra@example.com`,
     );
   });
 
   it("regla: sin env → exactamente el default del código (más el buzón de la clínica si declara)", () => {
-    expect(resolveNotifyTo("goi", undefined)).toBe(DEFAULT_NOTIFY_TO);
+    expect(resolveNotifyTo(UNDECLARED, undefined)).toBe(DEFAULT_NOTIFY_TO);
     expect(resolveNotifyTo("acme-dental", "")).toBe(DEFAULT_NOTIFY_TO);
     expect(resolveNotifyTo("sanchez-arranz", undefined)).toBe(
-      `${CLINIC_MAILBOX},${DEFAULT_NOTIFY_TO}`,
+      `${CLINIC_MAILBOX},${ALVARO_MAILBOX},${DEFAULT_NOTIFY_TO}`,
     );
   });
 
@@ -395,6 +402,21 @@ describe("resolveNotifyTo (destinatarios por clínica)", () => {
         "sanchez-arranz",
         " Info@ClinicaSanchezArranz.com , seguimiento.leads@CREATIVEBRAINLY.com , b@c.com ",
       ),
-    ).toBe(`${CLINIC_MAILBOX},${DEFAULT_NOTIFY_TO},b@c.com`);
+    ).toBe(`${CLINIC_MAILBOX},${ALVARO_MAILBOX},${DEFAULT_NOTIFY_TO},b@c.com`);
+  });
+
+  it("cada clínica recibe en su propio buzón, además de la base interna", () => {
+    const esperado: Record<string, string[]> = {
+      goi: ["info@clinicadentalgoi.es"],
+      "sanchez-arranz": ["info@clinicasanchezarranz.com", "alvaro@clinicasanchezarranz.com"],
+      dentalara: ["dentalara@gmx.com"],
+      fades: ["fades@clinicafades.com"],
+      "doctor-touron": ["clinicadoctortouron@gmail.com"],
+      "trinidad-fonolla": ["info@clinicatrinidadfonolla.com"],
+      "barbara-lizaur": ["recepcion@clinicadentalbarbaralizaur.com", "clinica.barbara.lizaur@gmail.com"],
+    };
+    for (const [clinic, mails] of Object.entries(esperado)) {
+      expect(resolveNotifyTo(clinic, undefined), clinic).toBe(`${mails.join(",")},${DEFAULT_NOTIFY_TO}`);
+    }
   });
 });
