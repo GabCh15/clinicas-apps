@@ -77,7 +77,7 @@ const PIXEL_IDS: Record<AllowedClinic, string> = {
   "sanchez-arranz": process.env.PIXEL_ID_SANCHEZ_ARRANZ ?? "1937574170277776",
   dentalara: process.env.PIXEL_ID_DENTALARA ?? "2534401920409037",
   template: process.env.PIXEL_ID_TEMPLATE ?? "PIXEL_TEMPLATE_PLACEHOLDER",
-  "doctor-touron": process.env.PIXEL_ID_DOCTOR_TOURON ?? "1708331960706394",
+  "doctor-touron": process.env.PIXEL_ID_DOCTOR_TOURON ?? "3725742400927534",
   "barbara-lizaur": process.env.PIXEL_ID_BARBARA_LIZAUR ?? "2142007579998227",
   "trinidad-fonolla": process.env.PIXEL_ID_TRINIDAD_FONOLLA ?? "PIXEL_TRINIDAD_FONOLLA_PLACEHOLDER",
 };
