@@ -14,12 +14,11 @@ import { getClinicConfig } from "../../config/clinic";
 //     nunca un `tel:` ni un número inventado;
 //   - el NAP es el real (Calle Posse 32 Bajo, 15009 A Coruña). Sin email: la
 //     clínica no lo tiene publicado; el contacto es por WhatsApp.
-//   - el consentimiento RGPD viaja como checkbox del formulario, que el backend
-//     exige en `validate` y el diseño no traía.
+//   - el consentimiento RGPD se informa como aviso bajo los campos y viaja como
+//     hidden consent=on, que el backend exige en `validate`.
 //
-// Sin ni una imagen: la clínica no tiene fotos ni logo propio y el diseño no
-// trae imágenes, así que la página se sostiene con tipografía, los tokens del
-// diseño y sus iconos SVG inline (nunca recursos externos).
+// La única fotografía de esta landing es el archivo histórico local de la
+// clínica; el resto del diseño se apoya en tipografía, tokens e iconos SVG.
 const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
 const config = getClinicConfig(clinic);
 const copy = config.copy.implantes!;
@@ -38,10 +37,10 @@ const formProps = {
   clinic,
   slug: "implantes",
   submitLabel: "Pedir valoración sin coste →",
-  // Sin "notice": el aviso de ese modo enlaza a la política de otra clínica.
-  consentMode: "checkbox" as const,
+  consentMode: "notice" as const,
+  customConsentNotice: true,
   consentText:
-    "Acepto la política de privacidad y que Clínica Dental Dentalara me contacte para valorar mi caso de implantes (RGPD).",
+    "Enviando este formulario acepto la política de privacidad y que Clínica Dental Dentalara me contacte para valorar mi caso de implantes (RGPD).",
   nombrePlaceholder: "Ej. Carmen Gómez",
   telefonoPlaceholder: "Ej. 600 000 000",
   // El email es obligatorio en el backend de dentalara: no se marca opcional.
@@ -72,7 +71,7 @@ const pasos = [
     note: "Diagnóstico 100% individual",
   },
   {
-    title: "Plan y presupuesto claro",
+    title: "Plan y presupuesto",
     text: "Sales sabiendo el tratamiento exacto, los tiempos y un presupuesto cerrado por escrito para decidir con calma.",
     note: "Cero costes ocultos",
   },
@@ -89,7 +88,7 @@ const incluye = [
     text: "Para medir altura y espesor del hueso en la zona de las piezas a sustituir.",
   },
   {
-    title: "Explicación visual de tus alternativas",
+    title: "Explicación de tus alternativas",
     text: "Te mostramos modelos reales de implantes y prótesis para que entiendas la diferencia.",
   },
   {
@@ -172,13 +171,12 @@ const tratamientos = [
               <div class="bg-white rounded-3xl p-6 sm:p-8 custom-shadow card-border relative">
                 <div class="border-b border-brand-arena pb-4 mb-5">
                   <span class="text-xs font-bold uppercase tracking-wider text-brand-terracotta">PRIMER PASO HACIA TU SONRISA</span>
-                  <h2 class="text-xl font-bold text-brand-charcoal mt-1">Pide tu valoración de implantes</h2>
                   <p class="text-xs text-brand-slate mt-1">Te contactamos por teléfono de forma personalizada.</p>
                 </div>
 
                 <!-- Motor propio: POST /api/lead y seguimos el `redirect` del
-                     backend (/gracias). Trae el checkbox de consentimiento RGPD
-                     que el diseño no incluía. -->
+                     backend (/gracias). El aviso RGPD viaja como consentimiento
+                     implícito, sin checkbox. -->
                 <FormLeadSanchez {...formProps} instanceId="implantes-hero" variant="medio" />
 
                 <div class="mt-4 flex items-center gap-2 text-[11px] text-brand-slate/80">
@@ -218,7 +216,7 @@ const tratamientos = [
                   <div class="inline-block h-7 w-7 rounded-full bg-brand-arena-dark border-2 border-white flex items-center justify-center text-[10px] font-bold text-brand-charcoal">RL</div>
                   <div class="inline-block h-7 w-7 rounded-full bg-brand-arena-dark border-2 border-white flex items-center justify-center text-[10px] font-bold text-brand-charcoal">CT</div>
                 </div>
-                <span>Más de <strong>1.200 implantes</strong> realizados en A Coruña.</span>
+                <span>Más de <strong>10.000 implantes</strong> realizados en A Coruña.</span>
               </div>
             </div>
 
@@ -233,7 +231,7 @@ const tratamientos = [
           <div class="text-center max-w-2xl mx-auto mb-14 space-y-3">
             <span class="text-xs font-bold tracking-widest uppercase text-brand-terracotta">Claridad desde el primer contacto</span>
             <h2 class="text-2xl sm:text-3xl font-extrabold text-brand-charcoal">
-              Cómo es la valoración: cuatro pasos, sin sorpresas
+              Cómo es la valoración: cuatro pasos
             </h2>
             <p class="text-brand-slate text-sm sm:text-base">
               Sabemos que dar el paso impone respeto. Por eso te guiamos con total transparencia antes de cualquier decisión médica.
@@ -242,11 +240,13 @@ const tratamientos = [
 
           <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
             {pasos.map((paso, indice) => (
-              <div class="bg-white rounded-2xl p-6 card-border relative flex flex-col justify-between hover:-translate-y-1 transition-transform">
+              <div class="bg-white rounded-2xl p-6 card-border relative flex flex-col justify-between">
                 <div>
-                  <div class="font-serif text-3xl sm:text-4xl font-bold text-brand-terracotta mb-4">{String(indice + 1).padStart(2, "0")}</div>
-                  <h3 class="font-bold text-brand-charcoal text-base mb-2">{paso.title}</h3>
-                  <p class="text-brand-slate text-xs leading-relaxed">
+                  <div class="mb-3 flex items-baseline gap-3">
+                    <div class="shrink-0 font-serif text-3xl font-bold text-brand-terracotta sm:text-4xl">{String(indice + 1).padStart(2, "0")}</div>
+                    <h3 class="font-bold text-brand-charcoal text-base">{paso.title}</h3>
+                  </div>
+                  <p class="text-brand-slate text-sm leading-relaxed">
                     {paso.text}
                   </p>
                 </div>
@@ -258,6 +258,70 @@ const tratamientos = [
             ))}
           </div>
 
+        </div>
+      </section>
+
+      <!-- SECCIÓN: 40 AÑOS EN A CORUÑA -->
+      <section class="overflow-hidden bg-brand-terracotta text-white" aria-labelledby="historia-dentalara-title">
+        <div class="mx-auto grid max-w-6xl grid-cols-1 items-center gap-8 px-4 py-12 sm:px-6 sm:py-16 md:grid-cols-12 md:gap-12">
+          <div class="text-center md:col-span-5 md:text-left">
+            <h2 id="historia-dentalara-title" class="text-3xl font-extrabold leading-tight tracking-tight sm:text-4xl lg:text-5xl">
+              40 años atendiendo a las familias de Coruña
+            </h2>
+          </div>
+          <div
+            class="before-after md:col-span-7"
+            data-before-after
+            style="--position: 70%;"
+          >
+            <figure class="before-after__panel before-after__after">
+              <img
+                src="/images/dentalara/historia-dentalara-2026.png?v=20261025"
+                alt="Fachada actual de Clínica Dental Dentalara en A Coruña en 2026"
+                width="1254"
+                height="1254"
+                loading="lazy"
+                decoding="async"
+              />
+              <figcaption class="before-after__year before-after__year--after">2026</figcaption>
+            </figure>
+
+            <figure class="before-after__panel before-after__before">
+              <img
+                src="/images/dentalara/historia-dentalara.png?v=20261025"
+                alt="Antigua fachada de la clínica de la doctora Leticia Lara en A Coruña en 1982"
+                width="1462"
+                height="1076"
+                loading="lazy"
+                decoding="async"
+              />
+              <figcaption class="before-after__year before-after__year--before">1982</figcaption>
+            </figure>
+
+            <input
+              class="before-after__range"
+              data-before-after-range
+              type="range"
+              min="0"
+              max="100"
+              value="70"
+              aria-label="Comparar la fachada de Dentalara en 1982 y 2026"
+              aria-valuetext="70 % de la imagen de 1982 visible"
+            />
+            <div class="before-after__divider" aria-hidden="true">
+              <span class="before-after__handle">↔</span>
+            </div>
+          </div>
+
+          <div class="md:col-span-7 md:col-start-6">
+            <div class="rounded-3xl bg-white p-6 text-brand-charcoal custom-shadow card-border sm:p-8">
+              <div class="mb-5 border-b border-brand-arena pb-4">
+                <span class="text-xs font-bold uppercase tracking-wider text-brand-terracotta">Primer paso hacia tu sonrisa</span>
+                <p class="mt-1 text-xs text-brand-slate">Te contactamos por teléfono de forma personalizada.</p>
+              </div>
+              <FormLeadSanchez {...formProps} instanceId="implantes-historia" variant="medio" />
+            </div>
+          </div>
         </div>
       </section>
 
@@ -310,12 +374,32 @@ const tratamientos = [
       <section class="py-20 bg-brand-arena/60">
         <div class="max-w-6xl mx-auto px-4 sm:px-6">
 
-          <div class="max-w-3xl mx-auto text-center space-y-4 mb-16">
+          <figure class="mx-auto mb-14 max-w-3xl">
+            <img
+              src="/images/dentalara/ads-implantes-leticia.png?v=20261025"
+              alt="Doctora Leticia Lara y ejemplo antes y después de un tratamiento de implantes en Clínica Dentalara"
+              width="800"
+              height="800"
+              loading="lazy"
+              decoding="async"
+              class="h-auto w-full rounded-[5px] shadow-[0_18px_45px_rgba(30,34,36,0.14)]"
+            />
+          </figure>
+
+          <div class="max-w-3xl mx-auto text-center space-y-4 mb-10">
             <span class="text-xs font-bold tracking-widest uppercase text-brand-terracotta">Nuestra filosofía médica</span>
-            <blockquote class="font-serif italic text-2xl sm:text-3xl text-brand-charcoal leading-snug">
+            <blockquote class="font-serif text-2xl sm:text-3xl text-brand-charcoal leading-snug">
               "Un implante bien puesto no solo reemplaza un diente: devuelve la seguridad para reír en familia y comer sin molestias."
             </blockquote>
             <p class="text-sm text-brand-slate font-medium">Equipo de Implantología · Dentalara A Coruña</p>
+          </div>
+
+          <div class="mx-auto mb-16 max-w-xl rounded-3xl bg-white p-6 custom-shadow card-border sm:p-8">
+            <div class="mb-5 border-b border-brand-arena pb-4">
+              <span class="text-xs font-bold uppercase tracking-wider text-brand-terracotta">Primer paso hacia tu sonrisa</span>
+              <p class="mt-1 text-xs text-brand-slate">Te contactamos por teléfono de forma personalizada.</p>
+            </div>
+            <FormLeadSanchez {...formProps} instanceId="implantes-filosofia" variant="medio" />
           </div>
 
           <div class="grid grid-cols-1 md:grid-cols-3 gap-8">
@@ -405,7 +489,7 @@ const tratamientos = [
                   <div>
                     <strong class="block text-sm text-brand-charcoal">WhatsApp:</strong>
                     <p class="text-xs text-brand-slate font-medium">
-                      <a href={whatsappHref} target="_blank" rel="noopener" class="hover:text-brand-terracotta transition-colors">+34 613 72 20 37</a>
+                      <a href={whatsappHref} target="_blank" rel="noopener" class="hover:text-brand-terracotta">+34 613 72 20 37</a>
                     </p>
                   </div>
                 </div>
@@ -445,7 +529,7 @@ const tratamientos = [
                 </div>
 
                 <div class="pt-2 text-center">
-                  <a href="#solicitar" class="w-full py-3 px-4 rounded-xl text-xs font-bold text-white bg-brand-charcoal hover:bg-black transition-colors block">
+                  <a href="#solicitar" class="w-full py-3 px-4 rounded-xl text-xs font-bold text-white bg-brand-charcoal hover:bg-black block">
                     Solicitar valoración en esta clínica
                   </a>
                 </div>
@@ -467,7 +551,7 @@ const tratamientos = [
             Recuerda: la primera visita incluye diagnóstico médico completo sin coste. Te escuchamos y te explicamos tus opciones con tranquilidad.
           </p>
           <div>
-            <a href="#solicitar" class="inline-flex items-center gap-2 px-8 py-4 rounded-full text-sm font-bold text-white bg-brand-terracotta hover:bg-brand-terracotta-dark shadow-md hover:shadow-lg transition-all transform hover:-translate-y-0.5">
+            <a href="#solicitar" class="inline-flex items-center gap-2 px-8 py-4 rounded-full text-sm font-bold text-white bg-brand-terracotta hover:bg-brand-terracotta-dark shadow-md hover:shadow-lg">
               <span>Pedir cita de valoración ahora</span>
               <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M14 5l7 7m0 0l-7 7m7-7H3"></path></svg>
             </a>
@@ -511,7 +595,7 @@ const tratamientos = [
         <div class="flex flex-col sm:flex-row items-center justify-between gap-4 text-white/40 text-[11px]">
           <p>© 2026 Clínica Dental Dentalara. Todos los derechos reservados.</p>
           <div class="flex gap-4">
-            <a href="/privacidad" class="hover:text-white/80 transition-colors">Política de privacidad</a>
+            <a href="/privacidad" class="hover:text-white/80">Política de privacidad</a>
           </div>
         </div>
       </div>
@@ -525,6 +609,21 @@ const tratamientos = [
       whatsappFloat?.classList.toggle("is-visible", window.scrollY > 300);
     updateWhatsappFloat();
     window.addEventListener("scroll", updateWhatsappFloat, { passive: true });
+
+    // Comparador accesible antes/después: el mismo control funciona con ratón,
+    // pantalla táctil y teclado.
+    document.querySelectorAll("[data-before-after]").forEach((slider) => {
+      const range = slider.querySelector("[data-before-after-range]");
+      if (!(range instanceof HTMLInputElement) || !(slider instanceof HTMLElement)) return;
+
+      const updateComparison = () => {
+        slider.style.setProperty("--position", `${range.value}%`);
+        range.setAttribute("aria-valuetext", `${range.value} % de la imagen de 1982 visible`);
+      };
+
+      range.addEventListener("input", updateComparison);
+      updateComparison();
+    });
   </script>
 
   <style>
@@ -547,6 +646,106 @@ const tratamientos = [
       border: 1px solid rgba(30, 34, 36, 0.08);
     }
 
+    /* Comparador de la fachada de 1982 con la actual. */
+    .before-after {
+      --position: 70%;
+      position: relative;
+      aspect-ratio: 1462 / 1076;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 5px;
+      background: #1e2224;
+      box-shadow: 0 24px 60px rgba(73, 29, 20, 0.28);
+      isolation: isolate;
+    }
+
+    .before-after__panel {
+      position: absolute;
+      inset: 0;
+      margin: 0;
+    }
+
+    .before-after__panel img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      object-position: center;
+    }
+
+    .before-after__before {
+      z-index: 1;
+      clip-path: polygon(0 0, var(--position) 0, var(--position) 100%, 0 100%);
+    }
+
+    .before-after__year {
+      position: absolute;
+      top: 1rem;
+      z-index: 2;
+      margin: 0;
+      border: 1px solid rgba(255, 255, 255, 0.35);
+      border-radius: 999px;
+      background: rgba(30, 34, 36, 0.78);
+      padding: 0.4rem 0.75rem;
+      color: #ffffff;
+      font-size: 0.75rem;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      line-height: 1;
+      box-shadow: 0 4px 14px rgba(30, 34, 36, 0.2);
+      backdrop-filter: blur(4px);
+    }
+
+    .before-after__year--before { left: 1rem; }
+    .before-after__year--after { right: 1rem; }
+
+    .before-after__range {
+      position: absolute;
+      inset: 0;
+      z-index: 4;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      cursor: ew-resize;
+      opacity: 0;
+    }
+
+    .before-after__divider {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      left: var(--position);
+      z-index: 3;
+      width: 3px;
+      background: #ffffff;
+      box-shadow: 0 0 10px rgba(30, 34, 36, 0.45);
+      pointer-events: none;
+      transform: translateX(-50%);
+    }
+
+    .before-after__handle {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      display: grid;
+      width: 2.75rem;
+      height: 2.75rem;
+      place-items: center;
+      border: 2px solid #ffffff;
+      border-radius: 999px;
+      background: #a8432b;
+      color: #ffffff;
+      font-size: 1.25rem;
+      font-weight: 800;
+      line-height: 1;
+      box-shadow: 0 5px 18px rgba(30, 34, 36, 0.35);
+      transform: translate(-50%, -50%);
+    }
+
+    .before-after__range:focus-visible + .before-after__divider .before-after__handle {
+      outline: 3px solid #ffffff;
+      outline-offset: 4px;
+    }
+
     /* Formulario compartido: mismo look que los campos y el botón del diseño. */
     :global(.implantes-page .sanchez-form input),
     :global(.implantes-page .sanchez-form textarea) {
@@ -567,6 +766,8 @@ const tratamientos = [
     :global(.implantes-page .sanchez-form input[type="checkbox"]) { accent-color: #a8432b; }
 
     :global(.implantes-page .sanchez-form button[type="submit"]) {
+      position: relative;
+      overflow: hidden;
       border-radius: 0.75rem;
       background: #a8432b;
       padding: 0.875rem 1.5rem;
@@ -576,15 +777,37 @@ const tratamientos = [
       letter-spacing: 0.025em;
       text-transform: none;
       box-shadow: 0 4px 6px -1px rgba(30, 34, 36, 0.12);
-      transition: background-color 0.2s ease, transform 0.2s ease;
+      animation: dentalara-cta-pulse 2.2s ease-in-out infinite;
+      isolation: isolate;
+    }
+
+    :global(.implantes-page .sanchez-form button[type="submit"]::after) {
+      content: "";
+      position: absolute;
+      inset: -45% auto -45% -55%;
+      width: 34%;
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.52), transparent);
+      pointer-events: none;
+      transform: skewX(-20deg) translateX(-180%);
+      animation: dentalara-cta-shine 3.2s ease-in-out infinite;
     }
 
     :global(.implantes-page .sanchez-form button[type="submit"]:hover) { background: #8f3621; }
 
     :global(.implantes-page .sanchez-form button[type="submit"]:active) { transform: scale(0.99); }
 
+    @keyframes dentalara-cta-pulse {
+      0%, 100% { box-shadow: 0 4px 6px -1px rgba(30, 34, 36, 0.12), 0 0 0 0 rgba(168, 67, 43, 0.3); }
+      50% { box-shadow: 0 7px 18px -3px rgba(30, 34, 36, 0.2), 0 0 0 7px rgba(168, 67, 43, 0); }
+    }
+
+    @keyframes dentalara-cta-shine {
+      0%, 35% { transform: skewX(-20deg) translateX(-180%); }
+      65%, 100% { transform: skewX(-20deg) translateX(620%); }
+    }
+
     /* Botón flotante de WhatsApp: oculto hasta hacer scroll (ver <script>).
-       Colores del diseño: terracota para el fondo, charcoal en la sombra. */
+       Verde WhatsApp oscuro para conservar contraste con el texto blanco. */
     .whatsapp-float {
       position: fixed;
       z-index: 20;
@@ -595,7 +818,7 @@ const tratamientos = [
       gap: 0.5rem;
       padding: 0.8rem 1.1rem;
       border-radius: 999px;
-      background: #a8432b;
+      background: #128c7e;
       color: #ffffff;
       font-size: 0.875rem;
       font-weight: 700;
@@ -604,11 +827,11 @@ const tratamientos = [
       opacity: 0;
       visibility: hidden;
       transform: translateY(18px) scale(0.95);
-      transition: opacity 0.25s ease, transform 0.25s ease, visibility 0.25s, background-color 0.2s ease;
+      transition: opacity 0.25s ease, transform 0.25s ease, visibility 0.25s;
       pointer-events: none;
     }
 
-    .whatsapp-float:hover { background: #8f3621; }
+    .whatsapp-float:hover { background: #0d6f63; }
 
     .whatsapp-float svg {
       width: 22px;
@@ -624,12 +847,14 @@ const tratamientos = [
     }
 
     @keyframes whatsapp-float-pulse {
-      0% { box-shadow: 0 0 0 0 rgba(168, 67, 43, 0.5), 0 8px 28px rgba(30, 34, 36, 0.28); }
-      70% { box-shadow: 0 0 0 13px rgba(168, 67, 43, 0), 0 8px 28px rgba(30, 34, 36, 0.28); }
-      100% { box-shadow: 0 0 0 0 rgba(168, 67, 43, 0), 0 8px 28px rgba(30, 34, 36, 0.28); }
+      0% { box-shadow: 0 0 0 0 rgba(18, 140, 126, 0.5), 0 8px 28px rgba(30, 34, 36, 0.28); }
+      70% { box-shadow: 0 0 0 13px rgba(18, 140, 126, 0), 0 8px 28px rgba(30, 34, 36, 0.28); }
+      100% { box-shadow: 0 0 0 0 rgba(18, 140, 126, 0), 0 8px 28px rgba(30, 34, 36, 0.28); }
     }
 
     @media (prefers-reduced-motion: reduce) {
+      :global(.implantes-page .sanchez-form button[type="submit"]) { animation: none; }
+      :global(.implantes-page .sanchez-form button[type="submit"]::after) { display: none; }
       .whatsapp-float { transition: none; }
       .whatsapp-float.is-visible { animation: none; }
     }

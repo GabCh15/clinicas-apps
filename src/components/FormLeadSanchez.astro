@@ -35,6 +35,8 @@ interface Props {
    relaxedRequired?: boolean;
   /** Texto de privacidad propio de la familia (WP). Si se omite, usa el de jornada. */
   consentText?: string;
+  /** En modo notice, muestra consentText literalmente en lugar del aviso genérico. */
+  customConsentNotice?: boolean;
    /**
     * Campos por familia (RGPD/Meta 2026: sin texto libre de salud).
     * - `hijo`: input "Nombre y edad de tu hijo" (SOLO infantil: vuelta-cole).
@@ -71,7 +73,7 @@ interface Props {
    */
   dark?: boolean;
 }
-const { clinic, submitLabel = "QUIERO QUE ME LLAMEN…", instanceId = "a", variant = "medio", slug, consentText, fields, showEdadRadio = false, consentMode = "checkbox", relaxedRequired = false, nombrePlaceholder = "Tu nombre", telefonoPlaceholder = "Tu teléfono", emailPlaceholder = "Tu email", emailOptional = true, noticePurpose = "una valoración infantil", navySubmit = false, dark = false } = Astro.props;
+const { clinic, submitLabel = "QUIERO QUE ME LLAMEN…", instanceId = "a", variant = "medio", slug, consentText, customConsentNotice = false, fields, showEdadRadio = false, consentMode = "checkbox", relaxedRequired = false, nombrePlaceholder = "Tu nombre", telefonoPlaceholder = "Tu teléfono", emailPlaceholder = "Tu email", emailOptional = true, noticePurpose = "una valoración infantil", navySubmit = false, dark = false } = Astro.props;
 const showHijo = fields?.hijo ?? true;
 // Vuelta-cole usa showEdadRadio; la antigua jornada-infantil (borrada
 // 2026-09-29) usaba fields.edad.
@@ -215,9 +217,15 @@ const radioCls = navySubmit
   {showNotice ? (
   <div>
     <input name="consent" type="hidden" value="on" />
-    <p class="text-[11px] font-medium leading-snug text-[#406579]">
-      Enviando este formulario aceptas nuestra <a href={privacyHref} target="_blank" rel="noopener noreferrer" class="underline hover:text-neutral-900">política de privacidad</a> y que podamos llamarte para agendar {noticePurpose}.
-    </p>
+    {customConsentNotice && consentText && consentParts && consentParts.length === 2 ? (
+      <p class="text-[11px] font-semibold leading-snug text-[#406579]">
+        {consentParts[0]}<a href={privacyHref} target="_blank" rel="noopener noreferrer" class="underline hover:text-neutral-900">política de privacidad</a>{consentParts[1]}
+      </p>
+    ) : (
+      <p class="text-[11px] font-medium leading-snug text-[#406579]">
+        Enviando este formulario aceptas nuestra <a href={privacyHref} target="_blank" rel="noopener noreferrer" class="underline hover:text-neutral-900">política de privacidad</a> y que podamos llamarte para agendar {noticePurpose}.
+      </p>
+    )}
   </div>
   ) : (
   <div class="flex items-start gap-2">

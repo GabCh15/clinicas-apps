@@ -431,7 +431,8 @@ describe("dentalara implantes · landing /implantes (S1, S4, S6)", () => {
     // backend (sin hidden lead_id ni paso 2).
     expect(src).toMatch(/import FormLeadSanchez from "\.\.\/\.\.\/components\/FormLeadSanchez\.astro";/);
     expect(src).toMatch(/slug: "implantes"/);
-    expect(src).toMatch(/consentMode: "checkbox"/);
+    expect(src).toMatch(/consentMode: "notice"/);
+    expect(src).toMatch(/customConsentNotice: true/);
     expect(src).toMatch(/fields:\s*\{\s*hijo:\s*false,\s*motivo:\s*true\s*\}/);
     expect(src).not.toMatch(/lead_id/);
     expect(src).not.toMatch(/step/);
@@ -447,13 +448,14 @@ describe("dentalara implantes · landing /implantes (S1, S4, S6)", () => {
     const src = read(partial);
     // Orden del diseño (sin barra informativa ni cabecera: la página abre
     // directo en el hero para que el formulario sea el primer impacto):
-    // hero → tarjeta del formulario → valoración en cuatro pasos →
+    // hero → tarjeta del formulario → valoración en cuatro pasos → historia →
     // qué incluye → manifiesto → tratamientos → ubicación → CTA final → pie.
     expect(src).not.toContain("NAVEGACIÓN PRINCIPAL");
     const anclas = [
       'id="inicio"',
       'id="solicitar"',
       'id="como-funciona"',
+      'id="historia-dentalara-title"',
       'id="que-incluye"',
       "Nuestra filosofía médica",
       'id="tratamientos"',
@@ -468,10 +470,15 @@ describe("dentalara implantes · landing /implantes (S1, S4, S6)", () => {
     ).toEqual([]);
     expect(posiciones).toEqual([...posiciones].sort((a, b) => a - b));
 
+    // Hitos de experiencia y volumen solicitados para Dentalara.
+    expect(src).toContain("Más de <strong>10.000 implantes</strong> realizados en A Coruña.");
+    expect(src).toContain("40 años atendiendo a las familias de Coruña");
+    expect(src).toContain('/images/dentalara/historia-dentalara.png?v=20261025');
+
     // Los titulares del diseño, tal cual.
     for (const titular of [
       "Claridad desde el primer contacto",
-      "Cómo es la valoración: cuatro pasos, sin sorpresas",
+      "Cómo es la valoración: cuatro pasos",
       "¿Qué incluye exactamente tu primera valoración?",
       "Tratamientos con implantes dentales",
       "Estamos en A Coruña · Calle Posse 32 Bajo",
@@ -479,6 +486,22 @@ describe("dentalara implantes · landing /implantes (S1, S4, S6)", () => {
     ]) {
       expect(src, titular).toContain(titular);
     }
+
+    expect(src).not.toContain("cuatro pasos, sin sorpresas");
+    expect(src).toContain('title: "Plan y presupuesto"');
+    expect(src).not.toContain('title: "Plan y presupuesto claro"');
+    expect(src).toContain('title: "Explicación de tus alternativas"');
+    expect(src).not.toContain('title: "Explicación visual de tus alternativas"');
+    expect(src).toContain('class="mb-3 flex items-baseline gap-3"');
+    expect(src).toContain('class="text-brand-slate text-sm leading-relaxed"');
+    expect(src).not.toMatch(/<blockquote[^>]*\bitalic\b/);
+    expect(src).not.toContain("Pide tu valoración de implantes</h2>");
+    expect(src).toContain("animation: dentalara-cta-pulse");
+    expect(src).toContain("animation: dentalara-cta-shine");
+    expect(src).toContain("@media (prefers-reduced-motion: reduce)");
+    expect(src).not.toMatch(/hover:-translate|transition-(?:all|colors|transform)/);
+    expect(src).not.toContain("transition: background-color 0.2s ease, transform 0.2s ease");
+    expect(src).toMatch(/\.whatsapp-float\s*\{[^}]*background:\s*#128c7e/s);
 
     // Sin cabecera no hay navegación por secciones: los únicos enlaces
     // internos apuntan al formulario (#solicitar).
@@ -502,7 +525,7 @@ describe("dentalara implantes · landing /implantes (S1, S4, S6)", () => {
     expect([...datosTratamientos.matchAll(/title: "/g)], "cuatro tratamientos").toHaveLength(4);
   });
 
-  it("no lleva ni una imagen ni un asset externo: solo iconos SVG inline (S6)", () => {
+  it("solo lleva las imágenes locales aprobadas y ningún asset externo (S6)", () => {
     const src = read(partial);
     const lower = src.toLowerCase();
     for (const prohibido of [
@@ -512,8 +535,7 @@ describe("dentalara implantes · landing /implantes (S1, S4, S6)", () => {
       "gallery",
       "review-images",
       "map-photo",
-      // cualquier otra forma de pintar una imagen
-      "<img",
+      // cualquier otra forma de pintar imágenes
       "<picture",
       "<image",
       "srcset",
@@ -525,8 +547,16 @@ describe("dentalara implantes · landing /implantes (S1, S4, S6)", () => {
     ]) {
       expect(lower, prohibido).not.toContain(prohibido);
     }
-    // Ni una ruta con extensión de imagen, ni la carpeta de assets de otra clínica.
-    expect(src).not.toMatch(/\.(png|jpe?g|webp|avif|gif|svg|ico)\b/i);
+    // Las dos fotografías del comparador y la creatividad de implantes son locales.
+    expect(src.match(/<img\b/g) ?? [], "tres imágenes locales").toHaveLength(3);
+    expect(src).toContain('src="/images/dentalara/historia-dentalara.png?v=20261025"');
+    expect(src).toContain('src="/images/dentalara/historia-dentalara-2026.png?v=20261025"');
+    expect(src).toContain('src="/images/dentalara/ads-implantes-leticia.png?v=20261025"');
+    expect(src.match(/\.(png|jpe?g|webp|avif|gif|svg|ico)\b/gi) ?? [], "tres assets raster").toHaveLength(3);
+    expect(src).toContain(">1982</figcaption>");
+    expect(src).toContain(">2026</figcaption>");
+    expect(src).toContain('type="range"');
+    expect(src).toContain('value="70"');
     expect(src).not.toContain("/img/");
     // Ni un TODO pidiendo fotos de la clínica, ni los rótulos grises de antes.
     expect(src).not.toMatch(/todo\(codex\)[^\n]*foto/i);
@@ -668,11 +698,16 @@ describe("dentalara implantes · landing /implantes (S1, S4, S6)", () => {
     expect(src).toMatch(/clinic=\{clinic\}/);
     expect(src).toContain('const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";');
     expect(src).toMatch(/bleed/);
-    // El consentimiento es el checkbox del motor, con texto RGPD propio.
-    expect(src).toMatch(/consentMode: "checkbox"/);
+    // El consentimiento viaja implícito, sin checkbox, con texto RGPD propio.
+    expect(src).toMatch(/consentMode: "notice"/);
+    expect(src).toMatch(/customConsentNotice: true/);
     expect(src).toMatch(/consentText:/);
+    expect(src).toMatch(/Enviando este formulario acepto la política de privacidad/);
     expect(src).toMatch(/RGPD/);
     expect(src).toMatch(/<FormLeadSanchez \{\.\.\.formProps\} instanceId="implantes-hero"/);
+    expect(src).toMatch(/<FormLeadSanchez \{\.\.\.formProps\} instanceId="implantes-historia"/);
+    expect(src).toMatch(/<FormLeadSanchez \{\.\.\.formProps\} instanceId="implantes-filosofia"/);
+    expect(src.match(/<FormLeadSanchez \{\.\.\.formProps\}/g) ?? [], "tres formularios de implantes").toHaveLength(3);
   });
 
   it("no hereda la paleta ni las marcas de otras clínicas (S6)", () => {
