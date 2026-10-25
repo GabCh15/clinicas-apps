@@ -98,7 +98,9 @@ function subjectFor(row: LeadRow, clinic: string): string {
   const { emoji, code } = clinicSubject(clinic);
   const slugCode = slugSubject(row.slug);
   const name = row.nombre?.trim() ? row.nombre.trim() : "Nuevo lead";
-  return `${emoji} ${code} · ${slugCode} — ${name}`;
+  // Los leads de prueba se marcan para no confundirlos con un lead real.
+  const testTag = row.test ? "🧪 TEST · " : "";
+  return `${testTag}${emoji} ${code} · ${slugCode} — ${name}`;
 }
 
 // Una línea por campo presente del LeadRow, en este orden. `consent` se

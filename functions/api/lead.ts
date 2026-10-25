@@ -149,7 +149,9 @@ async function notifyLead(
     if (apiKey) {
       const from = env.NOTIFY_FROM?.trim() ? env.NOTIFY_FROM.trim() : DEFAULT_NOTIFY_FROM;
       // Destinatarios: lo declarado por la clínica + el env global (ver notify.ts).
-      const to = resolveNotifyTo(clinic, env.NOTIFY_TO);
+      // Los leads de PRUEBA (test_in_prod) van SOLO a los buzones internos:
+      // un test nunca debe llegarle al cliente.
+      const to = row.test ? DEFAULT_NOTIFY_TO : resolveNotifyTo(clinic, env.NOTIFY_TO);
       await sendLeadNotification({ fetchFn: fn, apiKey, from, to, row, clinic, redirect });
     }
   } catch {

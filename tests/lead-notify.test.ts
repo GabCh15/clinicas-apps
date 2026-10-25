@@ -420,3 +420,49 @@ describe("resolveNotifyTo (destinatarios por clínica)", () => {
     }
   });
 });
+
+describe("leads de prueba: aviso solo a buzones internos", () => {
+  const INTERNOS = [
+    { email: "gabch15@hotmail.com" },
+    { email: "Seguimiento.leads@creativebrainly.com" },
+  ];
+
+  it("un lead marcado test NO incluye el buzón de la clínica", async () => {
+    const { fetchFn, brevoCalls } = mockFetchRouter();
+    const ok = await sendLeadNotification({
+      fetchFn,
+      apiKey: "k",
+      from: "f@dominio.com",
+      to: DEFAULT_NOTIFY_TO,
+      row: { nombre: "Test", telefono: "600000000", consent: true, clinic: "sanchez-arranz", utms: {}, test: true },
+      clinic: "sanchez-arranz",
+      redirect: "/gracias?lead_ok=1",
+    });
+    expect(ok).toEqual({ sent: true });
+    const payload = JSON.parse(brevoCalls[0].init.body as string);
+    expect(payload.to).toEqual(INTERNOS);
+    expect(payload.subject).toContain("TEST");
+  });
+
+  it("buildLeadPayload marca test solo con ?test=1 y no con otros valores", async () => {
+    const { buildLeadPayload } = await import("../src/lib/lead");
+    const base = { clinic: "goi", nombre: "Ana", telefono: "600000000", consent: true, hp: "", cookieHeader: "" };
+    expect(buildLeadPayload({ ...base, query: "?test=1" }).test).toBe(true);
+    expect(buildLeadPayload({ ...base, query: "?utm_source=meta&test=1" }).test).toBe(true);
+    expect(buildLeadPayload({ ...base, query: "?test=0" }).test).toBeUndefined();
+    expect(buildLeadPayload({ ...base, query: "" }).test).toBeUndefined();
+  });
+
+  it("validateLead propaga test a la fila (genérica y dentalara)", async () => {
+    const { validateLead } = await import("../functions/api/_lib/validate");
+    const goi = validateLead({ clinic: "goi", nombre: "Ana", telefono: "612345678", horario: "manana", consent: true, test: true });
+    expect(goi.ok).toBe(true);
+    if (goi.ok) expect(goi.row.test).toBe(true);
+    const dt = validateLead({ clinic: "doctor-touron", slug: "jornada-implantes-octubre", nombre: "Ana", telefono: "612345678", horario: "manana", consent: true, test: true });
+    expect(dt.ok).toBe(true);
+    if (dt.ok) expect(dt.row.test).toBe(true);
+    const normal = validateLead({ clinic: "goi", nombre: "Ana", telefono: "612345678", horario: "manana", consent: true });
+    expect(normal.ok).toBe(true);
+    if (normal.ok) expect(normal.row.test).toBeUndefined();
+  });
+});

@@ -41,6 +41,8 @@ export interface LeadInput {
   manejo_gesden?: string;
   apoyo_recepcion?: string;
   motivacion?: string;
+  /** Lead de prueba: el aviso va SOLO a buzones internos, nunca al cliente. */
+  test?: boolean;
 }
 
 export type ValidateResult =
@@ -175,6 +177,7 @@ export function validateLead(input: LeadInput): ValidateResult {
   if (typeof input.lead_id === "string" && input.lead_id) row.lead_id = input.lead_id;
   if (typeof input.step === "number" && Number.isFinite(input.step)) row.step = input.step;
   if (typeof input.estado === "string" && input.estado) row.estado = input.estado;
+  if (input.test === true) row.test = true;
   return { ok: true, spam, row };
 }
 
@@ -222,6 +225,7 @@ function validateDentalara(
   if (slug) row.slug = slug;
   const step = typeof input.step === "number" && Number.isFinite(input.step) ? input.step : 1;
   row.step = step;
+  if (input.test === true) row.test = true;
   if (typeof input.fbc === "string" && input.fbc) row.fbc = input.fbc;
   if (typeof input.fbp === "string" && input.fbp) row.fbp = input.fbp;
   if (step === 1) {

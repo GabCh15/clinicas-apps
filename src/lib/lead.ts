@@ -80,6 +80,8 @@ export interface LeadPayload {
   consent: boolean;
   hp: string;
   utms: Utms;
+  /** Lead de prueba: el aviso va SOLO a los buzones internos (nunca al cliente). */
+  test?: boolean;
   fbc?: string;
   fbp?: string;
 }
@@ -102,6 +104,10 @@ export function buildLeadPayload(input: LeadFormInput): LeadPayload {
   if (input.situacion?.trim()) payload.situacion = input.situacion.trim();
   if (input.documento) payload.documento = input.documento;
   if (input.edad) payload.edad = input.edad;
+  // `?test=1` en la URL marca el lead como prueba: el aviso va solo a los
+  // buzones internos, así un test nunca le llega por correo al cliente.
+  const testParams = new URLSearchParams(input.query.startsWith("?") ? input.query : `?${input.query}`);
+  if (testParams.get("test") === "1") payload.test = true;
   const fbc = readCookie(input.cookieHeader, "_fbc");
   const fbp = readCookie(input.cookieHeader, "_fbp");
   if (fbc) payload.fbc = fbc;

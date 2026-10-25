@@ -47,6 +47,8 @@ export interface LeadRow {
   apoyo_recepcion?: string;
   /** Reclutamiento dentalara (ambas ofertas): texto libre paso 2, máx 2000. */
   motivacion?: string;
+  /** Lead de prueba: el aviso va SOLO a buzones internos, nunca al cliente. */
+  test?: boolean;
 }
 
 export type Env = Record<string, string | undefined>;
