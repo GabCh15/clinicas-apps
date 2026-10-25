@@ -33,7 +33,7 @@ export function resolveDoctorTouronCampaign(row: LeadRow): string {
 
 /** Exact column order of the LEADS_IMPLANTES sheet tab (user-owned header). */
 export const DOCTOR_TOURON_SHEET_HEADER = [
-  "FECHA",
+  "FECHA ENTRADA",
   "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
   "NOMBRE",
   "MÓVIL",
