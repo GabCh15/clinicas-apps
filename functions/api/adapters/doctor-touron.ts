@@ -87,6 +87,44 @@ function serviceAccountFrom(env: Env): { clientEmail: string; privateKey: string
   return { clientEmail: parsed.client_email, privateKey: parsed.private_key.replace(/\\n/g, "\n") };
 }
 
+/** Pestaña de ingesta bruta (atribución: UTMs + slug por lead). */
+export const DOCTOR_TOURON_RAW_TAB = "LEADS";
+
+/** Columnas de la ingesta: ID primero (igual que el resto de clínicas). */
+export const DOCTOR_TOURON_RAW_HEADER = [
+  "ID",
+  "FECHA ENTRADA",
+  "NOMBRE",
+  "MÓVIL",
+  "EMAIL",
+  "SLUG",
+  "UTM_SOURCE",
+  "UTM_MEDIUM",
+  "UTM_CAMPAIGN",
+  "UTM_CONTENT",
+  "UTM_TERM",
+];
+
+/** Fila en orden DOCTOR_TOURON_RAW_HEADER. Requiere lead_id (se genera en persistLead). */
+export function leadRowToTouronRawValues(row: LeadRow, fechaISO = new Date().toISOString()): string[] {
+  const leadId = (row.lead_id ?? "").trim();
+  if (!leadId) throw new Error("missing_lead_id");
+  const utms = row.utms ?? {};
+  return [
+    leadId,
+    fechaISO,
+    row.nombre,
+    row.telefono,
+    row.email ?? "",
+    row.slug ?? "",
+    utms["utm_source"] ?? "",
+    utms["utm_medium"] ?? "",
+    utms["utm_campaign"] ?? "",
+    utms["utm_content"] ?? "",
+    utms["utm_term"] ?? "",
+  ];
+}
+
 export const doctorTouronAdapter: LeadAdapter = {
   async persistLead(row: LeadRow, env: Env): Promise<void> {
     // Explicit local/dev stub: SHEETS_MOCK=1 never touches Google.
@@ -98,16 +136,29 @@ export const doctorTouronAdapter: LeadAdapter = {
     const fetchFn = resolveSheetsFetch();
     const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);
     const accessToken = await requestAccessToken(fetchFn, jwt);
+    const fechaISO = new Date().toISOString();
+    // ID estable de la fila bruta (igual patrón que dentalara implantes).
+    row.lead_id = crypto.randomUUID();
     await ensureHeaderAndAppend({
       fetchFn,
       accessToken,
       sheetId,
       tab,
       header: [...DOCTOR_TOURON_SHEET_HEADER],
-      row: leadRowToAppendValues(row),
+      row: leadRowToAppendValues(row, fechaISO),
       // La hoja vive con 1100 filas formateadas: el append por tab entero
       // coloca la fila en columnas arbitrarias. Se escribe con PUT justo
       // debajo de la última fila con contenido, sin tocar el formato.
+      placeAfterLastContentRow: true,
+    });
+    // Dual-write a la ingesta bruta (atribución UTM + slug).
+    await ensureHeaderAndAppend({
+      fetchFn,
+      accessToken,
+      sheetId,
+      tab: DOCTOR_TOURON_RAW_TAB,
+      header: [...DOCTOR_TOURON_RAW_HEADER],
+      row: leadRowToTouronRawValues(row, fechaISO),
       placeAfterLastContentRow: true,
     });
     return undefined;

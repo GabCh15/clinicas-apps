@@ -348,6 +348,8 @@ export async function ensureHeaderAndAppend(args: AppendArgs): Promise<string | 
 
   if (args.placeAfterLastContentRow) {
     const last = await findLastContentRow({ fetchFn, accessToken, sheetId, tab });
+    // La fila 1 siempre es header (recién escrita si el tab estaba vacío),
+    // así que los datos empiezan como mínimo en la 2.
     const next = Math.max(last + 1, 2);
     const putRange = `${a1Tab(tab)}!A${next}:${toColLetters(outRow.length)}${next}`;
     const putRes = await fetchFn(`${base}/${encodeURIComponent(putRange)}?valueInputOption=USER_ENTERED`, {

@@ -1,15 +1,34 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { validateLead } from "../functions/api/_lib/validate";
 import {
   resolveDoctorTouronCampaign,
   leadRowToAppendValues,
+  leadRowToTouronRawValues,
+  doctorTouronAdapter,
+  setDoctorTouronFetch,
+  resetDoctorTouronFetch,
+  DOCTOR_TOURON_RAW_HEADER,
+  DOCTOR_TOURON_RAW_TAB,
+  SHEET_TAB_DOCTOR_TOURON,
 } from "../functions/api/adapters/doctor-touron";
 import { ensureHeaderAndAppend } from "../functions/api/adapters/sheets";
 
 const root = join(__dirname, "..");
 const read = (p: string) => readFileSync(join(root, p), "utf8");
+
+async function makeSaJson(): Promise<string> {
+  const kp = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"],
+  );
+  const der = await crypto.subtle.exportKey("pkcs8", kp.privateKey);
+  const b64 = Buffer.from(der).toString("base64");
+  const pem = `-----BEGIN PRIVATE KEY-----\n${b64.match(/.{1,64}/g)!.join("\n")}\n-----END PRIVATE KEY-----\n`;
+  return JSON.stringify({ client_email: "test@proj.iam.gserviceaccount.com", private_key: pem });
+}
 
 describe("doctor touron jornada-implantes-octubre", () => {
   it("el formulario envía slug fijo jornada-implantes-octubre", () => {
@@ -103,5 +122,90 @@ describe("doctor touron jornada-implantes-octubre", () => {
     expect(JSON.parse(put!.body!).values).toEqual([
       ["F", "manana", "Prueba", "600000099", "", "jornada-implantes-octubre"],
     ]);
+  });
+});
+
+describe("doctor touron dual-write a LEADS", () => {
+  afterEach(() => {
+    resetDoctorTouronFetch();
+  });
+
+  it("la fila bruta lleva ID + UTMs en orden canónico y exige lead_id", () => {
+    const base = {
+      nombre: "Ana",
+      telefono: "612345678",
+      consent: true as const,
+      clinic: "doctor-touron",
+      utms: { utm_source: "meta", utm_campaign: "oct" },
+      slug: "jornada-implantes-octubre",
+    };
+    expect(() => leadRowToTouronRawValues(base)).toThrow("missing_lead_id");
+    const row = leadRowToTouronRawValues({ ...base, lead_id: "L1" }, "F");
+    expect(row).toHaveLength(DOCTOR_TOURON_RAW_HEADER.length);
+    expect(row).toEqual(["L1", "F", "Ana", "612345678", "", "jornada-implantes-octubre", "meta", "", "oct", "", ""]);
+  });
+
+  it("persist escribe familia en la familia y bruta en LEADS con el mismo lead_id y fecha", async () => {
+    // Fila 1 viva de la familia: los 6 nombres declarados + relleno hasta 25.
+    const liveFamily = [
+      "FECHA ENTRADA",
+      "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
+      "NOMBRE",
+      "MÓVIL",
+      "EMAIL",
+      "CAMPAÑA",
+      ...new Array(19).fill(""),
+    ];
+    const calls: { url: string; method: string; body?: string }[] = [];
+    const fetchFn = (async (url: string, init?: { method?: string; body?: string }) => {
+      const method = init?.method ?? "GET";
+      calls.push({ url, method, body: init?.body ? String(init.body) : undefined });
+      const decoded = decodeURIComponent(url);
+      if (url === "https://oauth2.googleapis.com/token") {
+        return Response.json({ access_token: "tok", expires_in: 3600 });
+      }
+      if (method === "GET" && decoded.includes("!1:1")) {
+        // LEADS arranca vacío (se crea su header); la familia ya tiene el suyo.
+        return Response.json({ values: decoded.includes("LEADS_IMPLANTES") ? [liveFamily] : [] });
+      }
+      if (method === "GET") {
+        // Escaneo A:BK: solo la familia tiene contenido (2 filas de leads).
+        if (decoded.includes("A1:BK200") && decoded.includes("LEADS_IMPLANTES")) {
+          return Response.json({ values: [liveFamily, ["a"], ["b"]] });
+        }
+        return Response.json({ values: [] });
+      }
+      return Response.json({});
+    }) as typeof fetch;
+    setDoctorTouronFetch(fetchFn);
+    const { handleLeadRequest } = await import("../functions/api/lead");
+    const r = await handleLeadRequest(
+      { clinic: "doctor-touron", slug: "jornada-implantes-octubre", nombre: "Ana", telefono: "612345678", horario: "manana", consent: true, utms: { utm_source: "meta" } },
+      { SHEETS_MOCK: undefined, GOOGLE_SA_JSON: await makeSaJson() } as never,
+      doctorTouronAdapter,
+    );
+    expect(r.status).toBe(200);
+    // Sin POST append en ningún tab: todo va por PUT determinista.
+    expect(calls.some((c) => c.method === "POST" && c.url.includes(":append"))).toBe(false);
+    const puts = calls.filter((c) => c.method === "PUT" && decodeURIComponent(c.url).includes("/values/"));
+    // Familia: 3 filas con contenido → la nueva entra en la 4.
+    const fam = puts.find((c) => decodeURIComponent(c.url).includes(`'${SHEET_TAB_DOCTOR_TOURON}'!A4:`));
+    expect(fam, "familia en la fila 4").toBeDefined();
+    const famValues = JSON.parse(fam!.body!).values[0];
+    expect(famValues[0]).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(famValues.slice(1, 6)).toEqual(["manana", "Ana", "612345678", "", "jornada-implantes-octubre"]);
+    // LEADS: header creado (tab vacío) + fila bruta en A2 con el mismo timestamp.
+    const rawHeader = puts.find((c) => decodeURIComponent(c.url).includes(`'${DOCTOR_TOURON_RAW_TAB}'!A1:`));
+    expect(rawHeader, "header LEADS creado").toBeDefined();
+    expect(JSON.parse(rawHeader!.body!).values[0]).toEqual([...DOCTOR_TOURON_RAW_HEADER]);
+    const raw = puts.find((c) => decodeURIComponent(c.url).includes(`'${DOCTOR_TOURON_RAW_TAB}'!A2:`));
+    expect(raw, "bruta en A2").toBeDefined();
+    const rawValues = JSON.parse(raw!.body!).values[0];
+    expect(rawValues).toHaveLength(DOCTOR_TOURON_RAW_HEADER.length);
+    expect(rawValues[0]).toMatch(/^[0-9a-f-]{36}$/);
+    expect(rawValues[1]).toBe(famValues[0]);
+    expect(rawValues.slice(2, 6)).toEqual(["Ana", "612345678", "", "jornada-implantes-octubre"]);
+    expect(rawValues[6]).toBe("meta");
+    resetDoctorTouronFetch();
   });
 });
