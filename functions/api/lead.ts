@@ -1,7 +1,7 @@
 import type { Env, LeadAdapter, LeadRow } from "./adapters/base";
 import { isDentalaraImplantesSlug } from "./adapters/dentalara";
 import { validateLead, type LeadInput } from "./_lib/validate";
-import { DEFAULT_NOTIFY_FROM, resolveNotifyTo, sendLeadNotification } from "./_lib/notify";
+import { DEFAULT_NOTIFY_FROM, DEFAULT_NOTIFY_TO, resolveNotifyTo, sendLeadNotification } from "./_lib/notify";
 import { parsePushTokens, pushBodyFor, pushTitleFor, sendExpoPush } from "./_lib/push";
 
 export interface LeadResponse {

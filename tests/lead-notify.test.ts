@@ -466,3 +466,40 @@ describe("leads de prueba: aviso solo a buzones internos", () => {
     if (normal.ok) expect(normal.row.test).toBeUndefined();
   });
 });
+
+describe("handleLeadRequest con lead de prueba: destinatarios internos", () => {
+  it("un lead de prueba de una clínica con buzón declarado NO se envía al cliente", async () => {
+    clearRateLimit();
+    const { fetchFn, brevoCalls } = mockFetchRouter();
+    const res = await handleLeadRequest(
+      { ...sanchez7, test: true },
+      NOTIFY_ENV,
+      okAdapter,
+      { ip: "10.9.9.9", fetchFn },
+    );
+    expect(res.status).toBe(200);
+    expect(brevoCalls).toHaveLength(1);
+    const payload = JSON.parse(brevoCalls[0].init.body as string);
+    // Solo internos: ni info@ ni alvaro@ de la clínica.
+    expect(payload.to).toEqual([
+      { email: "gabch15@hotmail.com" },
+      { email: "Seguimiento.leads@creativebrainly.com" },
+    ]);
+    expect(payload.subject).toContain("TEST");
+  });
+
+  it("un lead normal de la misma clínica SÍ incluye el buzón del cliente", async () => {
+    clearRateLimit();
+    const { fetchFn, brevoCalls } = mockFetchRouter();
+    const res = await handleLeadRequest(sanchez7, NOTIFY_ENV, okAdapter, { ip: "10.9.9.10", fetchFn });
+    expect(res.status).toBe(200);
+    const payload = JSON.parse(brevoCalls[0].init.body as string);
+    expect(payload.to).toEqual([
+      { email: "info@clinicasanchezarranz.com" },
+      { email: "alvaro@clinicasanchezarranz.com" },
+      { email: "gabch15@hotmail.com" },
+      { email: "Seguimiento.leads@creativebrainly.com" },
+    ]);
+    expect(payload.subject).not.toContain("TEST");
+  });
+});
