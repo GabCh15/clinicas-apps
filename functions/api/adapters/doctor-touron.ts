@@ -22,10 +22,13 @@ export const DOCTOR_TOURON_CAMPAIGN_MAX_LENGTH = 120;
  */
 export function resolveDoctorTouronCampaign(row: LeadRow): string {
   const raw = row.utms?.["utm_campaign"];
-  if (typeof raw !== "string") return "";
-  const trimmed = raw.trim();
-  if (!trimmed) return "";
-  return trimmed.slice(0, DOCTOR_TOURON_CAMPAIGN_MAX_LENGTH);
+  if (typeof raw === "string" && raw.trim()) {
+    return raw.trim().slice(0, DOCTOR_TOURON_CAMPAIGN_MAX_LENGTH);
+  }
+  // Sin UTM (tráfico directo o QR): el slug identifica la landing
+  // (p. ej. jornada-implantes-octubre) para no mezclar orígenes.
+  const slug = typeof row.slug === "string" ? row.slug.trim() : "";
+  return slug.slice(0, DOCTOR_TOURON_CAMPAIGN_MAX_LENGTH);
 }
 
 /** Exact column order of the LEADS_IMPLANTES sheet tab (user-owned header). */
