@@ -41,3 +41,11 @@ describe("PixelManager: una sola emisión por vista", () => {
     expect(src).toMatch(/var key = window\.location\.pathname \+ window\.location\.search;/);
   });
 });
+
+describe("Touron: píxel propio", () => {
+  it("usa el píxel específico de Doctor Touron (no el GENERAL_TOURON viejo)", () => {
+    const cfg = readFileSync(join(__dirname, "../src/config/clinic.ts"), "utf8");
+    expect(cfg).toContain('"doctor-touron": process.env.PIXEL_ID_DOCTOR_TOURON ?? "1708331960706394"');
+    expect(cfg).not.toContain("3725742400927534");
+  });
+});
