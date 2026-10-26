@@ -1,0 +1,10 @@
+---
+export const prerender = false;
+
+import FadesCarmona from "../clinics/fades/carmona.astro";
+
+const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+if (clinic !== "fades") return new Response("Not found", { status: 404 });
+---
+
+<FadesCarmona />

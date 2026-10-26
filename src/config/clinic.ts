@@ -36,10 +36,16 @@ export const SANCHEZ_ONLY_SLUGS = [
   "estetica",
 ] as const;
 
+/** Slugs que solo deben responder en el despliegue de Fades. */
+export const FADES_ONLY_SLUGS = ["carmona"] as const;
+
 export function isSlugAllowed(clinic: string, slug: string | undefined): boolean {
   if (!slug) return false;
   if ((SANCHEZ_ONLY_SLUGS as readonly string[]).includes(slug)) {
     return clinic === "sanchez-arranz";
+  }
+  if ((FADES_ONLY_SLUGS as readonly string[]).includes(slug)) {
+    return clinic === "fades";
   }
   if ((DENTALARA_ONLY_SLUGS as readonly string[]).includes(slug)) {
     return clinic === "dentalara";

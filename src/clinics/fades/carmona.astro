@@ -1,0 +1,458 @@
+---
+export const prerender = false;
+
+import FormLeadSanchez from "../../components/FormLeadSanchez.astro";
+import LandingLayout from "../../layouts/LandingLayout.astro";
+import { getClinicConfig } from "../../config/clinic";
+
+const clinic = "fades";
+const config = getClinicConfig(clinic);
+const formProps = {
+  clinic,
+  slug: "carmona",
+  submitLabel: "QUIERO VISITAROS",
+  consentMode: "notice" as const,
+  emailOptional: true,
+  nombrePlaceholder: "Dinos tu nombre y apellido",
+  telefonoPlaceholder: "Tu teléfono",
+  emailPlaceholder: "Tu email (opcional)",
+  noticePurpose: "una valoración dental",
+  fields: { hijo: false, horario: true },
+};
+---
+
+<LandingLayout
+  title="Clínica dental en Carmona | Fades"
+  description="Descubre una forma diferente de vivir tu visita al dentista en Fades, Carmona."
+  clinic={clinic}
+  pixelId={config.pixelId}
+  bleed
+  fontsHref="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700&display=swap"
+>
+  <main class="carmona-page">
+    <section class="hero">
+      <p class="local-banner">Si vives en Carmona o alrededores, escribí esto para ti</p>
+      <div class="hero-content">
+        <h1><span>Nadie piensa “qué ganas de ir al dentista”.</span><span class="headline-ending">Hasta que nos encuentra</span></h1>
+
+        <div class="story">
+          <p>No exagero</p>
+          <p>En Fades tenemos un libro donde nuestros pacientes pueden escribirnos lo que quieran después de venir</p>
+          <p>El <strong>74% de esos mensajes</strong> dicen, de una forma u otra, que no pueden esperar a volver</p>
+          <p>Sí</p>
+          <div class="contrast" aria-label="No a un restaurante, un hotel o un spa. Al dentista">
+            <strong>No a un restaurante</strong>
+            <strong>No a un hotel</strong>
+            <strong>No a un spa</strong>
+            <strong>Al dentista</strong>
+          </div>
+        </div>
+
+        <button class="hero-cta" type="button" data-open-form>Quiero visitaros</button>
+      </div>
+    </section>
+
+    <section class="sedation" aria-labelledby="sedation-title">
+      <div class="sedation-content">
+        <h2 id="sedation-title">Utilizamos sedación consciente</h2>
+        <div class="sedation-copy">
+          <p>Una herramienta que nos permite ayudar a muchos pacientes a permanecer relajados durante el tratamiento y que ha cambiado por completo la forma en la que algunas personas viven su paso por el dentista</p>
+          <p>Pero tampoco es solo la sedación</p>
+          <p>Es saber cuándo utilizarla</p>
+          <p>Es saber tratar a alguien que lleva años evitando una clínica</p>
+          <p>Es organizar el tratamiento para que todo resulte más sencillo</p>
+          <p>Es tener un equipo que sabe qué hacer cuando alguien está nervioso</p>
+          <p>Es no esperar que seas tú quien tenga que aprender a controlar el miedo antes de venir</p>
+        </div>
+      </div>
+    </section>
+
+    <section class="inline-form-section" aria-labelledby="inline-form-title">
+      <div class="inline-form-card">
+        <div class="inline-form-heading">
+          <h2 id="inline-form-title">Quiero visitaros</h2>
+          <p>Déjanos tus datos y te llamaremos lo antes posible para tu valoración</p>
+        </div>
+        <FormLeadSanchez {...formProps} instanceId="carmona-inline" variant="medio" />
+      </div>
+    </section>
+
+    <!-- La imagen de cierre se añadirá aquí cuando esté disponible. -->
+
+    <footer class="site-footer">
+      <div class="footer-content">
+        <div class="footer-identity">
+          <strong>Clínica Dental Fades</strong>
+          <span>Carmona · Sevilla</span>
+        </div>
+        <nav class="footer-legal" aria-label="Información legal">
+          <a href="https://clinicafades.es/aviso-legal/">Aviso Legal</a>
+          <a href="https://clinicafades.es/politica-de-cookies/">Política de Cookies</a>
+          <a href="https://clinicafades.es/politica-privacidad/">Política de privacidad</a>
+          <a href="https://clinicafades.es/proteccion-de-datos/">Protección de datos</a>
+        </nav>
+      </div>
+    </footer>
+
+    <dialog id="formulario-carmona" class="form-dialog" aria-labelledby="form-dialog-title">
+      <div class="dialog-card">
+        <button class="dialog-close" type="button" data-close-form aria-label="Cerrar formulario">×</button>
+        <div class="form-heading">
+          <strong id="form-dialog-title">Déjanos tus datos</strong>
+          <span>Te llamaremos lo antes posible para tu valoración</span>
+        </div>
+        <FormLeadSanchez {...formProps} instanceId="carmona-popup" variant="medio" />
+      </div>
+    </dialog>
+  </main>
+
+  <script is:inline>
+    (() => {
+      const dialog = document.getElementById("formulario-carmona");
+      const openButton = document.querySelector("[data-open-form]");
+      const closeButton = document.querySelector("[data-close-form]");
+      if (!(dialog instanceof HTMLDialogElement)) return;
+
+      const setPageLocked = (locked) => {
+        document.documentElement.style.overflow = locked ? "hidden" : "";
+      };
+
+      openButton?.addEventListener("click", () => {
+        dialog.showModal();
+        setPageLocked(true);
+      });
+      closeButton?.addEventListener("click", () => dialog.close());
+      dialog.addEventListener("close", () => setPageLocked(false));
+      dialog.addEventListener("click", (event) => {
+        const rect = dialog.getBoundingClientRect();
+        const outside =
+          event.clientX < rect.left || event.clientX > rect.right ||
+          event.clientY < rect.top || event.clientY > rect.bottom;
+        if (outside) dialog.close();
+      });
+    })();
+  </script>
+
+  <style>
+    :global(body) { margin: 0; background: #fff; }
+    .carmona-page {
+      --forest: #183025;
+      --fades-green: #328861;
+      min-height: 100svh;
+      color: #111512;
+      font-family: "DM Sans", sans-serif;
+    }
+    .hero {
+      position: relative;
+      display: grid;
+      min-height: 100svh;
+      align-items: center;
+      background: #fff;
+    }
+    .local-banner {
+      position: absolute;
+      z-index: 2;
+      top: 0;
+      left: 0;
+      box-sizing: border-box;
+      width: 100%;
+      margin: 0;
+      padding: 10px 18px;
+      border-bottom: 1px solid #000;
+      background: #000;
+      color: #fff;
+      font-size: .76rem;
+      font-weight: 700;
+      letter-spacing: .01em;
+      text-align: center;
+    }
+    .hero-content {
+      position: relative;
+      z-index: 1;
+      width: min(720px, calc(100% - 48px));
+      margin: 58px max(24px, calc((100vw - 1180px) / 2));
+      padding-block: 40px;
+    }
+    h1 {
+      max-width: 720px;
+      margin: 0 0 28px;
+      font-family: "Manrope", sans-serif;
+      font-size: clamp(2.65rem, 4.6vw, 4.8rem);
+      line-height: 1.02;
+      letter-spacing: -.047em;
+      text-wrap: balance;
+    }
+    h1 span { color: #ff1525; }
+    h1 .headline-ending { display: block; color: #111512; }
+    .story {
+      max-width: 650px;
+      font-size: clamp(1rem, 1.35vw, 1.15rem);
+      line-height: 1.52;
+    }
+    .story p { margin: 0 0 13px; }
+    .story strong { font-weight: 700; }
+    .contrast {
+      display: grid;
+      gap: 3px;
+      margin-top: 4px;
+      font-size: clamp(1.05rem, 1.5vw, 1.25rem);
+      line-height: 1.32;
+    }
+    .contrast strong:last-child { color: var(--fades-green); font-size: 1.15em; }
+    .hero-cta {
+      position: relative;
+      overflow: hidden;
+      isolation: isolate;
+      min-height: 56px;
+      margin-top: 28px;
+      padding: 0 34px;
+      border: 1px solid rgba(255, 255, 255, .72);
+      border-radius: 999px;
+      background: var(--fades-green);
+      color: #fff;
+      cursor: pointer;
+      font: 700 1.375rem "DM Sans", sans-serif;
+      box-shadow: 0 16px 38px rgba(24, 67, 47, .28);
+      transition: transform .2s ease, background .2s ease;
+      animation: cta-pulse 1.9s ease-out infinite;
+    }
+    .hero-cta:hover { transform: translateY(-2px); background: #28744f; }
+    .hero-cta::after {
+      position: absolute;
+      z-index: -1;
+      inset: -80% auto -80% -55%;
+      width: 34%;
+      transform: skewX(-22deg);
+      background: linear-gradient(90deg, transparent, rgba(255,255,255,.72), transparent);
+      content: "";
+      animation: button-shine 2.8s ease-in-out infinite;
+    }
+    .sedation {
+      background: #000;
+      color: #fff;
+    }
+    .sedation-content {
+      box-sizing: border-box;
+      width: min(920px, calc(100% - 48px));
+      margin: 0 auto;
+      padding: clamp(84px, 10vw, 150px) 0;
+    }
+    .sedation h2 {
+      max-width: 780px;
+      margin: 0 0 42px;
+      font-family: "Manrope", sans-serif;
+      font-size: clamp(2.55rem, 5vw, 5rem);
+      line-height: 1.02;
+      letter-spacing: -.045em;
+      text-wrap: balance;
+    }
+    .sedation-copy {
+      max-width: 760px;
+      font-size: clamp(1.08rem, 1.6vw, 1.35rem);
+      line-height: 1.58;
+    }
+    .sedation-copy p { margin: 0 0 22px; }
+    .sedation-copy p:last-child { margin-bottom: 0; }
+    .inline-form-section {
+      box-sizing: border-box;
+      padding: clamp(72px, 9vw, 124px) 24px;
+      background: #fff;
+    }
+    .inline-form-card {
+      box-sizing: border-box;
+      width: min(620px, 100%);
+      margin: 0 auto;
+      padding: clamp(28px, 5vw, 48px);
+      border: 1px solid rgba(31, 59, 45, .14);
+      border-radius: 28px;
+      background: #fff;
+      box-shadow: 0 24px 70px rgba(24, 48, 37, .1);
+    }
+    .inline-form-heading {
+      margin: 0 0 28px;
+      text-align: center;
+    }
+    .inline-form-heading h2 {
+      margin: 0 0 8px;
+      font-family: "Manrope", sans-serif;
+      font-size: clamp(2rem, 4vw, 3rem);
+      line-height: 1.05;
+      letter-spacing: -.04em;
+    }
+    .inline-form-heading p {
+      max-width: 450px;
+      margin: 0 auto;
+      color: #5b7063;
+      line-height: 1.5;
+    }
+    .site-footer {
+      background: #fff;
+      color: #111512;
+    }
+    .footer-content {
+      display: flex;
+      box-sizing: border-box;
+      width: min(1180px, calc(100% - 48px));
+      margin: 0 auto;
+      padding: 48px 0;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 36px;
+    }
+    .footer-identity {
+      display: grid;
+      gap: 5px;
+    }
+    .footer-identity strong {
+      font-family: "Manrope", sans-serif;
+      font-size: 1.15rem;
+    }
+    .footer-identity span { color: #59615c; }
+    .footer-legal {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+      gap: 10px 24px;
+    }
+    .footer-legal a {
+      color: inherit;
+      font-size: .82rem;
+      text-underline-offset: 4px;
+    }
+    .form-dialog {
+      width: min(570px, calc(100% - 28px));
+      max-width: none;
+      max-height: calc(100svh - 28px);
+      margin: auto;
+      padding: 0;
+      overflow: visible;
+      border: 0;
+      border-radius: 28px;
+      background: transparent;
+      color: var(--forest);
+    }
+    .form-dialog::backdrop {
+      background: rgba(7, 20, 13, .76);
+      backdrop-filter: blur(8px);
+    }
+    .dialog-card {
+      position: relative;
+      max-height: calc(100svh - 28px);
+      padding: 34px 34px 30px;
+      overflow: auto;
+      border: 1px solid rgba(255, 255, 255, .72);
+      border-radius: 28px;
+      background: rgba(255, 255, 255, .98);
+      box-shadow: 0 30px 90px rgba(0, 0, 0, .36);
+    }
+    .dialog-close {
+      position: absolute;
+      z-index: 2;
+      top: 12px;
+      right: 14px;
+      display: grid;
+      width: 38px;
+      height: 38px;
+      place-items: center;
+      border: 0;
+      border-radius: 50%;
+      background: #edf1ee;
+      color: #385044;
+      cursor: pointer;
+      font-size: 1.7rem;
+      line-height: 1;
+    }
+    .form-heading {
+      display: grid;
+      gap: 5px;
+      margin: 4px 32px 20px;
+      text-align: center;
+    }
+    .form-heading strong {
+      font-family: "Manrope", sans-serif;
+      font-size: 1.45rem;
+      line-height: 1.08;
+      letter-spacing: -.025em;
+    }
+    .form-heading span { color: #5b7063; font-size: .9rem; line-height: 1.2; }
+    :global(.carmona-page .sanchez-form input) {
+      border-color: rgba(31, 59, 45, .2);
+      border-radius: 12px;
+    }
+    :global(.carmona-page .sanchez-form fieldset legend) { color: var(--forest); }
+    :global(.carmona-page .sanchez-form fieldset label) {
+      border-color: rgba(31, 59, 45, .18);
+      border-radius: 12px;
+      color: var(--forest);
+    }
+    :global(.carmona-page .sanchez-form input[type="radio"]) { accent-color: var(--fades-green); }
+    :global(.carmona-page .sanchez-form button[type="submit"]) {
+      border-radius: 999px;
+      background: var(--fades-green);
+      color: #fff;
+      box-shadow: 0 14px 30px rgba(40, 89, 67, .28);
+    }
+    @keyframes cta-pulse {
+      0% { box-shadow: 0 0 0 0 rgba(50,136,97,.36), 0 16px 38px rgba(24,67,47,.28); }
+      70% { box-shadow: 0 0 0 12px rgba(50,136,97,0), 0 16px 38px rgba(24,67,47,.28); }
+      100% { box-shadow: 0 0 0 0 rgba(50,136,97,0), 0 16px 38px rgba(24,67,47,.28); }
+    }
+    @keyframes button-shine {
+      0%, 35% { left: -55%; }
+      70%, 100% { left: 125%; }
+    }
+    @media (max-width: 760px) {
+      .hero { align-items: start; }
+      .hero-content {
+        width: calc(100% - 32px);
+        margin: 0 auto;
+        padding: 82px 0 46px;
+      }
+      .local-banner { padding: 9px 12px; font-size: 1rem; }
+      h1 { max-width: 600px; margin-bottom: 22px; font-size: clamp(2.25rem, 9.5vw, 3.3rem); }
+      h1 > span:first-child { font-size: 2rem; }
+      .story { font-size: .98rem; line-height: 1.43; }
+      .story p { margin-bottom: 10px; }
+      .story p:first-child { font-weight: 600; }
+      .contrast { font-size: 1.02rem; }
+      .hero-cta { width: 100%; min-height: 52px; margin-top: 23px; }
+      .sedation-content { width: calc(100% - 32px); padding: 72px 0 78px; }
+      .sedation h2 { margin-bottom: 32px; font-size: 2.45rem; }
+      .sedation-copy { font-size: 1.05rem; line-height: 1.55; }
+      .sedation-copy p { margin-bottom: 18px; }
+      .sedation-copy p:nth-of-type(4) { font-size: 24.8px; line-height: 1.2; }
+      .sedation-copy p:nth-of-type(7) { font-size: 18.8px; font-weight: 700; line-height: 1.28; }
+      .inline-form-section { padding: 56px 16px 64px; }
+      .inline-form-card { padding: 28px 14px 20px; border-radius: 22px; }
+      .inline-form-heading { margin-bottom: 20px; }
+      .inline-form-heading h2 { font-size: 2rem; }
+      .inline-form-heading p { font-size: .9rem; }
+      .footer-content {
+        width: calc(100% - 32px);
+        padding: 36px 0 42px;
+        align-items: flex-start;
+        flex-direction: column;
+        gap: 28px;
+      }
+      .footer-legal { justify-content: flex-start; gap: 12px 20px; }
+      .dialog-card {
+        box-sizing: border-box;
+        height: min(442.06px, calc(100svh - 28px));
+        padding: 35px 14px 17px;
+        border-radius: 10px;
+      }
+      .form-heading { gap: 2px; margin: 3px 28px 12px; }
+      .form-heading strong { font-size: 1.455rem; line-height: 1.05; }
+      .form-heading span { font-size: 1rem; line-height: 1.15; }
+      :global(.carmona-page .sanchez-form > :not([hidden]) ~ :not([hidden])) { margin-top: .38rem; }
+      :global(.carmona-page .sanchez-form input) { padding: .6rem .8rem; font-size: .84rem; }
+      :global(.carmona-page .sanchez-form fieldset legend) { font-size: .73rem; }
+      :global(.carmona-page .sanchez-form fieldset label) { padding: .45rem .62rem; font-size: .72rem; }
+      :global(.carmona-page .sanchez-form p) { font-size: 8px; line-height: 1.18; }
+      :global(.carmona-page .sanchez-form button[type="submit"]) { padding-block: .8875rem; font-size: .76rem; }
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .hero-cta, .hero-cta::after { animation: none; }
+    }
+  </style>
+</LandingLayout>
