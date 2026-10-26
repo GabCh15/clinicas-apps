@@ -574,7 +574,7 @@ describe("dentalara implantes · landing /implantes (S1, S4, S6)", () => {
     expect(urls.length, "la página pide fuentes").toBeGreaterThan(0);
     for (const url of urls) {
       expect(url, url).toMatch(
-        /^(https:\/\/fonts\.gstatic\.com\/|https:\/\/fonts\.googleapis\.com\/|http:\/\/www\.w3\.org\/2000\/svg$|https:\/\/wa\.me\/\$\{config\.whatsapp\}$|https:\/\/www\.google\.com\/maps)/,
+        /^(https:\/\/fonts\.gstatic\.com\/|https:\/\/fonts\.googleapis\.com\/|http:\/\/www\.w3\.org\/2000\/svg$|https:\/\/wa\.me\/\$\{config\.whatsapp\}\?text=\$\{whatsappMessage\}$|https:\/\/www\.google\.com\/maps)/,
       );
     }
   });
@@ -646,6 +646,8 @@ describe("dentalara implantes · landing /implantes (S1, S4, S6)", () => {
     }
     // El número vive en un solo sitio (getClinicConfig) y cada CTA lo interpola.
     expect(src).toContain("wa.me/${config.whatsapp}");
+    expect(src).toContain("Hola, os he visto por instagram y me gustaria agendar una cita");
+    expect(src).toContain("?text=${whatsappMessage}");
     expect(src.match(/wa\.me/g) ?? [], "una sola definición del CTA").toHaveLength(1);
     expect(src.match(/href=\{whatsappHref\}/g) ?? [], "contacto + flotante").toHaveLength(2);
     expect(getClinicConfig("dentalara").whatsapp).toBe("34613722037");
@@ -776,6 +778,7 @@ describe("dentalara implantes · gracias (S3)", () => {
     // CTA de WhatsApp propio declarado como constante (una sola fuente del número).
     expect(branch).toContain("WA_LINK_DENTALARA");
     expect(branch).toMatch(/Confirmar ahora por WhatsApp/);
+    expect(src).toContain("He dejado mis datos y quiero asegurar mi cita");
     // Nunca números ni teléfonos de otra clínica.
     for (const forbidden of ["947 270 088", "34683265008", "34687559836", 'href="tel:']) {
       expect(branch.toLowerCase(), forbidden).not.toContain(forbidden.toLowerCase());

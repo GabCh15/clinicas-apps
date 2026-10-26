@@ -23,8 +23,12 @@ const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
 const config = getClinicConfig(clinic);
 const copy = config.copy.implantes!;
 
-// CTA de WhatsApp de la clínica: el número vive en un solo sitio, la config.
-const whatsappHref = `https://wa.me/${config.whatsapp}`;
+// CTA de WhatsApp de la clínica: el número vive en un solo sitio, la config,
+// y el mensaje queda prellenado tanto en el botón flotante como en contacto.
+const whatsappMessage = encodeURIComponent(
+  "Hola, os he visto por instagram y me gustaria agendar una cita",
+);
+const whatsappHref = `https://wa.me/${config.whatsapp}?text=${whatsappMessage}`;
 
 // NAP real de la clínica (una sola fuente en la página). Sin email: la
 // clínica no lo tiene publicado; el contacto es por WhatsApp (ver formProps).
