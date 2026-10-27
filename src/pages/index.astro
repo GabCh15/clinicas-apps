@@ -1,12 +1,13 @@
 ---
-import FormLead from "../components/FormLead.astro";
 import LandingLayout from "../layouts/LandingLayout.astro";
 import { getClinicConfig, rootPageCopyFor } from "../config/clinic";
 
 const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
 const config = getClinicConfig(clinic);
-// The root is neutral on purpose: no landing points here (see `rootPageCopyFor`),
-// so it must not describe a treatment in title, description or h1.
+// The root is a minimal profile on purpose: no landing points here (see
+// `rootPageCopyFor`), so it carries no treatment wording and no lead form. The
+// contact block only prints verified data; clinics without it show identity and
+// the privacy link.
 const root = rootPageCopyFor(clinic);
 const privacyHref = "/privacidad";
 ---
@@ -18,9 +19,22 @@ const privacyHref = "/privacidad";
 >
   <h1 class="text-3xl font-bold">{root.h1}</h1>
   <p class="mt-2 text-slate-600">{root.intro}</p>
-  <div class="mt-6">
-    <FormLead clinic={clinic} consentVariant={root.consentVariant} />
-  </div>
+  {root.contact.length > 0 && (
+    <dl class="mt-6 space-y-3 text-slate-700">
+      {root.contact.map((line) => (
+        <div>
+          <dt class="text-sm font-semibold text-slate-500">{line.label}</dt>
+          <dd>
+            {line.href ? (
+              <a href={line.href} class="underline hover:text-slate-900">{line.value}</a>
+            ) : (
+              line.value
+            )}
+          </dd>
+        </div>
+      ))}
+    </dl>
+  )}
   <p class="mt-6 text-sm text-slate-600">
     <a href={privacyHref} class="underline hover:text-slate-900">Política de privacidad</a>
   </p>

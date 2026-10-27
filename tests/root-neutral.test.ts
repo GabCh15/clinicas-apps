@@ -1,17 +1,20 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { rootPageCopyFor } from "../src/config/clinic";
+import { getClinicConfig, rootPageCopyFor } from "../src/config/clinic";
+import { PRIVACY_CONTROLLERS } from "../src/lib/privacy";
 
 /**
- * The ROOT page (`/`) of every clinic deployment must be neutral.
+ * The ROOT page (`/`) of every clinic deployment is a MINIMAL neutral profile.
  *
  * Meta read the shared clinic domains as "Health and wellness" because every root
  * rendered the treatment headline (`<clinic> — implantes`) in title, meta
  * description and h1. Ads never point at `/` (their destinations are /implantes,
- * /jornada-implantes-octubre and /reclutamiento-*), so the root talks about the
- * clinic itself and keeps lead capture through FormLead's opt-in neutral consent
- * variant. The slug is allowed to appear; nothing else dental may.
+ * /jornada-implantes-octubre and /reclutamiento-*), so the root only carries the
+ * clinic identity, one neutral sentence, the contact data we can prove and a link
+ * to the privacy policy. It captures no leads: the form lives in the landings.
+ *
+ * The slug is allowed to appear; nothing else dental may.
  */
 
 const SRC = join(__dirname, "../src");
@@ -24,12 +27,27 @@ const ROOT_CLINICS = [
   "doctor-touron",
   "barbara-lizaur",
   "trinidad-fonolla",
+  "template",
+] as const;
+
+/** Clinics whose contact data is verified in `PRIVACY_CONTROLLERS`. */
+const VERIFIED_CLINICS = ["goi", "sanchez-arranz", "dentalara"] as const;
+
+/** Clinics with no verified contact data: identity and privacy link only. */
+const UNVERIFIED_CLINICS = [
+  "fades",
+  "doctor-touron",
+  "barbara-lizaur",
+  "trinidad-fonolla",
+  "template",
 ] as const;
 
 /** Meta's health classification smells any of these outside the clinic slug. */
 const BLOCKLIST = [
   "implante",
+  "implantes",
   "dental",
+  "dentales",
   "odontolog",
   "dientes",
   "muela",
@@ -42,12 +60,8 @@ const BLOCKLIST = [
   "salud",
 ] as const;
 
-/** Visible text of the neutral consent label (anchor text inlined). */
-const NEUTRAL_CONSENT =
-  "Acepto la política de privacidad y quiero que se comuniquen conmigo para agendar una cita (RGPD).";
-
-/** Visible text of today's default consent label, the one other pages still render. */
-const DEFAULT_CONSENT =
+/** Visible text of the single consent sentence every landing still renders. */
+const CLINIC_CONSENT =
   "Acepto la política de privacidad y quiero que se comuniquen conmigo para agendar una Revisión Gratuita en Clínica Dental Goi en Ciudad Real (RGPD).";
 
 const rootPage = readFileSync(join(SRC, "pages/index.astro"), "utf8");
@@ -61,72 +75,125 @@ function blocklistHits(text: string, clinic: string): string[] {
   return BLOCKLIST.filter((word) => haystack.includes(word));
 }
 
+/** Everything the root actually prints: metadata plus the contact block. */
+function servedRootText(clinic: string): string {
+  const copy = rootPageCopyFor(clinic);
+  const contact = copy.contact.flatMap((line) => [line.label, line.value]);
+  return [copy.title, copy.description, copy.h1, copy.intro, ...contact].join("\n");
+}
+
 function astroFilesUnder(dir: string): string[] {
   return readdirSync(dir, { recursive: true, encoding: "utf8" })
     .filter((entry) => entry.endsWith(".astro"))
     .map((entry) => join(dir, entry));
 }
 
-describe("root page copy is neutral for every clinic", () => {
-  it.each([...ROOT_CLINICS])("%s: h1 is the slug only and no treatment word leaks", (clinic) => {
+describe("root page is a neutral minimal profile", () => {
+  it.each([...ROOT_CLINICS])("%s: slug only, no treatment word anywhere", (clinic) => {
     const copy = rootPageCopyFor(clinic);
-    const served = [copy.title, copy.description, copy.h1, copy.intro].join("\n");
+    const served = servedRootText(clinic);
 
     expect(copy.h1.toLowerCase()).toBe(clinic);
+    expect(copy.title).toBe(`${clinic} | sitio oficial`);
     expect(served.toLowerCase()).toContain(clinic);
     expect(blocklistHits(served, clinic)).toEqual([]);
   });
 
-  it("resolves through the clinic allowlist and asks for the neutral consent", () => {
-    expect(rootPageCopyFor("goi").consentVariant).toBe("neutral");
+  it("resolves through the clinic allowlist", () => {
     expect(() => rootPageCopyFor("unknown-xxx")).toThrow(/Unknown clinic/);
   });
 
-  it("the page renders the neutral copy, keeps lead capture and links privacy", () => {
+  it("splits the clinics into verified-contact and identity-only groups", () => {
+    expect([...VERIFIED_CLINICS, ...UNVERIFIED_CLINICS].sort()).toEqual([...ROOT_CLINICS].sort());
+  });
+
+  it("does not mount the lead form on the root", () => {
     expect(rootPage).toMatch(/rootPageCopyFor/);
-    expect(rootPage).toMatch(/<FormLead clinic=\{clinic\} consentVariant=\{root\.consentVariant\} \/>/);
-    expect(rootPage).toMatch(/href=\{privacyHref\}/);
+    expect(rootPage).not.toMatch(/FormLead/);
+    expect(rootPage).not.toMatch(/<form/i);
     // The treatment headline stays in the config for the landing routes, but the
     // root must not read it any more.
     expect(rootPage).not.toMatch(/config\.copy\.headline/);
   });
+
+  it("keeps the privacy policy link on the root", () => {
+    expect(rootPage).toMatch(/href=\{privacyHref\}/);
+    expect(rootPage).toContain("Política de privacidad");
+  });
 });
 
-describe("FormLead consent variants", () => {
-  it("adds the neutral sentence as an opt-in prop", () => {
-    expect(formLead).toMatch(/consentVariant\?: "neutral"/);
-    expect(formLead).toContain(
-      "y quiero que se comuniquen conmigo para agendar una cita (RGPD).",
-    );
+describe("root contact block only shows verified data", () => {
+  it.each([...VERIFIED_CLINICS])("%s: prints the verified controller data", (clinic) => {
+    const controller = PRIVACY_CONTROLLERS[clinic];
+    expect(controller).toBeDefined();
+
+    const values = rootPageCopyFor(clinic).contact.map((line) => line.value);
+
+    if (controller?.address) expect(values).toContain(controller.address);
+    if (controller?.email) expect(values).toContain(controller.email);
+    if (controller?.phone) expect(values).toContain(controller.phone);
   });
 
-  it("reuses the existing privacy link markup for both variants", () => {
+  it.each([...VERIFIED_CLINICS])("%s: invents no contact data beyond the sources", (clinic) => {
+    const controller = PRIVACY_CONTROLLERS[clinic];
+    const whatsapp = getClinicConfig(clinic).whatsapp ?? "";
+    const verified = new Set(
+      [controller?.address, controller?.email, controller?.phone].filter(
+        (value): value is string => Boolean(value),
+      ),
+    );
+
+    for (const line of rootPageCopyFor(clinic).contact) {
+      if (line.kind === "whatsapp") {
+        expect(whatsapp).not.toBe("");
+        expect(line.href).toBe(`https://wa.me/${whatsapp}`);
+        continue;
+      }
+      expect(verified.has(line.value)).toBe(true);
+    }
+  });
+
+  it.each([...UNVERIFIED_CLINICS])("%s: renders no address, email or phone", (clinic) => {
+    const copy = rootPageCopyFor(clinic);
+    const served = servedRootText(clinic);
+
+    expect(copy.contact).toEqual([]);
+    expect(served).not.toContain("@");
+    expect(served).not.toMatch(/\d{3}/);
+    expect(served).not.toMatch(/calle|\bc\/|avenida|plaza/i);
+  });
+});
+
+describe("FormLead is back to its single clinic-specific consent", () => {
+  it("no longer knows about the neutral variant", () => {
+    expect(formLead).not.toMatch(/consentVariant/);
+    expect(formLead).not.toMatch(/isNeutralConsent/);
+    expect(formLead).not.toContain("agendar una cita (RGPD)");
+  });
+
+  it("keeps the clinic-specific consent sentence", () => {
+    expect(formLead).toContain(
+      "y quiero que se comuniquen conmigo para agendar una <strong>Revisión Gratuita</strong> en Clínica Dental Goi en <strong>Ciudad Real</strong> (RGPD).",
+    );
+    expect(CLINIC_CONSENT).toContain("Clínica Dental Goi en Ciudad Real");
+  });
+
+  it("keeps the privacy link markup untouched", () => {
     const link = formLead.match(/<a href=\{privacyHref\}[^>]*>política de privacidad<\/a>/g) ?? [];
     expect(link).toHaveLength(1);
     expect(link[0]).toContain('class="underline hover:text-neutral-900"');
   });
 
-  it("neutral consent carries no clinic name, city or treatment wording", () => {
-    expect(blocklistHits(NEUTRAL_CONSENT, "goi")).toEqual([]);
-    expect(NEUTRAL_CONSENT).not.toMatch(/goi|ciudad real|gratuita/i);
-  });
-
-  it("keeps today's default consent copy untouched for every other caller", () => {
-    expect(formLead).toContain(
-      "y quiero que se comuniquen conmigo para agendar una <strong>Revisión Gratuita</strong> en Clínica Dental Goi en <strong>Ciudad Real</strong> (RGPD).",
-    );
-    expect(DEFAULT_CONSENT).toContain("Clínica Dental Goi en Ciudad Real");
-  });
-
-  it("is opt-in: only the root page asks for the neutral variant", () => {
+  it("no caller passes a consent variant any more", () => {
     const callers = astroFilesUnder(SRC).filter((file) =>
       readFileSync(file, "utf8").includes("<FormLead "),
     );
-    const neutralCallers = callers.filter((file) =>
+    const withVariant = callers.filter((file) =>
       readFileSync(file, "utf8").includes("consentVariant"),
     );
 
-    expect(neutralCallers).toEqual([join(SRC, "pages/index.astro")]);
+    expect(callers.length).toBeGreaterThan(0);
+    expect(withVariant).toEqual([]);
   });
 });
 

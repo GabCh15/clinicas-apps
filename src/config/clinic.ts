@@ -1,3 +1,5 @@
+import { PRIVACY_CONTROLLERS } from "../lib/privacy";
+
 export interface ClinicCopy {
   headline: string;
   cta: string;
@@ -136,14 +138,27 @@ export function getClinicConfig(clinic: string): ClinicConfig {
 }
 
 /**
- * Neutral copy for the ROOT page (`/`) of every clinic deployment.
+ * One contact line of the ROOT page, always backed by a verified source.
+ * `href` is present only when the value can be dialled, mailed or opened.
+ */
+export interface RootContactLine {
+  kind: "address" | "email" | "phone" | "whatsapp";
+  label: string;
+  value: string;
+  href?: string;
+}
+
+/**
+ * Minimal, neutral profile for the ROOT page (`/`) of every clinic deployment.
  *
  * Meta read the shared clinic domains as "Health and wellness" because every root
  * rendered the treatment headline (`<clinic> — implantes`, from `copy.headline`)
  * in its title, meta description and h1. Ads never point at `/` (their
  * destinations are /implantes, /jornada-implantes-octubre and /reclutamiento-*),
- * so the root speaks about the clinic itself and keeps lead capture through
- * FormLead's opt-in neutral consent variant.
+ * and the client only cares about those landings, so the root is a profile: the
+ * clinic identity, one neutral sentence, the contact data we can prove and a
+ * link to the privacy policy. It captures no leads — the form lives in the
+ * landings — so it renders no `<FormLead>`.
  *
  * The slug is used verbatim on purpose: no clinic name, city or legal data is
  * invented here, and the slug itself is the only allowed occurrence of a word
@@ -154,7 +169,59 @@ export interface RootPageCopy {
   description: string;
   h1: string;
   intro: string;
-  consentVariant: "neutral";
+  contact: RootContactLine[];
+}
+
+/** Digits-only view of a phone number, to spot the same line printed twice. */
+function digitsOf(value: string): string {
+  return value.replace(/\D/g, "");
+}
+
+/**
+ * Contact lines of the root, from verified sources only: `PRIVACY_CONTROLLERS`
+ * (src/lib/privacy.ts) and the clinic's configured WhatsApp. A clinic without
+ * verified data gets an empty list, and the page then shows identity and the
+ * privacy link instead of a placeholder, a guessed address, phone or email.
+ *
+ * The controller NAME is deliberately not printed: it carries wording such as
+ * "Clínica Dental" and the root must stay free of treatment vocabulary. The
+ * slug in the h1 already identifies the site.
+ */
+export function rootContactFor(clinic: string): RootContactLine[] {
+  if (!isAllowedClinic(clinic)) throw new Error(`Unknown clinic: ${clinic}`);
+  const controller = PRIVACY_CONTROLLERS[clinic];
+  const lines: RootContactLine[] = [];
+  if (controller?.address) {
+    lines.push({ kind: "address", label: "Dirección", value: controller.address });
+  }
+  if (controller?.email) {
+    lines.push({
+      kind: "email",
+      label: "Correo electrónico",
+      value: controller.email,
+      href: `mailto:${controller.email}`,
+    });
+  }
+  if (controller?.phone) {
+    lines.push({
+      kind: "phone",
+      label: "Teléfono",
+      value: controller.phone,
+      href: `tel:+${digitsOf(controller.phone)}`,
+    });
+  }
+  const whatsapp = getClinicConfig(clinic).whatsapp ?? "";
+  // dentalara's WhatsApp is the same line as its verified phone: printing both
+  // would repeat the number on a page meant to be minimal.
+  if (whatsapp && !lines.some((line) => digitsOf(line.value).includes(digitsOf(whatsapp)))) {
+    lines.push({
+      kind: "whatsapp",
+      label: "WhatsApp",
+      value: `+${whatsapp}`,
+      href: `https://wa.me/${whatsapp}`,
+    });
+  }
+  return lines;
 }
 
 export function rootPageCopyFor(clinic: string): RootPageCopy {
@@ -163,7 +230,8 @@ export function rootPageCopyFor(clinic: string): RootPageCopy {
     title: `${clinic} | sitio oficial`,
     description: `Sitio oficial de ${clinic}. Contacto y datos de la clínica.`,
     h1: clinic,
-    intro: "Déjanos tus datos y te llamamos en el horario que elijas para agendar una cita.",
-    consentVariant: "neutral",
+    intro:
+      "Este es el sitio oficial de la clínica. Publicamos únicamente su identidad y los datos de contacto que están verificados.",
+    contact: rootContactFor(clinic),
   };
 }
