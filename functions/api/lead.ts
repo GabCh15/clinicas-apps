@@ -152,10 +152,15 @@ async function notifyLead(
       // Los leads de PRUEBA (test_in_prod) van SOLO a los buzones internos:
       // un test nunca debe llegarle al cliente.
       const to = row.test ? DEFAULT_NOTIFY_TO : resolveNotifyTo(clinic, env.NOTIFY_TO);
-      await sendLeadNotification({ fetchFn: fn, apiKey, from, to, row, clinic, redirect });
+      const sent = await sendLeadNotification({ fetchFn: fn, apiKey, from, to, row, clinic, redirect });
+      if (!sent.sent) console.warn(`lead_notify_failed:${clinic}`);
+    } else {
+      // Sin clave no hay aviso: que quede en los logs de Pages, no en silencio.
+      console.warn(`lead_notify_skipped_no_brevo_key:${clinic}`);
     }
-  } catch {
-    // El email nunca rompe la captura del lead.
+  } catch (err) {
+    // El email nunca rompe la captura del lead, pero sí deja rastro.
+    console.warn(`lead_notify_error:${clinic}`, err);
   }
   // Push Expo MVP: fan-out a tokens de prueba vía env.
   // Sin EXPO_PUSH_TOKENS = skip silencioso (tests existentes intactos).

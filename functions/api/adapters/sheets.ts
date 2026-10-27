@@ -232,19 +232,27 @@ export function toColLetters(n: number): string {
 }
 
 /**
- * Última fila (1-based) con algún valor visible en el tab (cualquier
- * columna A..BK). Las celdas con solo formato/validación no cuentan.
+ * Última fila (1-based) con algún valor visible en el tab. Las celdas con
+ * solo formato/validación no cuentan.
+ *
+ * `width` limita el escaneo a las columnas DECLARADAS del header (A..width).
+ * Sin `width` se mantiene el barrido histórico A..BK, que se rompe en las
+ * hojas con formato muy ancho: cualquier valor suelto en una columna lejana
+ * (p. ej. BK) infla el ancla y el lead cae en la última fila vacía de la hoja
+ * en vez de debajo del último lead. Pasó en Doctor Touron.
+ *
  * Escanea por bloques hasta el primer bloque totalmente vacío (tope 1500
  * filas). Base del modo placeAfterLastContentRow.
  */
 export async function findLastContentRow(args) {
-  const { fetchFn, accessToken, sheetId, tab } = args;
+  const { fetchFn, accessToken, sheetId, tab, width } = args;
   const auth = { Authorization: `Bearer ${accessToken}` };
   const base = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values`;
+  const lastCol = toColLetters(typeof width === "number" && width > 0 ? width : 63);
   const STEP = 200;
   let last = 0;
   for (let start = 1; start <= 1500; start += STEP) {
-    const range = encodeURIComponent(`${a1Tab(tab)}!A${start}:BK${start + STEP - 1}`);
+    const range = encodeURIComponent(`${a1Tab(tab)}!A${start}:${lastCol}${start + STEP - 1}`);
     const res = await fetchFn(`${base}/${range}`, { headers: auth });
     if (!res.ok) throw new Error(`sheets_read_failed:${await googleErrorSuffix(res)}`);
     const json = await res.json();
@@ -347,9 +355,11 @@ export async function ensureHeaderAndAppend(args: AppendArgs): Promise<string | 
   }
 
   if (args.placeAfterLastContentRow) {
-    const last = await findLastContentRow({ fetchFn, accessToken, sheetId, tab });
+    // Solo las columnas declaradas: el formato ancho (A..BK) no debe mover el ancla.
+    const last = await findLastContentRow({ fetchFn, accessToken, sheetId, tab, width: outRow.length });
     // La fila 1 siempre es header (recién escrita si el tab estaba vacío),
-    // así que los datos empiezan como mínimo en la 2.
+    // así que los datos empiezan como mínimo en la 2. `last + 1` es la primera
+    // fila disponible debajo del último lead, con formato intacto.
     const next = Math.max(last + 1, 2);
     const putRange = `${a1Tab(tab)}!A${next}:${toColLetters(outRow.length)}${next}`;
     const putRes = await fetchFn(`${base}/${encodeURIComponent(putRange)}?valueInputOption=USER_ENTERED`, {

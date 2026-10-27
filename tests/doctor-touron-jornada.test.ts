@@ -89,7 +89,7 @@ describe("doctor touron jornada-implantes-octubre", () => {
         return Response.json({ values: [live] });
       }
       if (method === "GET") {
-        const m = decodeURIComponent(url).match(/A(\d+):BK(\d+)/);
+        const m = decodeURIComponent(url).match(/A(\d+):[A-Z]+(\d+)/);
         // Solo el primer bloque trae contenido; el resto vacío (fin de hoja).
         if (m && Number(m[1]) > 1) return Response.json({ values: [] });
         // Escaneo A:BK: cabecera + 2 leads + fila de totales con SUM.
@@ -122,6 +122,97 @@ describe("doctor touron jornada-implantes-octubre", () => {
     expect(JSON.parse(put!.body!).values).toEqual([
       ["F", "manana", "Prueba", "600000099", "", "jornada-implantes-octubre"],
     ]);
+  });
+
+  it("escanea SOLO las columnas declaradas: un valor suelto en BK no mueve el ancla", async () => {
+    const live = ["ID", "FECHA ENTRADA", "NOMBRE", "MÓVIL", "EMAIL", "SLUG"];
+    const calls: { url: string; method: string }[] = [];
+    const fetchFn = (async (url: string, init?: { method?: string; body?: string }) => {
+      const method = init?.method ?? "GET";
+      calls.push({ url, method });
+      if (method === "GET" && decodeURIComponent(url).includes("!1:1")) {
+        return Response.json({ values: [live] });
+      }
+      if (method === "GET") {
+        const m = decodeURIComponent(url).match(/A(\d+):([A-Z]+)(\d+)/);
+        if (!m) return Response.json({ values: [] });
+        const start = Number(m[1]);
+        if (start > 1) {
+          // El bloque profundo trae basura SOLO en BK (columna 63, fuera del header).
+          if (start === 401) {
+            const fila = new Array(63).fill("");
+            fila[62] = "nota interna";
+            return Response.json({ values: [fila] });
+          }
+          return Response.json({ values: [] });
+        }
+        return Response.json({
+          values: [
+            live,
+            ["id-1", "2026-10-25", "Uno", "600000001", "", "x"],
+            ["id-2", "2026-10-26", "Dos", "600000002", "", "x"],
+          ],
+        });
+      }
+      return Response.json({});
+    }) as typeof fetch;
+
+    const where = await ensureHeaderAndAppend({
+      fetchFn,
+      accessToken: "tok",
+      sheetId: "sheet-1",
+      tab: "LEADS",
+      header: [...live],
+      row: ["id-3", "2026-10-27", "Tres", "600000003", "", "jornada-implantes-octubre"],
+      placeAfterLastContentRow: true,
+    });
+
+    // Cae justo debajo del último lead real, no al fondo de la hoja.
+    expect(where).toBe("'LEADS'!A4:F4");
+    // Y el barrido nunca pidió columnas fuera del header declarado (nada de BK).
+    const escaneos = calls.filter(
+      (c) => c.method === "GET" && !decodeURIComponent(c.url).includes("!1:1") && /A\d+:/.test(decodeURIComponent(c.url)),
+    );
+    expect(escaneos.length).toBeGreaterThan(0);
+    for (const e of escaneos) expect(decodeURIComponent(e.url)).not.toContain("BK");
+  });
+
+  it("un valor dentro del header declarado, muy abajo, sí se respeta (no pisa filas)", async () => {
+    const live = ["ID", "FECHA ENTRADA", "NOMBRE", "MÓVIL", "EMAIL", "SLUG"];
+    const fetchFn = (async (url: string, init?: { method?: string; body?: string }) => {
+      const method = init?.method ?? "GET";
+      if (method === "GET" && decodeURIComponent(url).includes("!1:1")) {
+        return Response.json({ values: [live] });
+      }
+      if (method === "GET") {
+        const m = decodeURIComponent(url).match(/A(\d+):[A-Z]+(\d+)/);
+        if (!m) return Response.json({ values: [] });
+        const start = Number(m[1]);
+        if (start === 401) {
+          return Response.json({
+            values: [
+              ["", "", "", "", "", ""],
+              ["id-9", "2026-09-01", "Viejo", "600000009", "", "x"],
+            ],
+          });
+        }
+        if (start > 401) return Response.json({ values: [] });
+        return Response.json({ values: [live, ["id-1", "2026-10-25", "Uno", "600000001", "", "x"]] });
+      }
+      return Response.json({});
+    }) as typeof fetch;
+
+    const where = await ensureHeaderAndAppend({
+      fetchFn,
+      accessToken: "tok",
+      sheetId: "sheet-1",
+      tab: "LEADS",
+      header: [...live],
+      row: ["id-3", "2026-10-27", "Tres", "600000003", "", "jornada-implantes-octubre"],
+      placeAfterLastContentRow: true,
+    });
+    // El último contenido real está en la fila 402 → se escribe en la 403.
+    expect(where).toBe("'LEADS'!A403:F403");
   });
 });
 
@@ -169,8 +260,8 @@ describe("doctor touron dual-write a LEADS", () => {
         return Response.json({ values: decoded.includes("LEADS_IMPLANTES") ? [liveFamily] : [] });
       }
       if (method === "GET") {
-        // Escaneo A:BK: solo la familia tiene contenido (2 filas de leads).
-        if (decoded.includes("A1:BK200") && decoded.includes("LEADS_IMPLANTES")) {
+        // Escaneo del ancho declarado: solo la familia tiene contenido (2 filas de leads).
+        if (/A1:[A-Z]+200/.test(decoded) && decoded.includes("LEADS_IMPLANTES")) {
           return Response.json({ values: [liveFamily, ["a"], ["b"]] });
         }
         return Response.json({ values: [] });
