@@ -1,9 +1,9 @@
 /**
  * Datos del responsable del tratamiento por clínica para /privacidad.
  *
- * SOLO datos verificados en el repo (landings, gracias y config): nada
- * inventado. Clínicas sin NAP verificado no tienen entrada y la página
- * omite esas líneas en vez de rellenarlas.
+ * SOLO datos verificados (landings, gracias, config y el propio sitio de cada
+ * clínica): nada inventado. Clínicas sin NAP verificado no tienen entrada y la
+ * página omite esas líneas en vez de rellenarlas.
  */
 export interface PrivacyController {
   /** Nombre del responsable, tal cual aparece en el sitio. */
@@ -38,5 +38,33 @@ export const PRIVACY_CONTROLLERS: Record<string, PrivacyController> = {
     name: "Clínica Dental Goi",
     address: "Calle Alamillo Alto 4 local 2, Ciudad Real (España)",
     phone: "+34 687 559 836",
+  },
+  fades: {
+    // NAP publicado en el sitio de la clínica. Sin teléfono: la clínica no lo
+    // publica y no se rellena con el de otra.
+    name: "Clínica Dental Fades",
+    address: "C/ San Juan Grande 39, 41410 Carmona (Sevilla)",
+    email: "fades@clinicafades.com",
+  },
+  "doctor-touron": {
+    // NAP publicado en el sitio de la clínica. Sin email publicado: se omite.
+    // El WhatsApp de src/config/clinic.ts es su móvil de contacto.
+    name: "Clínica Dental Doctor Tourón",
+    address: "Avenida Juan Carlos I 27, 36600 Vilagarcía de Arousa (Pontevedra)",
+    phone: "886 29 33 60",
+  },
+  "barbara-lizaur": {
+    // NAP publicado en el sitio de la clínica.
+    name: "Clínica Dental Bárbara Lizaur",
+    address: "C. de los Hermanos García Noblejas 194, 28037 Madrid",
+    email: "recepcion@clinicadentalbarbaralizaur.com",
+    phone: "667 25 79 44",
+  },
+  "trinidad-fonolla": {
+    // NAP publicado en el sitio de la clínica. Sin dirección: los registros de
+    // terceros dan dos direcciones distintas, así que no se publica ninguna.
+    name: "Clínica Trinidad Fonollá",
+    email: "info@clinicatrinidadfonolla.com",
+    phone: "957 48 72 35",
   },
 };

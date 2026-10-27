@@ -90,6 +90,17 @@ const PIXEL_IDS: Record<AllowedClinic, string> = {
   "trinidad-fonolla": process.env.PIXEL_ID_TRINIDAD_FONOLLA ?? "PIXEL_TRINIDAD_FONOLLA_PLACEHOLDER",
 };
 
+/**
+ * WhatsApp publicado por cada clínica, en formato internacional sin "+".
+ * dentalara: su propio móvil de contacto. doctor-touron: el móvil que la
+ * clínica publica como teléfono de contacto y WhatsApp (distinto de su fijo,
+ * que va en PRIVACY_CONTROLLERS). El resto no lo publica.
+ */
+const WHATSAPP_NUMBERS: Partial<Record<AllowedClinic, string>> = {
+  dentalara: "34613722037",
+  "doctor-touron": "34672562638",
+};
+
 export function isAllowedClinic(clinic: string): clinic is AllowedClinic {
   return (ALLOWED_CLINICS as readonly string[]).includes(clinic);
 }
@@ -99,10 +110,10 @@ export function getClinicConfig(clinic: string): ClinicConfig {
   return {
     clinic,
     pixelId: PIXEL_IDS[clinic],
-    // Sin WhatsApp de dentalara en el repo: no se inventa ni se reusa el de
-    // otra clínica. Vacío = sin botón WA (landing y /gracias). Ver TODO(Codex)
-    // en src/clinics/dentalara/implantes.astro.
-    whatsapp: clinic === "dentalara" ? "34613722037" : "",
+    // Solo el WhatsApp que cada clínica publica en su propio sitio: nunca se
+    // inventa ni se reusa el de otra clínica. Vacío = sin botón WA (landing y
+    // /gracias). Ver TODO(Codex) en src/clinics/dentalara/implantes.astro.
+    whatsapp: WHATSAPP_NUMBERS[clinic] ?? "",
     copy: {
       headline: `${clinic} — implantes`,
       cta: "Pedir cita",
