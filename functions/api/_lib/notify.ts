@@ -73,11 +73,15 @@ const CLINIC_SUBJECT: Record<string, { emoji: string; code: string }> = {
   goi: { emoji: "🟢", code: "GOI" },
   fades: { emoji: "🟠", code: "FA" },
   dentalara: { emoji: "🔴", code: "DE" },
+  "doctor-touron": { emoji: "🟣", code: "DT" },
+  "trinidad-fonolla": { emoji: "🟡", code: "TF" },
+  "barbara-lizaur": { emoji: "🟤", code: "BL" },
 };
 
 const SLUG_SUBJECT: Record<string, string> = {
   "vuelta-cole": "VC",
   implantes: "IMP",
+  "jornada-implantes-octubre": "JIO",
   "reclutamiento-tcae": "TCAE",
   "reclutamiento-comercial": "COM",
 };

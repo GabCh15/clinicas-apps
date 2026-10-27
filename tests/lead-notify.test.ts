@@ -503,3 +503,32 @@ describe("handleLeadRequest con lead de prueba: destinatarios internos", () => {
     expect(payload.subject).not.toContain("TEST");
   });
 });
+
+describe("asunto: cada clínica tiene su emoji y código", () => {
+  const casos: Array<[string, string, string]> = [
+    ["sanchez-arranz", "implantes", "🔵 SA · IMP — Ana"],
+    ["goi", "implantes", "🟢 GOI · IMP — Ana"],
+    ["fades", "implantes", "🟠 FA · IMP — Ana"],
+    ["dentalara", "implantes", "🔴 DE · IMP — Ana"],
+    ["doctor-touron", "jornada-implantes-octubre", "🟣 DT · JIO — Ana"],
+    ["trinidad-fonolla", "implantes", "🟡 TF · IMP — Ana"],
+    ["barbara-lizaur", "implantes", "🟤 BL · IMP — Ana"],
+  ];
+
+  for (const [clinic, slug, esperado] of casos) {
+    it(`${clinic} → ${esperado}`, async () => {
+      const { fetchFn, brevoCalls } = mockFetchRouter();
+      await sendLeadNotification({
+        fetchFn,
+        apiKey: "k",
+        from: "f@dominio.com",
+        to: "t@example.com",
+        row: { nombre: "Ana", telefono: "600000000", consent: true, clinic, slug, utms: {} },
+        clinic,
+        redirect: "/gracias?lead_ok=1",
+      });
+      const payload = JSON.parse(brevoCalls[0].init.body as string);
+      expect(payload.subject).toBe(esperado);
+    });
+  }
+});
