@@ -1,20 +1,27 @@
 ---
 import FormLead from "../components/FormLead.astro";
 import LandingLayout from "../layouts/LandingLayout.astro";
-import { getClinicConfig } from "../config/clinic";
+import { getClinicConfig, rootPageCopyFor } from "../config/clinic";
 
 const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
 const config = getClinicConfig(clinic);
+// The root is neutral on purpose: no landing points here (see `rootPageCopyFor`),
+// so it must not describe a treatment in title, description or h1.
+const root = rootPageCopyFor(clinic);
+const privacyHref = "/privacidad";
 ---
 <LandingLayout
-  title={`${config.copy.headline} — ${clinic}`}
-  description={`${config.copy.headline}. Pide tu cita.`}
+  title={root.title}
+  description={root.description}
   clinic={clinic}
   pixelId={config.pixelId}
 >
-  <h1 class="text-3xl font-bold">{config.copy.headline}</h1>
-  <p class="mt-2 text-slate-600">Déjanos tus datos y te llamamos hoy mismo.</p>
+  <h1 class="text-3xl font-bold">{root.h1}</h1>
+  <p class="mt-2 text-slate-600">{root.intro}</p>
   <div class="mt-6">
-    <FormLead clinic={clinic} />
+    <FormLead clinic={clinic} consentVariant={root.consentVariant} />
   </div>
+  <p class="mt-6 text-sm text-slate-600">
+    <a href={privacyHref} class="underline hover:text-slate-900">Política de privacidad</a>
+  </p>
 </LandingLayout>

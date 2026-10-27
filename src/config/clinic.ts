@@ -134,3 +134,36 @@ export function getClinicConfig(clinic: string): ClinicConfig {
     noindex: true,
   };
 }
+
+/**
+ * Neutral copy for the ROOT page (`/`) of every clinic deployment.
+ *
+ * Meta read the shared clinic domains as "Health and wellness" because every root
+ * rendered the treatment headline (`<clinic> — implantes`, from `copy.headline`)
+ * in its title, meta description and h1. Ads never point at `/` (their
+ * destinations are /implantes, /jornada-implantes-octubre and /reclutamiento-*),
+ * so the root speaks about the clinic itself and keeps lead capture through
+ * FormLead's opt-in neutral consent variant.
+ *
+ * The slug is used verbatim on purpose: no clinic name, city or legal data is
+ * invented here, and the slug itself is the only allowed occurrence of a word
+ * such as "dental" (dentalara).
+ */
+export interface RootPageCopy {
+  title: string;
+  description: string;
+  h1: string;
+  intro: string;
+  consentVariant: "neutral";
+}
+
+export function rootPageCopyFor(clinic: string): RootPageCopy {
+  if (!isAllowedClinic(clinic)) throw new Error(`Unknown clinic: ${clinic}`);
+  return {
+    title: `${clinic} | sitio oficial`,
+    description: `Sitio oficial de ${clinic}. Contacto y datos de la clínica.`,
+    h1: clinic,
+    intro: "Déjanos tus datos y te llamamos en el horario que elijas para agendar una cita.",
+    consentVariant: "neutral",
+  };
+}
