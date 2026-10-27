@@ -150,8 +150,17 @@ export const doctorTouronAdapter: LeadAdapter = {
       // coloca la fila en columnas arbitrarias. Se escribe con PUT justo
       // debajo de la última fila con contenido, sin tocar el formato.
       placeAfterLastContentRow: true,
+      // Ancla en NOMBRE (C): la pestaña familia arrastra filas de totales y
+      // datos heredados de la plantilla (32 columnas A..AF), así que "cualquier
+      // celda con contenido" no es un ancla fiable y empujaba el lead al fondo.
+      // NOMBRE es obligatorio en todo lead, así que siempre queda por encima.
+      anchorColumn: 3,
     });
     // Dual-write a la ingesta bruta (atribución UTM + slug).
+    // Sin `anchorColumn`: LEADS la escribe solo la app (sin filas de totales) y
+    // el escaneo acotado al ancho declarado ya la protege de notas en columnas
+    // lejanas. Fijar el ancla en A (ID) escondería filas antiguas sin ID y
+    // podría escribirles encima, así que se deja el comportamiento actual.
     await ensureHeaderAndAppend({
       fetchFn,
       accessToken,

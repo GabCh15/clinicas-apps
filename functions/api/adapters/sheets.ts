@@ -191,6 +191,13 @@ export interface AppendArgs {
    * Solo tiene sentido con filas de ancho completo ya alineadas por nombre.
    */
   placeAfterLastContentRow?: boolean;
+  /**
+   * Columna ancla (1-based) para `placeAfterLastContentRow`. Con ancla, la
+   * última fila es la última cuyo valor en esa columna no está vacío; las
+   * demás columnas se ignoran. Sin ancla se mantiene el comportamiento
+   * histórico (cualquier celda no vacía dentro del ancho declarado).
+   */
+  anchorColumn?: number;
 }
 
 /**
@@ -232,6 +239,20 @@ export function toColLetters(n: number): string {
 }
 
 /**
+ * Argumentos de `findLastContentRow` (ver el doc de la función).
+ */
+export interface FindLastContentRowArgs {
+  fetchFn: FetchLike;
+  accessToken: string;
+  sheetId: string;
+  tab: string;
+  /** Ancho declarado del header: limita el escaneo a A..width. */
+  width?: number;
+  /** Columna ancla 1-based; ver `findLastContentRow`. */
+  anchorColumn?: number;
+}
+
+/**
  * Última fila (1-based) con algún valor visible en el tab. Las celdas con
  * solo formato/validación no cuentan.
  *
@@ -241,14 +262,27 @@ export function toColLetters(n: number): string {
  * (p. ej. BK) infla el ancla y el lead cae en la última fila vacía de la hoja
  * en vez de debajo del último lead. Pasó en Doctor Touron.
  *
+ * `anchorColumn` (1-based, opcional) cambia "cualquier celda" por UNA columna
+ * obligatoria del lead (p. ej. NOMBRE). Es lo que hace falta cuando la
+ * pestaña arrastra filas de totales o datos heredados de una plantilla: esos
+ * valores no son leads y no deben empujar la fila nueva hacia el fondo. Si
+ * ninguna fila tiene valor en la columna ancla, devuelve 0 (el llamador
+ * escribe en la fila 2).
+ *
  * Escanea por bloques hasta el primer bloque totalmente vacío (tope 1500
  * filas). Base del modo placeAfterLastContentRow.
  */
-export async function findLastContentRow(args) {
-  const { fetchFn, accessToken, sheetId, tab, width } = args;
+export async function findLastContentRow(args: FindLastContentRowArgs): Promise<number> {
+  const { fetchFn, accessToken, sheetId, tab, width, anchorColumn } = args;
   const auth = { Authorization: `Bearer ${accessToken}` };
   const base = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values`;
-  const lastCol = toColLetters(typeof width === "number" && width > 0 ? width : 63);
+  const declared = typeof width === "number" && width > 0 ? width : 63;
+  // El ancla queda siempre dentro del rango pedido: un ancla más ancha que el
+  // header no puede quedar fuera del escaneo (ni ensancha el de nadie más).
+  const lastCol = toColLetters(
+    typeof anchorColumn === "number" && anchorColumn > declared ? anchorColumn : declared,
+  );
+  const anchorIdx = typeof anchorColumn === "number" && anchorColumn > 0 ? anchorColumn - 1 : -1;
   const STEP = 200;
   let last = 0;
   for (let start = 1; start <= 1500; start += STEP) {
@@ -258,9 +292,12 @@ export async function findLastContentRow(args) {
     const json = await res.json();
     const rows = Array.isArray(json.values) ? json.values : [];
     rows.forEach((rr, i) => {
-      if (Array.isArray(rr) && rr.some((c) => String(c ?? "").trim().length > 0)) {
-        last = start + i;
-      }
+      if (!Array.isArray(rr)) return;
+      const hasContent =
+        anchorIdx >= 0
+          ? String(rr[anchorIdx] ?? "").trim().length > 0
+          : rr.some((c) => String(c ?? "").trim().length > 0);
+      if (hasContent) last = start + i;
     });
     if (rows.length === 0) break;
   }
@@ -356,7 +393,16 @@ export async function ensureHeaderAndAppend(args: AppendArgs): Promise<string | 
 
   if (args.placeAfterLastContentRow) {
     // Solo las columnas declaradas: el formato ancho (A..BK) no debe mover el ancla.
-    const last = await findLastContentRow({ fetchFn, accessToken, sheetId, tab, width: outRow.length });
+    // `anchorColumn` (opcional) acota el ancla a una columna obligatoria del
+    // lead (p. ej. NOMBRE) para que totales y notas heredadas no la muevan.
+    const last = await findLastContentRow({
+      fetchFn,
+      accessToken,
+      sheetId,
+      tab,
+      width: outRow.length,
+      anchorColumn: args.anchorColumn,
+    });
     // La fila 1 siempre es header (recién escrita si el tab estaba vacío),
     // así que los datos empiezan como mínimo en la 2. `last + 1` es la primera
     // fila disponible debajo del último lead, con formato intacto.
