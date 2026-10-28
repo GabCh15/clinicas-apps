@@ -149,10 +149,19 @@ export const fadesAdapter: LeadAdapter = {
       // right. "declared-position" places each value at its declared index and
       // never rewrites row 1.
       missingColumnPolicy: "declared-position",
-      // Append detection must stay inside A..Z: with the whole tab, Sheets
-      // resolves the table over the clinic's wide formatting/validations and
-      // starts writing far from column A (measured in this very tab).
-      scopeAppendToDeclaredWidth: true,
+      // values.append resolves the "table" on its own: in this tab it wrote a
+      // fresh lead 25 columns to the right of the declared start (measured
+      // live: Z=date, AA=horario, AB=nombre, AS=campaña) because the sheet
+      // carries stray legacy content far to the right. The deterministic PUT
+      // branch writes the whole declared-width row above the first free row and
+      // leaves the clinic formatting untouched.
+      placeAfterLastContentRow: true,
+      // Anchor on C (NOMBRE): every real lead in this tab has a name, while the
+      // totals/legacy rows that push the anchor to the bottom of the sheet do
+      // not. With the anchor the new lead can never be written above the last
+      // row that carries a NOMBRE, and a stray value in a far column of a lower
+      // row cannot move it.
+      anchorColumn: 3,
     });
     return undefined;
   },

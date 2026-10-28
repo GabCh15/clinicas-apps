@@ -93,9 +93,35 @@ interface Call {
   values?: string[][];
 }
 
-/** Google Sheets seam: the tab answers its live row 1; every write is recorded. */
-function mockSheets(liveByTab: Record<string, string[]>) {
+/** Sparse cells of one row: 0-based column index → value. */
+type SparseRow = Record<number, string>;
+/** 1-based row number → sparse cells. Row 1 is the header. */
+type SheetRows = Map<number, SparseRow>;
+
+const SHEETS_BASE = "https://sheets.googleapis.com/v4/spreadsheets";
+
+/** Sparse cells → a dense cell array trimmed at its last value (like Google). */
+function denseCells(row: SparseRow): string[] {
+  const indexes = Object.keys(row).map(Number);
+  if (indexes.length === 0) return [];
+  const cells = new Array(Math.max(...indexes) + 1).fill("");
+  for (const i of indexes) cells[i] = String(row[i] ?? "");
+  return cells;
+}
+
+/**
+ * Google Sheets seam over one fake tab. `header` answers a row 1 read
+ * (`!1:1`); block reads answer the requested A<start>:<col><end> window and,
+ * like Google, never serve cells outside the requested range, so stray legacy
+ * content beyond the scan range stays invisible exactly as in production.
+ * Every request is recorded.
+ */
+function mockSheets(input: { tab?: string; header?: string[]; rows?: SheetRows } = {}) {
+  const tab = input.tab ?? SHEET_TAB_FADES;
+  const header = input.header ?? LIVE_IMPLANTES_ROW_1;
+  const rows: SheetRows = input.rows ?? new Map();
   const calls: Call[] = [];
+  const scans: string[] = [];
   const fn = async (url: string, init?: RequestInit) => {
     const method = init?.method ?? "GET";
     let values: string[][] | undefined;
@@ -112,27 +138,60 @@ function mockSheets(liveByTab: Record<string, string[]>) {
     }
     if (url.includes("/values/") && method === "GET") {
       const range = decodeURIComponent(url.split("/values/")[1] ?? "");
-      const tab = range.split("!")[0].replace(/^'|'$/g, "");
-      const live = liveByTab[tab] ?? LIVE_IMPLANTES_ROW_1;
-      return Response.json({ values: [live] });
+      const [tabPart, a1 = ""] = range.split("!");
+      if (tabPart.replace(/^'|'$/g, "") !== tab) return Response.json({ values: [] });
+      if (a1 === "1:1") return Response.json({ values: [header] });
+      scans.push(a1);
+      const m = a1.match(/^A(\d+):([A-Z]+)(\d+)$/);
+      if (!m) return Response.json({ values: [] });
+      const start = Number(m[1]);
+      const end = Number(m[3]);
+      const window: string[][] = [];
+      let lastContent = -1;
+      for (let r = start; r <= end; r++) {
+        window.push(denseCells(rows.get(r) ?? {}));
+        if (window[window.length - 1].some((c) => c.trim().length > 0)) lastContent = window.length - 1;
+      }
+      return Response.json({ values: lastContent < 0 ? [] : window.slice(0, lastContent + 1) });
     }
-    if (method === "PUT") return Response.json({});
     if (url.includes(":append")) return Response.json({ updates: { updatedRange: "X!A2:Z2" } });
     return Response.json({});
   };
   setFadesFetch(fn);
-  return { calls };
+  return { calls, scans };
 }
 
-function appendCall(calls: Call[], tab: string): Call {
-  const found = calls.find(
-    (c) =>
-      c.method === "POST" &&
-      decodeURIComponent(c.url).includes(`'${tab}'`) &&
-      c.url.includes(":append"),
+/** Writes to the values endpoint (row PUTs and header PUTs), in order. */
+function valueWrites(calls: Call[]): Call[] {
+  return calls.filter((c) => c.method !== "GET" && c.url.includes("/values/"));
+}
+
+/** The single lead-row PUT the adapter must issue. */
+function leadRowPut(calls: Call[]): Call {
+  const puts = valueWrites(calls).filter(
+    (c) => c.method === "PUT" && !decodeURIComponent(c.url).includes("!A1:"),
   );
-  expect(found).toBeDefined();
-  return found!;
+  expect(puts).toHaveLength(1);
+  return puts[0];
+}
+
+function appendPosts(calls: Call[]): Call[] {
+  return calls.filter((c) => c.method === "POST" && c.url.includes(":append"));
+}
+
+/** Cell rows for a tab whose leads run from row 2 through `lastRow`. */
+function leadsThrough(lastRow: number): SheetRows {
+  const rows: SheetRows = new Map();
+  for (let r = 2; r <= lastRow; r++) {
+    rows.set(r, {
+      0: "2026-01-01T08:00:00.000Z",
+      1: "manana",
+      2: `Lead ${r}`,
+      3: `60000${String(r).padStart(4, "0")}`,
+      4: `lead${r}@example.com`,
+    });
+  }
+  return rows;
 }
 
 describe("fades LEADS_IMPLANTES column map (live row 1, 26 columns A..Z)", () => {
@@ -172,20 +231,20 @@ describe("fades LEADS_IMPLANTES column map (live row 1, 26 columns A..Z)", () =>
     expect(leadRowToAppendValues({ ...lead, utms: {} }, FECHA)[CAMPANA_IDX]).toBe("");
   });
 
-  it("appends 26 values in A..Z without touching row 1 of the live header", async () => {
+  it("writes 26 values into A..Z with a PUT to the first free row (never :append)", async () => {
     const sa = await makeSaJson();
-    const { calls } = mockSheets({ [SHEET_TAB_FADES]: LIVE_IMPLANTES_ROW_1 });
+    const { calls } = mockSheets();
 
     await fadesAdapter.persistLead(lead, {
       SHEET_ID_FADES: "sheet-1",
       GOOGLE_SA_JSON: sa,
     });
 
-    const append = appendCall(calls, SHEET_TAB_FADES);
-    // Scoped to the declared width: append detection never leaves A..Z.
-    expect(decodeURIComponent(append.url)).toContain(`'${SHEET_TAB_FADES}'!A:Z:append`);
-    expect(append.values).toHaveLength(1);
-    const row = append.values![0];
+    const put = leadRowPut(calls);
+    // Header row 1 already has every declared name, so the lead lands on row 2.
+    expect(decodeURIComponent(put.url)).toContain(`'${SHEET_TAB_FADES}'!A2:Z2?`);
+    expect(put.values).toHaveLength(1);
+    const row = put.values![0];
     expect(row).toHaveLength(COLUMN_COUNT);
     expect(row[FECHA_ENTRADA_IDX]).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/);
     expect(row[HORARIO_IDX]).toBe("manana");
@@ -194,36 +253,91 @@ describe("fades LEADS_IMPLANTES column map (live row 1, 26 columns A..Z)", () =>
     expect(row[EMAIL_IDX]).toBe("ana@x.es");
     expect(row[FECHA_IDX]).toBe("");
     expect(row[CAMPANA_IDX]).toBe("52564107031594");
-
-    // No header rewrite: no PUT at all, and no write targeting row 1.
-    expect(calls.filter((c) => c.method === "PUT")).toHaveLength(0);
-    calls.forEach((c) => {
+    expect(appendPosts(calls)).toHaveLength(0);
+    // The lead row is the only write: row 1 is never rewritten.
+    expect(valueWrites(calls)).toHaveLength(1);
+    valueWrites(calls).forEach((c) => {
       expect(decodeURIComponent(c.url)).not.toContain("!A1:");
     });
-    // The only read is row 1 (header inspection); nothing writes it.
-    const writes = calls.filter((c) => c.method !== "GET" && c.url !== "https://oauth2.googleapis.com/token");
+  });
+
+  it("puts the lead under the last NOMBRE row even with stray legacy cells below it", async () => {
+    const sa = await makeSaJson();
+    // Leads up to row 31 (every real lead carries a NOMBRE), plus inherited
+    // leftover content far below in a column the app does not own.
+    const rows = leadsThrough(31);
+    rows.set(40, { 19: "nota heredada", 25: "jornada-vehiculos" });
+    const { calls, scans } = mockSheets({ rows });
+
+    await fadesAdapter.persistLead(lead, {
+      SHEET_ID_FADES: "sheet-1",
+      GOOGLE_SA_JSON: sa,
+    });
+
+    // Last row with a NOMBRE is 31 → exactly A32:Z32, not row 41.
+    const put = leadRowPut(calls);
+    expect(decodeURIComponent(put.url)).toContain(
+      `'${SHEET_TAB_FADES}'!A32:Z32?valueInputOption=USER_ENTERED`,
+    );
+    expect(put.values![0]).toHaveLength(COLUMN_COUNT);
+    expect(put.values![0][FECHA_ENTRADA_IDX]).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(put.values![0][NOMBRE_IDX]).toBe("Ana");
+    expect(put.values![0][CAMPANA_IDX]).toBe("52564107031594");
+    // The stray row 40 never pulls the write down, and the scan stays in A..Z.
+    expect(decodeURIComponent(put.url)).not.toContain("A41:Z41");
+    expect(scans.length).toBeGreaterThan(0);
+    for (const scan of scans) {
+      expect(scan.replace(/^A\d+:/, "").replace(/\d+$/, "")).toBe("Z");
+    }
+  });
+
+  it("never uses the POST :append path for the lead row", async () => {
+    const sa = await makeSaJson();
+    const rows = leadsThrough(3);
+    const { calls } = mockSheets({ rows });
+
+    await fadesAdapter.persistLead(lead, { GOOGLE_SA_JSON: sa });
+
+    expect(appendPosts(calls)).toHaveLength(0);
+    expect(leadRowPut(calls)).toBeDefined();
+  });
+
+  it("never rewrites row 1 when it already carries the expected names", async () => {
+    const sa = await makeSaJson();
+    const rows = leadsThrough(5);
+    const { calls } = mockSheets({ rows });
+
+    await fadesAdapter.persistLead(lead, { GOOGLE_SA_JSON: sa });
+
+    // Exactly one write, and it is the lead row below the last lead (row 6).
+    const writes = valueWrites(calls);
     expect(writes).toHaveLength(1);
-    expect(writes[0].url).toBe(append.url);
+    expect(writes[0].method).toBe("PUT");
+    expect(decodeURIComponent(writes[0].url)).toContain(`'${SHEET_TAB_FADES}'!A6:Z6?`);
+    // Nothing writes the header range, and row 1 is only ever read.
+    writes.forEach((c) => {
+      expect(decodeURIComponent(c.url)).not.toContain("!A1:");
+    });
+    const reads = calls.filter((c) => c.method === "GET" && c.url.includes("/values/"));
+    expect(reads.some((c) => decodeURIComponent(c.url).includes("!1:1"))).toBe(true);
   });
 
   it("writes into the sheet id and tab the env points at", async () => {
     const sa = await makeSaJson();
-    const { calls } = mockSheets({ "LEADS_IMPLANTES_TEST": LIVE_IMPLANTES_ROW_1 });
+    const { calls } = mockSheets({ tab: "LEADS_IMPLANTES_TEST" });
 
     await fadesAdapter.persistLead(lead, {
       GOOGLE_SA_JSON: sa,
       SHEET_TAB_FADES: "LEADS_IMPLANTES_TEST",
     });
 
-    const append = appendCall(calls, "LEADS_IMPLANTES_TEST");
-    expect(decodeURIComponent(append.url)).toContain(
-      `https://sheets.googleapis.com/v4/spreadsheets/${FADES_SHEET_ID_DEFAULT}/values/`,
-    );
-    expect(decodeURIComponent(append.url)).toContain("'LEADS_IMPLANTES_TEST'!A:Z:append");
+    const put = leadRowPut(calls);
+    expect(put.url).toContain(`${SHEETS_BASE}/${FADES_SHEET_ID_DEFAULT}/values/`);
+    expect(decodeURIComponent(put.url)).toContain("'LEADS_IMPLANTES_TEST'!A2:Z2?");
   });
 
   it("SHEETS_MOCK=1 still resolves without any network call", async () => {
-    const { calls } = mockSheets({ [SHEET_TAB_FADES]: LIVE_IMPLANTES_ROW_1 });
+    const { calls } = mockSheets();
 
     await fadesAdapter.persistLead(lead, { SHEETS_MOCK: "1" });
 
