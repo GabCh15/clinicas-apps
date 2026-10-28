@@ -28,13 +28,40 @@ export function resolveFadesCampaign(row: LeadRow): string {
   return trimmed.slice(0, FADES_CAMPAIGN_MAX_LENGTH);
 }
 
-/** Exact column order of the LEADS_IMPLANTES sheet tab (user-owned header). */
+/**
+ * Exact column order of the LEADS_IMPLANTES sheet tab (user-owned header),
+ * measured live: 26 columns A..Z. Only FECHA ENTRADA, HORARIO PARA LLAMAR /
+ * MOTIVO DE CONSULTA, NOMBRE, MÓVIL, EMAIL and CAMPAÑA are app-owned; the rest
+ * (call attempts, appointment, status, budget, notes, FECHA) belong to the
+ * clinic and are always written as "". W (index 22) is an empty live header
+ * cell and is declared as "" for the same reason.
+ */
 export const FADES_SHEET_HEADER = [
-  "FECHA",
+  "FECHA ENTRADA",
   "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
   "NOMBRE",
   "MÓVIL",
   "EMAIL",
+  "INTENTO CONTACTO #1",
+  "INTENTO CONTACTO #2",
+  "INTENTO CONTACTO #3",
+  "WHATSAPP",
+  "¿QUIEN HA LLAMADO?",
+  "FECHA CITA",
+  "¿ AGENDADO ?",
+  "¿ ACUDIÓ ?",
+  "¿ COMPRÓ ?",
+  "¿ COMPRÓ MÁS ?",
+  "OBSERVACIONES",
+  "PRESUPUESTO (€)",
+  "ACEPTADO (€)",
+  "FACTURACIÓN (€)",
+  "ESTADO",
+  "OBSERVACIONES POST PRESUPUESTO",
+  "ACTUALIZACIÓN SEMANAL",
+  "",
+  "MOTIVO DE ACTUALIZACIÓN - ESTADO DEL CLIENTE",
+  "FECHA",
   "CAMPAÑA",
 ];
 
@@ -42,16 +69,28 @@ export const FADES_SHEET_ID_DEFAULT = "1Esnd6HXGhjEfDfidVPio8-Or2Oe-wi62cvldmKyJ
 
 export const SHEET_TAB_FADES = "LEADS_IMPLANTES";
 
-/** Row values in FADES_SHEET_HEADER order. Campaign never blocks: "" when absent. */
+/** Column indexes of the app-owned cells inside FADES_SHEET_HEADER. */
+const FECHA_ENTRADA_IDX = 0;
+const HORARIO_IDX = 1;
+const NOMBRE_IDX = 2;
+const MOVIL_IDX = 3;
+const EMAIL_IDX = 4;
+const CAMPANA_IDX = 25;
+
+/**
+ * Row values in FADES_SHEET_HEADER order (26 cells, positional). The ISO
+ * timestamp goes to FECHA ENTRADA (A), never to FECHA (Y): that column is a
+ * human-owned tracking field. Campaign never blocks: "" when absent.
+ */
 export function leadRowToAppendValues(row: LeadRow, fechaISO = new Date().toISOString()): string[] {
-  return [
-    fechaISO,
-    row.horario ?? "",
-    row.nombre,
-    row.telefono,
-    row.email ?? "",
-    resolveFadesCampaign(row),
-  ];
+  const values = FADES_SHEET_HEADER.map(() => "");
+  values[FECHA_ENTRADA_IDX] = fechaISO;
+  values[HORARIO_IDX] = row.horario ?? "";
+  values[NOMBRE_IDX] = row.nombre;
+  values[MOVIL_IDX] = row.telefono;
+  values[EMAIL_IDX] = row.email ?? "";
+  values[CAMPANA_IDX] = resolveFadesCampaign(row);
+  return values;
 }
 
 // Fetch seam for tests: inject a mock so unit tests never hit real network.
@@ -102,6 +141,18 @@ export const fadesAdapter: LeadAdapter = {
       tab,
       header: [...FADES_SHEET_HEADER],
       row: leadRowToAppendValues(row),
+      // The 26 declared names ARE the live row 1 of LEADS_IMPLANTES. Aligning
+      // by name would drift a value to whatever far-right column carries a
+      // similar name (the incident wrote the date into Y/AW), and the default
+      // "extend-header" policy rewrites row 1 with a PUT whenever a declared
+      // name is not found byte-exact, which is how the row kept growing to the
+      // right. "declared-position" places each value at its declared index and
+      // never rewrites row 1.
+      missingColumnPolicy: "declared-position",
+      // Append detection must stay inside A..Z: with the whole tab, Sheets
+      // resolves the table over the clinic's wide formatting/validations and
+      // starts writing far from column A (measured in this very tab).
+      scopeAppendToDeclaredWidth: true,
     });
     return undefined;
   },
