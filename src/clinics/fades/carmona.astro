@@ -30,6 +30,17 @@ const formProps = {
   fontsHref="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@600;700&display=swap"
 >
   <main class="carmona-page">
+    <!-- El formulario es el primer bloque de la página: visible sin scroll. -->
+    <section class="form-first" aria-labelledby="form-first-title">
+      <div class="form-first-card">
+        <div class="form-first-heading">
+          <h2 id="form-first-title">Quiero visitaros</h2>
+          <p>Déjanos tus datos y te llamaremos lo antes posible para tu valoración</p>
+        </div>
+        <FormLeadSanchez {...formProps} instanceId="carmona-inline" variant="medio" />
+      </div>
+    </section>
+
     <section class="hero">
       <p class="local-banner">Si vives en Carmona o alrededores, escribí esto para ti</p>
       <div class="hero-content">
@@ -64,16 +75,6 @@ const formProps = {
           <p>Es tener un equipo que sabe qué hacer cuando alguien está nervioso</p>
           <p>Es no esperar que seas tú quien tenga que aprender a controlar el miedo antes de venir</p>
         </div>
-      </div>
-    </section>
-
-    <section class="inline-form-section" aria-labelledby="inline-form-title">
-      <div class="inline-form-card">
-        <div class="inline-form-heading">
-          <h2 id="inline-form-title">Quiero visitaros</h2>
-          <p>Déjanos tus datos y te llamaremos lo antes posible para tu valoración</p>
-        </div>
-        <FormLeadSanchez {...formProps} instanceId="carmona-inline" variant="medio" />
       </div>
     </section>
 
@@ -115,9 +116,8 @@ const formProps = {
 
   <script is:inline>
     (() => {
-      // Session flag so the form-first popup opens only once per browser
-      // session: reloading or scrolling does not reopen it after dismissal.
-      const AUTO_OPEN_KEY = "fades_carmona_form_auto_open";
+      // Manual popup only: the lead form is already the first section of the
+      // page, so nothing opens the dialog on load.
       const dialog = document.getElementById("formulario-carmona");
       const openButton = document.querySelector("[data-open-form]");
       const closeButton = document.querySelector("[data-close-form]");
@@ -132,8 +132,8 @@ const formProps = {
 
       const openDialog = () => {
         if (dialog.open) return;
-        // Body means "nothing was focused" (the automatic open on load), so we
-        // fall back to the hero CTA as the restore target.
+        // Body means "nothing was focused" (e.g. a keyboard-less CTA click), so
+        // we fall back to the CTA as the restore target on close.
         const active = document.activeElement;
         lastFocused = active instanceof HTMLElement && active !== document.body ? active : null;
         dialog.showModal();
@@ -172,34 +172,6 @@ const formProps = {
           event.clientY < rect.top || event.clientY > rect.bottom;
         if (outside) closeDialog();
       });
-
-      const autoOpenAlreadyUsed = () => {
-        try {
-          return sessionStorage.getItem(AUTO_OPEN_KEY) === "1";
-        } catch {
-          // Storage unavailable: keep the manual flow only.
-          return true;
-        }
-      };
-
-      const openOnFirstVisit = () => {
-        // Without JavaScript the dialog keeps no `open` attribute and nothing
-        // covers the page, so the inline form stays the usable fallback.
-        if (dialog.dataset.formInstance !== "carmona-popup") return;
-        if (autoOpenAlreadyUsed()) return;
-        try {
-          sessionStorage.setItem(AUTO_OPEN_KEY, "1");
-        } catch {
-          // Ignore: the popup still opens once for this navigation.
-        }
-        openDialog();
-      };
-
-      if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", openOnFirstVisit, { once: true });
-      } else {
-        openOnFirstVisit();
-      }
     })();
   </script>
 
@@ -323,33 +295,35 @@ const formProps = {
     }
     .sedation-copy p { margin: 0 0 22px; }
     .sedation-copy p:last-child { margin-bottom: 0; }
-    .inline-form-section {
+    /* Primer bloque de la página: ritmo vertical corto para que el formulario
+       entre en el primer viewport (390x844 incluido). */
+    .form-first {
       box-sizing: border-box;
-      padding: clamp(72px, 9vw, 124px) 24px;
+      padding: clamp(24px, 3.2vw, 48px) 24px clamp(56px, 7vw, 96px);
       background: #fff;
     }
-    .inline-form-card {
+    .form-first-card {
       box-sizing: border-box;
-      width: min(620px, 100%);
+      width: min(720px, 100%);
       margin: 0 auto;
-      padding: clamp(28px, 5vw, 48px);
+      padding: clamp(24px, 4vw, 40px);
       border: 1px solid rgba(31, 59, 45, .14);
       border-radius: 28px;
       background: #fff;
       box-shadow: 0 24px 70px rgba(24, 48, 37, .1);
     }
-    .inline-form-heading {
-      margin: 0 0 28px;
+    .form-first-heading {
+      margin: 0 0 22px;
       text-align: center;
     }
-    .inline-form-heading h2 {
+    .form-first-heading h2 {
       margin: 0 0 8px;
       font-family: "Manrope", sans-serif;
-      font-size: clamp(2rem, 4vw, 3rem);
+      font-size: clamp(1.9rem, 3.4vw, 2.5rem);
       line-height: 1.05;
       letter-spacing: -.04em;
     }
-    .inline-form-heading p {
+    .form-first-heading p {
       max-width: 450px;
       margin: 0 auto;
       color: #5b7063;
@@ -498,11 +472,11 @@ const formProps = {
       .sedation-copy p { margin-bottom: 18px; }
       .sedation-copy p:nth-of-type(4) { font-size: 24.8px; line-height: 1.2; }
       .sedation-copy p:nth-of-type(7) { font-size: 18.8px; font-weight: 700; line-height: 1.28; }
-      .inline-form-section { padding: 56px 16px 64px; }
-      .inline-form-card { padding: 28px 14px 20px; border-radius: 22px; }
-      .inline-form-heading { margin-bottom: 20px; }
-      .inline-form-heading h2 { font-size: 2rem; }
-      .inline-form-heading p { font-size: .9rem; }
+      .form-first { padding: 20px 16px 48px; }
+      .form-first-card { padding: 22px 14px 20px; border-radius: 22px; }
+      .form-first-heading { margin-bottom: 16px; }
+      .form-first-heading h2 { font-size: 1.75rem; }
+      .form-first-heading p { font-size: .9rem; }
       .footer-content {
         width: calc(100% - 32px);
         padding: 36px 0 42px;
