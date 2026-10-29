@@ -94,7 +94,14 @@ const formProps = {
       </div>
     </footer>
 
-    <dialog id="formulario-carmona" class="form-dialog" aria-labelledby="form-dialog-title">
+    <dialog
+      id="formulario-carmona"
+      class="form-dialog"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="form-dialog-title"
+      data-form-instance="carmona-popup"
+    >
       <div class="dialog-card">
         <button class="dialog-close" type="button" data-close-form aria-label="Cerrar formulario">×</button>
         <div class="form-heading">
@@ -108,6 +115,9 @@ const formProps = {
 
   <script is:inline>
     (() => {
+      // Session flag so the form-first popup opens only once per browser
+      // session: reloading or scrolling does not reopen it after dismissal.
+      const AUTO_OPEN_KEY = "fades_carmona_form_auto_open";
       const dialog = document.getElementById("formulario-carmona");
       const openButton = document.querySelector("[data-open-form]");
       const closeButton = document.querySelector("[data-close-form]");
@@ -117,19 +127,79 @@ const formProps = {
         document.documentElement.style.overflow = locked ? "hidden" : "";
       };
 
-      openButton?.addEventListener("click", () => {
+      // Element focused before the popup opened, restored when it closes.
+      let lastFocused = null;
+
+      const openDialog = () => {
+        if (dialog.open) return;
+        // Body means "nothing was focused" (the automatic open on load), so we
+        // fall back to the hero CTA as the restore target.
+        const active = document.activeElement;
+        lastFocused = active instanceof HTMLElement && active !== document.body ? active : null;
         dialog.showModal();
         setPageLocked(true);
+        // Focus the first field of the carmona-popup instance, not the close button.
+        const popup = dialog.querySelector('[data-instance="carmona-popup"]');
+        const firstField = popup?.querySelector("input, select, textarea") ?? null;
+        const focusTarget = firstField ?? closeButton ?? dialog;
+        focusTarget?.focus?.();
+      };
+
+      const closeDialog = () => {
+        if (dialog.open) dialog.close();
+      };
+
+      openButton?.addEventListener("click", openDialog);
+      closeButton?.addEventListener("click", closeDialog);
+
+      dialog.addEventListener("keydown", (event) => {
+        if (event.key !== "Escape") return;
+        event.preventDefault();
+        closeDialog();
       });
-      closeButton?.addEventListener("click", () => dialog.close());
-      dialog.addEventListener("close", () => setPageLocked(false));
+
+      dialog.addEventListener("close", () => {
+        setPageLocked(false);
+        const restoreTarget = lastFocused ?? openButton;
+        lastFocused = null;
+        restoreTarget?.focus?.();
+      });
+
       dialog.addEventListener("click", (event) => {
         const rect = dialog.getBoundingClientRect();
         const outside =
           event.clientX < rect.left || event.clientX > rect.right ||
           event.clientY < rect.top || event.clientY > rect.bottom;
-        if (outside) dialog.close();
+        if (outside) closeDialog();
       });
+
+      const autoOpenAlreadyUsed = () => {
+        try {
+          return sessionStorage.getItem(AUTO_OPEN_KEY) === "1";
+        } catch {
+          // Storage unavailable: keep the manual flow only.
+          return true;
+        }
+      };
+
+      const openOnFirstVisit = () => {
+        // Without JavaScript the dialog keeps no `open` attribute and nothing
+        // covers the page, so the inline form stays the usable fallback.
+        if (dialog.dataset.formInstance !== "carmona-popup") return;
+        if (autoOpenAlreadyUsed()) return;
+        try {
+          sessionStorage.setItem(AUTO_OPEN_KEY, "1");
+        } catch {
+          // Ignore: the popup still opens once for this navigation.
+        }
+        openDialog();
+      };
+
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", openOnFirstVisit, { once: true });
+      } else {
+        openOnFirstVisit();
+      }
     })();
   </script>
 
@@ -335,6 +405,7 @@ const formProps = {
       background: rgba(7, 20, 13, .76);
       backdrop-filter: blur(8px);
     }
+    .form-dialog[open] .dialog-card { animation: dialog-in .22s ease-out; }
     .dialog-card {
       position: relative;
       max-height: calc(100svh - 28px);
@@ -401,6 +472,10 @@ const formProps = {
       0%, 35% { left: -55%; }
       70%, 100% { left: 125%; }
     }
+    @keyframes dialog-in {
+      from { opacity: 0; transform: translateY(10px) scale(.985); }
+      to { opacity: 1; transform: none; }
+    }
     @media (max-width: 760px) {
       .hero { align-items: start; }
       .hero-content {
@@ -454,6 +529,7 @@ const formProps = {
     }
     @media (prefers-reduced-motion: reduce) {
       .hero-cta, .hero-cta::after { animation: none; }
+      .form-dialog[open] .dialog-card { animation: none; }
     }
   </style>
 </LandingLayout>
