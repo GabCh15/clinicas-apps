@@ -1,7 +1,13 @@
 import type { Env, LeadAdapter, LeadRow } from "./adapters/base";
 import { isDentalaraImplantesSlug } from "./adapters/dentalara";
 import { validateLead, type LeadInput } from "./_lib/validate";
-import { DEFAULT_NOTIFY_FROM, DEFAULT_NOTIFY_TO, resolveNotifyTo, sendLeadNotification } from "./_lib/notify";
+import {
+  DEFAULT_NOTIFY_FROM,
+  DEFAULT_NOTIFY_TO,
+  isRecruitmentSlug,
+  resolveNotifyTo,
+  sendLeadNotification,
+} from "./_lib/notify";
 import { parsePushTokens, pushBodyFor, pushTitleFor, sendExpoPush } from "./_lib/push";
 
 export interface LeadResponse {
@@ -151,7 +157,12 @@ async function notifyLead(
       // Destinatarios: lo declarado por la clínica + el env global (ver notify.ts).
       // Los leads de PRUEBA (test_in_prod) van SOLO a los buzones internos:
       // un test nunca debe llegarle al cliente.
-      const to = row.test ? DEFAULT_NOTIFY_TO : resolveNotifyTo(clinic, env.NOTIFY_TO);
+      // Recruitment leads are hiring leads: the clinic mailbox is the patient
+      // inbox, so they go internal-only too.
+      const to =
+        row.test || isRecruitmentSlug(row.slug)
+          ? DEFAULT_NOTIFY_TO
+          : resolveNotifyTo(clinic, env.NOTIFY_TO);
       const sent = await sendLeadNotification({ fetchFn: fn, apiKey, from, to, row, clinic, redirect });
       if (!sent.sent) console.warn(`lead_notify_failed:${clinic}`);
     } else {

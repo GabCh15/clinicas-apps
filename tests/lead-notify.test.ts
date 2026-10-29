@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
 import { handleLeadRequest, clearRateLimit } from "../functions/api/lead";
-import { sendLeadNotification, DEFAULT_NOTIFY_FROM, DEFAULT_NOTIFY_TO, resolveNotifyTo } from "../functions/api/_lib/notify";
+import {
+  sendLeadNotification,
+  DEFAULT_NOTIFY_FROM,
+  DEFAULT_NOTIFY_TO,
+  isRecruitmentSlug,
+  resolveNotifyTo,
+} from "../functions/api/_lib/notify";
 import type { Env, LeadAdapter } from "../functions/api/adapters/base";
 
 const NOTIFY_ENV: Env = {
@@ -501,6 +507,124 @@ describe("handleLeadRequest con lead de prueba: destinatarios internos", () => {
       { email: "Seguimiento.leads@creativebrainly.com" },
     ]);
     expect(payload.subject).not.toContain("TEST");
+  });
+});
+
+describe("reclutamiento: aviso solo a buzones internos", () => {
+  // Regla: el aviso de un lead de EMPLEO va solo al equipo interno, nunca al
+  // buzón de la clínica (que es la bandeja de pacientes).
+  const INTERNOS = [
+    { email: "gabch15@hotmail.com" },
+    { email: "Seguimiento.leads@creativebrainly.com" },
+  ];
+  const DENTALARA_ENV: Env = { ...NOTIFY_ENV, SHEET_ID_DENTALARA: "sheet-dent" };
+  const RECLUTAMIENTO_BASE = {
+    clinic: "dentalara",
+    nombre: "Nerea Varela",
+    telefono: "600111222",
+    email: "nerea@example.com",
+    consent: true,
+    step: 2,
+    lead_id: "uuid-rrhh-1",
+  };
+  const comercial2 = {
+    ...RECLUTAMIENTO_BASE,
+    slug: "reclutamiento-comercial",
+    autonomo: "Sí",
+    exp_venta: "Sí",
+    cierre_3k: "Sí",
+    exp_dental: "Sí",
+    exp_cierres: "Sí",
+  };
+  const tcae2 = {
+    ...RECLUTAMIENTO_BASE,
+    nombre: "Marta Souto",
+    email: "marta@example.com",
+    slug: "reclutamiento-tcae",
+    titulacion: "TCAE",
+    experiencia: "2 años",
+    manejo_gesden: "No",
+    manejo_radio: "Sí",
+    manejo_esterilizacion: "Sí",
+    manejo_cirugia: "No",
+    manejo_orto: "No",
+    apoyo_recepcion: "Sí",
+  };
+
+  it("reclutamiento-comercial (dentalara) NO incluye el buzón de la clínica", async () => {
+    clearRateLimit();
+    const { fetchFn, brevoCalls } = mockFetchRouter();
+    const res = await handleLeadRequest(comercial2, DENTALARA_ENV, okAdapter, { ip: "10.9.3.1", fetchFn });
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual({ ok: true, redirect: "/gracias-reclutamiento?lead_ok=1" });
+    expect(brevoCalls).toHaveLength(1);
+    const payload = JSON.parse(brevoCalls[0].init.body as string);
+    expect(payload.to).toEqual(INTERNOS);
+    expect(payload.to).not.toContainEqual({ email: "dentalara@gmx.com" });
+  });
+
+  it("reclutamiento-tcae (dentalara) NO incluye el buzón de la clínica", async () => {
+    clearRateLimit();
+    const { fetchFn, brevoCalls } = mockFetchRouter();
+    const res = await handleLeadRequest(tcae2, DENTALARA_ENV, okAdapter, { ip: "10.9.3.2", fetchFn });
+    expect(res.status).toBe(200);
+    expect(brevoCalls).toHaveLength(1);
+    const payload = JSON.parse(brevoCalls[0].init.body as string);
+    expect(payload.to).toEqual(INTERNOS);
+    expect(payload.to).not.toContainEqual({ email: "dentalara@gmx.com" });
+  });
+
+  it("PRESERVE: un slug de paciente de la misma clínica SÍ incluye el buzón de la clínica primero", async () => {
+    clearRateLimit();
+    const { fetchFn, brevoCalls } = mockFetchRouter();
+    const res = await handleLeadRequest(
+      { clinic: "dentalara", nombre: "Juan Pérez", telefono: "612345678", email: "juan@example.com", slug: "implantes", consent: true },
+      DENTALARA_ENV,
+      okAdapter,
+      { ip: "10.9.3.3", fetchFn },
+    );
+    expect(res.status).toBe(200);
+    expect(brevoCalls).toHaveLength(1);
+    const payload = JSON.parse(brevoCalls[0].init.body as string);
+    expect(payload.to).toEqual([{ email: "dentalara@gmx.com" }, ...INTERNOS]);
+  });
+
+  it("PRESERVE: un lead test de slug de paciente sigue yendo solo a internos", async () => {
+    clearRateLimit();
+    const { fetchFn, brevoCalls } = mockFetchRouter();
+    const res = await handleLeadRequest(
+      { ...sanchez7, slug: "estetica", test: true },
+      NOTIFY_ENV,
+      okAdapter,
+      { ip: "10.9.3.4", fetchFn },
+    );
+    expect(res.status).toBe(200);
+    expect(brevoCalls).toHaveLength(1);
+    const payload = JSON.parse(brevoCalls[0].init.body as string);
+    expect(payload.to).toEqual(INTERNOS);
+  });
+
+  it("PRESERVE: un slug desconocido o vacío NO se trata como reclutamiento", async () => {
+    clearRateLimit();
+    expect(isRecruitmentSlug(undefined)).toBe(false);
+    expect(isRecruitmentSlug("")).toBe(false);
+    expect(isRecruitmentSlug("   ")).toBe(false);
+    expect(isRecruitmentSlug("implantes")).toBe(false);
+    expect(isRecruitmentSlug("carmona")).toBe(false);
+    expect(isRecruitmentSlug("jornada-implantes-octubre")).toBe(false);
+    expect(isRecruitmentSlug("otro-slug")).toBe(false);
+    expect(isRecruitmentSlug("  Reclutamiento-Comercial ")).toBe(true);
+    const { fetchFn, brevoCalls } = mockFetchRouter();
+    const res = await handleLeadRequest(
+      { ...sanchez7, clinic: "goi", slug: undefined, horario: "manana" },
+      { ...NOTIFY_ENV, SHEET_ID_GOI: "sheet-goi" },
+      okAdapter,
+      { ip: "10.9.3.5", fetchFn },
+    );
+    expect(res.status).toBe(200);
+    expect(brevoCalls).toHaveLength(1);
+    const payload = JSON.parse(brevoCalls[0].init.body as string);
+    expect(payload.to).toEqual([{ email: "info@clinicadentalgoi.es" }, ...INTERNOS]);
   });
 });
 

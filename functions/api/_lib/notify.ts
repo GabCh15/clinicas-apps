@@ -27,6 +27,12 @@ export const CLINIC_NOTIFY_TO: Record<string, string[]> = {
   "barbara-lizaur": ["recepcion@clinicadentalbarbaralizaur.com", "clinica.barbara.lizaur@gmail.com"],
 };
 
+/** True when the trimmed, lowercased slug belongs to a recruitment landing. */
+export function isRecruitmentSlug(slug?: string): boolean {
+  const normalized = slug?.trim().toLowerCase() ?? "";
+  return normalized.startsWith("reclutamiento");
+}
+
 function splitRecipients(raw: string): string[] {
   return raw
     .split(",")
