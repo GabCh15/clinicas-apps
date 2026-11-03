@@ -9,6 +9,7 @@ import {
   sendLeadNotification,
 } from "./_lib/notify";
 import { parsePushTokens, pushBodyFor, pushTitleFor, sendExpoPush } from "./_lib/push";
+import { extractPequesAge } from "./_lib/peques";
 
 export interface LeadResponse {
   status: number;
@@ -30,7 +31,7 @@ export function clearRateLimit(): void {
   hits.clear();
 }
 
-function redirectFor(clinic: string, edad?: string, slug?: string): string {
+export function redirectFor(clinic: string, edad?: string, slug?: string, hijo?: string): string {
   // CONVENCIÓN lead_ok (todas las clínicas): todo redirect hacia una ruta de
   // conversión (/gracias, /gracias-reclutamiento) DEBE llevar `?lead_ok=1`.
   // Esa query es la única señal que PixelManager usa para disparar el evento;
@@ -45,6 +46,13 @@ function redirectFor(clinic: string, edad?: string, slug?: string): string {
     return "/gracias-vuelta-peques";
   }
   if (clinic === "sanchez-arranz") return "/gracias?lead_ok=1";
+  // GOI /peques: el lead siempre se persiste primero. Los menores de 8 van
+  // a un gracias informativo sin señal de conversión; 8 exactos y mayores
+  // siguen el gracias normal con lead_ok=1.
+  if (clinic === "goi" && slug === "peques") {
+    const age = extractPequesAge(hijo);
+    if (age !== undefined && age < 8) return "/gracias-peques";
+  }
   // Dentalara: la landing de implantes es de UN paso y cierra en el /gracias
   // compartido (misma página de gracias con su propia tarjeta). El
   // reclutamiento conserva su gracias propia: su paso 2 sigue siendo 2 pasos.
@@ -63,7 +71,7 @@ export async function handleLeadRequest(
   if (opts.ip && isRateLimited(opts.ip)) return { status: 429, json: { ok: false, error: "rate_limited" } };
   const v = validateLead(body);
   if (!v.ok) return { status: 400, json: { ok: false, error: v.error } };
-  if (v.spam) return { status: 200, json: { ok: true, redirect: redirectFor(body.clinic, body.edad, body.slug) } };
+  if (v.spam) return { status: 200, json: { ok: true, redirect: redirectFor(body.clinic, body.edad, body.slug, body.hijo) } };
   const row: LeadRow = v.row;
   // Errores con código útil en vez de 500 genérico:
   // - lead_not_found → 404 (paso 2 con ID desconocido)
@@ -114,7 +122,7 @@ export async function handleLeadRequest(
   // adapter no devolvió ID (defensivo: siempre lo devuelve), redirect
   // sin ?id= y el mini-form cae al modo legacy (localStorage + éxito,
   // sin POST).
-  const redirect = redirectFor(body.clinic, body.edad, row.slug ?? body.slug);
+  const redirect = redirectFor(body.clinic, body.edad, row.slug ?? body.slug, row.hijo ?? body.hijo);
   const isPeques =
     body.clinic === "sanchez-arranz" &&
     body.edad === "6-o-menos" &&

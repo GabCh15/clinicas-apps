@@ -135,9 +135,14 @@ export const GOI_SHEET_TAB_DEFAULT = "LEADS_IMPLANTES";
  * falta. El ID nunca queda vacío: ver `resolveGoiLeadId`.
  */
 export function leadRowToAppendValues(row: LeadRow, fechaISO = new Date().toISOString()): string[] {
+  // /peques sustituye el selector de horario por "nombre y edad del peque".
+  // La hoja viva de GOI comparte la columna B para horario/motivo, así que
+  // guardamos ahí el dato infantil sin alterar la cabecera ni las columnas
+  // operativas propiedad de la clínica.
+  const horarioOMotivo = row.slug === "peques" ? row.hijo ?? "" : row.horario ?? "";
   return [
     fechaISO,
-    row.horario ?? "",
+    horarioOMotivo,
     row.nombre,
     row.telefono,
     row.email ?? "",

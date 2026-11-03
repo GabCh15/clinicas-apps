@@ -1,6 +1,7 @@
 import { isAllowedClinic } from "../../../src/config/clinic";
 import { isDentalaraImplantesSlug } from "../adapters/dentalara";
 import type { DocumentoTipo, LeadRow } from "../adapters/base";
+import { extractPequesAge } from "./peques";
 
 export const DOCUMENTOS = ["DNI", "NIE", "Otro"] as const;
 
@@ -88,6 +89,7 @@ export function validateLead(input: LeadInput): ValidateResult {
   // 6-/7+, ver abajo). Otros slugs/clínicas sin cambios.
   const slugEarly = typeof input.slug === "string" ? input.slug.trim() : "";
   const isVueltaCole = input.clinic === "sanchez-arranz" && slugEarly === "vuelta-cole";
+  const isGoiPeques = input.clinic === "goi" && slugEarly === "peques";
   const nombre = (input.nombre ?? "").trim();
   if (nombre.length === 0) {
     if (!isVueltaCole) return { ok: false, error: "invalid_nombre" };
@@ -114,11 +116,14 @@ export function validateLead(input: LeadInput): ValidateResult {
     if (!(HORARIOS as readonly string[]).includes(input.horario)) {
       return { ok: false, error: "invalid_horario" };
     }
-  } else if (!isSanchez) {
+  } else if (!isSanchez && !isGoiPeques) {
     return { ok: false, error: "invalid_horario" };
   }
   const hijo = typeof input.hijo === "string" ? input.hijo.trim() : "";
   if (hijo.length > 120) return { ok: false, error: "invalid_hijo" };
+  if (isGoiPeques && extractPequesAge(hijo) === undefined) {
+    return { ok: false, error: "invalid_hijo" };
+  }
   const slug = typeof input.slug === "string" ? input.slug.trim() : "";
   if (slug.length > 120) return { ok: false, error: "invalid_slug" };
   const consulta = typeof input.consulta === "string" ? input.consulta.trim() : "";

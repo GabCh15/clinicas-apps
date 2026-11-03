@@ -180,8 +180,9 @@ describe("sanchez-infantil-edad: form con flag fields.edad", () => {
 
 describe("sanchez-infantil-edad: /gracias-vuelta-peques sin conversión (port de gracias-peques)", () => {
   it("existe la página única de peques con copy cálido + botón WhatsApp general", () => {
-    // Consolidación 2026-09-29: gracias-peques borrada, su contenido vive aquí.
-    expect(existsSync(join(root, "src/pages/gracias-peques.astro"))).toBe(false);
+    // La ruta GOI /gracias-peques existe de nuevo, pero Sánchez conserva su
+    // flujo aislado en /gracias-vuelta-peques.
+    expect(existsSync(join(root, "src/pages/gracias-peques.astro"))).toBe(true);
     expect(existsSync(join(root, "src/pages/gracias-vuelta-peques.astro"))).toBe(true);
     const src = read("src/pages/gracias-vuelta-peques.astro");
     expect(src).toContain('data-testid="gracias-vuelta-peques-card"');

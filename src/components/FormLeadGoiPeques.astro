@@ -1,0 +1,285 @@
+---
+interface Props {
+  instanceId?: string;
+}
+
+const { instanceId = "principal" } = Astro.props;
+const fid = (base: string) => `${base}-${instanceId}`;
+---
+
+<form
+  id={fid("lead-form-peques")}
+  class="peques-form grid gap-1.5"
+  data-clinic="goi"
+  data-slug="peques"
+  method="post"
+  action="/api/lead"
+  novalidate
+>
+  <div>
+    <label for={fid("lead-nombre")} class="sr-only">Tu nombre</label>
+    <input
+      id={fid("lead-nombre")}
+      name="nombre"
+      type="text"
+      autocomplete="name"
+      maxlength="120"
+      placeholder="Tu nombre"
+      class="peques-input"
+    />
+  </div>
+
+  <div>
+    <label for={fid("lead-telefono")} class="sr-only">Tu teléfono</label>
+    <input
+      id={fid("lead-telefono")}
+      name="telefono"
+      type="tel"
+      inputmode="tel"
+      autocomplete="tel"
+      placeholder="📞 ¿A qué número te llamamos?"
+      class="peques-input"
+    />
+  </div>
+
+  <div>
+    <label for={fid("lead-email")} class="sr-only">Tu email (opcional)</label>
+    <input
+      id={fid("lead-email")}
+      name="email"
+      type="email"
+      autocomplete="email"
+      maxlength="160"
+      placeholder="Tu email (opcional)"
+      class="peques-input"
+    />
+  </div>
+
+  <div data-child-field class="hidden" aria-hidden="true">
+    <label for={fid("lead-hijo")} class="sr-only">Nombre y edad del peque</label>
+    <input
+      id={fid("lead-hijo")}
+      name="hijo"
+      type="text"
+      autocomplete="off"
+      maxlength="120"
+      placeholder="Nombre y edad del peque"
+      class="peques-input"
+      disabled
+    />
+  </div>
+
+  <div class="pt-1">
+    <input name="consent" type="hidden" value="on" />
+    <p class="text-[11px] font-medium leading-snug text-[#31536a]">
+      Al enviar este formulario aceptas nuestra <a href="/privacidad" target="_blank" rel="noopener noreferrer" class="font-bold underline">política de privacidad</a>
+      y que Clínica Dental Goi te contacte para concertar una valoración infantil.
+    </p>
+  </div>
+
+  <div class="hidden" aria-hidden="true">
+    <label for={fid("lead-hp")}>No rellenar</label>
+    <input id={fid("lead-hp")} name="hp" type="text" tabindex="-1" autocomplete="off" />
+  </div>
+
+  <p id={fid("lead-error")} role="alert" class="hidden rounded-xl bg-red-50 px-3 py-2 text-sm font-semibold text-red-700"></p>
+
+  <button
+    type="submit"
+    data-label="QUIERO QUE ME LLAMEN"
+    class="peques-submit mt-1 w-full rounded-full bg-[#0876c9] px-6 py-4 text-center text-[0.95rem] font-extrabold uppercase tracking-wide text-white shadow-[0_16px_34px_rgba(8,118,201,0.28)] transition hover:-translate-y-0.5 hover:bg-[#0564ad] disabled:cursor-wait disabled:opacity-70"
+  >
+    QUIERO QUE ME LLAMEN
+  </button>
+</form>
+
+<script>
+  import { buildLeadPayload, leadErrorMessage } from "../lib/lead";
+
+  const forms = document.querySelectorAll<HTMLFormElement>("form.peques-form[data-clinic='goi']");
+
+  function showError(form: HTMLFormElement, message: string) {
+    const error = form.querySelector<HTMLElement>('[id^="lead-error-"]');
+    if (!error) return;
+    error.textContent = message;
+    error.classList.remove("hidden");
+  }
+
+  function extractAge(value: string): number | undefined {
+    const matches = value.match(/\d{1,2}/g) ?? [];
+    for (const match of matches) {
+      const age = Number(match);
+      if (Number.isInteger(age) && age >= 1 && age <= 17) return age;
+    }
+    return undefined;
+  }
+
+  forms.forEach((form) => {
+    if (form.dataset.bound === "1") return;
+    form.dataset.bound = "1";
+
+    const childField = form.querySelector<HTMLElement>("[data-child-field]");
+    const childInput = form.querySelector<HTMLInputElement>('input[name="hijo"]');
+    const nombreInput = form.querySelector<HTMLInputElement>('input[name="nombre"]');
+    const telefonoInput = form.querySelector<HTMLInputElement>('input[name="telefono"]');
+    const emailInput = form.querySelector<HTMLInputElement>('input[name="email"]');
+
+    function updateChildField() {
+      if (!childField || !childInput || !nombreInput || !telefonoInput || !emailInput) return;
+      const nombreOk = nombreInput.value.trim().length >= 2;
+      const telefonoOk = /^\+?[0-9\s()-]{6,20}$/.test(telefonoInput.value.trim());
+      const email = emailInput.value.trim();
+      const emailOk = !email || /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email);
+      const show = nombreOk && telefonoOk && emailOk;
+      childField.classList.toggle("hidden", !show);
+      childField.setAttribute("aria-hidden", show ? "false" : "true");
+      childInput.disabled = !show;
+    }
+
+    [nombreInput, telefonoInput, emailInput].forEach((input) => input?.addEventListener("input", updateChildField));
+    updateChildField();
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      if (form.dataset.sending === "1") return;
+
+      form.querySelector('[id^="lead-error-"]')?.classList.add("hidden");
+      const data = new FormData(form);
+      const nombre = String(data.get("nombre") ?? "").trim();
+      const telefono = String(data.get("telefono") ?? "").trim();
+      const email = String(data.get("email") ?? "").trim();
+      const hijo = String(data.get("hijo") ?? "").trim();
+      const consent = data.get("consent") === "on";
+
+      if (nombre.length < 2) {
+        showError(form, leadErrorMessage("invalid_nombre"));
+        return;
+      }
+      if (!/^\+?[0-9\s()-]{6,20}$/.test(telefono)) {
+        showError(form, leadErrorMessage("invalid_telefono"));
+        return;
+      }
+      if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+        showError(form, leadErrorMessage("invalid_email"));
+        return;
+      }
+      if (hijo.length < 2) {
+        showError(form, "Indica el nombre y la edad de tu peque.");
+        return;
+      }
+      if (extractAge(hijo) === undefined) {
+        showError(form, "Indica la edad con un número entre 1 y 17.");
+        return;
+      }
+      if (!consent) {
+        showError(form, leadErrorMessage("invalid_consent"));
+        return;
+      }
+
+      const button = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+      form.dataset.sending = "1";
+      if (button) {
+        button.disabled = true;
+        button.textContent = "Enviando…";
+      }
+
+      let handedOff = false;
+      try {
+        const response = await fetch("/api/lead", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(buildLeadPayload({
+            clinic: "goi",
+            slug: "peques",
+            nombre,
+            telefono,
+            email,
+            hijo,
+            consent,
+            hp: String(data.get("hp") ?? ""),
+            query: window.location.search,
+            cookieHeader: document.cookie,
+          })),
+        });
+
+        const body = (await response.json()) as { ok?: boolean; redirect?: string; error?: string };
+        if (!response.ok || !body.ok) {
+          showError(form, leadErrorMessage(body.error));
+          return;
+        }
+
+        handedOff = true;
+        window.location.href = body.redirect ?? "/gracias?lead_ok=1";
+      } catch {
+        showError(form, "Sin conexión. Inténtalo de nuevo.");
+      } finally {
+        if (!handedOff) {
+          delete form.dataset.sending;
+          if (button) {
+            button.disabled = false;
+            button.textContent = button.dataset.label ?? "QUIERO QUE ME LLAMEN";
+          }
+        }
+      }
+    });
+  });
+</script>
+
+<style>
+  .peques-input {
+    width: 100%;
+    border: 1px solid rgba(23, 62, 87, 0.16);
+    border-radius: 10px;
+    background: #fff;
+    padding: 0.41rem 0.9375rem;
+    color: #173e57;
+    outline: none;
+    transition: border-color 160ms ease, box-shadow 160ms ease;
+  }
+
+  .peques-input::placeholder {
+    color: #718493;
+  }
+
+  .peques-input:focus {
+    border-color: #0876c9;
+    box-shadow: 0 0 0 4px rgba(8, 118, 201, 0.1);
+  }
+
+  .peques-submit {
+    position: relative;
+    overflow: hidden;
+    isolation: isolate;
+    animation: peques-pulse 1.9s ease-in-out infinite;
+  }
+
+  .peques-submit::after {
+    position: absolute;
+    inset: -35% auto -35% -32%;
+    z-index: 1;
+    width: 22%;
+    content: "";
+    pointer-events: none;
+    background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.72), transparent);
+    transform: skewX(-18deg);
+    animation: peques-shine 2.5s ease-in-out infinite;
+  }
+
+  @keyframes peques-pulse {
+    0%, 100% { transform: scale(1); box-shadow: 0 16px 34px rgba(8, 118, 201, 0.28); }
+    50% { transform: scale(1.025); box-shadow: 0 19px 42px rgba(8, 118, 201, 0.42); }
+  }
+
+  @keyframes peques-shine {
+    0%, 38% { left: -32%; opacity: 0; }
+    48% { opacity: 1; }
+    68%, 100% { left: 112%; opacity: 0; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .peques-submit,
+    .peques-submit::after {
+      animation: none;
+    }
+  }
+</style>
