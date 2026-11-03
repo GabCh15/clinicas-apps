@@ -502,6 +502,8 @@ describe("dentalara implantes · landing /implantes (S1, S4, S6)", () => {
     expect(src).not.toMatch(/hover:-translate|transition-(?:all|colors|transform)/);
     expect(src).not.toContain("transition: background-color 0.2s ease, transform 0.2s ease");
     expect(src).toMatch(/\.whatsapp-float\s*\{[^}]*background:\s*#128c7e/s);
+    expect(src).toMatch(/\.whatsapp-float\s*\{[^}]*left:\s*22px/s);
+    expect(src).not.toMatch(/\.whatsapp-float\s*\{[^}]*right:\s*22px/s);
 
     // Sin cabecera no hay navegación por secciones: los únicos enlaces
     // internos apuntan al formulario (#solicitar).
