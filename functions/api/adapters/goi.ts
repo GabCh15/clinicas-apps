@@ -1,11 +1,20 @@
 import type { Env, LeadAdapter, LeadRow } from "./base";
+import { newIngestaHeader } from "../_lib/sheetAdmin";
+import { clinicSheet } from "../_lib/sheetContract";
 import {
+  a1Tab,
+  appendValuesRow,
+  columnNameKey,
   createServiceAccountJwt,
   ensureHeaderAndAppend,
+  findRowIndexById,
+  getTabHeaderRow,
   requestAccessToken,
   resolveSheetsFetch,
   resetSheetsFetch,
   setSheetsFetch,
+  toColLetters,
+  updateRangeValues,
   type FetchLike,
 } from "./sheets";
 
@@ -125,6 +134,36 @@ export const GOI_SHEET_ID_DEFAULT = "13UH-myAJHopT89n3OiAMpcLqub9jFEOmvrCvoqciB5
 export const GOI_SHEET_TAB_DEFAULT = "LEADS_IMPLANTES";
 
 /**
+ * Campaign tabs of the landings that own their queue. The clinic works ONE TAB
+ * PER CAMPAIGN TYPE (`LEADS_IMPLANTES`, `LEADS NIÑOS`, `LEADS_VUELTA AL COLE`),
+ * so these two are created with the exact same 30-column header.
+ */
+export const GOI_SHEET_TAB_ESTETICA = "LEADS_ESTETICA";
+export const GOI_SHEET_TAB_ALINEADORES = "LEADS_ALINEADORES";
+
+/**
+ * Campaign tab of a lead, by landing slug.
+ *
+ * Only the slugs declared here move; every other slug (`implantes`, `peques`,
+ * a future landing, a missing slug, a prototype key such as `constructor`)
+ * keeps today's behaviour, `SHEET_TAB_GOI` then `LEADS_IMPLANTES`, so an
+ * unexpected slug NEVER drops a lead. Env overrides follow the repo convention
+ * `SHEET_TAB_<CLINIC>[_<CAMPAIGN>]`: `SHEET_TAB_GOI_ESTETICA` and
+ * `SHEET_TAB_GOI_ALINEADORES` win over the global `SHEET_TAB_GOI` for their own
+ * slug, and an empty override falls back to the declared tab.
+ */
+export function resolveGoiTab(slug: string | undefined, env: Env): string {
+  switch ((slug ?? "").trim().toLowerCase()) {
+    case "estetica":
+      return env.SHEET_TAB_GOI_ESTETICA || GOI_SHEET_TAB_ESTETICA;
+    case "alineadores":
+      return env.SHEET_TAB_GOI_ALINEADORES || GOI_SHEET_TAB_ALINEADORES;
+    default:
+      return env.SHEET_TAB_GOI || GOI_SHEET_TAB_DEFAULT;
+  }
+}
+
+/**
  * Row values en orden GOI_SHEET_HEADER (30 celdas A..AD).
  *
  * Solo rellenamos las columnas que la app posee: contacto/horario, `ID` y la
@@ -174,9 +213,142 @@ export function leadRowToAppendValues(row: LeadRow, fechaISO = new Date().toISOS
   ];
 }
 
+/* --------------------------------------------------------------------------
+ * Ingesta consolidada `LEADS` (dual-write).
+ *
+ * La pestaña la declara el contrato (`CLINIC_SHEETS` → `ingestaTab`) y la
+ * materializa `sheetAdmin` (`declaredTabs` → `buildCreateTabRequest`). Aquí
+ * solo se escribe, con la misma forma que el raw de dentalara: ID primera,
+ * append acotado y dedup por ID (reintentos).
+ * ------------------------------------------------------------------------ */
+
+/** Nombre de la ingesta: SIEMPRE el declarado en el contrato, nunca un literal local. */
+export function goiIngestaTab(): string {
+  const declared = clinicSheet("goi")?.ingestaTab;
+  if (!declared) throw new Error("goi_ingesta_tab_not_declared");
+  return declared;
+}
+
+/** Cabecera completa de la ingesta (base universal + campos de landing de GOI). */
+export function goiIngestaHeader(): string[] {
+  const clinic = clinicSheet("goi");
+  if (!clinic) throw new Error("goi_contract_missing");
+  return newIngestaHeader(clinic.queues);
+}
+
+/**
+ * Forma CRUDA de la fila de ingesta, derivada de la cabecera del contrato con
+ * el ID en primera posición (misma forma que `DENTALARA_RAW_HEADER`). Las
+ * columnas físicas las decide la fila 1 viva: la fila se alinea por NOMBRE.
+ */
+export function goiIngestaRawHeader(): string[] {
+  const header = goiIngestaHeader();
+  return ["ID", ...header.filter((name) => name !== "ID")];
+}
+
+/**
+ * Valores en orden `goiIngestaRawHeader()` (ID primero).
+ *
+ * Es la fila que hace distinguibles las landings: `SLUG` + los cinco UTMs y el
+ * motivo/niño de la landing, en vez de una fila indistinguible de implantes.
+ * `CATEGORIA` queda vacía: ninguna landing GOI declara categoría, así que la
+ * app no se inventa una taxonomía para esa columna.
+ */
+export function leadRowToGoiIngestaValues(row: LeadRow, fechaISO = new Date().toISOString()): string[] {
+  const utms = row.utms ?? {};
+  const cell: Record<string, string> = {
+    ID: resolveGoiLeadId(row),
+    "FECHA ENTRADA": fechaISO,
+    NOMBRE: row.nombre,
+    "MÓVIL": row.telefono,
+    EMAIL: row.email ?? "",
+    CATEGORIA: "",
+    SLUG: row.slug ?? "",
+    UTM_SOURCE: utms["utm_source"] ?? "",
+    UTM_MEDIUM: utms["utm_medium"] ?? "",
+    UTM_CAMPAIGN: resolveGoiCampaign(row),
+    UTM_CONTENT: utms["utm_content"] ?? "",
+    UTM_TERM: utms["utm_term"] ?? "",
+    "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA": row.horario ?? "",
+    "NOMBRE Y EDAD DEL NIÑO": row.hijo ?? "",
+  };
+  return goiIngestaRawHeader().map((name) => cell[name] ?? "");
+}
+
+interface GoiWriteCtx {
+  fetchFn: FetchLike;
+  accessToken: string;
+  sheetId: string;
+}
+
+/**
+ * Deja la ingesta lista para escribir y devuelve la fila 1 viva con la que
+ * alinear la fila nueva:
+ * - Pestaña vacía → PUT de la cabecera del contrato (nunca se fuerza encima
+ *   de datos existentes).
+ * - Pestaña viva → debe llevar todo el vocabulario del contrato; si no,
+ *   `sheets_header_mismatch:<TAB>` (la ingesta es de la app: una cabecera
+ *   ajena desparramaría la fila, misma guarda que el raw de dentalara).
+ */
+async function ensureGoiIngestaReady(ctx: GoiWriteCtx): Promise<string[]> {
+  const tab = goiIngestaTab();
+  const contract = goiIngestaHeader();
+  const live = await getTabHeaderRow({ ...ctx, tab });
+  if (live.length === 0) {
+    await updateRangeValues({
+      ...ctx,
+      range: `${a1Tab(tab)}!A1:${toColLetters(contract.length)}1`,
+      values: [[...contract]],
+    });
+    return [...contract];
+  }
+  const present = new Set(live.map(columnNameKey));
+  const missing = contract.filter((name) => !present.has(columnNameKey(name)));
+  if (missing.length > 0) {
+    throw new Error(`sheets_header_mismatch:${tab} missing (${missing.join(", ")})`);
+  }
+  return live;
+}
+
+/** Coloca la fila cruda (ID primera) bajo el nombre de su columna en la fila 1 viva. */
+function alignGoiIngestaRow(live: string[], rawHeader: string[], rawRow: string[]): string[] {
+  const byName = new Map(rawHeader.map((name, i) => [columnNameKey(name), rawRow[i] ?? ""]));
+  return live.map((col) => byName.get(columnNameKey(col)) ?? "");
+}
+
+/**
+ * Dual-write a la ingesta `LEADS`.
+ *
+ * Sin duplicados en reintentos: el ID es determinista (`resolveGoiLeadId`), así
+ * que si la fila ya está en la columna ID no se vuelve a escribir (misma regla
+ * de upsert por ID que el raw de dentalara). El append va acotado a
+ * `'TAB'!A:<ancho vivo>` para que Sheets no arranque la escritura fuera de A.
+ */
+async function appendGoiIngesta(ctx: GoiWriteCtx, row: LeadRow, fechaISO: string): Promise<void> {
+  const tab = goiIngestaTab();
+  const live = await ensureGoiIngestaReady(ctx);
+  const leadId = resolveGoiLeadId(row);
+  const idIndex = live.findIndex((col) => columnNameKey(col) === "ID");
+  if (idIndex >= 0) {
+    const existing = await findRowIndexById({
+      ...ctx,
+      tab,
+      leadId,
+      idColumn: toColLetters(idIndex + 1),
+    });
+    if (existing !== null) return;
+  }
+  const outRow = alignGoiIngestaRow(live, goiIngestaRawHeader(), leadRowToGoiIngestaValues(row, fechaISO));
+  await appendValuesRow({
+    ...ctx,
+    tab,
+    row: outRow,
+    range: `${a1Tab(tab)}!A:${toColLetters(live.length)}`,
+  });
+}
+
 // Fetch seam for tests: inject a mock so unit tests never hit real network.
-export type GoFetch = FetchLike;
-export function setGoiFetch(fn: FetchLike | undefined): void {
+export type GoFetch = FetchLike;export function setGoiFetch(fn: FetchLike | undefined): void {
   setSheetsFetch(fn);
 }
 export function resetGoiFetch(): void {
@@ -211,18 +383,31 @@ export const goiAdapter: LeadAdapter = {
     if (env.SHEETS_MOCK === "1") return undefined;
     const sheetId = sheetIdFor(row.clinic, env) ?? GOI_SHEET_ID_DEFAULT;
     const sa = serviceAccountFrom(env);
-    const tab = env.SHEET_TAB_GOI || GOI_SHEET_TAB_DEFAULT;
+    const tab = resolveGoiTab(row.slug, env);
     const fetchFn = resolveSheetsFetch();
     const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);
     const accessToken = await requestAccessToken(fetchFn, jwt);
+    // MISMA fecha en la cola y en la ingesta (un lead = un instante).
+    const fechaISO = new Date().toISOString();
     await ensureHeaderAndAppend({
       fetchFn,
       accessToken,
       sheetId,
       tab,
       header: [...GOI_SHEET_HEADER],
-      row: leadRowToAppendValues(row),
+      row: leadRowToAppendValues(row, fechaISO),
+      // Explicit `'TAB'!A:AD` scope: with the bare tab name Sheets detected the
+      // table over the whole sheet and could start the row outside column A.
+      scopeAppendToDeclaredWidth: true,
     });
+    // Dual-write best-effort a la ingesta `LEADS`: la cola de campaña es la
+    // fuente de verdad y YA está escrita, así que un fallo de la ingesta se
+    // registra y NUNCA pierde el lead ni hace fallar la petición.
+    try {
+      await appendGoiIngesta({ fetchFn, accessToken, sheetId }, row, fechaISO);
+    } catch (err) {
+      console.warn("goi_leads_ingesta_error", err);
+    }
     return undefined;
   },
 };

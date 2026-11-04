@@ -1,13 +1,30 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import { isSlugAllowed } from "../src/config/clinic";
 import { validateLead } from "../functions/api/_lib/validate";
+import { goiAdapter, resetGoiFetch, setGoiFetch } from "../functions/api/adapters/goi";
+import { handleLeadRequest } from "../functions/api/lead";
 
 const root = process.cwd();
 const read = (path: string) => readFileSync(join(root, path), "utf8");
 
+async function makeSaJson(): Promise<string> {
+  const kp = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"],
+  );
+  const der = await crypto.subtle.exportKey("pkcs8", kp.privateKey);
+  const b64 = Buffer.from(der).toString("base64");
+  return JSON.stringify({
+    client_email: "goi-test@proj.iam.gserviceaccount.com",
+    private_key: `-----BEGIN PRIVATE KEY-----\n${b64}\n-----END PRIVATE KEY-----\n`,
+  });
+}
+
 describe("GOI /estetica", () => {
+  afterEach(() => resetGoiFetch());
   it("la ruta compartida conserva Sánchez y monta la landing GOI", () => {
     const route = read("src/pages/estetica.astro");
     const goi = read("src/clinics/goi/estetica.astro");
@@ -44,6 +61,46 @@ describe("GOI /estetica", () => {
     expect(isSlugAllowed("goi", "alineadores")).toBe(true);
     expect(isSlugAllowed("sanchez-arranz", "alineadores")).toBe(false);
     expect(isSlugAllowed("fades", "alineadores")).toBe(false);
+  });
+
+  it("ruta el envío real de la landing a LEADS_ESTETICA (nunca a LEADS_IMPLANTES)", async () => {
+    const sa = await makeSaJson();
+    const appends: string[] = [];
+    setGoiFetch(async (url: string, init?: RequestInit) => {
+      if (url === "https://oauth2.googleapis.com/token") {
+        return Response.json({ access_token: "tok", expires_in: 3600 });
+      }
+      if (url.includes(":append")) {
+        appends.push(decodeURIComponent(url));
+        return Response.json({ updates: { updatedRows: 1 } });
+      }
+      return Response.json({ values: [] });
+    });
+
+    const res = await handleLeadRequest(
+      {
+        clinic: "goi",
+        slug: "estetica",
+        nombre: "Lucía",
+        telefono: "600123123",
+        email: "",
+        horario: "tarde",
+        consent: true,
+        utms: {},
+      },
+      { SHEET_ID_GOI: "sheet-123", GOOGLE_SA_JSON: sa },
+      goiAdapter,
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.json.redirect).toBe("/gracias?lead_ok=1");
+    // The campaign tab write is what this test pins; the ingesta LEADS append is
+    // the clinic-wide dual-write and lands in its own tab (see
+    // tests/goi-leads-ingesta.test.ts).
+    const campaignAppends = appends.filter((url) => !url.includes("'LEADS'!"));
+    expect(campaignAppends).toHaveLength(1);
+    expect(campaignAppends[0]).toContain("'LEADS_ESTETICA'!A:AD:append");
+    expect(campaignAppends[0]).not.toContain("LEADS_IMPLANTES");
   });
 
   it("el formulario GOI exige horario y acepta email vacío", () => {

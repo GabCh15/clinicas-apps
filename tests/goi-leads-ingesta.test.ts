@@ -1,0 +1,454 @@
+/**
+ * GOI `LEADS` ingesta — the consolidated tab the sheet contract already
+ * declares (`CLINIC_SHEETS` → `ingestaTab: "LEADS"`) but the spreadsheet did
+ * not have, so every GOI lead is duplicated there next to its campaign tab.
+ *
+ * Reference implementation: dentalara's raw dual-write (`DENTALARA_RAW_TAB`,
+ * `DENTALARA_RAW_HEADER` with the ID first, by-ID retry safety). GOI keeps its
+ * campaign tab as the source of truth and adds the ingesta as a best-effort
+ * second write, because the campaign tab is what the clinic works by hand.
+ *
+ * Everything runs against the injected fetch seam: no test touches Google.
+ */
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  GOI_SHEET_HEADER,
+  GOI_SHEET_TAB_ALINEADORES,
+  GOI_SHEET_TAB_DEFAULT,
+  GOI_SHEET_TAB_ESTETICA,
+  goiAdapter,
+  goiIngestaHeader,
+  goiIngestaRawHeader,
+  goiIngestaTab,
+  leadRowToGoiIngestaValues,
+  resetGoiFetch,
+  resolveGoiLeadId,
+  resolveGoiTab,
+  setGoiFetch,
+} from "../functions/api/adapters/goi";
+import { newIngestaHeader } from "../functions/api/_lib/sheetAdmin";
+import { clinicSheet, type ClinicSheet } from "../functions/api/_lib/sheetContract";
+import type { LeadRow } from "../functions/api/adapters/base";
+import type { FetchLike } from "../functions/api/adapters/sheets";
+import { handleLeadRequest } from "../functions/api/lead";
+
+const SHEET_ID = "sheet-123";
+const INGESTA_APPEND_WIDTH = 14; // base (12) + motivo + niño, see goiIngestaHeader()
+
+function contract(): ClinicSheet {
+  const entry = clinicSheet("goi");
+  if (!entry) throw new Error("goi not in contract");
+  return entry;
+}
+
+function lead(over: Partial<LeadRow> = {}): LeadRow {
+  return {
+    clinic: "goi",
+    nombre: "Lucía Fernández",
+    telefono: "+34655123456",
+    email: "lucia@example.com",
+    horario: "tarde",
+    consent: true,
+    utms: {
+      utm_source: "meta",
+      utm_medium: "cpc",
+      utm_campaign: "goi-implantes",
+      utm_content: "ad-1",
+      utm_term: "adset-1",
+    },
+    ...over,
+  };
+}
+
+async function makeSaJson(): Promise<string> {
+  const kp = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"],
+  );
+  const der = await crypto.subtle.exportKey("pkcs8", kp.privateKey);
+  const b64 = Buffer.from(der).toString("base64");
+  return JSON.stringify({
+    client_email: "goi-test@proj.iam.gserviceaccount.com",
+    private_key: `-----BEGIN PRIVATE KEY-----\n${b64}\n-----END PRIVATE KEY-----\n`,
+  });
+}
+
+interface FakeTab {
+  header: string[];
+  rows: string[][];
+}
+
+interface RecordedCall {
+  tab: string;
+  range: string;
+  method: string;
+  append: boolean;
+  body: unknown;
+}
+
+function columnIndex(letters: string): number {
+  let n = 0;
+  for (const ch of letters.toUpperCase()) n = n * 26 + (ch.charCodeAt(0) - 64);
+  return n - 1;
+}
+
+/** In-memory Sheets: answers token/GET/PUT/append for the tabs it is given. */
+function fakeSheets(tabs: Record<string, FakeTab>, opts: { failOnTab?: string } = {}) {
+  const calls: RecordedCall[] = [];
+  const fetchFn: FetchLike = async (url, init) => {
+    if (url === "https://oauth2.googleapis.com/token") {
+      return Response.json({ access_token: "tok", expires_in: 3600 });
+    }
+    const method = init?.method ?? "GET";
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    const decoded = decodeURIComponent(url);
+    const afterValues = decoded.slice(decoded.indexOf("/values/") + "/values/".length);
+    const append = afterValues.includes(":append");
+    const raw = append ? afterValues.slice(0, afterValues.indexOf(":append")) : afterValues.split("?")[0];
+    const match = /^'(.*)'!(.*)$/.exec(raw);
+    const tab = match ? match[1] : raw.replace(/^'|'$/g, "");
+    const range = match ? match[2] : "";
+    calls.push({ tab, range, method, append, body });
+
+    if (opts.failOnTab === tab) return new Response("upstream boom", { status: 500 });
+
+    const sheet = tabs[tab];
+    if (!sheet) return new Response("not found", { status: 404 });
+    if (append) {
+      const row = (body as { values: string[][] }).values[0];
+      sheet.rows.push(row);
+      return Response.json({ updates: { updatedRange: `'${tab}'!A${sheet.rows.length + 1}` } });
+    }
+    if (method === "PUT") {
+      sheet.header = (body as { values: string[][] }).values[0];
+      return Response.json({});
+    }
+    if (/^[A-Z]+:[A-Z]+$/.test(range)) {
+      const index = columnIndex(range.split(":")[0]);
+      // Like the real API: the column range includes row 1 (the header).
+      return Response.json({
+        values: [[sheet.header[index] ?? ""], ...sheet.rows.map((row) => [row[index] ?? ""])],
+      });
+    }
+    return Response.json({ values: sheet.header.length > 0 ? [sheet.header] : [] });
+  };
+  return { calls, fetchFn };
+}
+
+function appends(calls: RecordedCall[], tab: string): RecordedCall[] {
+  return calls.filter((call) => call.append && call.tab === tab);
+}
+
+function rowOf(call: RecordedCall): string[] {
+  return (call.body as { values: string[][] }).values[0];
+}
+
+function byName(header: string[], row: string[]): Record<string, string> {
+  return Object.fromEntries(header.map((name, i) => [name, row[i] ?? ""]));
+}
+
+function liveTabs(): Record<string, FakeTab> {
+  return {
+    [GOI_SHEET_TAB_DEFAULT]: { header: [...GOI_SHEET_HEADER], rows: [] },
+    [GOI_SHEET_TAB_ESTETICA]: { header: [...GOI_SHEET_HEADER], rows: [] },
+    [GOI_SHEET_TAB_ALINEADORES]: { header: [...GOI_SHEET_HEADER], rows: [] },
+    [goiIngestaTab()]: { header: [...goiIngestaHeader()], rows: [] },
+  };
+}
+
+describe("GOI ingesta LEADS contract", () => {
+  it("takes the tab name and the header from the sheet contract, not from a local literal", () => {
+    expect(goiIngestaTab()).toBe("LEADS");
+    expect(goiIngestaTab()).toBe(contract().ingestaTab);
+    expect(goiIngestaHeader()).toEqual(newIngestaHeader(contract().queues));
+    // The attribution columns that tell the landings apart must be declared.
+    expect(goiIngestaHeader()).toEqual(
+      expect.arrayContaining(["SLUG", "UTM_SOURCE", "UTM_MEDIUM", "UTM_CAMPAIGN", "UTM_CONTENT", "UTM_TERM"]),
+    );
+  });
+
+  it("puts the lead ID first in the raw ingesta row, like dentalara's LEADS", () => {
+    const raw = goiIngestaRawHeader();
+    expect(raw[0]).toBe("ID");
+    expect([...raw].sort()).toEqual([...goiIngestaHeader()].sort());
+
+    const values = leadRowToGoiIngestaValues(lead({ slug: "implantes" }), "2026-10-18T10:00:00.000Z");
+    expect(values).toHaveLength(raw.length);
+    expect(values[0]).toBe(resolveGoiLeadId(lead({ slug: "implantes" })));
+    expect(values[1]).toBe("2026-10-18T10:00:00.000Z");
+  });
+
+  it("never emits a blank ID for the ingesta row", () => {
+    const values = leadRowToGoiIngestaValues(lead());
+    expect(values[0]).toMatch(/^goi-[0-9a-f]{16}$/);
+  });
+});
+
+describe("GOI dual-write: campaign tab + ingesta LEADS", () => {
+  afterEach(() => {
+    resetGoiFetch();
+    vi.restoreAllMocks();
+  });
+
+  it("writes a GOI lead to its campaign tab AND to the ingesta LEADS tab", async () => {
+    const sa = await makeSaJson();
+    const tabs = liveTabs();
+    const { calls, fetchFn } = fakeSheets(tabs);
+    setGoiFetch(fetchFn);
+
+    await goiAdapter.persistLead(lead({ slug: "implantes" }), { SHEET_ID_GOI: SHEET_ID, GOOGLE_SA_JSON: sa });
+
+    const campaign = appends(calls, GOI_SHEET_TAB_DEFAULT);
+    const ingesta = appends(calls, "LEADS");
+    expect(campaign).toHaveLength(1);
+    expect(ingesta).toHaveLength(1);
+    expect(rowOf(campaign[0])).toHaveLength(GOI_SHEET_HEADER.length);
+
+    const ingestaRow = rowOf(ingesta[0]);
+    expect(ingestaRow).toHaveLength(INGESTA_APPEND_WIDTH);
+    const cell = byName(goiIngestaHeader(), ingestaRow);
+    expect(cell["NOMBRE"]).toBe("Lucía Fernández");
+    expect(cell["MÓVIL"]).toBe("+34655123456");
+    expect(cell["ID"]).toBe(resolveGoiLeadId(lead({ slug: "implantes" })));
+  });
+
+  it("materialises the contract header in an empty ingesta tab (same names, same order)", async () => {
+    const sa = await makeSaJson();
+    const tabs = liveTabs();
+    tabs["LEADS"].header = [];
+    const { calls, fetchFn } = fakeSheets(tabs);
+    setGoiFetch(fetchFn);
+
+    await goiAdapter.persistLead(lead(), { SHEET_ID_GOI: SHEET_ID, GOOGLE_SA_JSON: sa });
+
+    const headerPut = calls.find((call) => call.method === "PUT" && call.tab === "LEADS");
+    expect(headerPut).toBeDefined();
+    expect((headerPut!.body as { values: string[][] }).values[0]).toEqual([...goiIngestaHeader()]);
+    expect(appends(calls, "LEADS")).toHaveLength(1);
+  });
+
+  it("records the landing slug and every UTM in the ingesta row, so landings are distinguishable", async () => {
+    const sa = await makeSaJson();
+    const tabs = liveTabs();
+    const { calls, fetchFn } = fakeSheets(tabs);
+    setGoiFetch(fetchFn);
+
+    const env = { SHEET_ID_GOI: SHEET_ID, GOOGLE_SA_JSON: sa };
+    await goiAdapter.persistLead(lead({ slug: "estetica", horario: "manana" }), env);
+    await goiAdapter.persistLead(
+      lead({
+        slug: "alineadores",
+        telefono: "+34655000000",
+        utms: { utm_source: "google", utm_medium: "cpc", utm_campaign: "goi-alineadores" },
+      }),
+      env,
+    );
+
+    const rows = appends(calls, "LEADS").map((call) => byName(goiIngestaHeader(), rowOf(call)));
+    expect(rows).toHaveLength(2);
+    expect(rows[0]["SLUG"]).toBe("estetica");
+    expect(rows[1]["SLUG"]).toBe("alineadores");
+    // The campaign/medium/source no longer collapse into "implantes".
+    expect(rows.map((row) => row["UTM_CAMPAIGN"])).toEqual(["goi-implantes", "goi-alineadores"]);
+    expect(rows[1]["UTM_SOURCE"]).toBe("google");
+    expect(rows[0]["HORARIO PARA LLAMAR / MOTIVO DE CONSULTA"]).toBe("manana");
+    expect(rows[0]["ID"]).not.toBe(rows[1]["ID"]);
+  });
+
+  it("does not fail the request nor lose the campaign row when the ingesta append fails", async () => {
+    const sa = await makeSaJson();
+    const tabs = liveTabs();
+    const { calls, fetchFn } = fakeSheets(tabs, { failOnTab: "LEADS" });
+    setGoiFetch(fetchFn);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const res = await handleLeadRequest(
+      { clinic: "goi", slug: "implantes", nombre: "Lucía", telefono: "655123456", email: "", horario: "tarde", consent: true, utms: {} },
+      { SHEET_ID_GOI: SHEET_ID, GOOGLE_SA_JSON: sa },
+      goiAdapter,
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
+    expect(appends(calls, GOI_SHEET_TAB_DEFAULT)).toHaveLength(1);
+    expect(tabs[GOI_SHEET_TAB_DEFAULT].rows).toHaveLength(1);
+    expect(appends(calls, "LEADS")).toHaveLength(0);
+    expect(warn.mock.calls.some((args) => String(args[0]).includes("goi_leads_ingesta_error"))).toBe(true);
+  });
+
+  it("does not duplicate the ingesta row when the same lead is retried", async () => {
+    const sa = await makeSaJson();
+    const tabs = liveTabs();
+    const { calls, fetchFn } = fakeSheets(tabs);
+    setGoiFetch(fetchFn);
+
+    const env = { SHEET_ID_GOI: SHEET_ID, GOOGLE_SA_JSON: sa };
+    await goiAdapter.persistLead(lead({ slug: "estetica" }), env);
+    await goiAdapter.persistLead(lead({ slug: "estetica" }), env);
+
+    // The deterministic lead id is the retry key: one ingesta row, two campaign rows.
+    expect(appends(calls, "LEADS")).toHaveLength(1);
+    expect(tabs["LEADS"].rows).toHaveLength(1);
+    // The estetica slug queues in its own campaign tab now, so that is where the
+    // two retried rows land.
+    expect(appends(calls, GOI_SHEET_TAB_ESTETICA)).toHaveLength(2);
+    expect(appends(calls, GOI_SHEET_TAB_DEFAULT)).toHaveLength(0);
+  });
+
+  it("keeps the campaign tab row untouched: 30 declared columns in the live order", async () => {
+    const sa = await makeSaJson();
+    const tabs = liveTabs();
+    const { calls, fetchFn } = fakeSheets(tabs);
+    setGoiFetch(fetchFn);
+
+    await goiAdapter.persistLead(lead({ slug: "implantes" }), { SHEET_ID_GOI: SHEET_ID, GOOGLE_SA_JSON: sa });
+
+    const row = rowOf(appends(calls, GOI_SHEET_TAB_DEFAULT)[0]);
+    expect(row).toHaveLength(30);
+    expect(row[0]).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(row[1]).toBe("tarde");
+    expect(row[2]).toBe("Lucía Fernández");
+    expect(row[3]).toBe("+34655123456");
+    expect(row[26]).toMatch(/^goi-[0-9a-f]{16}$/);
+    expect(row.slice(27)).toEqual(["meta", "cpc", "goi-implantes"]);
+  });
+
+  it("keeps the peques path: kid in the campaign motive column and in the ingesta kid column", async () => {
+    const sa = await makeSaJson();
+    const tabs = liveTabs();
+    const { calls, fetchFn } = fakeSheets(tabs);
+    setGoiFetch(fetchFn);
+
+    await goiAdapter.persistLead(lead({ slug: "peques", hijo: "Marta, 9 años", horario: undefined }), {
+      SHEET_ID_GOI: SHEET_ID,
+      GOOGLE_SA_JSON: sa,
+    });
+
+    expect(rowOf(appends(calls, GOI_SHEET_TAB_DEFAULT)[0])[1]).toBe("Marta, 9 años");
+    const ingestaCell = byName(goiIngestaHeader(), rowOf(appends(calls, "LEADS")[0]));
+    expect(ingestaCell["NOMBRE Y EDAD DEL NIÑO"]).toBe("Marta, 9 años");
+    expect(ingestaCell["SLUG"]).toBe("peques");
+  });
+});
+
+/**
+ * One tab per campaign type: the estetica and alineadores landings own their
+ * queue, so their leads stop queuing in LEADS_IMPLANTES. The consolidated
+ * `LEADS` dual-write keeps receiving every lead, whatever tab it queued in.
+ */
+describe("GOI campaign tab routing by slug", () => {
+  afterEach(() => {
+    resetGoiFetch();
+    vi.restoreAllMocks();
+  });
+
+  it("routes estetica to LEADS_ESTETICA and still writes the consolidated LEADS", async () => {
+    const sa = await makeSaJson();
+    const tabs = liveTabs();
+    const { calls, fetchFn } = fakeSheets(tabs);
+    setGoiFetch(fetchFn);
+
+    await goiAdapter.persistLead(lead({ slug: "estetica" }), { SHEET_ID_GOI: SHEET_ID, GOOGLE_SA_JSON: sa });
+
+    const campaign = appends(calls, GOI_SHEET_TAB_ESTETICA);
+    expect(campaign).toHaveLength(1);
+    expect(appends(calls, GOI_SHEET_TAB_DEFAULT)).toHaveLength(0);
+    expect(appends(calls, GOI_SHEET_TAB_ALINEADORES)).toHaveLength(0);
+    // Explicit `'TAB'!A:AD` scope: the bare tab name let Sheets start the row
+    // outside column A.
+    expect(campaign[0].range).toBe("A:AD");
+    expect(tabs[GOI_SHEET_TAB_ESTETICA].rows).toHaveLength(1);
+    expect(tabs[GOI_SHEET_TAB_DEFAULT].rows).toHaveLength(0);
+
+    const leadId = resolveGoiLeadId(lead({ slug: "estetica" }));
+    const campaignRow = rowOf(campaign[0]);
+    expect(campaignRow).toHaveLength(GOI_SHEET_HEADER.length);
+    expect(byName(GOI_SHEET_HEADER, campaignRow)["ID"]).toBe(leadId);
+
+    // The same lead also reaches the consolidated ingesta.
+    const ingesta = appends(calls, "LEADS");
+    expect(ingesta).toHaveLength(1);
+    expect(byName(goiIngestaHeader(), rowOf(ingesta[0]))["ID"]).toBe(leadId);
+    expect(byName(goiIngestaHeader(), rowOf(ingesta[0]))["SLUG"]).toBe("estetica");
+  });
+
+  it("routes alineadores to LEADS_ALINEADORES and still writes the consolidated LEADS", async () => {
+    const sa = await makeSaJson();
+    const tabs = liveTabs();
+    const { calls, fetchFn } = fakeSheets(tabs);
+    setGoiFetch(fetchFn);
+
+    await goiAdapter.persistLead(lead({ slug: "alineadores" }), { SHEET_ID_GOI: SHEET_ID, GOOGLE_SA_JSON: sa });
+
+    const campaign = appends(calls, GOI_SHEET_TAB_ALINEADORES);
+    expect(campaign).toHaveLength(1);
+    expect(campaign[0].range).toBe("A:AD");
+    expect(appends(calls, GOI_SHEET_TAB_DEFAULT)).toHaveLength(0);
+    expect(appends(calls, GOI_SHEET_TAB_ESTETICA)).toHaveLength(0);
+    expect(tabs[GOI_SHEET_TAB_ALINEADORES].rows).toHaveLength(1);
+
+    const leadId = resolveGoiLeadId(lead({ slug: "alineadores" }));
+    expect(byName(GOI_SHEET_HEADER, rowOf(campaign[0]))["ID"]).toBe(leadId);
+    const ingesta = byName(goiIngestaHeader(), rowOf(appends(calls, "LEADS")[0]));
+    expect(ingesta["ID"]).toBe(leadId);
+    expect(ingesta["SLUG"]).toBe("alineadores");
+  });
+
+  it.each([
+    ["an unknown slug", "campana-nueva"],
+    ["a missing slug", undefined],
+    ["a prototype key slug", "constructor"],
+  ])("never drops the lead: %s falls back to LEADS_IMPLANTES plus LEADS", async (_label, slug) => {
+    const sa = await makeSaJson();
+    const tabs = liveTabs();
+    const { calls, fetchFn } = fakeSheets(tabs);
+    setGoiFetch(fetchFn);
+
+    await goiAdapter.persistLead(lead({ slug }), { SHEET_ID_GOI: SHEET_ID, GOOGLE_SA_JSON: sa });
+
+    expect(appends(calls, GOI_SHEET_TAB_DEFAULT)).toHaveLength(1);
+    expect(tabs[GOI_SHEET_TAB_DEFAULT].rows).toHaveLength(1);
+    expect(appends(calls, GOI_SHEET_TAB_ESTETICA)).toHaveLength(0);
+    expect(appends(calls, GOI_SHEET_TAB_ALINEADORES)).toHaveLength(0);
+    expect(appends(calls, "LEADS")).toHaveLength(1);
+  });
+
+  it("honours the per-tab env overrides without leaking them to other slugs", () => {
+    expect(resolveGoiTab("estetica", {})).toBe(GOI_SHEET_TAB_ESTETICA);
+    expect(resolveGoiTab("alineadores", {})).toBe(GOI_SHEET_TAB_ALINEADORES);
+    expect(resolveGoiTab("estetica", { SHEET_TAB_GOI_ESTETICA: "LEADS_ESTETICA_DEV" })).toBe("LEADS_ESTETICA_DEV");
+    expect(resolveGoiTab("alineadores", { SHEET_TAB_GOI_ALINEADORES: "LEADS_ALINEADORES_DEV" })).toBe(
+      "LEADS_ALINEADORES_DEV",
+    );
+    // The per-tab override wins over the legacy global one for its own slug…
+    expect(resolveGoiTab("estetica", { SHEET_TAB_GOI: "LEADS_OTRO", SHEET_TAB_GOI_ESTETICA: "LEADS_ESTETICA_DEV" })).toBe(
+      "LEADS_ESTETICA_DEV",
+    );
+    // …an empty override falls back to the declared tab…
+    expect(resolveGoiTab("alineadores", { SHEET_TAB_GOI_ALINEADORES: "" })).toBe(GOI_SHEET_TAB_ALINEADORES);
+    // …and the legacy global override keeps working for everything else.
+    expect(resolveGoiTab("implantes", { SHEET_TAB_GOI: "LEADS_OTRO" })).toBe("LEADS_OTRO");
+    expect(resolveGoiTab(undefined, { SHEET_TAB_GOI: "LEADS_OTRO" })).toBe("LEADS_OTRO");
+  });
+
+  it("appends into the per-tab override while the consolidated LEADS keeps receiving the lead", async () => {
+    const sa = await makeSaJson();
+    const tabs = liveTabs();
+    tabs["LEADS_ESTETICA_DEV"] = { header: [...GOI_SHEET_HEADER], rows: [] };
+    const { calls, fetchFn } = fakeSheets(tabs);
+    setGoiFetch(fetchFn);
+
+    await goiAdapter.persistLead(lead({ slug: "estetica" }), {
+      SHEET_ID_GOI: SHEET_ID,
+      GOOGLE_SA_JSON: sa,
+      SHEET_TAB_GOI: "LEADS_OTRO",
+      SHEET_TAB_GOI_ESTETICA: "LEADS_ESTETICA_DEV",
+    });
+
+    expect(appends(calls, "LEADS_ESTETICA_DEV")).toHaveLength(1);
+    expect(appends(calls, GOI_SHEET_TAB_ESTETICA)).toHaveLength(0);
+    expect(appends(calls, GOI_SHEET_TAB_DEFAULT)).toHaveLength(0);
+    expect(appends(calls, "LEADS")).toHaveLength(1);
+  });
+});
