@@ -41,6 +41,14 @@ export const SANCHEZ_ONLY_SLUGS = [
 /** Slugs que solo deben responder en el despliegue de Fades. */
 export const FADES_ONLY_SLUGS = ["carmona"] as const;
 
+/**
+ * Slugs que solo deben responder en el despliegue de trinidad-fonolla.
+ * `gracias-trinidad-fonolla` es una página de agradecimiento mínima usada para
+ * disparar `user_lead` contra su píxel y observar el comportamiento de la
+ * categoría de la fuente de datos, sin copy clínico de por medio.
+ */
+export const TRINIDAD_ONLY_SLUGS = ["gracias-trinidad-fonolla"] as const;
+
 export function isSlugAllowed(clinic: string, slug: string | undefined): boolean {
   if (!slug) return false;
   if ((SANCHEZ_ONLY_SLUGS as readonly string[]).includes(slug)) {
@@ -48,6 +56,9 @@ export function isSlugAllowed(clinic: string, slug: string | undefined): boolean
   }
   if ((FADES_ONLY_SLUGS as readonly string[]).includes(slug)) {
     return clinic === "fades";
+  }
+  if ((TRINIDAD_ONLY_SLUGS as readonly string[]).includes(slug)) {
+    return clinic === "trinidad-fonolla";
   }
   if ((DENTALARA_ONLY_SLUGS as readonly string[]).includes(slug)) {
     return clinic === "dentalara";
@@ -87,7 +98,7 @@ const PIXEL_IDS: Record<AllowedClinic, string> = {
   template: process.env.PIXEL_ID_TEMPLATE ?? "PIXEL_TEMPLATE_PLACEHOLDER",
   "doctor-touron": process.env.PIXEL_ID_DOCTOR_TOURON ?? "3725742400927534",
   "barbara-lizaur": process.env.PIXEL_ID_BARBARA_LIZAUR ?? "2142007579998227",
-  "trinidad-fonolla": process.env.PIXEL_ID_TRINIDAD_FONOLLA ?? "PIXEL_TRINIDAD_FONOLLA_PLACEHOLDER",
+  "trinidad-fonolla": process.env.PIXEL_ID_TRINIDAD_FONOLLA ?? "1032305189135226",
 };
 
 /**

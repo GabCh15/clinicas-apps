@@ -1,0 +1,58 @@
+---
+export const prerender = false;
+
+import LandingLayout from "../layouts/LandingLayout.astro";
+import { getClinicConfig, isSlugAllowed } from "../config/clinic";
+
+// Página de agradecimiento mínima para trinidad-fonolla. Su único objetivo es
+// disparar `user_lead` contra el píxel de la clínica desde una página sin copy
+// clínico, para observar qué hace Meta con la categoría de la fuente de datos.
+// No hay formulario, ni navegación, ni llamada a la acción: sólo el acuse.
+const slug = "gracias-trinidad-fonolla";
+const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+if (!isSlugAllowed(clinic, slug)) {
+  return new Response("Not found", { status: 404 });
+}
+const config = getClinicConfig(clinic);
+---
+
+<LandingLayout
+  title="Gracias — solicitud recibida"
+  description="Hemos recibido tu solicitud."
+  clinic={clinic}
+  pixelId={config.pixelId}
+>
+  <div class="mx-auto max-w-md py-20 text-center">
+    <h1 class="text-3xl font-semibold tracking-tight">Gracias</h1>
+    <p class="mt-4 text-base text-slate-600">Hemos recibido tu solicitud.</p>
+  </div>
+
+  <script is:inline define:vars={{ pixelId: config.pixelId }}>
+    // Fuerza un único `user_lead` por sesión. El layout inyecta PixelManager
+    // después del contenido, así que esperamos a que `fbq` exista en vez de
+    // asumir orden de scripts. Guard propio (`tf_lead_fired`): no toca el
+    // `lead_fired` que usa /gracias.
+    (function () {
+      var tries = 0;
+      function fire() {
+        if (typeof window.fbq !== "function") {
+          if (tries++ < 40) return setTimeout(fire, 100);
+          return;
+        }
+        try {
+          if (sessionStorage.getItem("tf_lead_fired") === "1") return;
+        } catch (_) {}
+        window.fbq("init", pixelId);
+        window.fbq("trackCustom", "user_lead");
+        try {
+          sessionStorage.setItem("tf_lead_fired", "1");
+        } catch (_) {}
+      }
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", fire);
+      } else {
+        fire();
+      }
+    })();
+  </script>
+</LandingLayout>
