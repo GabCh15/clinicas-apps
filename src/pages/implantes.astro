@@ -13,6 +13,10 @@ import TemplateImplantes from "../clinics/_template/implantes.astro";
 // Router fino por CLINIC (sanchez-arranz-lote PR1; PR2 mueve parciales a
 // src/clinics/ para que no generen rutas publicas).
 const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+
+// GOI ya no publica implantes en este dominio: su tráfico de implantes va a
+// lp.clinicadentalgoi.es. Solo se mantiene el flujo de peques.
+if (clinic === "goi") return new Response("Not found", { status: 404 });
 ---
 
 {clinic === "sanchez-arranz" ? <SanchezImplantes /> : clinic === "fades" ? <FadesImplantes /> : clinic === "doctor-touron" ? <DoctorTouronImplantes /> : clinic === "barbara-lizaur" ? <BarbaraLizaurImplantes /> : clinic === "trinidad-fonolla" ? <TrinidadFonollaImplantes /> : clinic === "dentalara" ? <DentalaraImplantes /> : clinic === "template" ? <TemplateImplantes /> : <GoiImplantes />}
