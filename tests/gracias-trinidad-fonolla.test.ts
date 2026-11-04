@@ -23,6 +23,25 @@ describe("píxel de trinidad-fonolla", () => {
   });
 });
 
+describe("script del píxel servido al navegador", () => {
+  it("no lleva vocabulario del sector: lo lee el rastreador de Meta", () => {
+    // PixelManager es is:inline: sus comentarios viajan en el HTML servido.
+    const pixel = read("src/components/PixelManager.astro");
+    const banned = ["implante", "ortodoncia", "periodoncia", "endodoncia", "bruxismo", "encía", "muela", "cirugía", "prótesis", "carilla", "tratamiento", "valoración", "presupuesto", "clínica", "dental", "dentista", "paciente"];
+    for (const word of banned) {
+      expect(pixel.toLowerCase()).not.toContain(word);
+    }
+  });
+
+  it("sigue reconociendo las rutas de conversión", () => {
+    const pixel = read("src/components/PixelManager.astro");
+    expect(pixel).toContain('clean === "/gracias"');
+    expect(pixel).toContain('clean === "/gracias-reclutamiento"');
+    expect(pixel).toContain('window.fbq("trackCustom", "user_lead")');
+    expect(pixel).toContain('window.fbq("track", "SubmitApplication")');
+  });
+});
+
 describe("página de gracias mínima de trinidad-fonolla", () => {
   it("se renderiza en el servidor y corta con 404 fuera de su clínica", () => {
     expect(page).toContain("export const prerender = false;");

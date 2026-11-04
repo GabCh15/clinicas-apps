@@ -29,10 +29,10 @@ const { pixelId } = Astro.props;
         clean = clean.slice(0, -1);
       }
       // Rutas de conversión (consolidación 2026-09-29): /gracias (todas las
-      // clínicas) + /gracias-reclutamiento. Las TKP /tkp-implantes y
-      // /tkp-jornada-infantil murieron (ahora viven en /gracias); las páginas
-      // de peques (/gracias-vuelta-peques y /gracias-peques) nunca convierten
-      // a propósito.
+      // marcas) + /gracias-reclutamiento. Las páginas de captación antiguas
+      // murieron (ahora viven en /gracias); las dos de vuelta al cole nunca
+      // convierten a propósito. Sin vocabulario del sector a propósito: este
+      // comentario viaja al navegador y lo lee el rastreador de Meta.
       return (
         clean === "/gracias" ||
         clean === "/gracias-reclutamiento"
