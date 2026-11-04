@@ -295,12 +295,8 @@ describe("FormLead is back to its single clinic-specific consent", () => {
 });
 
 describe("treatment landings keep their copy", () => {
-  it("/implantes still renders the Goi treatment headline", () => {
-    const page = readSrc("clinics/goi/implantes.astro");
-
-    expect(page).toContain("Implantes dentales en Ciudad Real");
-    expect(page).toMatch(/Revisi[oó]n gratuita/);
-  });
+  // GOI no longer publishes /implantes here (its implant traffic lives on
+  // lp.clinicadentalgoi.es), so there is no GOI landing copy to keep.
 
   it("/jornada-implantes-octubre still renders the Doctor Tourón dental review copy", () => {
     const page = readSrc("pages/jornada-implantes-octubre.astro");

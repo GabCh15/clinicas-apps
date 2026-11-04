@@ -1,7 +1,6 @@
 ---
 export const prerender = false;
 
-import GoiImplantes from "../clinics/goi/implantes.astro";
 import SanchezImplantes from "../clinics/sanchez-arranz/implantes.astro";
 import FadesImplantes from "../clinics/fades/implantes.astro";
 import DoctorTouronImplantes from "../clinics/doctor-touron/implantes.astro";
@@ -10,13 +9,29 @@ import TrinidadFonollaImplantes from "../clinics/trinidad-fonolla/implantes.astr
 import DentalaraImplantes from "../clinics/dentalara/implantes.astro";
 import TemplateImplantes from "../clinics/_template/implantes.astro";
 
-// Router fino por CLINIC (sanchez-arranz-lote PR1; PR2 mueve parciales a
-// src/clinics/ para que no generen rutas publicas).
+// Thin router per CLINIC (sanchez-arranz-lote PR1; PR2 moved the partials to
+// src/clinics/ so they do not generate public routes).
 const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
 
-// GOI ya no publica implantes en este dominio: su tráfico de implantes va a
-// lp.clinicadentalgoi.es. Solo se mantiene el flujo de peques.
+// GOI no longer publishes implantes on this domain: its implant traffic goes to
+// lp.clinicadentalgoi.es. Only the peques flow is kept.
 if (clinic === "goi") return new Response("Not found", { status: 404 });
+
+// Clinics that own a landing here. Keep in sync with the branches below: a
+// clinic missing from this list gets a 404 instead of another clinic's landing.
+const IMPLANTES_CLINICS: readonly string[] = [
+  "sanchez-arranz",
+  "fades",
+  "doctor-touron",
+  "barbara-lizaur",
+  "trinidad-fonolla",
+  "dentalara",
+  "template",
+];
+
+if (!IMPLANTES_CLINICS.includes(clinic)) {
+  return new Response("Not found", { status: 404 });
+}
 ---
 
-{clinic === "sanchez-arranz" ? <SanchezImplantes /> : clinic === "fades" ? <FadesImplantes /> : clinic === "doctor-touron" ? <DoctorTouronImplantes /> : clinic === "barbara-lizaur" ? <BarbaraLizaurImplantes /> : clinic === "trinidad-fonolla" ? <TrinidadFonollaImplantes /> : clinic === "dentalara" ? <DentalaraImplantes /> : clinic === "template" ? <TemplateImplantes /> : <GoiImplantes />}
+{clinic === "sanchez-arranz" ? <SanchezImplantes /> : clinic === "fades" ? <FadesImplantes /> : clinic === "doctor-touron" ? <DoctorTouronImplantes /> : clinic === "barbara-lizaur" ? <BarbaraLizaurImplantes /> : clinic === "trinidad-fonolla" ? <TrinidadFonollaImplantes /> : clinic === "dentalara" ? <DentalaraImplantes /> : clinic === "template" ? <TemplateImplantes /> : null}

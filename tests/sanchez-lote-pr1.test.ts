@@ -188,18 +188,10 @@ describe("page-resolution por CLINIC (contrato archivo)", () => {
 
   it("implantes.astro delega a src/clinics según CLINIC sin copy propio", () => {
     const router = read("src/pages/implantes.astro");
-    expect(router).toMatch(/clinics\/goi\/implantes/);
     expect(router).toMatch(/clinics\/sanchez-arranz\/implantes/);
     expect(router).toMatch(/sanchez-arranz/);
     expect(router).not.toMatch(/_clinics/);
     expect(router).not.toMatch(/CIUDAD REAL SIN PERSONAS/);
-  });
-
-  it("copy GOI vive intacto en src/clinics/goi/implantes.astro", () => {
-    const goi = read("src/clinics/goi/implantes.astro");
-    expect(goi).toMatch(/Vecino de Ciudad Real/);
-    expect(goi).toMatch(/CIUDAD REAL SIN PERSONAS SUFRIENDO POR SU BOCA/);
-    expect(goi).toMatch(/<FormLead/);
   });
 
   it("SA implantes viste stub con layout variant agosto (PR2)", () => {

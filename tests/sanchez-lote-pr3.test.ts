@@ -140,8 +140,8 @@ describe("PR3 verify lote: tabs con slugs WP completos + assets + aislamiento", 
     }
   });
 
-  it("gates aislamiento goi: parcial intacto, slug ajeno 404, SA habilitado", () => {
-    expect(existsSync(join(root, "src/clinics/goi/implantes.astro"))).toBe(true);
+  it("gates aislamiento goi: parcial retirado, slug ajeno 404, SA habilitado", () => {
+    expect(existsSync(join(root, "src/clinics/goi/implantes.astro"))).toBe(false);
     expect(isSlugAllowed("goi", "lp-a1-no-esperes-a-que-empeore")).toBe(false);
     expect(isSlugAllowed("goi", "vuelta-cole")).toBe(false);
     expect(isSlugAllowed("sanchez-arranz", "vuelta-cole")).toBe(true);
