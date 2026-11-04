@@ -1,0 +1,349 @@
+---
+import FormLeadSanchez from "../../components/FormLeadSanchez.astro";
+import { getClinicConfig } from "../../config/clinic";
+import LandingLayout from "../../layouts/LandingLayout.astro";
+
+const clinic = "goi";
+const config = getClinicConfig(clinic);
+const formProps = {
+  clinic,
+  slug: "estetica",
+  submitLabel: "QUIERO MI VALORACIÓN",
+  consentMode: "notice" as const,
+  emailOptional: true,
+  nombrePlaceholder: "Tu nombre",
+  telefonoPlaceholder: "📞 ¿A qué número te llamamos?",
+  emailPlaceholder: "Tu email (opcional)",
+  noticePurpose: "una valoración estética",
+  navySubmit: true,
+  fields: { hijo: false, horario: true },
+};
+
+const testimonios = [
+  {
+    nombre: "Helena D.",
+    texto: "Estoy muy contenta con la atención recibida. Grandes profesionales, además de ofrecer un trato muy cercano y agradable.",
+  },
+  {
+    nombre: "Andrés M.",
+    texto: "La mejor clínica del mundo. Me atienden súper bien, llevo ortodoncia invisible y me consienten mucho.",
+  },
+  {
+    nombre: "Manuel C.",
+    texto: "Todo el equipo de la clínica me ha hecho sentir muy bien. El resultado ha sido espectacular.",
+  },
+  {
+    nombre: "Raúl N.",
+    texto: "Los elegí por la confianza y el trato recibido desde el primer día. No los cambio.",
+  },
+  {
+    nombre: "Virginia R.",
+    texto: "Recomiendo Clínica GOI por los resultados de mi tratamiento dental y por el trato recibido.",
+  },
+  {
+    nombre: "Mónica R.",
+    texto: "Muy contenta con el trato. Ha ido todo súper bien y súper rápido, no he tenido dolor ni molestias.",
+  },
+  {
+    nombre: "Roxana L.",
+    texto: "La experiencia es maravillosa. Los trabajadores tienen un trato excepcional. Encantadísima con el servicio que brindan en GOI.",
+  },
+];
+---
+
+<LandingLayout
+  title="Estética dental en Ciudad Real | Clínica Dental Goi"
+  description="Valoración de estética dental en Clínica Dental Goi, Ciudad Real. Descubre qué pequeño cambio puede transformar tu sonrisa."
+  clinic={clinic}
+  pixelId={config.pixelId}
+  bleed
+  fontsHref="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap"
+>
+  <div class="goi-estetica min-h-screen overflow-hidden bg-[#080808] font-[Bricolage_Grotesque,sans-serif] text-[#f5f1e8]">
+    <div class="border-y border-[#e2c17d]/35 bg-[#d8b879] px-4 py-1 text-center text-[0.68rem] font-bold uppercase tracking-[0.24em] text-[#090909] sm:text-xs">
+      Estética dental · Ciudad Real
+    </div>
+
+    <main class="relative px-5 py-8 sm:px-8 sm:py-12 lg:min-h-[calc(100vh-126px)] lg:py-14">
+      <div class="pointer-events-none absolute -left-32 top-10 h-80 w-80 rounded-full bg-[#8a642a]/20 blur-3xl"></div>
+      <div class="pointer-events-none absolute -right-24 bottom-10 h-96 w-96 rounded-full bg-[#d0aa68]/10 blur-3xl"></div>
+
+      <div class="relative mx-auto grid max-w-[1120px] items-center gap-9 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16">
+        <section class="min-w-0">
+          <h1 class="mx-auto max-w-[700px] text-center text-[32.6px] font-medium leading-[1.02] tracking-[-0.045em] sm:text-[clamp(2.35rem,6.2vw,5.4rem)]">
+            Tú sabes qué es <span class="text-[#d8b879]">eso que si cambiaras de tu sonrisa</span> la haría perfecta
+          </h1>
+
+          <div class="mt-7 hidden max-w-[620px] grid-cols-3 gap-2 sm:grid sm:gap-3">
+            <div class="rounded-2xl border border-[#d8b879]/20 bg-white/[0.035] p-3 text-center text-xs font-bold text-[#d8d2c7] backdrop-blur sm:p-4 sm:text-sm">Sin prisas</div>
+            <div class="rounded-2xl border border-[#d8b879]/20 bg-white/[0.035] p-3 text-center text-xs font-bold text-[#d8d2c7] backdrop-blur sm:p-4 sm:text-sm">Sin juicios</div>
+            <div class="rounded-2xl border border-[#d8b879]/20 bg-white/[0.035] p-3 text-center text-xs font-bold text-[#d8d2c7] backdrop-blur sm:p-4 sm:text-sm">Con criterio</div>
+          </div>
+        </section>
+
+        <aside id="valoracion" class="min-w-0 rounded-[30px] border border-[#d8b879]/25 bg-[#111111] px-0 py-5 shadow-[0_30px_90px_rgba(0,0,0,0.58)] sm:p-7">
+          <h2 class="mb-5 px-5 text-2xl font-bold leading-tight tracking-tight sm:px-0 sm:text-3xl">Ven a conocernos</h2>
+          <div class="px-5 sm:px-0">
+            <FormLeadSanchez {...formProps} instanceId="goi-estetica" />
+          </div>
+          <div class="estetica-marquee mt-5 overflow-hidden border-y border-[#d8b879]/25 bg-white/[0.025] py-3" aria-label="Color, forma, tamaño, manchas, espacios y armonía">
+            <div class="estetica-marquee-track flex w-max items-center whitespace-nowrap text-xs font-semibold uppercase tracking-[0.16em] text-[#d8b879] sm:text-sm">
+              <span>Color</span><i>•</i><span>Forma</span><i>•</i><span>Tamaño</span><i>•</i><span>Manchas</span><i>•</i><span>Espacios</span><i>•</i><span>Armonía</span><i>•</i>
+              <span aria-hidden="true">Color</span><i aria-hidden="true">•</i><span aria-hidden="true">Forma</span><i aria-hidden="true">•</i><span aria-hidden="true">Tamaño</span><i aria-hidden="true">•</i><span aria-hidden="true">Manchas</span><i aria-hidden="true">•</i><span aria-hidden="true">Espacios</span><i aria-hidden="true">•</i><span aria-hidden="true">Armonía</span><i aria-hidden="true">•</i>
+            </div>
+          </div>
+        </aside>
+      </div>
+    </main>
+
+    <section class="bg-[#f2eadc] px-5 py-14 text-[#17130d] sm:px-8 sm:py-20" aria-labelledby="resultados-estetica">
+      <div class="mx-auto max-w-[1120px]">
+        <p class="text-center text-[0.68rem] font-bold uppercase tracking-[0.25em] text-[#9b7438] sm:text-xs">Antes y después</p>
+        <h2 id="resultados-estetica" class="mx-auto mt-3 max-w-[720px] text-center text-[2rem] font-medium leading-[1.04] tracking-[-0.04em] sm:text-5xl">
+          Esto es lo que puedes conseguir
+        </h2>
+
+        <div class="mt-9 grid gap-5 md:grid-cols-2 md:gap-6">
+          {[
+            ["/img/goi-estetica/antes-despues-1.webp", "Comparativa dental antes y después, caso 1"],
+            ["/img/goi-estetica/antes-despues-2.webp", "Comparativa dental antes y después, caso 2"],
+            ["/img/goi-estetica/antes-despues-3.webp", "Comparativa dental antes y después, caso 3"],
+            ["/img/goi-estetica/antes-despues-4.webp", "Comparativa dental antes y después, caso 4"],
+          ].map(([src, alt]) => (
+            <figure class="overflow-hidden rounded-[24px] border border-[#b99b6b]/25 bg-white shadow-[0_18px_50px_rgba(78,57,28,0.12)]">
+              <img
+                src={src}
+                alt={alt}
+                width="1536"
+                height="1024"
+                loading="lazy"
+                decoding="async"
+                class="block h-auto w-full"
+              />
+            </figure>
+          ))}
+        </div>
+        <p class="mx-auto mt-6 max-w-[620px] text-center text-xs font-medium leading-relaxed text-[#74644d]">
+          Cada sonrisa es diferente. El resultado depende de las necesidades y del tratamiento indicado para cada caso.
+        </p>
+
+        <aside class="mx-auto mt-8 max-w-[760px] rounded-[30px] border border-[#d8b879]/25 bg-[#111111] px-0 py-5 text-[#f5f1e8] shadow-[0_24px_70px_rgba(78,57,28,0.2)] sm:p-7">
+          <h3 class="mb-5 px-5 text-2xl font-bold leading-tight tracking-tight sm:px-0 sm:text-3xl">Ven a conocernos</h3>
+          <div class="px-5 sm:px-0">
+            <FormLeadSanchez {...formProps} instanceId="goi-estetica-resultados" />
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="border-t border-[#d8b879]/15 bg-[#0d0d0d] px-5 py-14 sm:px-8 sm:py-20" aria-labelledby="testimonios-estetica">
+      <div class="mx-auto max-w-[1120px]">
+        <p class="text-center text-[0.68rem] font-bold uppercase tracking-[0.25em] text-[#d8b879] sm:text-xs">Opiniones reales · Google</p>
+        <h2 id="testimonios-estetica" class="mx-auto mt-3 max-w-[780px] text-center text-[2rem] font-medium leading-[1.05] tracking-[-0.04em] text-[#f5f1e8] sm:text-5xl">
+          La clínica dental en Ciudad Real donde el estándar es la excelencia
+        </h2>
+
+        <figure class="mx-auto mt-9 max-w-[760px] overflow-hidden rounded-[24px] border border-[#d8b879]/20 bg-[#141414] shadow-[0_24px_70px_rgba(0,0,0,0.34)]">
+          <img
+            src="/img/goi-estetica/equipo-goi.webp"
+            alt="Equipo de Clínica Dental Goi sonriendo en la clínica"
+            width="1448"
+            height="1086"
+            loading="lazy"
+            decoding="async"
+            class="block h-auto w-full"
+          />
+        </figure>
+
+        <aside class="estetica-form-light mx-auto mt-5 max-w-[760px] rounded-[30px] border border-[#d8b879]/35 bg-[#fdfcf9] px-0 py-5 text-[#17130d] shadow-[0_24px_70px_rgba(0,0,0,0.28)] sm:p-7">
+          <h3 class="mb-5 px-5 text-2xl font-bold leading-tight tracking-tight sm:px-0 sm:text-3xl">Ven a conocernos</h3>
+          <div class="px-5 sm:px-0">
+            <FormLeadSanchez {...formProps} instanceId="goi-estetica-equipo" />
+          </div>
+        </aside>
+
+        <div class="mx-auto mt-5 grid max-w-[760px] gap-4 sm:gap-5">
+          {testimonios.map((testimonio) => (
+            <article class="rounded-[24px] border border-[#d8b879]/20 bg-[#141414] p-6 shadow-[0_20px_50px_rgba(0,0,0,0.24)] sm:p-7">
+              <div>
+                <div class="text-sm tracking-[0.16em] text-[#e2bd72]" aria-label="5 de 5 estrellas">★★★★★</div>
+                <blockquote class="mt-5 text-[1.08rem] font-medium leading-[1.5] text-[#eee9df]">“{testimonio.texto}”</blockquote>
+              </div>
+              <div class="mt-7 border-t border-white/10 pt-4">
+                <p class="font-bold text-white">{testimonio.nombre}</p>
+                <p class="mt-1 text-xs font-medium uppercase tracking-[0.12em] text-[#918b82]">Reseña de Google</p>
+              </div>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+
+    <footer class="border-t border-white/10 bg-[#050505] px-5 py-7 text-sm text-white/55">
+      <div class="mx-auto flex max-w-[1120px] flex-col items-center justify-between gap-4 text-center sm:flex-row sm:text-left">
+        <a href="https://clinicadentalgoi.es/" target="_blank" rel="noopener noreferrer" class="font-bold text-white transition hover:text-[#d8b879]">Clínica Dental Goi · Ciudad Real</a>
+        <nav aria-label="Enlaces legales" class="flex flex-wrap justify-center gap-x-5 gap-y-2 sm:justify-end">
+          <a href="https://clinicadentalgoi.es/aviso-legal/" target="_blank" rel="noopener noreferrer" class="underline decoration-white/30 underline-offset-4 hover:text-white">Aviso legal</a>
+          <a href="https://clinicadentalgoi.es/politica-de-privacidad/" target="_blank" rel="noopener noreferrer" class="underline decoration-white/30 underline-offset-4 hover:text-white">Política de privacidad</a>
+          <a href="https://clinicadentalgoi.es/politica-de-cookies/" target="_blank" rel="noopener noreferrer" class="underline decoration-white/30 underline-offset-4 hover:text-white">Política de cookies</a>
+        </nav>
+      </div>
+    </footer>
+  </div>
+</LandingLayout>
+
+<style>
+  :global(.goi-estetica),
+  :global(.goi-estetica *) {
+    font-family: "Bricolage Grotesque", sans-serif !important;
+  }
+
+  :global(.goi-estetica .sanchez-form) {
+    display: grid;
+    gap: 0.275rem;
+  }
+
+  :global(.goi-estetica .sanchez-form > *) {
+    margin-top: 0 !important;
+  }
+
+  :global(.goi-estetica .sanchez-form input[type="text"]),
+  :global(.goi-estetica .sanchez-form input[type="tel"]),
+  :global(.goi-estetica .sanchez-form input[type="email"]) {
+    border-color: rgba(216, 184, 121, 0.22);
+    border-radius: 10px;
+    background: #090909;
+    padding: 0.58rem 0.9rem;
+    color: #f5f1e8;
+  }
+
+  :global(.goi-estetica .sanchez-form input[type="text"]::placeholder),
+  :global(.goi-estetica .sanchez-form input[type="tel"]::placeholder),
+  :global(.goi-estetica .sanchez-form input[type="email"]::placeholder) {
+    color: #827d74;
+  }
+
+  :global(.goi-estetica .sanchez-form fieldset) {
+    min-width: 0;
+    margin-top: 0.1rem !important;
+  }
+
+  :global(.goi-estetica .sanchez-form fieldset label) {
+    border-color: rgba(216, 184, 121, 0.22);
+    border-radius: 10px;
+    background: #090909;
+    padding-block: 0.48rem;
+    color: #e8e2d7;
+  }
+
+  :global(.goi-estetica .sanchez-form fieldset > div) {
+    width: 100%;
+    flex-wrap: nowrap;
+    gap: 0.3rem;
+  }
+
+  :global(.goi-estetica .sanchez-form fieldset > div label) {
+    min-width: 0;
+    flex: 1 1 0;
+    justify-content: center;
+    gap: 0.25rem;
+    padding-inline: 0.25rem;
+    font-size: clamp(0.64rem, 2.8vw, 0.82rem);
+    white-space: nowrap;
+  }
+
+  :global(.goi-estetica .sanchez-form fieldset legend),
+  :global(.goi-estetica .sanchez-form p) {
+    color: #a9a39a;
+  }
+
+  :global(.goi-estetica .sanchez-form input[type="radio"]) {
+    accent-color: #d8b879;
+  }
+
+  :global(.goi-estetica .estetica-form-light .sanchez-form input[type="text"]),
+  :global(.goi-estetica .estetica-form-light .sanchez-form input[type="tel"]),
+  :global(.goi-estetica .estetica-form-light .sanchez-form input[type="email"]) {
+    border-color: rgba(23, 19, 13, 0.2);
+    background: #f7f4ed;
+    color: #17130d;
+  }
+
+  :global(.goi-estetica .estetica-form-light .sanchez-form input[type="text"]::placeholder),
+  :global(.goi-estetica .estetica-form-light .sanchez-form input[type="tel"]::placeholder),
+  :global(.goi-estetica .estetica-form-light .sanchez-form input[type="email"]::placeholder) {
+    color: #746e64;
+  }
+
+  :global(.goi-estetica .estetica-form-light .sanchez-form fieldset label) {
+    border-color: rgba(23, 19, 13, 0.2);
+    background: #f7f4ed;
+    color: #17130d;
+  }
+
+  :global(.goi-estetica .estetica-form-light .sanchez-form fieldset legend),
+  :global(.goi-estetica .estetica-form-light .sanchez-form p),
+  :global(.goi-estetica .estetica-form-light .sanchez-form a) {
+    color: #544b3e;
+  }
+
+  :global(.goi-estetica .sanchez-form button[type="submit"]) {
+    position: relative;
+    overflow: hidden;
+    margin-top: 0.35rem !important;
+    background: linear-gradient(135deg, #e0c083, #b98940);
+    color: #111;
+    box-shadow: 0 14px 34px rgba(185, 137, 64, 0.25);
+    animation: estetica-pulse 1.9s ease-in-out infinite;
+  }
+
+  :global(.goi-estetica .sanchez-form button[type="submit"]::after) {
+    position: absolute;
+    inset: -45% auto -45% -30%;
+    width: 20%;
+    content: "";
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.72), transparent);
+    transform: skewX(-18deg);
+    animation: estetica-shine 2.6s ease-in-out infinite;
+  }
+
+  @keyframes estetica-pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.02); }
+  }
+
+  @keyframes estetica-shine {
+    0%, 38% { left: -30%; opacity: 0; }
+    48% { opacity: 1; }
+    68%, 100% { left: 112%; opacity: 0; }
+  }
+
+  .estetica-marquee-track {
+    animation: estetica-marquee 16s linear infinite;
+  }
+
+  .estetica-marquee-track i {
+    margin-inline: 1.15rem;
+    color: rgba(245, 241, 232, 0.38);
+    font-style: normal;
+  }
+
+  @keyframes estetica-marquee {
+    to { transform: translateX(-50%); }
+  }
+
+  @media (max-width: 640px) {
+    :global(.goi-estetica .sanchez-form p) {
+      font-size: 9px;
+      line-height: 1.25;
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .estetica-marquee-track,
+    :global(.goi-estetica .sanchez-form button[type="submit"]),
+    :global(.goi-estetica .sanchez-form button[type="submit"]::after) {
+      animation: none;
+    }
+  }
+</style>

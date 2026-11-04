@@ -3,8 +3,9 @@ export const prerender = false;
 import FormLeadSanchez from "../components/FormLeadSanchez.astro";
 import LandingLayout from "../layouts/LandingLayout.astro";
 import { getClinicConfig } from "../config/clinic";
+import GoiEstetica from "../clinics/goi/estetica.astro";
 const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
-if (clinic !== "sanchez-arranz") return new Response("Not found", { status: 404 });
+if (clinic !== "sanchez-arranz" && clinic !== "goi") return new Response("Not found", { status: 404 });
 const config = getClinicConfig(clinic);
 const formProps = { clinic, slug: "estetica", submitLabel: "QUIERO MI VALORACIÓN", consentMode: "notice" as const, emailOptional: true, nombrePlaceholder: "Dinos tu nombre y apellido", emailPlaceholder: "Tu email (opcional)", noticePurpose: "una valoración estética", fields: { hijo: false, motivo: true } };
 const pillars = [
@@ -15,6 +16,7 @@ const pillars = [
 const treatments = ["Blanqueamiento dental", "Carillas estéticas", "Estética restauradora", "Diseño de sonrisa"];
 ---
 
+{clinic === "goi" ? <GoiEstetica /> : (
 <LandingLayout title="Estética dental en Burgos | Clínica Sánchez Arranz" description="Estética dental personalizada en Burgos para conseguir una sonrisa natural, armónica y saludable." clinic={clinic} pixelId={config.pixelId} bleed fontsHref="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700&display=swap">
   <div class="estetica-page">
     <header class="site-header">
@@ -130,3 +132,4 @@ const treatments = ["Blanqueamiento dental", "Carillas estéticas", "Estética r
     @media(prefers-reduced-motion:reduce){.whatsapp-float.is-visible{animation:none}}
   </style>
 </LandingLayout>
+)}

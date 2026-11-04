@@ -107,7 +107,7 @@ describe("Sánchez Arranz /estetica", () => {
     clearSanchezMock();
   });
 
-  it("existe solo para Sánchez Arranz y monta los formularios de valoración", () => {
+  it("conserva la landing Sánchez y comparte la ruta con GOI", () => {
     const file = join(root, "src/pages/estetica.astro");
     expect(existsSync(file)).toBe(true);
     const source = readFileSync(file, "utf8");
@@ -119,7 +119,8 @@ describe("Sánchez Arranz /estetica", () => {
     expect(source).toContain('emailPlaceholder: "Tu email (opcional)"');
     expect(source).toContain("fields: { hijo: false, motivo: true }");
     expect(isSlugAllowed("sanchez-arranz", "estetica")).toBe(true);
-    expect(isSlugAllowed("goi", "estetica")).toBe(false);
+    expect(isSlugAllowed("goi", "estetica")).toBe(true);
+    expect(isSlugAllowed("fades", "estetica")).toBe(false);
   });
 
   it("el motivo del catálogo cerrado cae en la columna CONSULTA de la hoja", () => {
