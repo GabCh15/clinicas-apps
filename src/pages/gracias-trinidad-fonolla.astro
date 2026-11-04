@@ -1,13 +1,15 @@
 ---
 export const prerender = false;
 
-import LandingLayout from "../layouts/LandingLayout.astro";
+import PixelManager from "../components/PixelManager.astro";
 import { getClinicConfig, isSlugAllowed } from "../config/clinic";
 
 // Página de agradecimiento mínima para trinidad-fonolla. Su único objetivo es
-// disparar `user_lead` contra el píxel de la clínica desde una página sin copy
-// clínico, para observar qué hace Meta con la categoría de la fuente de datos.
-// No hay formulario, ni navegación, ni llamada a la acción: sólo el acuse.
+// disparar `user_lead` contra el píxel de la clínica desde un documento sin
+// copy clínico, para observar qué hace Meta con la categoría de la fuente de
+// datos. No usa el layout compartido a propósito: así no arrastra CSS ni JS
+// con el vocabulario del sector en el HTML servido, que es justo lo que el
+// rastreador lee.
 const slug = "gracias-trinidad-fonolla";
 const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
 if (!isSlugAllowed(clinic, slug)) {
@@ -16,43 +18,75 @@ if (!isSlugAllowed(clinic, slug)) {
 const config = getClinicConfig(clinic);
 ---
 
-<LandingLayout
-  title="Gracias — solicitud recibida"
-  description="Hemos recibido tu solicitud."
-  clinic={clinic}
-  pixelId={config.pixelId}
->
-  <div class="mx-auto max-w-md py-20 text-center">
-    <h1 class="text-3xl font-semibold tracking-tight">Gracias</h1>
-    <p class="mt-4 text-base text-slate-600">Hemos recibido tu solicitud.</p>
-  </div>
+<!doctype html>
+<html lang="es" data-clinic={clinic}>
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Gracias — solicitud recibida</title>
+    <meta name="description" content="Hemos recibido tu solicitud." />
+    <meta name="robots" content="noindex, nofollow" />
+    <style>
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        background: #ffffff;
+        color: #0f172a;
+        font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+        -webkit-font-smoothing: antialiased;
+      }
+      main {
+        padding: 32px 20px;
+        text-align: center;
+      }
+      h1 {
+        margin: 0;
+        font-size: 28px;
+        font-weight: 600;
+      }
+      p {
+        margin: 14px 0 0;
+        font-size: 16px;
+        color: #475569;
+      }
+    </style>
+  </head>
+  <body>
+    <main>
+      <h1>Gracias</h1>
+      <p>Hemos recibido tu solicitud.</p>
+    </main>
 
-  <script is:inline define:vars={{ pixelId: config.pixelId }}>
-    // Fuerza un único `user_lead` por sesión. El layout inyecta PixelManager
-    // después del contenido, así que esperamos a que `fbq` exista en vez de
-    // asumir orden de scripts. Guard propio (`tf_lead_fired`): no toca el
-    // `lead_fired` que usa /gracias.
-    (function () {
-      var tries = 0;
-      function fire() {
-        if (typeof window.fbq !== "function") {
-          if (tries++ < 40) return setTimeout(fire, 100);
-          return;
+    <PixelManager pixelId={config.pixelId} />
+
+    <script is:inline define:vars={{ pixelId: config.pixelId }}>
+      // Fuerza un único `user_lead` por sesión. Espera a que `fbq` exista en vez
+      // de asumir orden de scripts. Guard propio (`tf_lead_fired`): no toca el
+      // `lead_fired` que usa /gracias.
+      (function () {
+        var tries = 0;
+        function fire() {
+          if (typeof window.fbq !== "function") {
+            if (tries++ < 40) return setTimeout(fire, 100);
+            return;
+          }
+          try {
+            if (sessionStorage.getItem("tf_lead_fired") === "1") return;
+          } catch (_) {}
+          window.fbq("init", pixelId);
+          window.fbq("trackCustom", "user_lead");
+          try {
+            sessionStorage.setItem("tf_lead_fired", "1");
+          } catch (_) {}
         }
-        try {
-          if (sessionStorage.getItem("tf_lead_fired") === "1") return;
-        } catch (_) {}
-        window.fbq("init", pixelId);
-        window.fbq("trackCustom", "user_lead");
-        try {
-          sessionStorage.setItem("tf_lead_fired", "1");
-        } catch (_) {}
-      }
-      if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", fire);
-      } else {
-        fire();
-      }
-    })();
-  </script>
-</LandingLayout>
+        if (document.readyState === "loading") {
+          document.addEventListener("DOMContentLoaded", fire);
+        } else {
+          fire();
+        }
+      })();
+    </script>
+  </body>
+</html>
