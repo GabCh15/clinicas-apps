@@ -40,6 +40,9 @@ export const SANCHEZ_ONLY_SLUGS = [
 /** Rutas compartidas exclusivamente por GOI y Sánchez Arranz. */
 export const GOI_SANCHEZ_SHARED_SLUGS = ["estetica"] as const;
 
+/** Rutas exclusivas del despliegue de Clínica Dental Goi. */
+export const GOI_ONLY_SLUGS = ["alineadores"] as const;
+
 /** Slugs que solo deben responder en el despliegue de Fades. */
 export const FADES_ONLY_SLUGS = ["carmona"] as const;
 
@@ -58,6 +61,9 @@ export function isSlugAllowed(clinic: string, slug: string | undefined): boolean
   }
   if ((GOI_SANCHEZ_SHARED_SLUGS as readonly string[]).includes(slug)) {
     return clinic === "goi" || clinic === "sanchez-arranz";
+  }
+  if ((GOI_ONLY_SLUGS as readonly string[]).includes(slug)) {
+    return clinic === "goi";
   }
   if ((FADES_ONLY_SLUGS as readonly string[]).includes(slug)) {
     return clinic === "fades";

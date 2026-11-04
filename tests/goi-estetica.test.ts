@@ -17,7 +17,7 @@ describe("GOI /estetica", () => {
     expect(route).toContain('instanceId="estetica-hero"');
     expect(goi).toContain("Tú sabes qué es");
     expect(goi).toContain("la haría perfecta");
-    expect(goi).toContain('slug: "estetica"');
+    expect(goi).toContain('slug = "estetica"');
     expect(goi).toContain('fields: { hijo: false, horario: true }');
     expect(goi).toContain("La clínica dental en Ciudad Real donde el estándar es la excelencia");
     expect(goi).toContain('/img/goi-estetica/equipo-goi.webp');
@@ -30,6 +30,20 @@ describe("GOI /estetica", () => {
     expect(isSlugAllowed("goi", "estetica")).toBe(true);
     expect(isSlugAllowed("sanchez-arranz", "estetica")).toBe(true);
     expect(isSlugAllowed("fades", "estetica")).toBe(false);
+  });
+
+  it("duplica la landing en /alineadores con atribución propia y acceso exclusivo de GOI", () => {
+    const page = read("src/pages/alineadores.astro");
+    const landing = read("src/clinics/goi/estetica.astro");
+
+    expect(page).toContain('import GoiEstetica from "../clinics/goi/estetica.astro"');
+    expect(page).toContain('slug="alineadores"');
+    expect(page).toContain('headline="Tú sabes exactamente cuáles son los dientes que hacen que tu sonrisa no se vea armónica"');
+    expect(landing).toContain('slug?: "estetica" | "alineadores"');
+    expect(landing).toContain('"Dientes torcidos", "Dientes montados", "Dientes separados", "Mandíbula que no encaja"');
+    expect(isSlugAllowed("goi", "alineadores")).toBe(true);
+    expect(isSlugAllowed("sanchez-arranz", "alineadores")).toBe(false);
+    expect(isSlugAllowed("fades", "alineadores")).toBe(false);
   });
 
   it("el formulario GOI exige horario y acepta email vacío", () => {

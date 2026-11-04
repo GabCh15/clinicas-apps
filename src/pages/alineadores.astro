@@ -1,0 +1,20 @@
+---
+export const prerender = false;
+
+import GoiEstetica from "../clinics/goi/estetica.astro";
+import { isSlugAllowed } from "../config/clinic";
+
+const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+const slug = "alineadores";
+
+if (!isSlugAllowed(clinic, slug)) {
+  return new Response("Not found", { status: 404 });
+}
+---
+
+<GoiEstetica
+  slug="alineadores"
+  title="Alineadores en Ciudad Real | Clínica Dental Goi"
+  description="Valoración de alineadores y ortodoncia invisible en Clínica Dental Goi, Ciudad Real. Descubre cómo transformar tu sonrisa."
+  headline="Tú sabes exactamente cuáles son los dientes que hacen que tu sonrisa no se vea armónica"
+/>
