@@ -154,10 +154,13 @@ export const GOI_SHEET_TAB_ALINEADORES = "LEADS_ALINEADORES";
  */
 export function resolveGoiTab(slug: string | undefined, env: Env): string {
   switch ((slug ?? "").trim().toLowerCase()) {
+    // Alineadores es una campaña más de estética para la clínica, así que sus
+    // leads comparten el tab con /estetica: una sola cola de trabajo. Comparte
+    // el tab destino, no los overrides: cada slug conserva el suyo.
     case "estetica":
       return env.SHEET_TAB_GOI_ESTETICA || GOI_SHEET_TAB_ESTETICA;
     case "alineadores":
-      return env.SHEET_TAB_GOI_ALINEADORES || GOI_SHEET_TAB_ALINEADORES;
+      return env.SHEET_TAB_GOI_ESTETICA || env.SHEET_TAB_GOI_ALINEADORES || GOI_SHEET_TAB_ESTETICA;
     default:
       return env.SHEET_TAB_GOI || GOI_SHEET_TAB_DEFAULT;
   }
