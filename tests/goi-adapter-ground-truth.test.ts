@@ -7,6 +7,7 @@ import { describe, expect, it } from "vitest";
 import {
   GOI_CAMPAIGN_MAX_LENGTH,
   GOI_SHEET_HEADER,
+  WHATSAPP_LINK_FORMULA,
   leadRowToAppendValues,
   resolveGoiCampaign,
   resolveGoiLeadId,
@@ -93,11 +94,14 @@ describe("S6 GOI — header matches the measured live sheet", () => {
 });
 
 describe("S6 leadRowToAppendValues", () => {
-  it("emits 30 cells; ID/UTM at 26..29; every clinic-owned column empty", () => {
+  it("emits 30 cells; ID/UTM at 26..29; clinic-owned columns empty except the WhatsApp link", () => {
     const v = leadRowToAppendValues(lead(), FECHA);
     expect(v).toHaveLength(30);
     expect(v.slice(0, 5)).toEqual([FECHA, "tarde", "María López", "+34612345678", "maria@example.com"]);
-    expect(v.slice(5, 26)).toEqual(Array(21).fill(""));
+    // ENLACE WHATSAPP (índice 9) es la única columna de la clínica que escribe la app.
+    const clinicCols = Array(21).fill("");
+    clinicCols[4] = WHATSAPP_LINK_FORMULA;
+    expect(v.slice(5, 26)).toEqual(clinicCols);
     expect(v[26]).toMatch(/^goi-[0-9a-f]{16}$/);
     expect(v.slice(27)).toEqual(["meta", "cpc", "implantes-goi"]);
   });
@@ -107,7 +111,9 @@ describe("S6 leadRowToAppendValues", () => {
       lead({ estado: "cerrado", consulta: "x", motivacion: "y" } as Partial<LeadRow>),
       FECHA,
     );
-    expect(v.slice(5, 26)).toEqual(Array(21).fill(""));
+    const clinicCols = Array(21).fill("");
+    clinicCols[4] = WHATSAPP_LINK_FORMULA;
+    expect(v.slice(5, 26)).toEqual(clinicCols);
   });
 });
 
@@ -174,7 +180,9 @@ describe("S6 by-name append alignment against the live 29-col header", () => {
     expect(appended).toHaveLength(30);
     expect(appended[26]).toMatch(/^goi-[0-9a-f]{16}$/);
     expect(appended.slice(27)).toEqual(["meta", "cpc", "implantes-goi"]);
-    expect(appended.slice(5, 26)).toEqual(Array(21).fill(""));
+    const clinicCols = Array(21).fill("");
+    clinicCols[4] = WHATSAPP_LINK_FORMULA;
+    expect(appended.slice(5, 26)).toEqual(clinicCols);
     expect(putValues).toEqual(CANONICAL_HEADER);
   });
 

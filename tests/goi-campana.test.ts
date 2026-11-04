@@ -3,6 +3,7 @@ import { collectUtms } from "../src/lib/lead";
 import { validateLead } from "../functions/api/_lib/validate";
 import {
   GOI_SHEET_HEADER,
+  WHATSAPP_LINK_FORMULA,
   leadRowToAppendValues,
   resolveGoiCampaign,
   resolveGoiLeadId,
@@ -138,8 +139,10 @@ describe("GOI CAMPAÑA (utm_campaign attribution)", () => {
     expect(values[SOURCE_IDX]).toBe("meta");
     expect(values[MEDIUM_IDX]).toBe("cpc");
     expect(values[CAMPAIGN_IDX]).toBe("jornada-imp");
-    // Columnas de la clínica intactas (intentos, recordatorios, seguimiento).
-    expect(values.slice(5, 26)).toEqual(Array(21).fill(""));
+    // Columnas de la clínica intactas salvo ENLACE WHATSAPP, que escribe la app.
+    const clinicCols = Array(21).fill("");
+    clinicCols[4] = WHATSAPP_LINK_FORMULA;
+    expect(values.slice(5, 26)).toEqual(clinicCols);
     // Contacto + horario en su sitio.
     expect(values.slice(0, 5)).toEqual([fecha, "manana", "Ana Ruiz", "+34612345678", "ana@example.com"]);
   });

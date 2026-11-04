@@ -134,6 +134,18 @@ export const GOI_SHEET_ID_DEFAULT = "13UH-myAJHopT89n3OiAMpcLqub9jFEOmvrCvoqciB5
 export const GOI_SHEET_TAB_DEFAULT = "LEADS_IMPLANTES";
 
 /**
+ * Fórmula de la columna ENLACE WHATSAPP. Vive en el código y no en la hoja
+ * porque el append escribe las 30 celdas con USER_ENTERED: una fórmula
+ * prefijada a mano se borra con el lead siguiente. El mensaje sale de
+ * CONFIGURACION!B1 para que la clínica lo edite sin tocar código, e
+ * INDIRECT("D" & ROW()) resuelve el teléfono de la fila destino, que no se
+ * conoce antes del append. `D` es TELEFONO en todas las pestañas que escribe
+ * la app.
+ */
+export const WHATSAPP_LINK_FORMULA =
+  '=HYPERLINK("https://api.whatsapp.com/send?phone=" & INDIRECT("D" & ROW()) & "&text=" & ENCODEURL(CONFIGURACION!$B$1) & "&app_absent=1"; "ENLACE WHATSAPP")';
+
+/**
  * Campaign tabs of the landings that own their queue. The clinic works ONE TAB
  * PER CAMPAIGN TYPE (`LEADS_IMPLANTES`, `LEADS NIÑOS`, `LEADS_VUELTA AL COLE`),
  * so these two are created with the exact same 30-column header.
@@ -176,8 +188,7 @@ export function resolveGoiTab(slug: string | undefined, env: Env): string {
  * `ensureHeaderAndAppend` las deje vacías. La campaña nunca bloquea: `""` si
  * falta. El ID nunca queda vacío: ver `resolveGoiLeadId`.
  */
-export function leadRowToAppendValues(row: LeadRow, fechaISO = new Date().toISOString()): string[] {
-  // /peques sustituye el selector de horario por "nombre y edad del peque".
+export function leadRowToAppendValues(row: LeadRow, fechaISO = new Date().toISOString()): string[] {  // /peques sustituye el selector de horario por "nombre y edad del peque".
   // La hoja viva de GOI comparte la columna B para horario/motivo, así que
   // guardamos ahí el dato infantil sin alterar la cabecera ni las columnas
   // operativas propiedad de la clínica.
@@ -192,7 +203,13 @@ export function leadRowToAppendValues(row: LeadRow, fechaISO = new Date().toISOS
     "", // INTENTO DE CONTACTO #2
     "", // INTENTO DE CONTACTO #3
     "", // INTENTO DE CONTACTO #4
-    "", // ENLACE WHATSAPP
+    // El enlace de WhatsApp lo escribe la app, no la clínica: el append usa
+    // USER_ENTERED y escribe las 30 celdas, así que una fórmula prefijada a
+    // mano se borraría con el lead siguiente. INDIRECT + ROW evita depender
+    // del número de fila, que no se conoce antes del append. D es TELEFONO en
+    // todas las pestañas que escribe la app, y el mensaje vive en
+    // CONFIGURACION!B1 para que la clínica lo edite sin tocar código.
+    WHATSAPP_LINK_FORMULA, // ENLACE WHATSAPP
     "", // ENVIO WHATSAPP
     "", // FECHA CITA
     "", // ¿AGENDADO?

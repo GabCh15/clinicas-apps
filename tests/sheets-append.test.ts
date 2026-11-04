@@ -3,6 +3,7 @@ import {
   goiAdapter,
   GOI_SHEET_HEADER,
   GOI_SHEET_ID_DEFAULT,
+  WHATSAPP_LINK_FORMULA,
   leadRowToAppendValues,
   resetGoiFetch,
   setGoiFetch,
@@ -155,7 +156,12 @@ describe("sheets append (RED→GREEN)", () => {
       "María López",
       "+34612345678",
       "maria@example.com",
-      ...Array(21).fill(""), // columnas de la clínica intactas (INTENTO..MOTIVO)
+      "", // INTENTO DE CONTACTO #1
+      "", // INTENTO DE CONTACTO #2
+      "", // INTENTO DE CONTACTO #3
+      "", // INTENTO DE CONTACTO #4
+      WHATSAPP_LINK_FORMULA, // ENLACE WHATSAPP: lo escribe la app
+      ...Array(16).fill(""), // ENVIO WHATSAPP .. MOTIVO DE ACTUALIZACIÓN
       "lead-42", // ID
       "meta", // UTM_SOURCE
       "cpc", // UTM_MEDIUM
@@ -174,7 +180,9 @@ describe("sheets append (RED→GREEN)", () => {
     const values = leadRowToAppendValues(minimal);
     expect(values).toHaveLength(30);
     expect(values.slice(1, 5)).toEqual(["", "A", "+34600111222", ""]);
-    expect(values.slice(5, 26)).toEqual(Array(21).fill(""));
+    const clinicCols = Array(21).fill("");
+    clinicCols[4] = WHATSAPP_LINK_FORMULA;
+    expect(values.slice(5, 26)).toEqual(clinicCols);
     expect(values[26]).toMatch(/^goi-[0-9a-f]{16}$/);
     expect(values.slice(27)).toEqual(["", "", ""]);
   });
