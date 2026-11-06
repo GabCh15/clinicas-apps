@@ -6,7 +6,9 @@ el contrato a replicar en el resto de clínicas.
 ## Cinco reglas que no se rompen
 
 1. **El código no toca formato.** Ni colores, ni anchos, ni bordes, ni
-   combinaciones. Cero `repeatCell`, cero copia de estilos.
+   combinaciones. Cero `repeatCell`, cero copia de estilos. La única excepción
+   aceptada es la que la propia hoja ya define: la fecha se escribe como valor y
+   hereda el formato de fecha de su columna.
 2. **Nada de plantillas ni clones.** No se copia una fila ni una pestaña como
    molde: si la clínica agrega o mueve columnas, el molde queda viejo y escribe
    cualquier cosa.
@@ -18,6 +20,15 @@ el contrato a replicar en el resto de clínicas.
 5. **La fila se calcula, no se deja al azar.** `values.append` se deja engañar
    por una hoja formateada: se va al fondo. La primera fila libre es la última
    con `NOMBRE` más uno.
+
+## Cuando hay nombres repetidos
+
+Un bloque de cabecera pegado a la derecha de la pestaña repite nombres como
+`NOMBRE` o `CONTACTO WHATSAPP`. Si el código resuelve todos los índices que
+coinciden, escribe la fila dos veces: una en la columna que la clínica ve y otra
+en un bloque fantasma, y Google puede rechazar la escritura entera. **Manda
+siempre la primera aparición del nombre, de izquierda a derecha**, y la fila se
+escribe una sola vez.
 
 ## Dos clases de pestaña
 

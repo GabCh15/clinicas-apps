@@ -512,9 +512,18 @@ async function readKpCampaignLayout(ctx: KpWriteCtx): Promise<KpCampaignLayout> 
 /** Índices de las columnas de la pestaña que la app llama `names`. */
 function kpColumnIndexes(header: string[], names: readonly string[]): number[] {
   const keys = new Set(names.map(columnNameKey));
+  const seen = new Set<string>();
   const out: number[] = [];
   header.forEach((name, index) => {
-    if (keys.has(columnNameKey(name))) out.push(index);
+    const key = columnNameKey(name);
+    if (!keys.has(key)) return;
+    // Sólo la PRIMERA aparición: un bloque de cabecera pegado a la derecha
+    // repetía NOMBRE y CONTACTO WHATSAPP y la fila se escribía dos veces, en
+    // columnas que la clínica no ve. Si el nombre se repite, manda el de la
+    // izquierda.
+    if (seen.has(key)) return;
+    seen.add(key);
+    out.push(index);
   });
   return out;
 }
