@@ -15,7 +15,7 @@ import {
   kpDentalAdapter,
   kpIngestaHeader,
   kpIngestaTab,
-  kpCampaignCells,
+  leadRowToAppendValues,
   resetKpDentalFetch,
   resolveKpCampaign,
   resolveKpLeadId,
@@ -128,48 +128,33 @@ describe("S4 · contrato de 30 columnas clonado de GOI", () => {
     expect(KP_DENTAL_TAB).toBe("LEADS_IMPLANTES");
   });
 
-  it("no aporta el enlace de WhatsApp: la columna del dueño ya trae su fórmula", () => {
-    const cells = kpCampaignCells(lead, FECHA);
-    expect(KP_DENTAL_SHEET_HEADER[9]).toBe("ENLACE WHATSAPP");
-    // La fórmula del enlace vive en la hoja y se rellena desde el móvil (D):
-    // escribirla desde la app la borraría, así que no se aporta ni con el
-    // nombre legacy ni con el que usa hoy la pestaña.
-    expect(cells["ENLACE WHATSAPP"]).toBeUndefined();
-    expect(cells["CONTACTO WHATSAPP"]).toBeUndefined();
+  it("escribe el enlace de WhatsApp en el índice 9 leyendo el mensaje de CONFIGURACION!$B$1", () => {
+    const values = leadRowToAppendValues(lead, FECHA);
+    expect(values).toHaveLength(30);
+    expect(values[9]).toBe(WHATSAPP_LINK_FORMULA);
+    expect(values[9]).toContain("CONFIGURACION!$B$1");
+    expect(values[9]).toContain('INDIRECT("D" & ROW())');
+    expect(values[9].startsWith("=HYPERLINK(")).toBe(true);
   });
 
-  it("aporta contacto, ID y atribución, y nada más", () => {
-    const cells = kpCampaignCells(lead, FECHA);
+  it("coloca contacto, ID y atribución y deja vacío el bloque de la clínica", () => {
+    const values = leadRowToAppendValues(lead, FECHA);
 
-    expect(cells["FECHA"]).toBe(FECHA);
-    expect(cells["FECHA ENTRADA"]).toBe(FECHA);
-    expect(cells["NOMBRE"]).toBe("Ana Pérez");
-    expect(cells["TELEFONO"]).toBe("+34600111222");
-    // MÓVIL es el nombre vivo del teléfono: el enlace de WhatsApp se rellena solo.
-    expect(cells["MÓVIL"]).toBe("+34600111222");
-    expect(cells["EMAIL"]).toBe("ana@example.com");
-    expect(cells["HORARIO PARA LLAMAR / MOTIVO DE CONSULTA"]).toBe("tarde");
-    expect(cells["ID"]).toMatch(/^kp-[0-9a-f]{16}$/);
-    expect(cells["UTM_SOURCE"]).toBe("meta");
-    expect(cells["UTM_MEDIUM"]).toBe("cpc");
-    expect(cells["UTM_CAMPAIGN"]).toBe("implantes-madrid");
+    expect(values[0]).toBe(FECHA);
+    expect(values[1]).toBe("tarde");
+    expect(values[2]).toBe("Ana Pérez");
+    expect(values[3]).toBe("+34600111222");
+    expect(values[4]).toBe("ana@example.com");
+    expect(values[26]).toMatch(/^kp-[0-9a-f]{16}$/);
+    expect(values[27]).toBe("meta");
+    expect(values[28]).toBe("cpc");
+    expect(values[29]).toBe("implantes-madrid");
 
-    // Lista cerrada: el resto de la hoja es de la clínica.
-    expect(Object.keys(cells).sort()).toEqual(
-      [
-        "FECHA",
-        "FECHA ENTRADA",
-        "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
-        "NOMBRE",
-        "TELEFONO",
-        "MÓVIL",
-        "EMAIL",
-        "ID",
-        "UTM_SOURCE",
-        "UTM_MEDIUM",
-        "UTM_CAMPAIGN",
-      ].sort(),
-    );
+    const appOwned = new Set([0, 1, 2, 3, 4, 9, 26, 27, 28, 29]);
+    values.forEach((value, index) => {
+      if (appOwned.has(index)) return;
+      expect(`${index}:${value}`).toBe(`${index}:`);
+    });
   });
 
   it("la campaña nunca bloquea: vacía, ausente o recortada a 120", () => {
@@ -189,51 +174,40 @@ describe("S4 · contrato de 30 columnas clonado de GOI", () => {
   });
 });
 
-describe("S5 · primera fila libre y values.update acotado", () => {
-  afterEach(() => {
-    resetKpDentalFetch();
-    clearRateLimit();
-  });
+describe("S5 · append posicional con rango explícito", () => {
+  afterEach(() => resetKpDentalFetch());
 
-  it("escribe con values.update en la primera fila libre, nunca con values.append", async () => {
+  it("escribe en SHEET_ID_KP_DENTAL con 'LEADS_IMPLANTES'!A:AD y USER_ENTERED", async () => {
     const sa = await makeSaJson();
-    const tabs = dualTabs();
-    const { calls } = dualSheets(tabs);
+    const { calls } = mockSheets();
 
     await kpDentalAdapter.persistLead(lead, {
       SHEET_ID_KP_DENTAL: SHEET_ID,
       GOOGLE_SA_JSON: sa,
     });
 
-    // Nada de append en la campaña: con el tab formateado entero acaba en la última
-    // fila CON FORMATO. (La ingesta `LEADS` sí sigue usando append: no cambia.)
-    expect(calls.filter((call) => call.append && call.tab === KP_DENTAL_TAB)).toHaveLength(0);
-    // Vocabulario declarado de 30 columnas: contacto A..E y atribución AA..AD.
-    const writes = calls.filter((call) => call.method === "PUT");
-    expect(writes.map((call) => call.range)).toEqual(["A2:E2", "AA2:AD2"]);
-    expect(writes[0].url).toContain(
-      `https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/`,
+    const append = calls.find((c) => c.method === "POST" && c.url.includes(":append"));
+    expect(append).toBeDefined();
+    expect(append!.url).toContain(`https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/`);
+    expect(decodeURIComponent(append!.url)).toContain(
+      `'${KP_DENTAL_TAB}'!A:AD:append?valueInputOption=USER_ENTERED`,
     );
-    expect(writes[0].url).toContain(`'${KP_DENTAL_TAB}'!A2:E2?valueInputOption=USER_ENTERED`);
-    expect(writes[1].url).toContain(`'${KP_DENTAL_TAB}'!AA2:AD2?valueInputOption=USER_ENTERED`);
-    // La cabecera (fila 1) no se escribe nunca; el barrido de filas sí la lee.
-    expect(calls.filter((call) => call.method === "PUT" && call.url.includes("!A1:"))).toHaveLength(0);
-
-    const row = byName(KP_DENTAL_SHEET_HEADER, tabs[KP_DENTAL_TAB].rows[0]);
-    expect(row["FECHA"]).toMatch(/^\d{4}-\d{2}-\d{2}T/);
-    expect(row["NOMBRE"]).toBe("Ana Pérez");
-    expect(row["TELEFONO"]).toBe("+34600111222");
-    expect(row["EMAIL"]).toBe("ana@example.com");
-    // El enlace ya no lo escribe la app: la columna del dueño trae su fórmula.
-    expect(row["ENLACE WHATSAPP"]).toBe("");
-    expect(row["ID"]).toMatch(/^kp-[0-9a-f]{16}$/);
-    expect(row["UTM_SOURCE"]).toBe("meta");
-    expect(row["UTM_CAMPAIGN"]).toBe("implantes-madrid");
+    // Nunca A1: Google arrancaría la fila fuera de A en una hoja discontigua.
+    expect(decodeURIComponent(append!.url)).not.toContain("!A1:");
+    expect(append!.values).toHaveLength(1);
+    const row = append!.values![0];
+    expect(row).toHaveLength(30);
+    expect(row[2]).toBe("Ana Pérez");
+    expect(row[3]).toBe("+34600111222");
+    expect(row[9]).toBe(WHATSAPP_LINK_FORMULA);
+    expect(row[26]).toMatch(/^kp-[0-9a-f]{16}$/);
+    expect(row[27]).toBe("meta");
+    expect(row[29]).toBe("implantes-madrid");
   });
 
-  it("lee la fila 1 y la fila destino, y nunca reescribe la cabecera", async () => {
+  it("lee la fila 1 de la pestaña LEADS_IMPLANTES y no reescribe el header completo", async () => {
     const sa = await makeSaJson();
-    const { calls } = dualSheets(dualTabs());
+    const { calls } = mockSheets();
 
     await kpDentalAdapter.persistLead(lead, {
       SHEET_ID_KP_DENTAL: SHEET_ID,
@@ -241,17 +215,11 @@ describe("S5 · primera fila libre y values.update acotado", () => {
     });
 
     const headerRead = calls.find(
-      (call) => call.method === "GET" && call.tab === KP_DENTAL_TAB && call.range === "1:1",
+      (c) => c.method === "GET" && decodeURIComponent(c.url).includes(`'${KP_DENTAL_TAB}'!1:1`),
     );
     expect(headerRead).toBeDefined();
-    // La fila destino se lee con FORMULA antes de escribir: así nada se pisa.
-    const rowRead = calls.find(
-      (call) => call.method === "GET" && call.tab === KP_DENTAL_TAB && call.range === "A2:AD2",
-    );
-    expect(rowRead).toBeDefined();
-    expect(rowRead!.url).toContain("valueRenderOption=FORMULA");
-    // Ningún PUT sobre la fila 1: el header y su formato son del dueño.
-    expect(calls.filter((call) => call.method === "PUT" && /^A1:/.test(call.range))).toHaveLength(0);
+    // El tab ya trae las 30 columnas: no hay PUT que reescriba la fila 1.
+    expect(calls.filter((c) => c.method === "PUT")).toHaveLength(0);
   });
 
   it("falla con missing SHEET_ID_KP_DENTAL sin tocar la red", async () => {
@@ -298,12 +266,6 @@ describe("S4 · registro de la planilla", () => {
 interface IngestaTab {
   header: string[];
   rows: string[][];
-  /**
-   * Filas con FORMATO pero sin contenido (el tab del dueño está formateado
-   * entero, p. ej. 1048 filas). Si Google devolviera esas celdas como "" dentro
-   * del bloque pedido, ninguna debe contar como lead.
-   */
-  formattedRows?: number;
 }
 
 interface DualCall {
@@ -349,20 +311,7 @@ function dualSheets(tabs: Record<string, IngestaTab>, opts: { failOnTab?: string
       return Response.json({ updates: { updatedRange: `'${tab}'!A${sheet.rows.length + 1}` } });
     }
     if (method === "PUT") {
-      const target = /^([A-Z]+)(\d+):([A-Z]+)(\d+)$/.exec(range);
-      const values = (body as { values: string[][] }).values[0];
-      if (target && Number(target[2]) === 1) {
-        // Fila 1 = cabecera (prohibido en la cola de campaña; el test lo vigila).
-        sheet.header = values;
-      } else if (target) {
-        const rowIndex = Number(target[2]) - 2; // fila 2 → rows[0]
-        const startCol = columnIndex(target[1]);
-        while (sheet.rows.length <= rowIndex) sheet.rows.push([]);
-        const out = sheet.rows[rowIndex];
-        values.forEach((value, i) => {
-          out[startCol + i] = value;
-        });
-      }
+      sheet.header = (body as { values: string[][] }).values[0];
       return Response.json({});
     }
     if (/^[A-Z]+:[A-Z]+$/.test(range)) {
@@ -370,24 +319,6 @@ function dualSheets(tabs: Record<string, IngestaTab>, opts: { failOnTab?: string
       return Response.json({
         values: [[sheet.header[index] ?? ""], ...sheet.rows.map((row) => [row[index] ?? ""])],
       });
-    }
-    const block = /^A(\d+):([A-Z]+)(\d+)$/.exec(range);
-    if (block) {
-      // Bloque de filas (barrido de la primera fila libre): [header, ...rows].
-      const start = Number(block[1]);
-      const end = Number(block[3]);
-      const width = columnIndex(block[2]) + 1;
-      const all = [sheet.header, ...sheet.rows];
-      const out: string[][] = [];
-      for (let r = start; r <= end; r++) {
-        if (r <= all.length) out.push((all[r - 1] ?? []).slice(0, width));
-        else if (r <= (sheet.formattedRows ?? 0)) out.push(Array.from({ length: width }, () => ""));
-      }
-      // Google recorta las filas vacías del final.
-      while (out.length > 0 && out[out.length - 1].every((cell) => String(cell ?? "").trim() === "")) {
-        out.pop();
-      }
-      return Response.json(out.length > 0 ? { values: out } : {});
     }
     return Response.json({ values: sheet.header.length > 0 ? [sheet.header] : [] });
   };
@@ -473,13 +404,13 @@ describe("S9 · dual-write a la ingesta consolidada LEADS", () => {
       { SHEET_ID_KP_DENTAL: SHEET_ID, GOOGLE_SA_JSON: sa },
     );
 
-    const campaign = calls.filter((call) => call.method === "PUT" && call.tab === KP_DENTAL_TAB);
+    const campaign = appends(calls, KP_DENTAL_TAB);
     const ingesta = appends(calls, "LEADS");
-    expect(campaign.length).toBeGreaterThan(0);
+    expect(campaign).toHaveLength(1);
     expect(ingesta).toHaveLength(1);
 
     // Mismo ID en las dos pestañas: las filas se pueden cruzar.
-    const campaignRow = byName(KP_DENTAL_SHEET_HEADER, tabs[KP_DENTAL_TAB].rows[0]);
+    const campaignRow = byName(KP_DENTAL_SHEET_HEADER, rowOf(campaign[0]));
     const ingestaRow = byName(LIVE_INGESTA_HEADER, rowOf(ingesta[0]));
     expect(resolveKpLeadId({ ...lead })).toMatch(/^kp-[0-9a-f]{16}$/);
     expect(campaignRow["ID"]).toBe(ingestaRow["ID"]);
@@ -552,8 +483,7 @@ describe("S9 · dual-write a la ingesta consolidada LEADS", () => {
     expect(res.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
 
     // La cola de campaña sí quedó escrita: la fuente de verdad nunca se pierde.
-    expect(calls.filter((call) => call.method === "PUT" && call.tab === KP_DENTAL_TAB).length)
-      .toBeGreaterThan(0);
+    expect(appends(calls, KP_DENTAL_TAB)).toHaveLength(1);
     expect(tabs[KP_DENTAL_TAB].rows).toHaveLength(1);
     const campaignRow = byName(KP_DENTAL_SHEET_HEADER, tabs[KP_DENTAL_TAB].rows[0]);
     expect(campaignRow["NOMBRE"]).toBe("Ana Pérez");
@@ -565,293 +495,6 @@ describe("S9 · dual-write a la ingesta consolidada LEADS", () => {
     expect(
       warn.mock.calls.some((args) => String(args[0]).includes("kp_dental_leads_ingesta_error")),
     ).toBe(true);
-  });
-});
-
-/* --------------------------------------------------------------------------
- * S5 · primera fila libre, columnas por NOMBRE y cero formato.
- *
- * El dueño formateó `LEADS_IMPLANTES` entero a mano (colores, validaciones y
- * 1048 filas) y le puso su cabecera: 24 columnas A..X, con W sin nombre y con
- * la fórmula del enlace de WhatsApp YA escrita en `CONTACTO WHATSAPP` (F) en
- * todas las filas. Ese "ENLACE WHATSAPP" que se ve en la hoja es la ETIQUETA de
- * la fórmula, no un texto: escribir encima la borraría. Por eso la app no usa
- * `values.append` (Google appendea tras la última fila CON FORMATO), no
- * reescribe la fila 1, no manda formato y no pisa ninguna celda con contenido:
- * solo rellena las celdas de entrada vacías de la primera fila libre.
- * ------------------------------------------------------------------------ */
-
-/**
- * Cabecera VIVA medible de `LEADS_IMPLANTES` (24 columnas, A..X): `CONTACTO
- * WHATSAPP` en vez de `ENLACE WHATSAPP`, `MÓVIL` en vez de `TELEFONO`,
- * `FECHA ENTRADA` en vez de `FECHA`, sin ID ni UTMs, y la columna W vacía.
- */
-const LIVE_CAMPAIGN_HEADER = [
-  "FECHA ENTRADA",
-  "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
-  "NOMBRE",
-  "MÓVIL",
-  "EMAIL",
-  "CONTACTO WHATSAPP",
-  "INTENTO CONTACTO #1",
-  "INTENTO CONTACTO #2",
-  "INTENTO CONTACTO #3",
-  "ENVIO WHATSAPP",
-  "¿ AGENDADO ?",
-  "RECORDATORIO DE ASISTENCIA 24 H",
-  "RECORDATORIO DE ASISTENCIA 3 H",
-  "¿ ACUDIÓ ?",
-  "¿ COMPRÓ ?",
-  "¿ COMPRÓ MÁS ?",
-  "OBSERVACIONES",
-  "PRESUPUESTO (€)",
-  "FACTURACIÓN (€)",
-  "ESTADO",
-  "OBSERVACIONES POST PRESUPUESTO",
-  "ACTUALIZACIÓN SEMANAL",
-  "",
-  "MOTIVO DE ACTUALIZACIÓN - ESTADO DEL CLIENTE",
-];
-
-/** Pestañas: la cabecera de campaña que se quiera medir + la ingesta viva. */
-function campaignTabs(
-  header: string[],
-  rows: string[][] = [],
-  formattedRows?: number,
-): Record<string, IngestaTab> {
-  const campaign: IngestaTab = { header: [...header], rows: [...rows] };
-  if (formattedRows !== undefined) campaign.formattedRows = formattedRows;
-  return {
-    [KP_DENTAL_TAB]: campaign,
-    [kpIngestaTab()]: { header: [...LIVE_INGESTA_HEADER], rows: [] },
-  };
-}
-
-/** Fila del tab con solo los valores indicados (por NOMBRE de columna). */
-function rowFor(header: string[], values: Record<string, string>): string[] {
-  return header.map((name) => values[name] ?? "");
-}
-
-/**
- * Estado REAL del tab: la fórmula del enlace ya está en la columna del enlace
- * de TODAS las filas de datos (2..última) y el resto vacío.
- */
-function formattedCampaignRows(header: string[], lastRow = 1048): string[][] {
-  const linkIndex = header.findIndex(
-    (name) => name === "CONTACTO WHATSAPP" || name === "ENLACE WHATSAPP",
-  );
-  const rows: string[][] = [];
-  for (let row = 2; row <= lastRow; row++) {
-    rows.push(header.map((_, index) => (index === linkIndex ? WHATSAPP_LINK_FORMULA : "")));
-  }
-  return rows;
-}
-
-/** Escrituras de valores de la cola de campaña (nunca la fila 1). */
-function campaignWrites(calls: DualCall[]): DualCall[] {
-  return calls.filter(
-    (call) => call.method === "PUT" && call.tab === KP_DENTAL_TAB && !/^A1:/.test(call.range),
-  );
-}
-
-/** Un fallo de cabecera no escribe NADA: ni fila, ni cabecera, ni ingesta. */
-function noWrites(calls: DualCall[], tabs: Record<string, IngestaTab>): void {
-  expect(calls.filter((call) => call.method === "PUT")).toHaveLength(0);
-  expect(calls.filter((call) => call.append && call.tab === KP_DENTAL_TAB)).toHaveLength(0);
-  expect(
-    tabs[KP_DENTAL_TAB].rows.every((row) =>
-      row.every((cell) => cell === "" || cell === WHATSAPP_LINK_FORMULA),
-    ),
-  ).toBe(true);
-  expect(tabs[kpIngestaTab()].rows).toHaveLength(0);
-}
-
-describe("S5 · primera fila libre, columnas por NOMBRE y cero formato", () => {
-  afterEach(() => {
-    resetKpDentalFetch();
-    clearRateLimit();
-  });
-
-  it("con el tab formateado y F lleno de fórmulas escribe en la fila 2 solo A..E", async () => {
-    const sa = await makeSaJson();
-    const tabs = campaignTabs(LIVE_CAMPAIGN_HEADER, formattedCampaignRows(LIVE_CAMPAIGN_HEADER));
-    const { calls } = dualSheets(tabs);
-
-    await kpDentalAdapter.persistLead(lead, {
-      SHEET_ID_KP_DENTAL: SHEET_ID,
-      GOOGLE_SA_JSON: sa,
-    });
-
-    // El tab trae 1047 filas de datos formateadas: la primera libre es la 2.
-    expect(tabs[KP_DENTAL_TAB].rows).toHaveLength(1047);
-
-    const writes = campaignWrites(calls);
-    expect(writes).toHaveLength(1);
-    expect(writes[0].range).toBe("A2:E2");
-    expect(writes[0].url).toContain(`'${KP_DENTAL_TAB}'!A2:E2?valueInputOption=USER_ENTERED`);
-
-    // Nunca append (con el tab formateado acaba en la 1048), nunca la fila 1,
-    // nunca un request de formato.
-    expect(calls.filter((call) => call.append && call.tab === KP_DENTAL_TAB)).toHaveLength(0);
-    expect(calls.filter((call) => call.method === "PUT" && /^A1:/.test(call.range))).toHaveLength(0);
-    expect(calls.filter((call) => call.url.includes(":batchUpdate"))).toHaveLength(0);
-
-    const row = tabs[KP_DENTAL_TAB].rows[0];
-    const cells = byName(LIVE_CAMPAIGN_HEADER, row);
-    expect(cells["FECHA ENTRADA"]).toMatch(/^\d{4}-\d{2}-\d{2}T/);
-    expect(cells["HORARIO PARA LLAMAR / MOTIVO DE CONSULTA"]).toBe("tarde");
-    expect(cells["NOMBRE"]).toBe("Ana Pérez");
-    // MÓVIL se escribe: es lo único que permite devolver la llamada.
-    expect(cells["MÓVIL"]).toBe("+34600111222");
-    expect(cells["EMAIL"]).toBe("ana@example.com");
-
-    // La fórmula del dueño sigue intacta en la fila nueva y en todas las demás.
-    expect(row[5]).toBe(WHATSAPP_LINK_FORMULA);
-    tabs[KP_DENTAL_TAB].rows.slice(1).forEach((other) => {
-      expect(other[5]).toBe(WHATSAPP_LINK_FORMULA);
-    });
-
-    // Nada inventado: ni ID, ni UTMs, ni columnas fuera del bloque de entrada.
-    expect(row).not.toContain(resolveKpLeadId(lead));
-    expect(row).not.toContain("meta");
-    expect(cells["INTENTO CONTACTO #1"]).toBe("");
-    expect(cells["ENVIO WHATSAPP"]).toBe("");
-    expect(cells["ESTADO"]).toBe("");
-    expect(row[22] ?? "").toBe("");
-
-    // El dual-write a LEADS sigue intacto.
-    expect(appends(calls, "LEADS")).toHaveLength(1);
-    expect(tabs["LEADS"].rows).toHaveLength(1);
-  });
-
-  it("un tab formateado a 1048 filas y sin fórmulas también escribe en la fila 2", async () => {
-    const sa = await makeSaJson();
-    const tabs = campaignTabs(LIVE_CAMPAIGN_HEADER, [], 1048);
-    const { calls } = dualSheets(tabs);
-
-    await kpDentalAdapter.persistLead(lead, {
-      SHEET_ID_KP_DENTAL: SHEET_ID,
-      GOOGLE_SA_JSON: sa,
-    });
-
-    const writes = campaignWrites(calls);
-    expect(writes).toHaveLength(1);
-    expect(writes[0].range).toBe("A2:E2");
-  });
-
-  it("con leads ya escritos pone la fila justo debajo del último (ancla NOMBRE)", async () => {
-    const sa = await makeSaJson();
-    const rows = formattedCampaignRows(LIVE_CAMPAIGN_HEADER);
-    rows[0] = rowFor(LIVE_CAMPAIGN_HEADER, { NOMBRE: "Lead 1", "MÓVIL": "600000001" });
-    rows[1] = rowFor(LIVE_CAMPAIGN_HEADER, { NOMBRE: "Lead 2", "MÓVIL": "600000002" });
-    const tabs = campaignTabs(LIVE_CAMPAIGN_HEADER, rows);
-    const { calls } = dualSheets(tabs);
-
-    await kpDentalAdapter.persistLead(lead, {
-      SHEET_ID_KP_DENTAL: SHEET_ID,
-      GOOGLE_SA_JSON: sa,
-    });
-
-    const writes = campaignWrites(calls);
-    expect(writes).toHaveLength(1);
-    expect(writes[0].range).toBe("A4:E4");
-    const written = tabs[KP_DENTAL_TAB].rows;
-    expect(byName(LIVE_CAMPAIGN_HEADER, written[2])["NOMBRE"]).toBe("Ana Pérez");
-    // Los leads de antes no se tocan.
-    expect(byName(LIVE_CAMPAIGN_HEADER, written[0])["NOMBRE"]).toBe("Lead 1");
-    expect(byName(LIVE_CAMPAIGN_HEADER, written[1])["NOMBRE"]).toBe("Lead 2");
-    expect(written[2][5]).toBe(WHATSAPP_LINK_FORMULA);
-  });
-
-  it("si la cabecera declara ENLACE WHATSAPP tampoco se pisa su fórmula", async () => {
-    const sa = await makeSaJson();
-    const header = ["FECHA ENTRADA", "NOMBRE", "TELEFONO", "EMAIL", "ENLACE WHATSAPP"];
-    const tabs = campaignTabs(header, formattedCampaignRows(header));
-    const { calls } = dualSheets(tabs);
-
-    await kpDentalAdapter.persistLead(lead, {
-      SHEET_ID_KP_DENTAL: SHEET_ID,
-      GOOGLE_SA_JSON: sa,
-    });
-
-    const writes = campaignWrites(calls);
-    expect(writes).toHaveLength(1);
-    expect(writes[0].range).toBe("A2:D2");
-    const cells = byName(header, tabs[KP_DENTAL_TAB].rows[0]);
-    expect(cells["NOMBRE"]).toBe("Ana Pérez");
-    expect(cells["TELEFONO"]).toBe("+34600111222");
-    expect(cells["EMAIL"]).toBe("ana@example.com");
-    expect(cells["ENLACE WHATSAPP"]).toBe(WHATSAPP_LINK_FORMULA);
-  });
-
-  it("sin NOMBRE ancla en MÓVIL y no pisa la celda que ya tiene un dato", async () => {
-    const sa = await makeSaJson();
-    const header = ["FECHA ENTRADA", "MÓVIL", "EMAIL", "CONTACTO WHATSAPP"];
-    const rows = formattedCampaignRows(header, 4);
-    rows[0] = rowFor(header, { "MÓVIL": "600000001" });
-    // EMAIL ya tiene un dato de la clínica en la fila destino: no se toca.
-    rows[1] = rowFor(header, {
-      EMAIL: "clinica@kp.es",
-      "CONTACTO WHATSAPP": WHATSAPP_LINK_FORMULA,
-    });
-    const tabs = campaignTabs(header, rows);
-    const { calls } = dualSheets(tabs);
-
-    await kpDentalAdapter.persistLead(lead, {
-      SHEET_ID_KP_DENTAL: SHEET_ID,
-      GOOGLE_SA_JSON: sa,
-    });
-
-    // Ancla MÓVIL: el último con contenido es la fila 2 → escribe en la 3.
-    const writes = campaignWrites(calls);
-    expect(writes.map((call) => call.range)).toEqual(["A3:B3"]);
-    const cells = byName(header, tabs[KP_DENTAL_TAB].rows[1]);
-    expect(cells["FECHA ENTRADA"]).toMatch(/^\d{4}-\d{2}-\d{2}T/);
-    expect(cells["MÓVIL"]).toBe("+34600111222");
-    expect(cells["EMAIL"]).toBe("clinica@kp.es");
-    expect(cells["CONTACTO WHATSAPP"]).toBe(WHATSAPP_LINK_FORMULA);
-    expect(byName(header, tabs[KP_DENTAL_TAB].rows[0])["MÓVIL"]).toBe("600000001");
-  });
-
-  it("una cabecera sin columna de teléfono falla en voz alta y no escribe nada", async () => {
-    const sa = await makeSaJson();
-    const header = LIVE_CAMPAIGN_HEADER.filter((name) => name !== "MÓVIL");
-    const tabs = campaignTabs(header, formattedCampaignRows(header, 8));
-    const { calls } = dualSheets(tabs);
-
-    await expect(
-      kpDentalAdapter.persistLead(lead, { SHEET_ID_KP_DENTAL: SHEET_ID, GOOGLE_SA_JSON: sa }),
-    ).rejects.toThrow(`sheets_header_mismatch:${KP_DENTAL_TAB} missing (MÓVIL | TELEFONO)`);
-    noWrites(calls, tabs);
-  });
-
-  it("una fila 1 vacía falla en voz alta (502) sin adivinar ningún layout", async () => {
-    const sa = await makeSaJson();
-    const tabs = campaignTabs([]);
-    const { calls } = dualSheets(tabs);
-    const env = { SHEET_ID_KP_DENTAL: SHEET_ID, GOOGLE_SA_JSON: sa };
-
-    await expect(kpDentalAdapter.persistLead(lead, env)).rejects.toThrow(
-      `sheets_header_mismatch:${KP_DENTAL_TAB} missing (header)`,
-    );
-    noWrites(calls, tabs);
-
-    // La ruta traduce el código sheets_* a 502: el fallo se ve, no se adivina.
-    const res = await handleLeadRequest(
-      {
-        clinic: "kp-dental",
-        nombre: "Ana Pérez",
-        telefono: "600111222",
-        email: "ana@example.com",
-        horario: "tarde",
-        slug: "impl",
-        consent: true,
-      },
-      env,
-      kpDentalAdapter,
-    );
-    expect(res.status).toBe(502);
-    expect(String(res.json.error)).toContain(`sheets_header_mismatch:${KP_DENTAL_TAB}`);
   });
 });
 
