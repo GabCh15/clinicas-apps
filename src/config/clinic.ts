@@ -114,9 +114,9 @@ const PIXEL_IDS: Record<AllowedClinic, string> = {
   "doctor-touron": process.env.PIXEL_ID_DOCTOR_TOURON ?? "3725742400927534",
   "barbara-lizaur": process.env.PIXEL_ID_BARBARA_LIZAUR ?? "2142007579998227",
   "trinidad-fonolla": process.env.PIXEL_ID_TRINIDAD_FONOLLA ?? "1032305189135226",
-  // kpdental.es no publica ningún píxel de Meta y no se inventa uno: la home
-  // se sirve sin píxel hasta que exista el ID real de su cuenta.
-  "kp-dental": process.env.PIXEL_ID_KP_DENTAL ?? "",
+  // kpdental.es no publica ningún píxel de Meta; este es el que la clínica
+  // entregó para su cuenta.
+  "kp-dental": process.env.PIXEL_ID_KP_DENTAL ?? "1691749648376135",
 };
 
 /**
