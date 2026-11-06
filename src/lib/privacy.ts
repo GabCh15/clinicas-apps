@@ -39,6 +39,15 @@ export const PRIVACY_CONTROLLERS: Record<string, PrivacyController> = {
     address: "Calle Alamillo Alto 4 local 2, Ciudad Real (España)",
     phone: "+34 687 559 836",
   },
+  "kp-dental": {
+    // Política de privacidad de kpdental.es: responsable, NIF B10975738 y
+    // datos de contacto tal como los publica la clínica. Dirección del centro
+    // de Avenida de Asturias, que es el que figura como domicilio.
+    name: "CLINICA DENTAL KP SL",
+    address: "Avenida Asturias, 57, 28029 Madrid (España)",
+    email: "info@kpdental.es",
+    phone: "913 86 37 35",
+  },
   fades: {
     // NAP publicado en el sitio de la clínica. Sin teléfono: la clínica no lo
     // publica y no se rellena con el de otra.

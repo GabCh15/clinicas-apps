@@ -55,7 +55,7 @@ const pageTitle = isDoctorTouronThanks
     ) : (
       <main class="mx-auto w-full max-w-3xl px-4 py-10"><slot /></main>
     )}
-    <PixelManager pixelId={pixelId} />
+    {pixelId && <PixelManager pixelId={pixelId} />}
     <script is:inline>
       // GUARD ANTI AUTO-SCROLL v2 (WebView Meta IG/FB) — ver
       // odd/tasks/viewport-inapp-fix.md (telemetría /api/iab-scroll-log, Sheet IAB_DEBUG).

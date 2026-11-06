@@ -13,6 +13,7 @@ const CONTROLLER_CLINICS = [
   "doctor-touron",
   "fades",
   "goi",
+  "kp-dental",
   "sanchez-arranz",
   "trinidad-fonolla",
 ] as const;
@@ -42,6 +43,15 @@ describe("privacidad por clínica: solo datos verificados, nada inventado", () =
     });
     // Goi no tiene email publicado: se omite, no se inventa.
     expect(PRIVACY_CONTROLLERS.goi.email).toBeUndefined();
+  });
+
+  it("carga el NAP verificado de KP Dental desde su política de privacidad", () => {
+    expect(PRIVACY_CONTROLLERS["kp-dental"]).toEqual({
+      name: "CLINICA DENTAL KP SL",
+      address: "Avenida Asturias, 57, 28029 Madrid (España)",
+      email: "info@kpdental.es",
+      phone: "913 86 37 35",
+    });
   });
 
   it("carga el NAP verificado de Fades sin teléfono", () => {

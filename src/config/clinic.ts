@@ -21,7 +21,7 @@ export interface ClinicConfig {
   whatsapp?: string;
 }
 
-const ALLOWED_CLINICS = ["goi", "fades", "sanchez-arranz", "dentalara", "template", "doctor-touron", "barbara-lizaur", "trinidad-fonolla"] as const;
+const ALLOWED_CLINICS = ["goi", "fades", "sanchez-arranz", "dentalara", "template", "doctor-touron", "barbara-lizaur", "trinidad-fonolla", "kp-dental"] as const;
 export type AllowedClinic = (typeof ALLOWED_CLINICS)[number];
 
 /**
@@ -56,6 +56,10 @@ export const TRINIDAD_ONLY_SLUGS = ["gracias-trinidad-fonolla"] as const;
 
 export function isSlugAllowed(clinic: string, slug: string | undefined): boolean {
   if (!slug) return false;
+  // KP Dental todavía no tiene landings: sólo su home y /privacidad. Sin este
+  // corte heredaría las landings genéricas de las demás clínicas (implantes,
+  // estetica, carmona...), que no son suyas y llevarían copy y datos ajenos.
+  if (clinic === "kp-dental") return false;
   if ((SANCHEZ_ONLY_SLUGS as readonly string[]).includes(slug)) {
     return clinic === "sanchez-arranz";
   }
@@ -110,6 +114,9 @@ const PIXEL_IDS: Record<AllowedClinic, string> = {
   "doctor-touron": process.env.PIXEL_ID_DOCTOR_TOURON ?? "3725742400927534",
   "barbara-lizaur": process.env.PIXEL_ID_BARBARA_LIZAUR ?? "2142007579998227",
   "trinidad-fonolla": process.env.PIXEL_ID_TRINIDAD_FONOLLA ?? "1032305189135226",
+  // kpdental.es no publica ningún píxel de Meta y no se inventa uno: la home
+  // se sirve sin píxel hasta que exista el ID real de su cuenta.
+  "kp-dental": process.env.PIXEL_ID_KP_DENTAL ?? "",
 };
 
 /**
@@ -121,6 +128,9 @@ const PIXEL_IDS: Record<AllowedClinic, string> = {
 const WHATSAPP_NUMBERS: Partial<Record<AllowedClinic, string>> = {
   dentalara: "34613722037",
   "doctor-touron": "34672562638",
+  // Widget de WhatsApp publicado en kpdental.es para su centro de Avenida de
+  // Asturias, que es la dirección del responsable del tratamiento.
+  "kp-dental": "34609528059",
 };
 
 export function isAllowedClinic(clinic: string): clinic is AllowedClinic {
