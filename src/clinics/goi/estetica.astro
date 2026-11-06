@@ -29,11 +29,24 @@ const formProps = {
   emailPlaceholder: "Tu email (opcional)",
   noticePurpose: "una valoración estética",
   navySubmit: true,
-  fields: { hijo: false, horario: true },
+  fields: { hijo: false, horario: slug !== "alineadores" },
 };
 const marqueeItems = slug === "alineadores"
   ? ["Dientes torcidos", "Dientes montados", "Dientes separados", "Mandíbula que no encaja"]
   : ["Color", "Forma", "Tamaño", "Manchas", "Espacios", "Armonía"];
+const topbarText = slug === "alineadores" ? "Alinea tus dientes" : "Estética dental · Ciudad Real";
+const resultImages = slug === "alineadores"
+  ? [
+      ["/img/goi-estetica/alineadores-antes-despues-1.webp", "Antes y después de un tratamiento de alineación dental, caso 1"],
+      ["/img/goi-estetica/alineadores-antes-despues-2.webp", "Antes y después de un tratamiento de alineación dental, caso 2"],
+      ["/img/goi-estetica/alineadores-antes-despues-3.webp", "Antes y después de un tratamiento de alineación dental, caso 3"],
+    ]
+  : [
+      ["/img/goi-estetica/antes-despues-1.webp", "Comparativa dental antes y después, caso 1"],
+      ["/img/goi-estetica/antes-despues-2.webp", "Comparativa dental antes y después, caso 2"],
+      ["/img/goi-estetica/antes-despues-3.webp", "Comparativa dental antes y después, caso 3"],
+      ["/img/goi-estetica/antes-despues-4.webp", "Comparativa dental antes y después, caso 4"],
+    ];
 
 const testimonios = [
   {
@@ -77,14 +90,14 @@ const testimonios = [
 >
   <div class:list={["goi-estetica min-h-screen overflow-hidden bg-[#080808] font-[Bricolage_Grotesque,sans-serif] text-[#f5f1e8]", { "goi-estetica--alineadores": slug === "alineadores" }]}>
     <div class="estetica-topbar border-y border-[#e2c17d]/35 bg-[#d8b879] px-4 py-1 text-center text-[0.68rem] font-bold uppercase tracking-[0.24em] text-[#090909] sm:text-xs">
-      Estética dental · Ciudad Real
+      {topbarText}
     </div>
 
     <main class="estetica-hero relative px-5 py-8 sm:px-8 sm:py-12 lg:min-h-[calc(100vh-126px)] lg:py-14">
       <div class="estetica-glow pointer-events-none absolute -left-32 top-10 h-80 w-80 rounded-full bg-[#8a642a]/20 blur-3xl"></div>
       <div class="estetica-glow pointer-events-none absolute -right-24 bottom-10 h-96 w-96 rounded-full bg-[#d0aa68]/10 blur-3xl"></div>
 
-      <div class="relative mx-auto grid max-w-[1120px] items-center gap-9 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16">
+      <div class="estetica-hero-grid relative mx-auto grid max-w-[1120px] items-center gap-9 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16">
         <section class="min-w-0">
           <h1 class="mx-auto max-w-[700px] text-center text-[32.6px] font-medium leading-[1.02] tracking-[-0.045em] sm:text-[clamp(2.35rem,6.2vw,5.4rem)]">
             {headline ? headline : <><span>Tú sabes qué es </span><span class="text-[#d8b879]">eso que si cambiaras de tu sonrisa</span><span> la haría perfecta</span></>}
@@ -120,12 +133,7 @@ const testimonios = [
         </h2>
 
         <div class="mt-9 grid gap-5 md:grid-cols-2 md:gap-6">
-          {[
-            ["/img/goi-estetica/antes-despues-1.webp", "Comparativa dental antes y después, caso 1"],
-            ["/img/goi-estetica/antes-despues-2.webp", "Comparativa dental antes y después, caso 2"],
-            ["/img/goi-estetica/antes-despues-3.webp", "Comparativa dental antes y después, caso 3"],
-            ["/img/goi-estetica/antes-despues-4.webp", "Comparativa dental antes y después, caso 4"],
-          ].map(([src, alt]) => (
+          {resultImages.map(([src, alt]) => (
             <figure class="overflow-hidden rounded-[24px] border border-[#b99b6b]/25 bg-white shadow-[0_18px_50px_rgba(78,57,28,0.12)]">
               <img
                 src={src}
@@ -498,6 +506,22 @@ const testimonios = [
   }
 
   @media (max-width: 640px) {
+    :global(.goi-estetica--alineadores .estetica-hero) {
+      padding: 20px 18px !important;
+    }
+
+    :global(.goi-estetica--alineadores .estetica-hero h1) {
+      font-size: 26.6px !important;
+    }
+
+    :global(.goi-estetica--alineadores .estetica-hero-grid > aside) {
+      order: 1;
+    }
+
+    :global(.goi-estetica--alineadores .estetica-hero-grid > section) {
+      order: 2;
+    }
+
     :global(.goi-estetica .sanchez-form p) {
       font-size: 9px;
       line-height: 1.25;

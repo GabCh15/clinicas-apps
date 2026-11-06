@@ -35,7 +35,7 @@ describe("GOI /estetica", () => {
     expect(goi).toContain("Tú sabes qué es");
     expect(goi).toContain("la haría perfecta");
     expect(goi).toContain('slug = "estetica"');
-    expect(goi).toContain('fields: { hijo: false, horario: true }');
+    expect(goi).toContain('fields: { hijo: false, horario: slug !== "alineadores" }');
     expect(goi).toContain("La clínica dental en Ciudad Real donde el estándar es la excelencia");
     expect(goi).toContain('/img/goi-estetica/equipo-goi.webp');
     expect(goi).toContain('instanceId="goi-estetica-resultados"');
@@ -57,7 +57,13 @@ describe("GOI /estetica", () => {
     expect(page).toContain('slug="alineadores"');
     expect(page).toContain('headline="Tú sabes exactamente cuáles son los dientes que hacen que tu sonrisa no se vea armónica"');
     expect(landing).toContain('slug?: "estetica" | "alineadores"');
+    expect(landing).toContain('fields: { hijo: false, horario: slug !== "alineadores" }');
+    expect(landing).toContain('font-size: 26.6px !important');
+    expect(landing).toContain('.estetica-hero-grid > aside');
+    expect(landing).toContain('.estetica-hero-grid > section');
     expect(landing).toContain('"Dientes torcidos", "Dientes montados", "Dientes separados", "Mandíbula que no encaja"');
+    expect(landing).toContain('slug === "alineadores" ? "Alinea tus dientes" : "Estética dental · Ciudad Real"');
+    expect(landing.match(/\/img\/goi-estetica\/alineadores-antes-despues-[1-3]\.webp/g)).toHaveLength(3);
     expect(isSlugAllowed("goi", "alineadores")).toBe(true);
     expect(isSlugAllowed("sanchez-arranz", "alineadores")).toBe(false);
     expect(isSlugAllowed("fades", "alineadores")).toBe(false);
