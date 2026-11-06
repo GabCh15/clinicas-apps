@@ -379,6 +379,13 @@ export const CLINIC_SHEETS: readonly ClinicSheet[] = [
     queues: [{ tab: "LEADS_CAMPAÑA XX", identity: { motivo: true } }],
     note: "reclutamiento usa grillas propias (LEADS_RRHH_*): fuera de este contrato",
   },
+  {
+    clinic: "kp-dental",
+    sheetId: "1rx9kyOhd6Rv8gg_BVhO3S5zvN95HYpCjwMK6C3nOE4U",
+    ingestaTab: "LEADS",
+    queues: [{ tab: "LEADS_IMPLANTES", identity: { motivo: true } }],
+    note: "la cola de implantes es la fuente de verdad; LEADS queda declarada para que la pestaña se materialice, no se improvisa",
+  },
 ] as const;
 
 /** Registry lookup by clinic. */

@@ -25,6 +25,9 @@ export const CLINIC_NOTIFY_TO: Record<string, string[]> = {
   "doctor-touron": ["clinicadoctortouron@gmail.com"],
   "trinidad-fonolla": ["info@clinicatrinidadfonolla.com"],
   "barbara-lizaur": ["recepcion@clinicadentalbarbaralizaur.com", "clinica.barbara.lizaur@gmail.com"],
+  // Buzón publicado por la clínica en su política de privacidad (mismo dato
+  // que PRIVACY_CONTROLLERS, sin una segunda copia inventada).
+  "kp-dental": ["info@kpdental.es"],
 };
 
 /** True when the trimmed, lowercased slug belongs to a recruitment landing. */
@@ -82,11 +85,14 @@ const CLINIC_SUBJECT: Record<string, { emoji: string; code: string }> = {
   "doctor-touron": { emoji: "🟣", code: "DT" },
   "trinidad-fonolla": { emoji: "🟡", code: "TF" },
   "barbara-lizaur": { emoji: "🟤", code: "BL" },
+  "kp-dental": { emoji: "⚫", code: "KP" },
 };
 
 const SLUG_SUBJECT: Record<string, string> = {
   "vuelta-cole": "VC",
   implantes: "IMP",
+  // La landing de KP se sirve en /impl: mismo asunto que su campaña.
+  impl: "IMP",
   "jornada-implantes-octubre": "JIO",
   "reclutamiento-tcae": "TCAE",
   "reclutamiento-comercial": "COM",

@@ -1,0 +1,168 @@
+---
+interface Props {
+  clinic: string;
+}
+
+const { clinic } = Astro.props;
+// /privacidad renderiza el responsable del tratamiento de cada CLINIC
+// (src/lib/privacy.ts), así que todos los formularios de pacientes la enlazan.
+const privacyHref = "/privacidad";
+const inputCls =
+  "w-full rounded-2xl border border-slate-300 bg-white px-4 py-3 text-slate-900 placeholder:text-slate-400 focus:outline-none";
+---
+
+<form
+  id="kp-lead-form"
+  data-clinic={clinic}
+  method="post"
+  action="/api/lead"
+  class="space-y-3"
+  novalidate
+>
+  <div>
+    <label for="kp-lead-nombre" class="sr-only">Tu nombre</label>
+    <input
+      id="kp-lead-nombre"
+      name="nombre"
+      type="text"
+      required
+      autocomplete="name"
+      placeholder="Tu nombre"
+      class={inputCls}
+    />
+  </div>
+  <div>
+    <label for="kp-lead-telefono" class="sr-only">Tu teléfono</label>
+    <input
+      id="kp-lead-telefono"
+      name="telefono"
+      type="tel"
+      inputmode="tel"
+      required
+      autocomplete="tel"
+      placeholder="Tu teléfono"
+      class={inputCls}
+    />
+  </div>
+  <div>
+    <label for="kp-lead-email" class="sr-only">Tu email (opcional)</label>
+    <input
+      id="kp-lead-email"
+      name="email"
+      type="email"
+      autocomplete="email"
+      placeholder="Tu email (opcional)"
+      class={inputCls}
+    />
+  </div>
+  <fieldset>
+    <legend class="text-sm font-semibold text-slate-700">¿En qué horario te llamamos?</legend>
+    <div class="mt-2 flex flex-wrap gap-2">
+      <label class="flex cursor-pointer items-center gap-2 rounded-2xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-900">
+        <input type="radio" name="horario" value="manana" required class="h-4 w-4 shrink-0 accent-slate-900" /> Mañana
+      </label>
+      <label class="flex cursor-pointer items-center gap-2 rounded-2xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-900">
+        <input type="radio" name="horario" value="mediodia" required class="h-4 w-4 shrink-0 accent-slate-900" /> Mediodía
+      </label>
+      <label class="flex cursor-pointer items-center gap-2 rounded-2xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-900">
+        <input type="radio" name="horario" value="tarde" required class="h-4 w-4 shrink-0 accent-slate-900" /> Tarde
+      </label>
+    </div>
+  </fieldset>
+  <div class="flex items-start gap-2">
+    <input id="kp-lead-consent" name="consent" type="checkbox" required class="mt-1 h-4 w-4 shrink-0 accent-slate-900" />
+    <label for="kp-lead-consent" class="text-[11px] font-medium leading-snug text-slate-600">
+      Acepto la <a href={privacyHref} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-900">política de privacidad</a>
+      y quiero que me contacten para informarme sobre implantes dentales.
+    </label>
+  </div>
+  <div class="hidden" aria-hidden="true">
+    <label for="kp-lead-hp">No rellenar</label>
+    <input id="kp-lead-hp" name="hp" type="text" tabindex="-1" autocomplete="off" />
+  </div>
+  <p id="kp-lead-error" role="alert" class="hidden text-sm text-red-600"></p>
+  <button
+    type="submit"
+    class="block w-full rounded-full bg-slate-900 px-6 py-4 text-center text-[0.95rem] font-bold uppercase tracking-wide text-white transition hover:opacity-95"
+  >
+    Quiero que me llamen
+  </button>
+</form>
+
+<script>
+  import { buildLeadPayload, leadErrorMessage } from "../lib/lead";
+  import type { HorarioSlot } from "../lib/lead";
+
+  const form = document.getElementById("kp-lead-form") as HTMLFormElement | null;
+  const errorEl = document.getElementById("kp-lead-error");
+
+  function showError(message: string) {
+    if (!errorEl) return;
+    errorEl.textContent = message;
+    errorEl.classList.remove("hidden");
+  }
+
+  form?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    errorEl?.classList.add("hidden");
+    const data = new FormData(form);
+    const consent = data.get("consent") === "on";
+    if (!consent) {
+      showError("Necesitamos tu consentimiento para contactarte.");
+      return;
+    }
+    const telefono = String(data.get("telefono") ?? "").trim();
+    if (!telefono) {
+      showError("Indica un teléfono válido.");
+      return;
+    }
+    const email = String(data.get("email") ?? "").trim();
+    if (email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+      showError(leadErrorMessage("invalid_email"));
+      return;
+    }
+    const horario = String(data.get("horario") ?? "");
+    if (horario !== "manana" && horario !== "mediodia" && horario !== "tarde") {
+      showError(leadErrorMessage("invalid_horario"));
+      return;
+    }
+    const payload = buildLeadPayload({
+      clinic: form.dataset.clinic ?? "",
+      slug: "impl",
+      nombre: String(data.get("nombre") ?? ""),
+      telefono,
+      email,
+      horario: horario as HorarioSlot,
+      consent,
+      hp: String(data.get("hp") ?? ""),
+      query: window.location.search,
+      cookieHeader: document.cookie,
+    });
+    try {
+      const res = await fetch("/api/lead", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        let code: string | undefined;
+        try {
+          code = ((await res.json()) as { error?: string }).error;
+        } catch {
+          code = undefined;
+        }
+        showError(leadErrorMessage(code));
+        return;
+      }
+      const body = (await res.json()) as { ok: boolean; redirect?: string; error?: string };
+      if (!body.ok) {
+        showError(leadErrorMessage(body.error));
+        return;
+      }
+      // El único disparo del píxel vive en /gracias?lead_ok=1 (backend → query).
+      window.location.href = body.redirect ?? "/gracias?lead_ok=1";
+    } catch {
+      showError("Sin conexión. Inténtalo de nuevo.");
+    }
+  });
+</script>

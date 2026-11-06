@@ -1,0 +1,51 @@
+---
+export const prerender = false;
+
+import FormLeadKp from "../components/FormLeadKp.astro";
+import LandingLayout from "../layouts/LandingLayout.astro";
+import { getClinicConfig } from "../config/clinic";
+import { PRIVACY_CONTROLLERS } from "../lib/privacy";
+
+// Landing de implantes de KP Dental. Sólo existe en el despliegue de la
+// clínica (CLINIC=kp-dental): el resto de clínicas responde 404, igual que KP
+// no sirve ninguna otra landing (ver isSlugAllowed en src/config/clinic.ts).
+const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+if (clinic !== "kp-dental") {
+  return new Response("Not found", { status: 404 });
+}
+
+const config = getClinicConfig(clinic);
+// El NAP sale del responsable del tratamiento verificado (src/lib/privacy.ts):
+// no se escribe una segunda copia aquí.
+const controller = PRIVACY_CONTROLLERS[clinic];
+const phoneDigits = controller?.phone ? `+${controller.phone.replace(/\D/g, "")}` : "";
+
+const title = "Implantes dentales en Madrid | KP Dental";
+const description =
+  "Déjanos tus datos y te llamamos para resolver tus dudas sobre implantes dentales en KP Dental, Madrid.";
+---
+
+<LandingLayout title={title} description={description} clinic={clinic} pixelId={config.pixelId}>
+  <h1 class="text-3xl font-bold">Implantes dentales en Madrid</h1>
+  <p class="mt-2 text-slate-600">
+    Déjanos tu nombre y un teléfono y te llamamos en el horario que elijas para
+    resolver tus dudas sobre implantes dentales.
+  </p>
+  {controller && (
+    <address class="mt-6 text-sm not-italic text-slate-600">
+      {controller.address && <p>{controller.address}</p>}
+      {controller.phone && phoneDigits && (
+        <p class="mt-1">
+          <a href={`tel:${phoneDigits}`} class="underline hover:text-slate-900">{controller.phone}</a>
+        </p>
+      )}
+    </address>
+  )}
+  <h2 class="mt-8 text-xl font-semibold">Pide que te llamemos</h2>
+  <div class="mt-4">
+    <FormLeadKp clinic={clinic} />
+  </div>
+  <p class="mt-6 text-sm text-slate-600">
+    <a href="/privacidad" class="underline hover:text-slate-900">Política de privacidad</a>
+  </p>
+</LandingLayout>
