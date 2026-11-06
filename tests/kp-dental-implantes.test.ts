@@ -6,19 +6,22 @@
  * formulario), S6 (redirect al /gracias genérico) y S7 (aviso BREVO con código
  * de asunto propio). S8 es despliegue y no se ejerce aquí.
  */
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   KP_DENTAL_SHEET_HEADER,
   KP_DENTAL_TAB,
   kpDentalAdapter,
+  kpIngestaHeader,
+  kpIngestaTab,
   leadRowToAppendValues,
   resetKpDentalFetch,
   resolveKpCampaign,
   resolveKpLeadId,
   setKpDentalFetch,
 } from "../functions/api/adapters/kp-dental";
+import type { FetchLike } from "../functions/api/adapters/sheets";
 import {
   GOI_SHEET_HEADER,
   WHATSAPP_LINK_FORMULA,
@@ -91,6 +94,12 @@ function mockSheets(opts: { header?: string[] } = {}) {
       return Response.json({ access_token: "tok-test", expires_in: 3600 });
     }
     if (url.includes("/values/") && method === "GET") {
+      // Cada pestaña devuelve SU fila 1: la cola de implantes su contrato de 30
+      // columnas y la ingesta su cabecera viva (14 columnas, A..N).
+      const decoded = decodeURIComponent(url);
+      if (decoded.includes(`'${kpIngestaTab()}'!`)) {
+        return Response.json({ values: [[...LIVE_INGESTA_HEADER]] });
+      }
       return Response.json({ values: [header] });
     }
     if (url.includes(":append")) {
@@ -242,6 +251,250 @@ describe("S4 · registro de la planilla", () => {
 
   it("el adaptador de la clínica es el de KP, no el genérico", () => {
     expect(adapterFor("kp-dental")).toBe(kpDentalAdapter);
+  });
+});
+
+/* --------------------------------------------------------------------------
+ * S9 · dual-write a la ingesta consolidada `LEADS`.
+ *
+ * Doble escritura decidida por el usuario (L3): `LEADS` es donde caen TODOS
+ * los leads sin importar la campaña y guarda los datos técnicos (ID, SLUG,
+ * UTMs, horario); `LEADS_IMPLANTES` es la cola de trabajo de la clínica. Se
+ * conserva el patrón de GOI: la cola manda y la ingesta es best-effort.
+ * ------------------------------------------------------------------------ */
+
+interface IngestaTab {
+  header: string[];
+  rows: string[][];
+}
+
+interface DualCall {
+  tab: string;
+  range: string;
+  method: string;
+  append: boolean;
+  body: unknown;
+  url: string;
+}
+
+function columnIndex(letters: string): number {
+  let n = 0;
+  for (const ch of letters.toUpperCase()) n = n * 26 + (ch.charCodeAt(0) - 64);
+  return n - 1;
+}
+
+/** Sheets en memoria con varias pestañas: token, GET de fila 1/columna, PUT y append. */
+function dualSheets(tabs: Record<string, IngestaTab>, opts: { failOnTab?: string } = {}) {
+  const calls: DualCall[] = [];
+  const fetchFn: FetchLike = async (url, init) => {
+    if (url === "https://oauth2.googleapis.com/token") {
+      return Response.json({ access_token: "tok-test", expires_in: 3600 });
+    }
+    const method = init?.method ?? "GET";
+    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    const decoded = decodeURIComponent(url);
+    const afterValues = decoded.slice(decoded.indexOf("/values/") + "/values/".length);
+    const append = afterValues.includes(":append");
+    const raw = append ? afterValues.slice(0, afterValues.indexOf(":append")) : afterValues.split("?")[0];
+    const match = /^'(.*)'!(.*)$/.exec(raw);
+    const tab = match ? match[1] : raw.replace(/^'|'$/g, "");
+    const range = match ? match[2] : "";
+    calls.push({ tab, range, method, append, body, url: decoded });
+
+    if (opts.failOnTab === tab) return new Response("upstream boom", { status: 500 });
+
+    const sheet = tabs[tab];
+    if (!sheet) return new Response("not found", { status: 404 });
+    if (append) {
+      const row = (body as { values: string[][] }).values[0];
+      sheet.rows.push(row);
+      return Response.json({ updates: { updatedRange: `'${tab}'!A${sheet.rows.length + 1}` } });
+    }
+    if (method === "PUT") {
+      sheet.header = (body as { values: string[][] }).values[0];
+      return Response.json({});
+    }
+    if (/^[A-Z]+:[A-Z]+$/.test(range)) {
+      const index = columnIndex(range.split(":")[0]);
+      return Response.json({
+        values: [[sheet.header[index] ?? ""], ...sheet.rows.map((row) => [row[index] ?? ""])],
+      });
+    }
+    return Response.json({ values: sheet.header.length > 0 ? [sheet.header] : [] });
+  };
+  setKpDentalFetch(fetchFn);
+  return { calls, fetchFn };
+}
+
+function dualTabs(): Record<string, IngestaTab> {
+  return {
+    [KP_DENTAL_TAB]: { header: [...KP_DENTAL_SHEET_HEADER], rows: [] },
+    [kpIngestaTab()]: { header: [...LIVE_INGESTA_HEADER], rows: [] },
+  };
+}
+
+function appends(calls: DualCall[], tab: string): DualCall[] {
+  return calls.filter((call) => call.append && call.tab === tab);
+}
+
+function rowOf(call: DualCall): string[] {
+  return (call.body as { values: string[][] }).values[0];
+}
+
+function byName(header: string[], row: string[]): Record<string, string> {
+  return Object.fromEntries(header.map((name, i) => [name, row[i] ?? ""]));
+}
+
+/**
+ * Cabecera VIVA medida de la pestaña `LEADS` de KP (14 columnas, A..N): la
+ * base del contrato + motivo + `NOMBRE Y EDAD DEL NIÑO`, que la hoja ya trae
+ * aunque la cola de KP no capture niños hoy.
+ */
+const LIVE_INGESTA_HEADER = [
+  "FECHA ENTRADA",
+  "NOMBRE",
+  "MÓVIL",
+  "EMAIL",
+  "ID",
+  "CATEGORIA",
+  "SLUG",
+  "UTM_SOURCE",
+  "UTM_MEDIUM",
+  "UTM_CAMPAIGN",
+  "UTM_CONTENT",
+  "UTM_TERM",
+  "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
+  "NOMBRE Y EDAD DEL NIÑO",
+];
+
+describe("S9 · dual-write a la ingesta consolidada LEADS", () => {
+  afterEach(() => {
+    resetKpDentalFetch();
+    clearRateLimit();
+    vi.restoreAllMocks();
+  });
+
+  it("toma el nombre de la pestaña del contrato y la cabecera viva por NOMBRE", () => {
+    const entry = clinicSheet("kp-dental");
+    expect(entry!.ingestaTab).toBe("LEADS");
+    expect(kpIngestaTab()).toBe("LEADS");
+    expect(kpIngestaTab()).toBe(entry!.ingestaTab);
+    // Vocabulario declarado: base universal (12) + horario/motivo.
+    expect(kpIngestaHeader()).toEqual(LIVE_INGESTA_HEADER.slice(0, 13));
+    // La cabecera viva añade la columna del niño al final.
+    expect(LIVE_INGESTA_HEADER[13]).toBe("NOMBRE Y EDAD DEL NIÑO");
+  });
+
+  it("escribe el lead en LEADS_IMPLANTES y en LEADS con el mismo ID y sus UTMs", async () => {
+    const sa = await makeSaJson();
+    const tabs = dualTabs();
+    const { calls } = dualSheets(tabs);
+
+    await kpDentalAdapter.persistLead(
+      {
+        ...lead,
+        utms: {
+          utm_source: "meta",
+          utm_medium: "cpc",
+          utm_campaign: "implantes-madrid",
+          utm_content: "ad-1",
+          utm_term: "adset-1",
+        },
+      },
+      { SHEET_ID_KP_DENTAL: SHEET_ID, GOOGLE_SA_JSON: sa },
+    );
+
+    const campaign = appends(calls, KP_DENTAL_TAB);
+    const ingesta = appends(calls, "LEADS");
+    expect(campaign).toHaveLength(1);
+    expect(ingesta).toHaveLength(1);
+
+    // Mismo ID en las dos pestañas: las filas se pueden cruzar.
+    const campaignRow = byName(KP_DENTAL_SHEET_HEADER, rowOf(campaign[0]));
+    const ingestaRow = byName(LIVE_INGESTA_HEADER, rowOf(ingesta[0]));
+    expect(resolveKpLeadId({ ...lead })).toMatch(/^kp-[0-9a-f]{16}$/);
+    expect(campaignRow["ID"]).toBe(ingestaRow["ID"]);
+    expect(ingestaRow["ID"]).toBe(resolveKpLeadId({ ...lead }));
+
+    // Datos técnicos + contacto de la ingesta.
+    expect(ingestaRow["NOMBRE"]).toBe("Ana Pérez");
+    expect(ingestaRow["MÓVIL"]).toBe("+34600111222");
+    expect(ingestaRow["EMAIL"]).toBe("ana@example.com");
+    expect(ingestaRow["CATEGORIA"]).toBe("");
+    expect(ingestaRow["SLUG"]).toBe("impl");
+    expect(ingestaRow["UTM_SOURCE"]).toBe("meta");
+    expect(ingestaRow["UTM_MEDIUM"]).toBe("cpc");
+    expect(ingestaRow["UTM_CAMPAIGN"]).toBe("implantes-madrid");
+    expect(ingestaRow["UTM_CONTENT"]).toBe("ad-1");
+    expect(ingestaRow["UTM_TERM"]).toBe("adset-1");
+    expect(ingestaRow["HORARIO PARA LLAMAR / MOTIVO DE CONSULTA"]).toBe("tarde");
+    expect(ingestaRow["NOMBRE Y EDAD DEL NIÑO"]).toBe("");
+    expect(ingestaRow["FECHA ENTRADA"]).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+
+    // La fila escrita tiene el ancho vivo y ambas pestañas la guardan.
+    expect(rowOf(ingesta[0])).toHaveLength(LIVE_INGESTA_HEADER.length);
+    expect(tabs["LEADS"].rows).toHaveLength(1);
+    expect(tabs[KP_DENTAL_TAB].rows).toHaveLength(1);
+
+    // Append acotado a la pestaña de la ingesta: `'LEADS'!A:N`, nunca A1.
+    expect(ingesta[0].url).toContain(`'LEADS'!A:N:append?valueInputOption=USER_ENTERED`);
+    expect(ingesta[0].url).not.toContain("!A1:");
+  });
+
+  it("mapea la columna del niño cuando la cabecera viva la declara", async () => {
+    const sa = await makeSaJson();
+    const tabs = dualTabs();
+    const { calls } = dualSheets(tabs);
+
+    // /impl no pide niño: la columna existe en la hoja y se mapea desde el lead
+    // (queda vacía), nunca se resuelve por posición.
+    await kpDentalAdapter.persistLead({ ...lead, hijo: "Marta, 9 años" }, {
+      SHEET_ID_KP_DENTAL: SHEET_ID,
+      GOOGLE_SA_JSON: sa,
+    });
+
+    const ingestaRow = byName(LIVE_INGESTA_HEADER, rowOf(appends(calls, "LEADS")[0]));
+    expect(ingestaRow["NOMBRE Y EDAD DEL NIÑO"]).toBe("Marta, 9 años");
+  });
+
+  it("un fallo de la ingesta no pierde el lead ni hace fallar la petición", async () => {
+    const sa = await makeSaJson();
+    const tabs = dualTabs();
+    const { calls } = dualSheets(tabs, { failOnTab: "LEADS" });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const res = await handleLeadRequest(
+      {
+        clinic: "kp-dental",
+        nombre: "Ana Pérez",
+        telefono: "600111222",
+        email: "ana@example.com",
+        horario: "tarde",
+        slug: "impl",
+        consent: true,
+        utms: { utm_source: "meta", utm_medium: "cpc", utm_campaign: "implantes-madrid" },
+      },
+      { SHEET_ID_KP_DENTAL: SHEET_ID, GOOGLE_SA_JSON: sa },
+      kpDentalAdapter,
+      { fetchFn: (async () => new Response(null, { status: 204 })) as unknown as typeof fetch },
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
+
+    // La cola de campaña sí quedó escrita: la fuente de verdad nunca se pierde.
+    expect(appends(calls, KP_DENTAL_TAB)).toHaveLength(1);
+    expect(tabs[KP_DENTAL_TAB].rows).toHaveLength(1);
+    const campaignRow = byName(KP_DENTAL_SHEET_HEADER, tabs[KP_DENTAL_TAB].rows[0]);
+    expect(campaignRow["NOMBRE"]).toBe("Ana Pérez");
+    expect(campaignRow["ID"]).toMatch(/^kp-[0-9a-f]{16}$/);
+
+    // La ingesta falló y quedó registrada, pero no rompió nada más.
+    expect(appends(calls, "LEADS")).toHaveLength(0);
+    expect(tabs["LEADS"].rows).toHaveLength(0);
+    expect(
+      warn.mock.calls.some((args) => String(args[0]).includes("kp_dental_leads_ingesta_error")),
+    ).toBe(true);
   });
 });
 
