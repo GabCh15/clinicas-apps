@@ -1,5 +1,4 @@
 import type { Env, LeadAdapter, LeadRow } from "./base";
-import { WHATSAPP_LINK_FORMULA } from "./goi";
 import { newIngestaHeader } from "../_lib/sheetAdmin";
 import { clinicSheet } from "../_lib/sheetContract";
 import {
@@ -7,7 +6,7 @@ import {
   appendValuesRow,
   columnNameKey,
   createServiceAccountJwt,
-  ensureHeaderAndAppend,
+  findLastContentRow,
   findRowIndexById,
   getTabHeaderRow,
   requestAccessToken,
@@ -23,9 +22,21 @@ import {
  * Ingesta de KP Dental: una sola cola, la campaña de implantes.
  *
  * La hoja es la de la clínica (S4) y su pestaña `LEADS_IMPLANTES` (gid
- * 815263753) es un clon de la cabecera de 30 columnas de GOI, así que este
- * adaptador reproduce ese contrato: el enlace de WhatsApp en el índice 9 y
- * UTM_SOURCE / UTM_MEDIUM / UTM_CAMPAIGN en 27-29.
+ * 815263753) también: el dueño la formateó ENTERA a mano (colores,
+ * validaciones, 1048 filas) y le puso SU cabecera. De ahí las tres reglas de la
+ * cola de campaña:
+ *
+ * - Nada de `values.append`: con el tab formateado de punta a punta, Google
+ *   appendea después de la última fila CON FORMATO (la 1048, medido en vivo) y
+ *   no debajo del último lead. La primera fila libre se calcula con un ancla y
+ *   se escribe con `values.update` sobre el rango exacto de esa fila.
+ * - Columnas por NOMBRE contra la fila 1 viva (nunca por posición): lo que la
+ *   cabecera no declara no se escribe, y una celda que ya tiene algo (dato o
+ *   fórmula del dueño) no se toca. `CONTACTO WHATSAPP` ya trae la fórmula del
+ *   enlace en todas las filas — escribirla la borraría — y el enlace se
+ *   rellena solo desde MÓVIL (`INDIRECT("D" & ROW())`).
+ * - Cero escrituras de formato y cero reescrituras de la fila 1: el formato es
+ *   del dueño.
  */
 
 /** Variable de entorno con la planilla de la clínica (S8). Sin default: se inyecta en Pages. */
@@ -92,13 +103,14 @@ export function resolveKpLeadId(row: LeadRow): string {
 }
 
 /**
- * Cabecera EXACTA de `LEADS_IMPLANTES` en la planilla de KP Dental: las 30
- * columnas del contrato de GOI (A..AD), medido en la pestaña que la clínica
- * clonó (L2). Texto y orden literales: NO renombrar ni reordenar, y NO
- * eliminar el 4º `INTENTO DE CONTACTO #4`. `ensureHeaderAndAppend` alinea por
- * NOMBRE contra la fila 1 real, así que declarar el vocabulario completo hace
- * que ENLACE WHATSAPP (J), ID (AA), UTM_SOURCE (AB), UTM_MEDIUM (AC) y
- * UTM_CAMPAIGN (AD) caigan en su columna sin resolver posiciones por el valor.
+ * Vocabulario canónico de la cola de campaña: los 30 nombres del contrato
+ * histórico de GOI (A..AD).
+ *
+ * YA NO es el layout de la pestaña. El dueño re-formateó `LEADS_IMPLANTES` con
+ * SU cabecera (hoy 24 columnas A..X), así que lo que se escribe lo decide la
+ * fila 1 viva, por NOMBRE (ver `kpCampaignCells` y `placeKpCampaignRow`). Este
+ * arreglo se conserva como vocabulario declarado y para comparar con el
+ * contrato de GOI.
  */
 export const KP_DENTAL_SHEET_HEADER = [
   "FECHA",
@@ -133,55 +145,52 @@ export const KP_DENTAL_SHEET_HEADER = [
   "UTM_CAMPAIGN",
 ];
 
-/** Celda del enlace de WhatsApp (columna J). */
-export const KP_WHATSAPP_LINK_IDX = 9;
-/** Celda del ID de la fila (columna AA). */
-export const KP_LEAD_ID_IDX = 26;
+/** Columna que identifica al lead: dato obligatorio y ancla del barrido de filas. */
+export const KP_NAME_COLUMN_NAME = "NOMBRE";
 
 /**
- * Valores en orden `KP_DENTAL_SHEET_HEADER` (30 celdas A..AD).
+ * Alias del teléfono de contacto. Es el único dato que permite devolver la
+ * llamada al lead, así que una cabecera sin ninguno de los dos se rechaza (ver
+ * `ensureKpCampaignLayout`).
+ */
+export const KP_PHONE_COLUMN_NAMES = ["MÓVIL", "TELEFONO"] as const;
+
+/**
+ * Valores que la app sabe aportar, indexados por NOMBRE de columna.
  *
- * Solo se rellenan las columnas que la app posee: contacto/horario, el enlace
- * de WhatsApp (lo escribe la app: el append es USER_ENTERED y una fórmula
- * prefijada a mano se borraría con el lead siguiente), `ID` y la atribución.
- * El resto (intentos, recordatorios, ACUDIÓ/COMPRÓ, OBSERVACIONES,
- * PRESUPUESTO/ACEPTADO/FACTURACIÓN, ESTADO y notas) son de la clínica y van en
- * `""`. La campaña nunca bloquea: `""` si falta. El ID nunca queda vacío: ver
+ * NO incluye la columna del enlace de WhatsApp: la pestaña viva ya la trae como
+ * fórmula en TODAS las filas (`=HYPERLINK(... INDIRECT("D" & ROW()) ...)`, que
+ * se rellena sola desde el móvil), y escribir encima la borraría. Por eso la
+ * cola se rellena escribiendo MÓVIL y nada más en esa zona.
+ *
+ * Tampoco se inventa nada: `ID` y los `UTM_*` solo se escriben si la cabecera
+ * viva declara esas columnas (su casa es la ingesta consolidada `LEADS`). La
+ * campaña nunca bloquea: "" si falta. El ID nunca queda vacío: ver
  * `resolveKpLeadId`.
  */
-export function leadRowToAppendValues(row: LeadRow, fechaISO = new Date().toISOString()): string[] {
-  return [
-    fechaISO, // FECHA (A)
-    row.horario ?? "", // HORARIO PARA LLAMAR / MOTIVO DE CONSULTA (B)
-    row.nombre, // NOMBRE (C)
-    row.telefono, // TELEFONO (D)
-    row.email ?? "", // EMAIL (E)
-    "", // INTENTO DE CONTACTO #1
-    "", // INTENTO DE CONTACTO #2
-    "", // INTENTO DE CONTACTO #3
-    "", // INTENTO DE CONTACTO #4
-    WHATSAPP_LINK_FORMULA, // ENLACE WHATSAPP (J, índice 9)
-    "", // ENVIO WHATSAPP
-    "", // FECHA CITA
-    "", // ¿AGENDADO?
-    "", // RECORDATORIO DE ASISTENCIA 24H
-    "", // RECORDATORIO DE ASISTENCIA 3H
-    "", // ¿ACUDIÓ?
-    "", // ¿COMPRÓ?
-    "", // ¿COMPRÓ MÁS?
-    "", // OBSERVACIONES
-    "", // PRESUPUESTO (€)
-    "", // ACEPTADO (€)
-    "", // FACTURACIÓN (€)
-    "", // ESTADO
-    "", // OBSERVACIONES POST PRESUPUESTO
-    "", // ACTUALIZACIÓN SEMANAL
-    "", // MOTIVO DE ACTUALIZACIÓN - ESTADO DEL CLIENTE
-    resolveKpLeadId(row), // ID (AA, índice 26)
-    row.utms?.["utm_source"] ?? "", // UTM_SOURCE (AB, índice 27)
-    row.utms?.["utm_medium"] ?? "", // UTM_MEDIUM (AC, índice 28)
-    resolveKpCampaign(row), // UTM_CAMPAIGN (AD, índice 29)
-  ];
+export function kpCampaignCells(
+  row: LeadRow,
+  fechaISO = new Date().toISOString(),
+): Record<string, string> {
+  const utms = row.utms ?? {};
+  const cells: Record<string, string> = {
+    FECHA: fechaISO,
+    "FECHA ENTRADA": fechaISO,
+    "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA": row.horario ?? "",
+    [KP_NAME_COLUMN_NAME]: row.nombre,
+    EMAIL: row.email ?? "",
+    ID: resolveKpLeadId(row),
+    UTM_SOURCE: utms["utm_source"] ?? "",
+    UTM_MEDIUM: utms["utm_medium"] ?? "",
+    UTM_CAMPAIGN: resolveKpCampaign(row),
+  };
+  for (const name of KP_PHONE_COLUMN_NAMES) cells[name] = row.telefono;
+  return cells;
+}
+
+/** Mapa nombre-de-columna normalizado → valor, para alinear contra la fila 1 viva. */
+function kpCampaignCellMap(cells: Record<string, string>): Map<string, string> {
+  return new Map(Object.entries(cells).map(([name, value]) => [columnNameKey(name), value]));
 }
 
 /* --------------------------------------------------------------------------
@@ -321,6 +330,152 @@ async function appendKpIngesta(ctx: KpWriteCtx, row: LeadRow, fechaISO: string):
   });
 }
 
+/* --------------------------------------------------------------------------
+ * Cola de campaña `LEADS_IMPLANTES`: primera fila libre, por NOMBRE, sin tocar
+ * el formato ni la fila 1.
+ *
+ * El dueño formateó el tab entero (colores, validaciones, 1048 filas) y le puso
+ * su cabecera. Dos consecuencias medidas en vivo:
+ * 1. `values.append` ya no sirve: con la hoja formateada de punta a punta,
+ *    Google appendea después de la última fila CON FORMATO (la 1048), no debajo
+ *    del último lead. La fila se calcula con un ancla y se escribe con
+ *    `values.update` sobre el rango exacto.
+ * 2. La columna `CONTACTO WHATSAPP` trae la fórmula del enlace en TODAS las
+ *    filas: ahí no se escribe nunca, y en general no se pisa ninguna celda que
+ *    ya tenga contenido (fórmula o dato del dueño).
+ * ------------------------------------------------------------------------ */
+
+interface KpCampaignLayout {
+  /** Fila 1 viva: ancho, orden y qué columnas existen. */
+  header: string[];
+  /** Columna ancla (1-based) del barrido de filas: `NOMBRE`, o el teléfono. */
+  anchorColumn: number;
+}
+
+/**
+ * Fila 1 viva de la cola, validada. Falla en voz alta (código `sheets_*` → 502
+ * en la ruta) cuando la cabecera no sirve para colocar un lead:
+ * - fila 1 vacía o sin ningún nombre conocido → no se adivina un layout;
+ * - sin columna de teléfono → el lead no se podría llamar de vuelta.
+ *
+ * El ancla del barrido es `NOMBRE` y, si la cabecera no lo declara, el teléfono.
+ * NUNCA la columna del enlace: está llena de fórmulas hasta el fondo.
+ */
+async function ensureKpCampaignLayout(ctx: KpWriteCtx): Promise<KpCampaignLayout> {
+  const header = await getTabHeaderRow({ ...ctx, tab: KP_DENTAL_TAB });
+  const present = new Map<string, number>();
+  header.forEach((name, index) => {
+    const key = columnNameKey(name);
+    if (key.length > 0 && !present.has(key)) present.set(key, index);
+  });
+  if (present.size === 0) {
+    throw new Error(`sheets_header_mismatch:${KP_DENTAL_TAB} missing (header)`);
+  }
+  const phones = KP_PHONE_COLUMN_NAMES.filter((name) => present.has(columnNameKey(name)));
+  if (phones.length === 0) {
+    throw new Error(
+      `sheets_header_mismatch:${KP_DENTAL_TAB} missing (${KP_PHONE_COLUMN_NAMES.join(" | ")})`,
+    );
+  }
+  const anchorName = [KP_NAME_COLUMN_NAME, ...phones].find((name) =>
+    present.has(columnNameKey(name)),
+  )!;
+  return { header, anchorColumn: present.get(columnNameKey(anchorName))! + 1 };
+}
+
+/**
+ * Lee la fila destino con `valueRenderOption=FORMULA`: una celda con fórmula
+ * debe verse como fórmula (no como su resultado, que puede renderizar ""),
+ * porque escribirle "" encima la borraría.
+ */
+async function readKpCampaignRow(args: {
+  fetchFn: FetchLike;
+  accessToken: string;
+  sheetId: string;
+  sheetRow: number;
+  lastCol: string;
+}): Promise<string[]> {
+  const { fetchFn, accessToken, sheetId, sheetRow, lastCol } = args;
+  const range = encodeURIComponent(`${a1Tab(KP_DENTAL_TAB)}!A${sheetRow}:${lastCol}${sheetRow}`);
+  const url =
+    `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values/${range}` +
+    `?valueRenderOption=FORMULA`;
+  const res = await fetchFn(url, { headers: { Authorization: `Bearer ${accessToken}` } });
+  if (!res.ok) throw new Error(`sheets_read_failed:${res.status}`);
+  const json = (await res.json()) as { values?: unknown[][] };
+  const raw = Array.isArray(json.values?.[0]) ? json.values[0] : [];
+  return raw.map((value) => String(value ?? ""));
+}
+
+/** Agrupa índices de columna en runs contiguos: cada run es un único update. */
+function contiguousRuns(indices: number[]): Array<{ start: number; end: number }> {
+  const runs: Array<{ start: number; end: number }> = [];
+  for (const index of [...indices].sort((a, b) => a - b)) {
+    const last = runs[runs.length - 1];
+    if (last && index === last.end + 1) last.end = index;
+    else runs.push({ start: index, end: index });
+  }
+  return runs;
+}
+
+/**
+ * Coloca el lead en la primera fila libre de la cola.
+ *
+ * 1. Lee la fila 1 viva y valida que sirva (ver `ensureKpCampaignLayout`).
+ * 2. Barre la columna ancla hasta la última fila con contenido y suma uno: la
+ *    primera fila libre. Nunca la 1 (cabecera) y nunca "la 2 por decreto": el
+ *    dueño borra filas, así que la libre sube.
+ * 3. Lee esa fila y rellena SOLO las celdas vacías de las columnas que la
+ *    cabecera declara; lo que ya tenga dato o fórmula se queda como está.
+ * 4. Escribe con `values.update` por runs contiguos: cero `append`, cero
+ *    formato, cero filas ajenas tocadas.
+ */
+async function placeKpCampaignRow(ctx: KpWriteCtx, row: LeadRow, fechaISO: string): Promise<void> {
+  const layout = await ensureKpCampaignLayout(ctx);
+  const width = layout.header.length;
+  const last = await findLastContentRow({
+    ...ctx,
+    tab: KP_DENTAL_TAB,
+    width,
+    anchorColumn: layout.anchorColumn,
+  });
+  const sheetRow = Math.max(last + 1, 2);
+  const existing = await readKpCampaignRow({
+    ...ctx,
+    sheetRow,
+    lastCol: toColLetters(width),
+  });
+  const cells = kpCampaignCellMap(kpCampaignCells(row, fechaISO));
+  const fills: Array<{ index: number; value: string }> = [];
+  layout.header.forEach((name, index) => {
+    const key = columnNameKey(name);
+    if (key.length === 0) return; // columna sin nombre: es del dueño
+    const value = cells.get(key);
+    if (value === undefined || value === "") return; // no la conocemos o no hay dato
+    // Fórmula o dato del dueño: no se toca (escribirle "" la borraría).
+    if (String(existing[index] ?? "").trim() !== "") return;
+    fills.push({ index, value });
+  });
+  if (fills.length === 0) {
+    // Defensivo: el ancla ES una columna de entrada, así que su celda está
+    // vacía por construcción. Si algún día deja de serlo, mejor fallar en voz
+    // alta que escribir una fila vacía.
+    throw new Error("sheets_append_failed:nothing_to_write");
+  }
+  for (const run of contiguousRuns(fills.map((fill) => fill.index))) {
+    const values = fills
+      .filter((fill) => fill.index >= run.start && fill.index <= run.end)
+      .map((fill) => fill.value);
+    await updateRangeValues({
+      ...ctx,
+      range:
+        `${a1Tab(KP_DENTAL_TAB)}!${toColLetters(run.start + 1)}${sheetRow}:` +
+        `${toColLetters(run.end + 1)}${sheetRow}`,
+      values: [values],
+    });
+  }
+}
+
 // Fetch seam for tests: inject a mock so unit tests never hit real network.
 export type KpFetch = FetchLike;
 export function setKpDentalFetch(fn: FetchLike | undefined): void {
@@ -364,18 +519,10 @@ export const kpDentalAdapter: LeadAdapter = {
     const accessToken = await requestAccessToken(fetchFn, jwt);
     // MISMA fecha en la cola y en la ingesta (un lead = un instante).
     const fechaISO = new Date().toISOString();
-    await ensureHeaderAndAppend({
-      fetchFn,
-      accessToken,
-      sheetId,
-      tab: KP_DENTAL_TAB,
-      header: [...KP_DENTAL_SHEET_HEADER],
-      row: leadRowToAppendValues(row, fechaISO),
-      // Rango explícito `'LEADS_IMPLANTES'!A:AD` (S5): con el nombre del tab a
-      // secas, Sheets detecta la "tabla" sobre toda la hoja y puede arrancar la
-      // fila fuera de la columna A si hay regiones discontiguas.
-      scopeAppendToDeclaredWidth: true,
-    });
+    // Cola de campaña: primera fila libre, columnas por NOMBRE y solo celdas
+    // vacías. Nada de `append` (el tab está formateado entero) y nada de
+    // formato/cabecera: eso es del dueño (ver `placeKpCampaignRow`).
+    await placeKpCampaignRow({ fetchFn, accessToken, sheetId }, row, fechaISO);
     // Dual-write best-effort a la ingesta `LEADS`: la cola de campaña es la
     // fuente de verdad y YA está escrita, así que un fallo de la ingesta se
     // registra y NUNCA pierde el lead ni hace fallar la petición.
