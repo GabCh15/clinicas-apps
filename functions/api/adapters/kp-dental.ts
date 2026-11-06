@@ -7,7 +7,6 @@ import {
   appendValuesRow,
   columnNameKey,
   createServiceAccountJwt,
-  ensureHeaderAndAppend,
   findRowIndexById,
   getTabHeaderRow,
   requestAccessToken,
@@ -23,9 +22,27 @@ import {
  * Ingesta de KP Dental: una sola cola, la campaña de implantes.
  *
  * La hoja es la de la clínica (S4) y su pestaña `LEADS_IMPLANTES` (gid
- * 815263753) es un clon de la cabecera de 30 columnas de GOI, así que este
- * adaptador reproduce ese contrato: el enlace de WhatsApp en el índice 9 y
- * UTM_SOURCE / UTM_MEDIUM / UTM_CAMPAIGN en 27-29.
+ * 815263753) es SUYA: 24 columnas A..X con la fórmula del enlace de WhatsApp en
+ * `CONTACTO WHATSAPP` (F) y desplegables en ocho columnas. El estándar de
+ * escritura está en `docs/hojas-estandar.md` y manda sobre este archivo:
+ *
+ * - **Todo por NOMBRE.** Cada columna se resuelve contra la fila 1 VIVA de la
+ *   pestaña (`FECHA ENTRADA`, `MÓVIL`, `CONTACTO WHATSAPP`…). Lo que la
+ *   cabecera no declara no se escribe, y una cabecera vacía o sin teléfono se
+ *   rechaza con `sheets_header_mismatch:*` antes de tocar nada.
+ * - **La fila se calcula.** Primera fila libre = última con `NOMBRE` más uno.
+ *   Nada de `values.append`: con el tab formateado de punta a punta Google
+ *   appendea detrás de la última fila CON FORMATO y el lead se va al fondo.
+ * - **Cero formato, cero plantillas, nunca encima de una fórmula.** Sólo se
+ *   rellena lo vacío; los desplegables se aplican como REGLA (nunca un valor),
+ *   copiada de la fila de referencia para que un cambio allí propague.
+ * - **La pestaña de campaña se lee legible**, la consolidada `LEADS` guarda los
+ *   datos crudos (ISO, `tarde`). Ambas llevan el mismo ID.
+ *
+ * Coste por lead en la campaña: 3 peticiones —una lectura (cabecera + fila de
+ * referencia + columna `NOMBRE`), una escritura de valores y una escritura de
+ * reglas/texto—. El token no cuenta. La versión anterior leía 1.500 filas en
+ * bloques de 200 (ocho peticiones por lead) y devolvía 502 en producción.
  */
 
 /** Variable de entorno con la planilla de la clínica (S8). Sin default: se inyecta en Pages. */
@@ -64,15 +81,14 @@ function fnv1a64Hex(input: string): string {
 }
 
 /**
- * ID de la fila KP (columna ID = AA), mismo criterio que el de GOI: el repo no
- * tiene un generador genérico de lead-id, así que en vez de dejar la columna
- * vacía se deriva una huella **estable y determinista** de la fila:
- * `kp-` + 16 hex de FNV-1a 64 sobre el NUL-join de (telefono, email, nombre,
- * horario, slug) con la etiqueta de versión `kp-lead-v1`. Mismo contenido ⇒
- * mismo ID (dedup de reintentos); contactos distintos ⇒ IDs distintos. No
- * depende de la fecha ni del aleatorio. El ID es opaco: el hash no expone la
- * PII en claro, pero SÍ es un hash sin sal de datos de contacto (no usar como
- * identificador de seguridad).
+ * ID de la fila KP, mismo criterio que el de GOI: el repo no tiene un generador
+ * genérico de lead-id, así que en vez de dejar la columna vacía se deriva una
+ * huella **estable y determinista** de la fila: `kp-` + 16 hex de FNV-1a 64
+ * sobre el NUL-join de (telefono, email, nombre, horario, slug) con la etiqueta
+ * de versión `kp-lead-v1`. Mismo contenido ⇒ mismo ID (dedup de reintentos);
+ * contactos distintos ⇒ IDs distintos. No depende de la fecha ni del azar. El
+ * ID es opaco: el hash no expone la PII en claro, pero SÍ es un hash sin sal de
+ * datos de contacto (no usar como identificador de seguridad).
  *
  * Si la fila ya trae un `lead_id` explícito (mecanismo existente del repo) se
  * respeta tal cual (trim).
@@ -91,97 +107,136 @@ export function resolveKpLeadId(row: LeadRow): string {
   return `kp-${fnv1a64Hex(canonical)}`;
 }
 
-/**
- * Cabecera EXACTA de `LEADS_IMPLANTES` en la planilla de KP Dental: las 30
- * columnas del contrato de GOI (A..AD), medido en la pestaña que la clínica
- * clonó (L2). Texto y orden literales: NO renombrar ni reordenar, y NO
- * eliminar el 4º `INTENTO DE CONTACTO #4`. `ensureHeaderAndAppend` alinea por
- * NOMBRE contra la fila 1 real, así que declarar el vocabulario completo hace
- * que ENLACE WHATSAPP (J), ID (AA), UTM_SOURCE (AB), UTM_MEDIUM (AC) y
- * UTM_CAMPAIGN (AD) caigan en su columna sin resolver posiciones por el valor.
- */
-export const KP_DENTAL_SHEET_HEADER = [
-  "FECHA",
-  "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
-  "NOMBRE",
-  "TELEFONO",
-  "EMAIL",
-  "INTENTO DE CONTACTO #1",
-  "INTENTO DE CONTACTO #2",
-  "INTENTO DE CONTACTO #3",
-  "INTENTO DE CONTACTO #4",
-  "ENLACE WHATSAPP",
-  "ENVIO WHATSAPP",
-  "FECHA CITA",
-  "¿AGENDADO?",
-  "RECORDATORIO DE ASISTENCIA 24H",
-  "RECORDATORIO DE ASISTENCIA 3H",
-  "¿ACUDIÓ?",
-  "¿COMPRÓ?",
-  "¿COMPRÓ MÁS?",
-  "OBSERVACIONES",
-  "PRESUPUESTO (€)",
-  "ACEPTADO (€)",
-  "FACTURACIÓN (€)",
-  "ESTADO",
-  "OBSERVACIONES POST PRESUPUESTO",
-  "ACTUALIZACIÓN SEMANAL",
-  "MOTIVO DE ACTUALIZACIÓN - ESTADO DEL CLIENTE",
-  "ID",
-  "UTM_SOURCE",
-  "UTM_MEDIUM",
-  "UTM_CAMPAIGN",
-];
-
-/** Celda del enlace de WhatsApp (columna J). */
-export const KP_WHATSAPP_LINK_IDX = 9;
-/** Celda del ID de la fila (columna AA). */
-export const KP_LEAD_ID_IDX = 26;
-
-/**
- * Valores en orden `KP_DENTAL_SHEET_HEADER` (30 celdas A..AD).
+/* -------------------------------------------------------------------------- *
+ * Pestaña de campaña: valores legibles, por NOMBRE, sin tocar formato.
  *
- * Solo se rellenan las columnas que la app posee: contacto/horario, el enlace
- * de WhatsApp (lo escribe la app: el append es USER_ENTERED y una fórmula
- * prefijada a mano se borraría con el lead siguiente), `ID` y la atribución.
- * El resto (intentos, recordatorios, ACUDIÓ/COMPRÓ, OBSERVACIONES,
- * PRESUPUESTO/ACEPTADO/FACTURACIÓN, ESTADO y notas) son de la clínica y van en
- * `""`. La campaña nunca bloquea: `""` si falta. El ID nunca queda vacío: ver
- * `resolveKpLeadId`.
+ * El dueño añade y mueve columnas cuando quiere, así que aquí no hay plantilla:
+ * el nombre vive en la fila 1 viva y lo único declarado es el VOCABULARIO que la
+ * app sabe aportar y el que decide qué columnas llevan desplegable.
+ * ------------------------------------------------------------------------ */
+
+/** Columna que identifica al lead y ancla la búsqueda de la primera fila libre. */
+export const KP_NAME_COLUMN_NAME = "NOMBRE";
+
+/**
+ * Alias del teléfono de contacto. Es el único dato que permite devolver la
+ * llamada al lead, así que una cabecera sin ninguno de los dos se rechaza (ver
+ * `readKpCampaignLayout`).
  */
-export function leadRowToAppendValues(row: LeadRow, fechaISO = new Date().toISOString()): string[] {
-  return [
-    fechaISO, // FECHA (A)
-    row.horario ?? "", // HORARIO PARA LLAMAR / MOTIVO DE CONSULTA (B)
-    row.nombre, // NOMBRE (C)
-    row.telefono, // TELEFONO (D)
-    row.email ?? "", // EMAIL (E)
-    "", // INTENTO DE CONTACTO #1
-    "", // INTENTO DE CONTACTO #2
-    "", // INTENTO DE CONTACTO #3
-    "", // INTENTO DE CONTACTO #4
-    WHATSAPP_LINK_FORMULA, // ENLACE WHATSAPP (J, índice 9)
-    "", // ENVIO WHATSAPP
-    "", // FECHA CITA
-    "", // ¿AGENDADO?
-    "", // RECORDATORIO DE ASISTENCIA 24H
-    "", // RECORDATORIO DE ASISTENCIA 3H
-    "", // ¿ACUDIÓ?
-    "", // ¿COMPRÓ?
-    "", // ¿COMPRÓ MÁS?
-    "", // OBSERVACIONES
-    "", // PRESUPUESTO (€)
-    "", // ACEPTADO (€)
-    "", // FACTURACIÓN (€)
-    "", // ESTADO
-    "", // OBSERVACIONES POST PRESUPUESTO
-    "", // ACTUALIZACIÓN SEMANAL
-    "", // MOTIVO DE ACTUALIZACIÓN - ESTADO DEL CLIENTE
-    resolveKpLeadId(row), // ID (AA, índice 26)
-    row.utms?.["utm_source"] ?? "", // UTM_SOURCE (AB, índice 27)
-    row.utms?.["utm_medium"] ?? "", // UTM_MEDIUM (AC, índice 28)
-    resolveKpCampaign(row), // UTM_CAMPAIGN (AD, índice 29)
-  ];
+export const KP_PHONE_COLUMN_NAMES = ["MÓVIL", "TELEFONO"] as const;
+
+/** Columna del enlace de WhatsApp (la pestaña viva la llama `CONTACTO WHATSAPP`). */
+export const KP_WHATSAPP_COLUMN_NAMES = ["CONTACTO WHATSAPP", "ENLACE WHATSAPP"] as const;
+
+/** Columnas con la fecha de entrada (la pestaña viva la llama `FECHA ENTRADA`). */
+export const KP_ENTERED_DATE_COLUMN_NAMES = ["FECHA ENTRADA", "FECHA"] as const;
+
+/**
+ * Columnas con desplegable. En cada una la app aplica la REGLA de validación,
+ * nunca un valor: las opciones se leen de la fila de referencia (fila 2) del
+ * mismo tab, así que un cambio allí propaga sin tocar código.
+ */
+export const KP_CAMPAIGN_DROPDOWN_COLUMNS = [
+  "¿ AGENDADO ?",
+  "RECORDATORIO DE ASISTENCIA 24 H",
+  "RECORDATORIO DE ASISTENCIA 3 H",
+  "¿ ACUDIÓ ?",
+  "¿ COMPRÓ ?",
+  "¿ COMPRÓ MÁS ?",
+  "ESTADO",
+  "MOTIVO DE ACTUALIZACIÓN - ESTADO DEL CLIENTE",
+] as const;
+
+/**
+ * Techo del barrido de filas y de columnas en la ÚNICA lectura de la pestaña.
+ * 2.000 filas es el límite del estándar (nada de bloques de 200); 40 columnas
+ * cubren la cabecera viva de 24 y las que el dueño pueda añadir a la derecha
+ * sin que el barrido crezca.
+ */
+export const KP_CAMPAIGN_SCAN_ROWS = 2000;
+export const KP_CAMPAIGN_SCAN_LAST_COLUMN = toColLetters(40);
+
+/** Formato de la fecha en la pestaña de campaña: `dd/mm/aaaa hh:mm`. */
+export const KP_CAMPAIGN_DATE_PATTERN = "dd/mm/yyyy HH:mm";
+
+/**
+ * Reloj de pared de Madrid para la fecha de entrada. La hoja tiene UNA zona
+ * horaria (`spreadsheetProperties.timeZone` = `Europe/Madrid`), así que la fecha
+ * se escribe en esa hora, no en UTC ni en la del isolate.
+ */
+const MADRID_CLOCK = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Europe/Madrid",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/**
+ * Instante → `dd/mm/yyyy HH:mm` en hora de Madrid. Se escribe con
+ * `valueInputOption=USER_ENTERED`, así que Sheets guarda una fecha REAL (ordena
+ * y filtra como fecha), no texto. Una fecha inválida resuelve a "" (nunca se
+ * inventa un instante).
+ */
+export function formatKpCampaignDate(instant: string | Date): string {
+  const date = instant instanceof Date ? instant : new Date(instant);
+  if (Number.isNaN(date.getTime())) return "";
+  const parts: Record<string, string> = {};
+  for (const part of MADRID_CLOCK.formatToParts(date)) parts[part.type] = part.value;
+  return `${parts.day}/${parts.month}/${parts.year} ${parts.hour}:${parts.minute}`;
+}
+
+/** Etiqueta legible de la franja de llamada: el formulario manda `manana`, `mediodia`, `tarde`. */
+const KP_CALL_SLOTS: Readonly<Record<string, string>> = {
+  manana: "Mañana",
+  mediodia: "Mediodía",
+  tarde: "Tarde",
+};
+
+/**
+ * Franja de llamada → `Mañana` / `Mediodía` / `Tarde`. Acepta la forma sin
+ * tildes del formulario y la acentuada; un valor desconocido se respeta tal
+ * cual (la app no inventa taxonomía) y ausente resuelve a "".
+ */
+export function formatKpCallSlot(slot?: string): string {
+  const raw = (slot ?? "").trim();
+  if (!raw) return "";
+  const key = raw
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, "");
+  return KP_CALL_SLOTS[key] ?? raw;
+}
+
+/**
+ * Valores que la app aporta a la pestaña de campaña, indexados por NOMBRE de
+ * columna. Los nombres son los vivos de KP (`FECHA ENTRADA`, `MÓVIL`,
+ * `CONTACTO WHATSAPP`) con sus alias canónicos: el escritor alinea contra la
+ * fila 1 real y descarta lo que la cabecera no declare.
+ *
+ * Nada de `ID` ni de `UTM_*` aquí: la atribución vive en la consolidada `LEADS`
+ * y el resto de la hoja (intentos, recordatorios, presupuesto, notas) es de la
+ * clínica. `CONTACTO WHATSAPP` es una fórmula POR FILA (`INDIRECT("D" & ROW())`,
+ * la misma de la hoja): la fila nueva no hereda formato, así que el enlace se
+ * escribe solo. El teléfono entra como TEXTO para no perder el `+34`.
+ */
+export function kpCampaignCells(
+  row: LeadRow,
+  fechaISO = new Date().toISOString(),
+): Record<string, string> {
+  const fecha = formatKpCampaignDate(fechaISO);
+  const cells: Record<string, string> = {
+    NOMBRE: row.nombre,
+    "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA": formatKpCallSlot(row.horario),
+    EMAIL: row.email ?? "",
+  };
+  for (const name of KP_ENTERED_DATE_COLUMN_NAMES) cells[name] = fecha;
+  for (const name of KP_PHONE_COLUMN_NAMES) cells[name] = row.telefono;
+  for (const name of KP_WHATSAPP_COLUMN_NAMES) cells[name] = WHATSAPP_LINK_FORMULA;
+  return cells;
 }
 
 /* --------------------------------------------------------------------------
@@ -222,6 +277,9 @@ export function kpIngestaHeader(): string[] {
  * pestaña puede traer columnas extra (la hoja medida añade
  * `NOMBRE Y EDAD DEL NIÑO`); por eso la fila se alinea por NOMBRE contra la
  * fila 1 viva y ninguna columna se resuelve por posición.
+ *
+ * La ingesta es la cola técnica: fecha ISO y `manana`/`mediodia`/`tarde` SIN
+ * adornar (la legibilidad es de la pestaña de campaña).
  */
 export function kpIngestaCells(
   row: LeadRow,
@@ -321,6 +379,309 @@ async function appendKpIngesta(ctx: KpWriteCtx, row: LeadRow, fechaISO: string):
   });
 }
 
+/* --------------------------------------------------------------------------
+ * Cola de campaña: UNA lectura, UNA escritura de valores, UNA de reglas.
+ *
+ * La lectura es `spreadsheets.get` con `includeGridData`: en una sola petición
+ * trae la fila 1 (los nombres), la fila 2 (la REGLA de cada desplegable, no su
+ * valor) y la columna `NOMBRE` hasta la 2.000, que es la que decide la primera
+ * fila libre. Es la única forma de tener las tres cosas sin una petición por
+ * cosa: el presupuesto es 3 y la variante de bloques de 200 devolvía 502.
+ * ------------------------------------------------------------------------ */
+
+/** Celda del grid: sólo los campos que la app usa (`fields` de la lectura). */
+interface KpGridCell {
+  userEnteredValue?: {
+    stringValue?: string;
+    numberValue?: number;
+    boolValue?: boolean;
+    formulaValue?: string;
+  };
+  dataValidation?: KpDataValidation;
+}
+
+/** Regla de desplegable tal como la devuelve la hoja (se copia, no se inventa). */
+interface KpDataValidation {
+  condition?: {
+    type?: string;
+    values?: Array<{ userEnteredValue?: string }>;
+  };
+  strict?: boolean;
+  showCustomUi?: boolean;
+  inputMessage?: string;
+}
+
+/** Layout vivo de la pestaña más la fila destino, resueltos por NOMBRE. */
+interface KpCampaignLayout {
+  /** gid numérico del tab (lo exigen GridRange/setDataValidation). */
+  gid: number;
+  /** Fila 1 viva: ancho, orden y qué columnas existen. */
+  header: string[];
+  /** Regla de desplegable de la fila de referencia (2), por índice de columna. */
+  reference: Array<KpDataValidation | undefined>;
+  /** Celdas que la fila destino YA tiene (dato o fórmula del dueño). */
+  target: Array<KpGridCell | undefined>;
+  /** Primera fila libre: última con `NOMBRE` más uno (nunca la 1). */
+  targetRow: number;
+}
+
+/** `fields` de la lectura: nombres, valores de la columna `NOMBRE` y reglas. */
+const KP_CAMPAIGN_GRID_FIELDS =
+  "sheets(properties(title,sheetId),data(rowData(values(userEnteredValue,dataValidation))))";
+
+/** Texto de una celda del grid ("" si está vacía). Las fórmulas se ven como fórmula. */
+function gridCellText(cell: KpGridCell | undefined): string {
+  const value = cell?.userEnteredValue;
+  if (!value) return "";
+  if (typeof value.stringValue === "string") return value.stringValue;
+  if (typeof value.numberValue === "number") return String(value.numberValue);
+  if (typeof value.boolValue === "boolean") return String(value.boolValue);
+  if (typeof value.formulaValue === "string") return value.formulaValue;
+  return "";
+}
+
+/** True si la celda ya tiene contenido (dato, número, booleano o fórmula). */
+function gridCellHasContent(cell: KpGridCell | undefined): boolean {
+  return gridCellText(cell).trim() !== "";
+}
+
+/** True si la celda ya tiene una fórmula: escribir encima la borraría. */
+function gridCellHasFormula(cell: KpGridCell | undefined): boolean {
+  return typeof cell?.userEnteredValue?.formulaValue === "string";
+}
+
+/**
+ * ÚNICA lectura de la pestaña de campaña: cabecera, fila de referencia con las
+ * reglas de desplegable y columna `NOMBRE` en una sola petición.
+ *
+ * Falla en voz alta (código `sheets_*` → 502 en la ruta) cuando la cabecera no
+ * sirve para colocar un lead: fila 1 vacía (no se adivina un layout) o sin
+ * columna de teléfono (el lead no se podría llamar de vuelta).
+ */
+async function readKpCampaignLayout(ctx: KpWriteCtx): Promise<KpCampaignLayout> {
+  const range = `${a1Tab(KP_DENTAL_TAB)}!A1:${KP_CAMPAIGN_SCAN_LAST_COLUMN}${KP_CAMPAIGN_SCAN_ROWS}`;
+  const url =
+    `https://sheets.googleapis.com/v4/spreadsheets/${ctx.sheetId}` +
+    `?includeGridData=true&ranges=${encodeURIComponent(range)}` +
+    `&fields=${encodeURIComponent(KP_CAMPAIGN_GRID_FIELDS)}`;
+  const res = await ctx.fetchFn(url, {
+    headers: { Authorization: `Bearer ${ctx.accessToken}` },
+  });
+  if (!res.ok) throw new Error(`sheets_read_failed:${res.status}`);
+  const json = (await res.json()) as {
+    sheets?: Array<{
+      properties?: { title?: string; sheetId?: number };
+      data?: Array<{ rowData?: Array<{ values?: KpGridCell[] }> }>;
+    }>;
+  };
+  const sheet = (json.sheets ?? []).find((entry) => entry?.properties?.title === KP_DENTAL_TAB);
+  const gid = sheet?.properties?.sheetId;
+  if (!sheet || typeof gid !== "number") throw new Error("sheets_read_failed:tab_not_found");
+  const rowData = sheet.data?.[0]?.rowData ?? [];
+  const header = (rowData[0]?.values ?? []).map((cell) => gridCellText(cell));
+  const present = new Map<string, number>();
+  header.forEach((name, index) => {
+    const key = columnNameKey(name);
+    if (key.length > 0 && !present.has(key)) present.set(key, index);
+  });
+  if (present.size === 0) {
+    throw new Error(`sheets_header_mismatch:${KP_DENTAL_TAB} missing (header)`);
+  }
+  const phones = KP_PHONE_COLUMN_NAMES.filter((name) => present.has(columnNameKey(name)));
+  if (phones.length === 0) {
+    throw new Error(
+      `sheets_header_mismatch:${KP_DENTAL_TAB} missing (${KP_PHONE_COLUMN_NAMES.join(" | ")})`,
+    );
+  }
+  // Ancla: `NOMBRE` (la última con nombre más uno) y, si la cabecera no lo
+  // declara, el teléfono. NUNCA la columna del enlace: está llena de fórmulas.
+  const anchorName = [KP_NAME_COLUMN_NAME, ...phones].find((name) =>
+    present.has(columnNameKey(name)),
+  )!;
+  const anchorIndex = present.get(columnNameKey(anchorName))!;
+  let last = 1;
+  for (let index = 1; index < rowData.length; index++) {
+    if (gridCellText(rowData[index]?.values?.[anchorIndex]).trim() !== "") last = index + 1;
+  }
+  const targetRow = Math.max(last + 1, 2);
+  const reference = (rowData[1]?.values ?? []).map((cell) => cell?.dataValidation);
+  const target = rowData[targetRow - 1]?.values ?? [];
+  return { gid, header, reference, target, targetRow };
+}
+
+/** Índices de las columnas de la pestaña que la app llama `names`. */
+function kpColumnIndexes(header: string[], names: readonly string[]): number[] {
+  const keys = new Set(names.map(columnNameKey));
+  const out: number[] = [];
+  header.forEach((name, index) => {
+    if (keys.has(columnNameKey(name))) out.push(index);
+  });
+  return out;
+}
+
+/** Run contiguo de columnas con valor: un único `values.batchUpdate` los cubre todos. */
+interface KpValueRun {
+  fromIndex: number;
+  toIndex: number;
+  values: string[];
+}
+
+/**
+ * Celdas de VALOR a escribir: las columnas que la cabecera viva declara, con
+ * dato y todavía vacías. Nunca la fila 1 (header), nunca una celda con fórmula o
+ * dato del dueño, nunca el teléfono (va como texto exacto, ver
+ * `kpCampaignTextRequests`).
+ */
+function kpCampaignValueRuns(
+  layout: KpCampaignLayout,
+  cells: Record<string, string>,
+): KpValueRun[] {
+  const byName = new Map(Object.entries(cells).map(([name, value]) => [columnNameKey(name), value]));
+  const textColumns = new Set(KP_PHONE_COLUMN_NAMES.map(columnNameKey));
+  const runs: KpValueRun[] = [];
+  layout.header.forEach((name, index) => {
+    const key = columnNameKey(name);
+    if (key.length === 0) return; // columna sin nombre: es del dueño
+    if (textColumns.has(key)) return; // el teléfono entra como stringValue
+    const value = byName.get(key);
+    if (value === undefined || value === "") return; // no la conocemos o no hay dato
+    if (gridCellHasContent(layout.target[index])) return; // dato o fórmula: no se toca
+    const last = runs[runs.length - 1];
+    if (last && index === last.toIndex + 1) {
+      last.toIndex = index;
+      last.values.push(value);
+    } else {
+      runs.push({ fromIndex: index, toIndex: index, values: [value] });
+    }
+  });
+  return runs;
+}
+
+/** GridRange de una celda (fila 1-based de la hoja, columna 0-based). */
+function kpCellRange(gid: number, sheetRow: number, index: number): Record<string, number> {
+  return {
+    sheetId: gid,
+    startRowIndex: sheetRow - 1,
+    endRowIndex: sheetRow,
+    startColumnIndex: index,
+    endColumnIndex: index + 1,
+  };
+}
+
+/**
+ * Escritura 1 de 2 (valores): UN `values.batchUpdate` con los runs contiguos,
+ * `USER_ENTERED` para que la fecha `dd/mm/yyyy HH:mm` quede como fecha REAL
+ * (ordena y filtra) y no como texto. Sin `append` en ningún caso.
+ */
+async function writeKpCampaignValues(
+  ctx: KpWriteCtx,
+  layout: KpCampaignLayout,
+  runs: KpValueRun[],
+): Promise<void> {
+  const tab = a1Tab(KP_DENTAL_TAB);
+  const row = layout.targetRow;
+  const data = runs.map((run) => {
+    const from = `${toColLetters(run.fromIndex + 1)}${row}`;
+    const to = `${toColLetters(run.toIndex + 1)}${row}`;
+    return {
+      range: run.fromIndex === run.toIndex ? `${tab}!${from}` : `${tab}!${from}:${to}`,
+      majorDimension: "ROWS",
+      values: [run.values],
+    };
+  });
+  const res = await ctx.fetchFn(
+    `https://sheets.googleapis.com/v4/spreadsheets/${ctx.sheetId}/values:batchUpdate`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${ctx.accessToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ valueInputOption: "USER_ENTERED", data }),
+    },
+  );
+  if (!res.ok) throw new Error(`sheets_update_failed:${res.status}`);
+}
+
+/**
+ * Escritura 2 de 2 (reglas y texto), todo en UN `spreadsheets.batchUpdate`:
+ *
+ * - El MÓVIL entra con `updateCells`/`stringValue` porque `USER_ENTERED`
+ *   convertiría `+34600111222` en el número 34600111222 y el `+` se perdería (y
+ *   con él el enlace de WhatsApp). `stringValue` guarda TEXTO exacto.
+ * - Las ocho columnas con desplegable reciben la REGLA de la fila de referencia
+ *   (mismas opciones, mismo `strict`): nunca un valor.
+ *
+ * Cero formato: no hay `userEnteredFormat` ni `numberFormat` en el payload.
+ */
+function kpCampaignRuleRequests(
+  layout: KpCampaignLayout,
+  row: LeadRow,
+): Array<Record<string, unknown>> {
+  const requests: Array<Record<string, unknown>> = [];
+  const phone = (row.telefono ?? "").trim();
+  if (phone) {
+    for (const index of kpColumnIndexes(layout.header, KP_PHONE_COLUMN_NAMES)) {
+      if (gridCellHasContent(layout.target[index])) continue; // dato del dueño: no se toca
+      requests.push({
+        updateCells: {
+          range: kpCellRange(layout.gid, layout.targetRow, index),
+          rows: [{ values: [{ userEnteredValue: { stringValue: row.telefono } }] }],
+          fields: "userEnteredValue",
+        },
+      });
+    }
+  }
+  for (const index of kpColumnIndexes(layout.header, KP_CAMPAIGN_DROPDOWN_COLUMNS)) {
+    if (gridCellHasFormula(layout.target[index])) continue; // nunca sobre una fórmula
+    const live = layout.reference[index];
+    if (!live?.condition) continue; // la referencia no declara regla: no se inventa
+    const rule: Record<string, unknown> = { condition: live.condition };
+    if (typeof live.strict === "boolean") rule.strict = live.strict;
+    if (typeof live.showCustomUi === "boolean") rule.showCustomUi = live.showCustomUi;
+    if (typeof live.inputMessage === "string") rule.inputMessage = live.inputMessage;
+    requests.push({
+      setDataValidation: {
+        range: kpCellRange(layout.gid, layout.targetRow, index),
+        rule,
+      },
+    });
+  }
+  return requests;
+}
+
+/** Escritura 2 de 2: las reglas (y el texto del móvil) en una sola petición. */
+async function writeKpCampaignRules(
+  ctx: KpWriteCtx,
+  requests: Array<Record<string, unknown>>,
+): Promise<void> {
+  const res = await ctx.fetchFn(
+    `https://sheets.googleapis.com/v4/spreadsheets/${ctx.sheetId}:batchUpdate`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${ctx.accessToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ requests }),
+    },
+  );
+  if (!res.ok) throw new Error(`sheets_update_failed:${res.status}`);
+}
+
+/**
+ * Coloca el lead en la pestaña de campaña con el presupuesto de 3 peticiones:
+ *
+ * 1. UNA lectura: nombres (fila 1), reglas de la fila de referencia (fila 2) y
+ *    columna `NOMBRE` hasta la 2.000, que fija la primera fila libre.
+ * 2. UNA escritura de valores (`values.batchUpdate`, `USER_ENTERED`): fecha
+ *    real en hora de Madrid, franja legible, nombre, email y la fórmula del
+ *    enlace de WhatsApp — sólo en celdas vacías.
+ * 3. UNA escritura de reglas (`spreadsheets.batchUpdate`): el móvil como texto
+ *    exacto y los desplegables de las ocho columnas con las opciones de la hoja.
+ */
+async function placeKpCampaignLead(ctx: KpWriteCtx, row: LeadRow, fechaISO: string): Promise<void> {
+  const layout = await readKpCampaignLayout(ctx);
+  const runs = kpCampaignValueRuns(layout, kpCampaignCells(row, fechaISO));
+  if (runs.length > 0) await writeKpCampaignValues(ctx, layout, runs);
+  const requests = kpCampaignRuleRequests(layout, row);
+  if (requests.length > 0) await writeKpCampaignRules(ctx, requests);
+}
+
 // Fetch seam for tests: inject a mock so unit tests never hit real network.
 export type KpFetch = FetchLike;
 export function setKpDentalFetch(fn: FetchLike | undefined): void {
@@ -364,23 +725,16 @@ export const kpDentalAdapter: LeadAdapter = {
     const accessToken = await requestAccessToken(fetchFn, jwt);
     // MISMA fecha en la cola y en la ingesta (un lead = un instante).
     const fechaISO = new Date().toISOString();
-    await ensureHeaderAndAppend({
-      fetchFn,
-      accessToken,
-      sheetId,
-      tab: KP_DENTAL_TAB,
-      header: [...KP_DENTAL_SHEET_HEADER],
-      row: leadRowToAppendValues(row, fechaISO),
-      // Rango explícito `'LEADS_IMPLANTES'!A:AD` (S5): con el nombre del tab a
-      // secas, Sheets detecta la "tabla" sobre toda la hoja y puede arrancar la
-      // fila fuera de la columna A si hay regiones discontiguas.
-      scopeAppendToDeclaredWidth: true,
-    });
-    // Dual-write best-effort a la ingesta `LEADS`: la cola de campaña es la
-    // fuente de verdad y YA está escrita, así que un fallo de la ingesta se
-    // registra y NUNCA pierde el lead ni hace fallar la petición.
+    const ctx: KpWriteCtx = { fetchFn, accessToken, sheetId };
+    // Pestaña de campaña: primera fila libre, columnas por NOMBRE, 3 peticiones
+    // y cero formato (ver `placeKpCampaignLead`). Es la fuente de verdad: si
+    // falla, el lead se pierde y la petición responde 502 con el código.
+    await placeKpCampaignLead(ctx, row, fechaISO);
+    // Dual-write best-effort a la ingesta `LEADS`: la cola de campaña YA está
+    // escrita, así que un fallo de la ingesta se registra y NUNCA pierde el
+    // lead ni hace fallar la petición.
     try {
-      await appendKpIngesta({ fetchFn, accessToken, sheetId }, row, fechaISO);
+      await appendKpIngesta(ctx, row, fechaISO);
     } catch (err) {
       console.warn(KP_INGESTA_LOG_KEY, err);
     }

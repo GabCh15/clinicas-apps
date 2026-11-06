@@ -2,30 +2,37 @@
  * Landing de implantes de KP Dental (`/impl`): ingesta en la hoja de la
  * clínica, formulario de paciente y aviso por email.
  *
- * Specs: S4/S5 (adaptador de 30 columnas y append acotado), S2/S3 (ruta y
- * formulario), S6 (redirect al /gracias genérico) y S7 (aviso BREVO con código
- * de asunto propio). S8 es despliegue y no se ejerce aquí.
+ * Specs: S4/S5 (adaptador y escritura en la hoja), S2/S3 (ruta y formulario),
+ * S6 (redirect al /gracias genérico) y S7 (aviso BREVO con código de asunto
+ * propio). S8 es despliegue y no se ejerce aquí.
+ *
+ * La escritura en la pestaña de campaña sigue `docs/hojas-estandar.md`: nombres
+ * contra la fila 1 viva, fecha real en hora de Madrid, franjas legibles,
+ * teléfono como texto, fórmula del enlace por fila, desplegables como regla y
+ * presupuesto de 3 peticiones (una lectura, una escritura de valores, una de
+ * reglas).
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
-  KP_DENTAL_SHEET_HEADER,
+  KP_CAMPAIGN_DROPDOWN_COLUMNS,
   KP_DENTAL_TAB,
+  KP_NAME_COLUMN_NAME,
+  KP_PHONE_COLUMN_NAMES,
+  formatKpCallSlot,
+  formatKpCampaignDate,
+  kpCampaignCells,
   kpDentalAdapter,
   kpIngestaHeader,
   kpIngestaTab,
-  leadRowToAppendValues,
   resetKpDentalFetch,
   resolveKpCampaign,
   resolveKpLeadId,
   setKpDentalFetch,
 } from "../functions/api/adapters/kp-dental";
+import { WHATSAPP_LINK_FORMULA } from "../functions/api/adapters/goi";
 import type { FetchLike } from "../functions/api/adapters/sheets";
-import {
-  GOI_SHEET_HEADER,
-  WHATSAPP_LINK_FORMULA,
-} from "../functions/api/adapters/goi";
 import type { Env, LeadAdapter, LeadRow } from "../functions/api/adapters/base";
 import { clinicSheet } from "../functions/api/_lib/sheetContract";
 import { DEFAULT_NOTIFY_TO, resolveNotifyTo } from "../functions/api/_lib/notify";
@@ -36,7 +43,11 @@ const root = join(__dirname, "..");
 const read = (p: string) => readFileSync(join(root, p), "utf8");
 
 const SHEET_ID = "1rx9kyOhd6Rv8gg_BVhO3S5zvN95HYpCjwMK6C3nOE4U";
+/** gid de `LEADS_IMPLANTES` en la planilla de la clínica. */
+const CAMPAIGN_GID = 815263753;
+/** Instante fijo de entrada: 10:20 UTC = 11:20 en Madrid (CET). */
 const FECHA = "2026-11-06T10:20:30.400Z";
+const FECHA_MADRID = "06/11/2026 11:20";
 
 const lead: LeadRow = {
   nombre: "Ana Pérez",
@@ -69,212 +80,38 @@ async function makeSaJson(): Promise<string> {
   });
 }
 
-interface Call {
-  url: string;
-  method: string;
-  values?: string[][];
-}
-
-/** Seam de Google Sheets: token, fila 1 viva y append. Registra cada llamada. */
-function mockSheets(opts: { header?: string[] } = {}) {
-  const calls: Call[] = [];
-  const header = opts.header ?? [...KP_DENTAL_SHEET_HEADER];
-  const fn = async (url: string, init?: RequestInit) => {
-    const method = init?.method ?? "GET";
-    let values: string[][] | undefined;
-    if (init?.body) {
-      try {
-        values = (JSON.parse(String(init.body)) as { values?: string[][] }).values;
-      } catch {
-        values = undefined;
-      }
-    }
-    calls.push({ url, method, values });
-    if (url === "https://oauth2.googleapis.com/token") {
-      return Response.json({ access_token: "tok-test", expires_in: 3600 });
-    }
-    if (url.includes("/values/") && method === "GET") {
-      // Cada pestaña devuelve SU fila 1: la cola de implantes su contrato de 30
-      // columnas y la ingesta su cabecera viva (14 columnas, A..N).
-      const decoded = decodeURIComponent(url);
-      if (decoded.includes(`'${kpIngestaTab()}'!`)) {
-        return Response.json({ values: [[...LIVE_INGESTA_HEADER]] });
-      }
-      return Response.json({ values: [header] });
-    }
-    if (url.includes(":append")) {
-      return Response.json({ updates: { updatedRange: `'${KP_DENTAL_TAB}'!A2:AD2` } });
-    }
-    return Response.json({});
-  };
-  setKpDentalFetch(fn);
-  return { calls };
-}
-
 const okAdapter: LeadAdapter = {
   async persistLead() {
     return undefined;
   },
 };
 
-describe("S4 · contrato de 30 columnas clonado de GOI", () => {
-  it("declara los mismos 30 nombres y en el mismo orden que la cola de GOI", () => {
-    expect(KP_DENTAL_SHEET_HEADER).toHaveLength(30);
-    expect(KP_DENTAL_SHEET_HEADER).toEqual([...GOI_SHEET_HEADER]);
-    expect(KP_DENTAL_SHEET_HEADER[0]).toBe("FECHA");
-    expect(KP_DENTAL_SHEET_HEADER[9]).toBe("ENLACE WHATSAPP");
-    expect(KP_DENTAL_SHEET_HEADER[26]).toBe("ID");
-    expect(KP_DENTAL_SHEET_HEADER.slice(27)).toEqual(["UTM_SOURCE", "UTM_MEDIUM", "UTM_CAMPAIGN"]);
-    expect(KP_DENTAL_TAB).toBe("LEADS_IMPLANTES");
-  });
-
-  it("escribe el enlace de WhatsApp en el índice 9 leyendo el mensaje de CONFIGURACION!$B$1", () => {
-    const values = leadRowToAppendValues(lead, FECHA);
-    expect(values).toHaveLength(30);
-    expect(values[9]).toBe(WHATSAPP_LINK_FORMULA);
-    expect(values[9]).toContain("CONFIGURACION!$B$1");
-    expect(values[9]).toContain('INDIRECT("D" & ROW())');
-    expect(values[9].startsWith("=HYPERLINK(")).toBe(true);
-  });
-
-  it("coloca contacto, ID y atribución y deja vacío el bloque de la clínica", () => {
-    const values = leadRowToAppendValues(lead, FECHA);
-
-    expect(values[0]).toBe(FECHA);
-    expect(values[1]).toBe("tarde");
-    expect(values[2]).toBe("Ana Pérez");
-    expect(values[3]).toBe("+34600111222");
-    expect(values[4]).toBe("ana@example.com");
-    expect(values[26]).toMatch(/^kp-[0-9a-f]{16}$/);
-    expect(values[27]).toBe("meta");
-    expect(values[28]).toBe("cpc");
-    expect(values[29]).toBe("implantes-madrid");
-
-    const appOwned = new Set([0, 1, 2, 3, 4, 9, 26, 27, 28, 29]);
-    values.forEach((value, index) => {
-      if (appOwned.has(index)) return;
-      expect(`${index}:${value}`).toBe(`${index}:`);
-    });
-  });
-
-  it("la campaña nunca bloquea: vacía, ausente o recortada a 120", () => {
-    expect(resolveKpCampaign({ ...lead, utms: {} })).toBe("");
-    expect(resolveKpCampaign({ ...lead, utms: { utm_campaign: "   " } })).toBe("");
-    expect(resolveKpCampaign({ ...lead, utms: { utm_campaign: "x".repeat(200) } })).toHaveLength(120);
-  });
-
-  it("el ID es estable para reintentos, distingue contactos y no expone la PII", () => {
-    const first = resolveKpLeadId(lead);
-    expect(resolveKpLeadId({ ...lead })).toBe(first);
-    expect(resolveKpLeadId({ ...lead, telefono: "+34600999888" })).not.toBe(first);
-    expect(first).not.toContain("600111222");
-    expect(first).not.toContain("ana@example.com");
-    // Un lead_id explícito del flujo existente se respeta tal cual.
-    expect(resolveKpLeadId({ ...lead, lead_id: " lead-1 " })).toBe("lead-1");
-  });
-});
-
-describe("S5 · append posicional con rango explícito", () => {
-  afterEach(() => resetKpDentalFetch());
-
-  it("escribe en SHEET_ID_KP_DENTAL con 'LEADS_IMPLANTES'!A:AD y USER_ENTERED", async () => {
-    const sa = await makeSaJson();
-    const { calls } = mockSheets();
-
-    await kpDentalAdapter.persistLead(lead, {
-      SHEET_ID_KP_DENTAL: SHEET_ID,
-      GOOGLE_SA_JSON: sa,
-    });
-
-    const append = calls.find((c) => c.method === "POST" && c.url.includes(":append"));
-    expect(append).toBeDefined();
-    expect(append!.url).toContain(`https://sheets.googleapis.com/v4/spreadsheets/${SHEET_ID}/values/`);
-    expect(decodeURIComponent(append!.url)).toContain(
-      `'${KP_DENTAL_TAB}'!A:AD:append?valueInputOption=USER_ENTERED`,
-    );
-    // Nunca A1: Google arrancaría la fila fuera de A en una hoja discontigua.
-    expect(decodeURIComponent(append!.url)).not.toContain("!A1:");
-    expect(append!.values).toHaveLength(1);
-    const row = append!.values![0];
-    expect(row).toHaveLength(30);
-    expect(row[2]).toBe("Ana Pérez");
-    expect(row[3]).toBe("+34600111222");
-    expect(row[9]).toBe(WHATSAPP_LINK_FORMULA);
-    expect(row[26]).toMatch(/^kp-[0-9a-f]{16}$/);
-    expect(row[27]).toBe("meta");
-    expect(row[29]).toBe("implantes-madrid");
-  });
-
-  it("lee la fila 1 de la pestaña LEADS_IMPLANTES y no reescribe el header completo", async () => {
-    const sa = await makeSaJson();
-    const { calls } = mockSheets();
-
-    await kpDentalAdapter.persistLead(lead, {
-      SHEET_ID_KP_DENTAL: SHEET_ID,
-      GOOGLE_SA_JSON: sa,
-    });
-
-    const headerRead = calls.find(
-      (c) => c.method === "GET" && decodeURIComponent(c.url).includes(`'${KP_DENTAL_TAB}'!1:1`),
-    );
-    expect(headerRead).toBeDefined();
-    // El tab ya trae las 30 columnas: no hay PUT que reescriba la fila 1.
-    expect(calls.filter((c) => c.method === "PUT")).toHaveLength(0);
-  });
-
-  it("falla con missing SHEET_ID_KP_DENTAL sin tocar la red", async () => {
-    const sa = await makeSaJson();
-    const { calls } = mockSheets();
-
-    await expect(kpDentalAdapter.persistLead(lead, { GOOGLE_SA_JSON: sa })).rejects.toThrow(
-      "missing SHEET_ID_KP_DENTAL",
-    );
-    expect(calls).toHaveLength(0);
-  });
-
-  it("SHEETS_MOCK=1 no toca Google (stub local)", async () => {
-    const { calls } = mockSheets();
-    await expect(kpDentalAdapter.persistLead(lead, { SHEETS_MOCK: "1" })).resolves.toBeUndefined();
-    expect(calls).toHaveLength(0);
-  });
-});
-
-describe("S4 · registro de la planilla", () => {
-  it("declara la hoja, la cola de implantes y su ingesta en el contrato", () => {
-    const entry = clinicSheet("kp-dental");
-    expect(entry).toBeDefined();
-    expect(entry!.sheetId).toBe(SHEET_ID);
-    expect(entry!.ingestaTab).toBe("LEADS");
-    expect(entry!.queues.map((queue) => queue.tab)).toEqual([KP_DENTAL_TAB]);
-    expect(entry!.queues[0].identity).toEqual({ motivo: true });
-  });
-
-  it("el adaptador de la clínica es el de KP, no el genérico", () => {
-    expect(adapterFor("kp-dental")).toBe(kpDentalAdapter);
-  });
-});
-
-/* --------------------------------------------------------------------------
- * S9 · dual-write a la ingesta consolidada `LEADS`.
- *
- * Doble escritura decidida por el usuario (L3): `LEADS` es donde caen TODOS
- * los leads sin importar la campaña y guarda los datos técnicos (ID, SLUG,
- * UTMs, horario); `LEADS_IMPLANTES` es la cola de trabajo de la clínica. Se
- * conserva el patrón de GOI: la cola manda y la ingesta es best-effort.
+/* -------------------------------------------------------------------------- *
+ * Hoja en memoria: token, `spreadsheets.get` con grid data, `values:batchUpdate`,
+ * `spreadsheets:batchUpdate`, `values:append` y `values` GET/PUT.
  * ------------------------------------------------------------------------ */
 
-interface IngestaTab {
+interface FakeTab {
   header: string[];
+  /** Filas de datos desde la fila 2. */
   rows: string[][];
+  /** Regla de desplegable de la fila de referencia (fila 2), por índice. */
+  reference?: Array<Record<string, unknown> | undefined>;
 }
 
-interface DualCall {
-  tab: string;
-  range: string;
+interface SheetCall {
+  kind: "token" | "grid" | "values-get" | "values-update" | "values-append" | "values-put" | "batch-update";
+  tab?: string;
+  range?: string;
   method: string;
-  append: boolean;
-  body: unknown;
   url: string;
+  body?: unknown;
+}
+
+interface AppliedRule {
+  sheetRow: number;
+  columnIndex: number;
+  rule: Record<string, unknown>;
 }
 
 function columnIndex(letters: string): number {
@@ -283,37 +120,154 @@ function columnIndex(letters: string): number {
   return n - 1;
 }
 
-/** Sheets en memoria con varias pestañas: token, GET de fila 1/columna, PUT y append. */
-function dualSheets(tabs: Record<string, IngestaTab>, opts: { failOnTab?: string } = {}) {
-  const calls: DualCall[] = [];
+/** Fila del grid tal como la devuelve Google: sólo celdas con dato o regla. */
+function gridRows(sheet: FakeTab): Array<{ values: Array<Record<string, unknown>> }> {
+  const rows: Array<{ values: Array<Record<string, unknown>> }> = [
+    {
+      values: sheet.header.map((name) =>
+        name ? { userEnteredValue: { stringValue: name } } : {},
+      ),
+    },
+  ];
+  const lastRow = Math.max(sheet.rows.length + 1, sheet.reference ? 2 : 1);
+  for (let sheetRow = 2; sheetRow <= lastRow; sheetRow++) {
+    const values = sheet.rows[sheetRow - 2] ?? [];
+    const width = Math.max(sheet.header.length, values.length);
+    const cells: Array<Record<string, unknown>> = [];
+    for (let column = 0; column < width; column++) {
+      const cell: Record<string, unknown> = {};
+      const value = values[column];
+      if (value !== undefined && value !== "") cell.userEnteredValue = { stringValue: value };
+      const rule = sheetRow === 2 ? sheet.reference?.[column] : undefined;
+      if (rule) cell.dataValidation = rule;
+      cells.push(cell);
+    }
+    rows.push({ values: cells });
+  }
+  return rows;
+}
+
+function fakeSheets(tabs: Record<string, FakeTab>, opts: { failOnTab?: string } = {}) {
+  const calls: SheetCall[] = [];
+  const applied: AppliedRule[] = [];
+  const tabByGid = new Map<number, string>([[CAMPAIGN_GID, KP_DENTAL_TAB]]);
+
+  const writeRow = (tab: FakeTab, sheetRow: number, startColumn: number, values: string[]) => {
+    if (sheetRow === 1) {
+      tab.header = values;
+      return;
+    }
+    while (tab.rows.length < sheetRow - 1) tab.rows.push([]);
+    const row = tab.rows[sheetRow - 2];
+    const end = startColumn + values.length;
+    while (row.length < end) row.push("");
+    values.forEach((value, i) => {
+      row[startColumn + i] = value;
+    });
+  };
+
   const fetchFn: FetchLike = async (url, init) => {
+    const method = init?.method ?? "GET";
     if (url === "https://oauth2.googleapis.com/token") {
+      calls.push({ kind: "token", method, url });
       return Response.json({ access_token: "tok-test", expires_in: 3600 });
     }
-    const method = init?.method ?? "GET";
-    const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     const decoded = decodeURIComponent(url);
+
+    if (method === "GET" && decoded.includes("includeGridData=true")) {
+      const rangeParam = /[?&]ranges=([^&]+)/.exec(decoded)?.[1] ?? "";
+      const [tabRaw, a1] = rangeParam.split("!");
+      const tab = tabRaw.replace(/^'|'$/g, "");
+      calls.push({ kind: "grid", tab, range: a1, method, url: decoded });
+      if (opts.failOnTab === tab) return new Response("upstream boom", { status: 500 });
+      const sheet = tabs[tab];
+      if (!sheet) return new Response("not found", { status: 404 });
+      return Response.json({
+        sheets: [
+          {
+            properties: { title: tab, sheetId: CAMPAIGN_GID },
+            data: [{ rowData: gridRows(sheet) }],
+          },
+        ],
+      });
+    }
+
+    if (decoded.includes("/values:batchUpdate")) {
+      const body = JSON.parse(String(init?.body)) as {
+        valueInputOption?: string;
+        data: Array<{ range: string; values: string[][] }>;
+      };
+      calls.push({ kind: "values-update", method, url: decoded, body });
+      for (const entry of body.data) {
+        const match = /^'(.+)'!([A-Z]+)(\d+)(?::[A-Z]+\d+)?$/.exec(entry.range);
+        if (!match) return new Response("bad range", { status: 400 });
+        const sheet = tabs[match[1]];
+        if (!sheet) return new Response("not found", { status: 404 });
+        writeRow(sheet, Number(match[3]), columnIndex(match[2]), entry.values[0]);
+      }
+      return Response.json({ spreadsheetId: SHEET_ID, responses: [] });
+    }
+
+    if (decoded.endsWith(":batchUpdate")) {
+      const body = JSON.parse(String(init?.body)) as {
+        requests: Array<Record<string, any>>;
+      };
+      calls.push({ kind: "batch-update", method, url: decoded, body });
+      for (const request of body.requests) {
+        if (request.updateCells) {
+          const range = request.updateCells.range as {
+            sheetId: number;
+            startRowIndex: number;
+            startColumnIndex: number;
+          };
+          const value = request.updateCells.rows[0].values[0].userEnteredValue.stringValue as string;
+          const tab = tabByGid.get(range.sheetId);
+          if (!tab || !tabs[tab]) return new Response("unknown sheet", { status: 400 });
+          writeRow(tabs[tab], range.startRowIndex + 1, range.startColumnIndex, [value]);
+        }
+        if (request.setDataValidation) {
+          const range = request.setDataValidation.range as {
+            startRowIndex: number;
+            startColumnIndex: number;
+          };
+          applied.push({
+            sheetRow: range.startRowIndex + 1,
+            columnIndex: range.startColumnIndex,
+            rule: request.setDataValidation.rule as Record<string, unknown>,
+          });
+        }
+      }
+      return Response.json({ spreadsheetId: SHEET_ID, replies: [] });
+    }
+
     const afterValues = decoded.slice(decoded.indexOf("/values/") + "/values/".length);
     const append = afterValues.includes(":append");
     const raw = append ? afterValues.slice(0, afterValues.indexOf(":append")) : afterValues.split("?")[0];
-    const match = /^'(.*)'!(.*)$/.exec(raw);
-    const tab = match ? match[1] : raw.replace(/^'|'$/g, "");
+    const match = /^'?(.+?)'?!(.*)$/.exec(raw);
+    const tab = match ? match[1] : raw;
     const range = match ? match[2] : "";
-    calls.push({ tab, range, method, append, body, url: decoded });
-
-    if (opts.failOnTab === tab) return new Response("upstream boom", { status: 500 });
-
     const sheet = tabs[tab];
-    if (!sheet) return new Response("not found", { status: 404 });
+
     if (append) {
-      const row = (body as { values: string[][] }).values[0];
+      calls.push({ kind: "values-append", tab, range, method, url: decoded, body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      if (opts.failOnTab === tab) return new Response("upstream boom", { status: 500 });
+      if (!sheet) return new Response("not found", { status: 404 });
+      const row = (JSON.parse(String(init?.body)) as { values: string[][] }).values[0];
       sheet.rows.push(row);
       return Response.json({ updates: { updatedRange: `'${tab}'!A${sheet.rows.length + 1}` } });
     }
+
     if (method === "PUT") {
-      sheet.header = (body as { values: string[][] }).values[0];
+      calls.push({ kind: "values-put", tab, range, method, url: decoded, body: JSON.parse(String(init?.body)) });
+      if (opts.failOnTab === tab) return new Response("upstream boom", { status: 500 });
+      if (!sheet) return new Response("not found", { status: 404 });
+      writeRow(sheet, Number(/(\d+)$/.exec(range)?.[1] ?? "1"), columnIndex(/^[A-Z]+/.exec(range)?.[0] ?? "A"), (JSON.parse(String(init?.body)) as { values: string[][] }).values[0]);
       return Response.json({});
     }
+
+    calls.push({ kind: "values-get", tab, range, method, url: decoded });
+    if (opts.failOnTab === tab) return new Response("upstream boom", { status: 500 });
+    if (!sheet) return new Response("not found", { status: 404 });
     if (/^[A-Z]+:[A-Z]+$/.test(range)) {
       const index = columnIndex(range.split(":")[0]);
       return Response.json({
@@ -322,34 +276,79 @@ function dualSheets(tabs: Record<string, IngestaTab>, opts: { failOnTab?: string
     }
     return Response.json({ values: sheet.header.length > 0 ? [sheet.header] : [] });
   };
+
   setKpDentalFetch(fetchFn);
-  return { calls, fetchFn };
+  return { calls, applied };
 }
 
-function dualTabs(): Record<string, IngestaTab> {
+/* -------------------------------------------------------------------------- *
+ * Estado vivo de la pestaña de campaña (medido): 24 columnas A..X.
+ * ------------------------------------------------------------------------ */
+
+const LIVE_CAMPAIGN_HEADER = [
+  "FECHA ENTRADA",
+  "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
+  "NOMBRE",
+  "MÓVIL",
+  "EMAIL",
+  "CONTACTO WHATSAPP",
+  "INTENTO CONTACTO #1",
+  "INTENTO CONTACTO #2",
+  "INTENTO CONTACTO #3",
+  "ENVIO WHATSAPP",
+  "¿ AGENDADO ?",
+  "RECORDATORIO DE ASISTENCIA 24 H",
+  "RECORDATORIO DE ASISTENCIA 3 H",
+  "¿ ACUDIÓ ?",
+  "¿ COMPRÓ ?",
+  "¿ COMPRÓ MÁS ?",
+  "OBSERVACIONES",
+  "PRESUPUESTO (€)",
+  "FACTURACIÓN (€)",
+  "ESTADO",
+  "OBSERVACIONES POST PRESUPUESTO",
+  "ACTUALIZACIÓN SEMANAL",
+  "",
+  "MOTIVO DE ACTUALIZACIÓN - ESTADO DEL CLIENTE",
+];
+
+/** Opciones reales de la fila de referencia (fila 2) de la hoja de la clínica. */
+const LIVE_DROPDOWN_OPTIONS: Readonly<Record<string, string[]>> = {
+  "¿ AGENDADO ?": ["Sí", "No"],
+  "RECORDATORIO DE ASISTENCIA 24 H": ["Pendiente", "Enviado", "Confirmado"],
+  "RECORDATORIO DE ASISTENCIA 3 H": ["Pendiente", "Enviado", "Confirmado"],
+  "¿ ACUDIÓ ?": ["Sí", "No", "No presentado"],
+  "¿ COMPRÓ ?": ["Sí", "No"],
+  "¿ COMPRÓ MÁS ?": ["Sí", "No"],
+  ESTADO: ["Nuevo", "Contactado", "Agendado", "Asistió", "Compró", "Perdido"],
+  "MOTIVO DE ACTUALIZACIÓN - ESTADO DEL CLIENTE": [
+    "Sin contacto",
+    "No contesta",
+    "Interesado",
+    "No interesado",
+  ],
+};
+
+function dropdown(options: string[]): Record<string, unknown> {
   return {
-    [KP_DENTAL_TAB]: { header: [...KP_DENTAL_SHEET_HEADER], rows: [] },
-    [kpIngestaTab()]: { header: [...LIVE_INGESTA_HEADER], rows: [] },
+    condition: {
+      type: "ONE_OF_LIST",
+      values: options.map((value) => ({ userEnteredValue: value })),
+    },
+    strict: true,
+    showCustomUi: true,
   };
 }
 
-function appends(calls: DualCall[], tab: string): DualCall[] {
-  return calls.filter((call) => call.append && call.tab === tab);
+/** Fila de referencia: la regla de cada desplegable, tal como vive en la hoja. */
+function referenceRow(header: string[]): Array<Record<string, unknown> | undefined> {
+  return header.map((name) => {
+    const options = LIVE_DROPDOWN_OPTIONS[name];
+    return options ? dropdown(options) : undefined;
+  });
 }
 
-function rowOf(call: DualCall): string[] {
-  return (call.body as { values: string[][] }).values[0];
-}
-
-function byName(header: string[], row: string[]): Record<string, string> {
-  return Object.fromEntries(header.map((name, i) => [name, row[i] ?? ""]));
-}
-
-/**
- * Cabecera VIVA medida de la pestaña `LEADS` de KP (14 columnas, A..N): la
- * base del contrato + motivo + `NOMBRE Y EDAD DEL NIÑO`, que la hoja ya trae
- * aunque la cola de KP no capture niños hoy.
- */
+/** Cabecera VIVA medida de la pestaña `LEADS` de KP (14 columnas, A..N). */
 const LIVE_INGESTA_HEADER = [
   "FECHA ENTRADA",
   "NOMBRE",
@@ -367,8 +366,477 @@ const LIVE_INGESTA_HEADER = [
   "NOMBRE Y EDAD DEL NIÑO",
 ];
 
+function campaignTabs(
+  header: string[] = LIVE_CAMPAIGN_HEADER,
+  rows: string[][] = [],
+): Record<string, FakeTab> {
+  return {
+    [KP_DENTAL_TAB]: { header: [...header], rows, reference: referenceRow(header) },
+    [kpIngestaTab()]: { header: [...LIVE_INGESTA_HEADER], rows: [] },
+  };
+}
+
+function rowFor(header: string[], values: Record<string, string>): string[] {
+  return header.map((name) => values[name] ?? "");
+}
+
+/** Peticiones de la escritura de campaña (`LEADS` y el token quedan fuera). */
+function campaignRequests(calls: SheetCall[]): SheetCall[] {
+  return calls.filter((call) => call.kind !== "token" && call.tab !== kpIngestaTab());
+}
+
+function cellAt(row: string[] | undefined, index: number): string {
+  return (row?.[index] ?? "").trim();
+}
+
+/** Celdas que cubre la escritura de valores: fila 1-based y columnas 0-based. */
+function valuesWriteCells(body: unknown): Array<{ sheetRow: number; columns: number[] }> {
+  const data = (body as { data: Array<{ range: string }> }).data;
+  return data.map((entry) => {
+    const match = /^'(.+)'!([A-Z]+)(\d+)(?::([A-Z]+)(\d+))?$/.exec(entry.range)!;
+    const from = columnIndex(match[2]);
+    const to = match[4] ? columnIndex(match[4]) : from;
+    return {
+      sheetRow: Number(match[3]),
+      columns: Array.from({ length: to - from + 1 }, (_, i) => from + i),
+    };
+  });
+}
+
+/** Celdas que cubre la escritura de reglas/texto: fila 1-based y columna 0-based. */
+function ruleWriteCells(body: unknown): Array<{ sheetRow: number; columnIndex: number }> {
+  const requests = (body as { requests: Array<Record<string, any>> }).requests;
+  return requests.map((request) => {
+    const range = request.updateCells?.range ?? request.setDataValidation?.range;
+    return { sheetRow: range.startRowIndex + 1, columnIndex: range.startColumnIndex };
+  });
+}
+
+const env = (sa: string): Env => ({ SHEET_ID_KP_DENTAL: SHEET_ID, GOOGLE_SA_JSON: sa });
+
+/**
+ * Congela el reloj en el instante del lead: la fecha que se escribe es
+ * determinista (hora de Madrid de un instante fijo), no la del test run.
+ */
+function freezeClock(): void {
+  vi.useFakeTimers({ now: new Date(FECHA) });
+}
+
+/* -------------------------------------------------------------------------- *
+ * Vocabulario declarado (lo único que la app nombra: el layout es de la hoja).
+ * ------------------------------------------------------------------------ */
+
+describe("S10 · vocabulario de la pestaña de campaña", () => {
+  it("la pestaña viva tiene 24 columnas y las ocho de desplegable existen en ella", () => {
+    expect(LIVE_CAMPAIGN_HEADER).toHaveLength(24);
+    expect(LIVE_CAMPAIGN_HEADER[0]).toBe("FECHA ENTRADA");
+    expect(LIVE_CAMPAIGN_HEADER[2]).toBe(KP_NAME_COLUMN_NAME);
+    expect(LIVE_CAMPAIGN_HEADER[5]).toBe("CONTACTO WHATSAPP");
+    for (const name of KP_CAMPAIGN_DROPDOWN_COLUMNS) {
+      expect(LIVE_CAMPAIGN_HEADER).toContain(name);
+    }
+    expect(KP_CAMPAIGN_DROPDOWN_COLUMNS).toHaveLength(8);
+  });
+
+  it("aporta sólo el bloque de contacto y la fórmula del enlace, por NOMBRE", () => {
+    const cells = kpCampaignCells(lead, FECHA);
+    expect(cells[KP_NAME_COLUMN_NAME]).toBe("Ana Pérez");
+    expect(cells["FECHA ENTRADA"]).toBe(FECHA_MADRID);
+    expect(cells["HORARIO PARA LLAMAR / MOTIVO DE CONSULTA"]).toBe("Tarde");
+    expect(cells["EMAIL"]).toBe("ana@example.com");
+    // Alias vivos de la misma hoja: MÓVIL/TELEFONO y CONTACTO/ENLACE WHATSAPP.
+    for (const name of KP_PHONE_COLUMN_NAMES) expect(cells[name]).toBe("+34600111222");
+    expect(cells["CONTACTO WHATSAPP"]).toBe(WHATSAPP_LINK_FORMULA);
+    expect(cells["ENLACE WHATSAPP"]).toBe(WHATSAPP_LINK_FORMULA);
+    // Lista cerrada: ni ID, ni UTMs, ni columnas de la clínica.
+    expect(Object.keys(cells).sort()).toEqual(
+      [
+        "CONTACTO WHATSAPP",
+        "EMAIL",
+        "ENLACE WHATSAPP",
+        "FECHA",
+        "FECHA ENTRADA",
+        "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
+        "MÓVIL",
+        "NOMBRE",
+        "TELEFONO",
+      ].sort(),
+    );
+  });
+
+  it("la campaña nunca bloquea: vacía, ausente o recortada a 120", () => {
+    expect(resolveKpCampaign({ ...lead, utms: {} })).toBe("");
+    expect(resolveKpCampaign({ ...lead, utms: { utm_campaign: "   " } })).toBe("");
+    expect(resolveKpCampaign({ ...lead, utms: { utm_campaign: "x".repeat(200) } })).toHaveLength(120);
+  });
+
+  it("el ID es estable para reintentos, distingue contactos y no expone la PII", () => {
+    const first = resolveKpLeadId(lead);
+    expect(resolveKpLeadId({ ...lead })).toBe(first);
+    expect(resolveKpLeadId({ ...lead, telefono: "+34600999888" })).not.toBe(first);
+    expect(first).not.toContain("600111222");
+    expect(first).not.toContain("ana@example.com");
+    expect(resolveKpLeadId({ ...lead, lead_id: " lead-1 " })).toBe("lead-1");
+  });
+});
+
+/* -------------------------------------------------------------------------- *
+ * S10 · valores legibles (fecha real, franja, teléfono texto, enlace).
+ * ------------------------------------------------------------------------ */
+
+describe("S10 · valores legibles de la pestaña de campaña", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    resetKpDentalFetch();
+    clearRateLimit();
+  });
+
+  it("la fecha es real y en hora de Madrid: dd/mm/aaaa hh:mm", () => {
+    expect(formatKpCampaignDate(FECHA)).toBe(FECHA_MADRID);
+    // Verano (CEST, +2): el reloj de Madrid cruza la medianoche.
+    expect(formatKpCampaignDate("2026-07-15T22:05:00.000Z")).toBe("16/07/2026 00:05");
+    // Un instante inválido no inventa una fecha.
+    expect(formatKpCampaignDate("no-es-fecha")).toBe("");
+  });
+
+  it("la franja de llamada se escribe legible y sin inventar valores", () => {
+    expect(formatKpCallSlot("manana")).toBe("Mañana");
+    expect(formatKpCallSlot("mediodia")).toBe("Mediodía");
+    expect(formatKpCallSlot("tarde")).toBe("Tarde");
+    expect(formatKpCallSlot(" Mañana ")).toBe("Mañana");
+    expect(formatKpCallSlot("")).toBe("");
+    expect(formatKpCallSlot(undefined)).toBe("");
+    expect(formatKpCallSlot("a convenir")).toBe("a convenir");
+  });
+
+  it("escribe fecha, franja, nombre, email y la fórmula del enlace en la fila 2", async () => {
+    freezeClock();
+    const sa = await makeSaJson();
+    const tabs = campaignTabs();
+    const { calls } = fakeSheets(tabs);
+
+    await kpDentalAdapter.persistLead(lead, env(sa));
+
+    const row = tabs[KP_DENTAL_TAB].rows[0];
+    // Fecha REAL: USER_ENTERED con el patrón dd/mm/yyyy HH:mm de Madrid.
+    const valuesWrite = calls.find((call) => call.kind === "values-update");
+    expect(valuesWrite).toBeDefined();
+    expect((valuesWrite!.body as { valueInputOption: string }).valueInputOption).toBe("USER_ENTERED");
+    expect(cellAt(row, 0)).toBe(FECHA_MADRID);
+    expect(cellAt(row, 1)).toBe("Tarde");
+    expect(cellAt(row, 2)).toBe("Ana Pérez");
+    expect(cellAt(row, 4)).toBe("ana@example.com");
+    // CONTACTO WHATSAPP (índice 5): la misma fórmula HYPERLINK de la hoja.
+    expect(cellAt(row, 5)).toBe(WHATSAPP_LINK_FORMULA);
+    expect(cellAt(row, 5)).toContain('INDIRECT("D" & ROW())');
+    expect(cellAt(row, 5).startsWith("=HYPERLINK(")).toBe(true);
+  });
+
+  it("el móvil se escribe como TEXTO: el +34 no se pierde", async () => {
+    freezeClock();
+    const sa = await makeSaJson();
+    const tabs = campaignTabs();
+    const { calls } = fakeSheets(tabs);
+
+    await kpDentalAdapter.persistLead(lead, env(sa));
+
+    // El teléfono no viaja en la escritura USER_ENTERED (se volvería un número).
+    const valuesWrite = calls.find((call) => call.kind === "values-update")!;
+    const covered = valuesWriteCells(valuesWrite.body).flatMap((entry) => entry.columns);
+    expect(covered).not.toContain(3); // MÓVIL = columna D: nunca por USER_ENTERED
+    // Entra con stringValue: valor textual exacto, sin parseo.
+    const batch = calls.find((call) => call.kind === "batch-update")!;
+    const updateCells = (batch.body as { requests: Array<Record<string, any>> }).requests.find(
+      (request) => request.updateCells,
+    )!;
+    expect(updateCells.updateCells.rows[0].values[0].userEnteredValue.stringValue).toBe(
+      "+34600111222",
+    );
+    expect(cellAt(tabs[KP_DENTAL_TAB].rows[0], 3)).toBe("+34600111222");
+  });
+
+  it("la pestaña LEADS sigue cruda mientras la campaña es legible", async () => {
+    freezeClock();
+    const sa = await makeSaJson();
+    const tabs = campaignTabs();
+    const { calls } = fakeSheets(tabs);
+
+    await kpDentalAdapter.persistLead(lead, env(sa));
+
+    const ingesta = tabs[kpIngestaTab()].rows[0];
+    const byName = (header: string[], row: string[]) =>
+      Object.fromEntries(header.map((name, i) => [name, row[i] ?? ""]));
+    const crudo = byName(LIVE_INGESTA_HEADER, ingesta);
+    // Crudo y exacto: el instante ISO, sin adornar.
+    expect(crudo["FECHA ENTRADA"]).toBe(FECHA);
+    expect(crudo["HORARIO PARA LLAMAR / MOTIVO DE CONSULTA"]).toBe("tarde");
+    expect(crudo["ID"]).toBe(resolveKpLeadId(lead));
+    // Y la campaña escribe lo legible: un lead, dos vistas.
+    expect(cellAt(tabs[KP_DENTAL_TAB].rows[0], 0)).toBe(FECHA_MADRID);
+    expect(cellAt(tabs[KP_DENTAL_TAB].rows[0], 1)).toBe("Tarde");
+    expect(calls.filter((call) => call.kind === "values-append")).toHaveLength(1);
+  });
+});
+
+/* -------------------------------------------------------------------------- *
+ * S10 · desplegables como REGLA, con las opciones de la fila de referencia.
+ * ------------------------------------------------------------------------ */
+
+describe("S10 · desplegables de la fila destino", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    resetKpDentalFetch();
+    clearRateLimit();
+  });
+
+  it("aplica la regla sólo en las ocho columnas, con las opciones de la hoja", async () => {
+    freezeClock();
+    const sa = await makeSaJson();
+    const tabs = campaignTabs();
+    const { applied } = fakeSheets(tabs);
+
+    await kpDentalAdapter.persistLead(lead, env(sa));
+
+    expect(applied).toHaveLength(8);
+    expect(new Set(applied.map((rule) => rule.sheetRow))).toEqual(new Set([2]));
+    for (const rule of applied) {
+      const name = LIVE_CAMPAIGN_HEADER[rule.columnIndex];
+      expect(KP_CAMPAIGN_DROPDOWN_COLUMNS).toContain(name);
+      expect(rule.rule).toEqual(dropdown(LIVE_DROPDOWN_OPTIONS[name]));
+    }
+    expect(applied.map((rule) => LIVE_CAMPAIGN_HEADER[rule.columnIndex]).sort()).toEqual(
+      [...KP_CAMPAIGN_DROPDOWN_COLUMNS].sort(),
+    );
+  });
+
+  it("no aplica ninguna regla ni escribe valores en las columnas del dueño", async () => {
+    freezeClock();
+    const sa = await makeSaJson();
+    const tabs = campaignTabs();
+    const { calls, applied } = fakeSheets(tabs);
+
+    await kpDentalAdapter.persistLead(lead, env(sa));
+
+    const row = tabs[KP_DENTAL_TAB].rows[0];
+    // El bloque de la clínica (intentos, recordatorios, presupuesto, estado…) vacío.
+    for (const name of [
+      "INTENTO CONTACTO #1",
+      "ENVIO WHATSAPP",
+      "¿ AGENDADO ?",
+      "¿ ACUDIÓ ?",
+      "ESTADO",
+      "PRESUPUESTO (€)",
+      "MOTIVO DE ACTUALIZACIÓN - ESTADO DEL CLIENTE",
+    ]) {
+      const index = LIVE_CAMPAIGN_HEADER.indexOf(name);
+      expect(cellAt(row, index)).toBe("");
+      expect(applied.some((rule) => rule.columnIndex === index)).toBe(
+        (KP_CAMPAIGN_DROPDOWN_COLUMNS as readonly string[]).includes(name),
+      );
+    }
+    // La columna W no tiene nombre: la app no escribe nada ahí nunca.
+    expect(cellAt(row, 22)).toBe("");
+    // Cero formato en TODA la conversación.
+    expect(calls.some((call) => JSON.stringify(call.body ?? "").includes("userEnteredFormat"))).toBe(false);
+    expect(calls.some((call) => JSON.stringify(call.body ?? "").includes("numberFormat"))).toBe(false);
+  });
+});
+
+/* -------------------------------------------------------------------------- *
+ * S10 · fila calculada, nunca encima de una fórmula, presupuesto de 3.
+ * ------------------------------------------------------------------------ */
+
+describe("S10 · primera fila libre y presupuesto de peticiones", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    resetKpDentalFetch();
+    clearRateLimit();
+  });
+
+  it("escribe en la fila 2 cuando la columna NOMBRE está vacía", async () => {
+    freezeClock();
+    const sa = await makeSaJson();
+    const tabs = campaignTabs();
+    const { calls } = fakeSheets(tabs);
+
+    await kpDentalAdapter.persistLead(lead, env(sa));
+
+    expect(tabs[KP_DENTAL_TAB].rows).toHaveLength(1);
+    const writes = calls.filter((call) => call.kind === "values-update" || call.kind === "batch-update");
+    const rows = writes.flatMap((write) =>
+      write.kind === "values-update"
+        ? valuesWriteCells(write.body).map((entry) => entry.sheetRow)
+        : ruleWriteCells(write.body).map((entry) => entry.sheetRow),
+    );
+    expect(new Set(rows)).toEqual(new Set([2]));
+  });
+
+  it("pone la fila justo debajo del último NOMBRE con contenido", async () => {
+    freezeClock();
+    const sa = await makeSaJson();
+    const rows = [
+      rowFor(LIVE_CAMPAIGN_HEADER, { NOMBRE: "Lead 1", MÓVIL: "600000001" }),
+      rowFor(LIVE_CAMPAIGN_HEADER, { NOMBRE: "Lead 2", MÓVIL: "600000002" }),
+    ];
+    const tabs = campaignTabs(LIVE_CAMPAIGN_HEADER, rows);
+    const { calls } = fakeSheets(tabs);
+
+    await kpDentalAdapter.persistLead(lead, env(sa));
+
+    expect(tabs[KP_DENTAL_TAB].rows).toHaveLength(3);
+    expect(cellAt(tabs[KP_DENTAL_TAB].rows[2], 2)).toBe("Ana Pérez");
+    // Dos leads con NOMBRE ⇒ la fila libre es la 4 en las dos escrituras.
+    const valuesWrite = calls.find((call) => call.kind === "values-update")!;
+    expect(new Set(valuesWriteCells(valuesWrite.body).map((entry) => entry.sheetRow))).toEqual(
+      new Set([4]),
+    );
+    const rulesWrite = calls.find((call) => call.kind === "batch-update")!;
+    expect(new Set(ruleWriteCells(rulesWrite.body).map((entry) => entry.sheetRow))).toEqual(
+      new Set([4]),
+    );
+    // Los leads anteriores no se tocan.
+    expect(cellAt(tabs[KP_DENTAL_TAB].rows[0], 2)).toBe("Lead 1");
+    expect(cellAt(tabs[KP_DENTAL_TAB].rows[1], 2)).toBe("Lead 2");
+  });
+
+  it("nunca escribe encima de una fórmula ni de un dato del dueño", async () => {
+    freezeClock();
+    const sa = await makeSaJson();
+    const rows = [
+      rowFor(LIVE_CAMPAIGN_HEADER, {
+        "CONTACTO WHATSAPP": WHATSAPP_LINK_FORMULA,
+        EMAIL: "clinica@kp.es",
+      }),
+    ];
+    const tabs = campaignTabs(LIVE_CAMPAIGN_HEADER, rows);
+    const { calls } = fakeSheets(tabs);
+
+    await kpDentalAdapter.persistLead(lead, env(sa));
+
+    const row = tabs[KP_DENTAL_TAB].rows[0];
+    // La fórmula y el dato de la clínica quedan como estaban.
+    expect(cellAt(row, 5)).toBe(WHATSAPP_LINK_FORMULA);
+    expect(cellAt(row, 4)).toBe("clinica@kp.es");
+    // Y la app rellena lo suyo.
+    expect(cellAt(row, 0)).toBe(FECHA_MADRID);
+    expect(cellAt(row, 2)).toBe("Ana Pérez");
+    const valuesWrite = calls.find((call) => call.kind === "values-update")!;
+    const ranges = (valuesWrite.body as { data: Array<{ range: string }> }).data.map(
+      (entry) => entry.range,
+    );
+    // Sólo el run de A..C: ni el email (E) ni la fórmula (F) se reescriben.
+    expect(ranges).toEqual([`'${KP_DENTAL_TAB}'!A2:C2`]);
+  });
+
+  it("gasta exactamente 3 peticiones: lectura, valores y reglas", async () => {
+    freezeClock();
+    const sa = await makeSaJson();
+    const tabs = campaignTabs();
+    const { calls } = fakeSheets(tabs);
+
+    await kpDentalAdapter.persistLead(lead, env(sa));
+
+    const campaign = campaignRequests(calls);
+    expect(campaign.map((call) => call.kind)).toEqual(["grid", "values-update", "batch-update"]);
+    // Una sola lectura, de la cabecera + fila de referencia + columna NOMBRE.
+    const grid = campaign[0];
+    expect(grid.range).toBe("A1:AN2000");
+    expect(grid.url).toContain("includeGridData=true");
+    // Escritura de valores: A..C (fecha, franja, nombre) y E..F (email, enlace).
+    // MÓVIL (D) no está: va como stringValue en la petición de reglas.
+    expect(
+      (campaign[1].body as { data: Array<{ range: string }> }).data.map((entry) => entry.range),
+    ).toEqual([`'${KP_DENTAL_TAB}'!A2:C2`, `'${KP_DENTAL_TAB}'!E2:F2`]);
+    expect((campaign[2].body as { requests: unknown[] }).requests).toHaveLength(9);
+    // Sin append (con la hoja formateada entera se va al fondo) y sin cabecera.
+    expect(campaign.some((call) => call.kind === "values-append")).toBe(false);
+    expect(campaign.some((call) => call.kind === "values-put")).toBe(false);
+  });
+
+  it("una cabecera sin teléfono falla antes de escribir nada", async () => {
+    const sa = await makeSaJson();
+    const header = LIVE_CAMPAIGN_HEADER.filter((name) => name !== "MÓVIL");
+    const tabs = campaignTabs(header);
+    const { calls } = fakeSheets(tabs);
+
+    await expect(kpDentalAdapter.persistLead(lead, env(sa))).rejects.toThrow(
+      `sheets_header_mismatch:${KP_DENTAL_TAB} missing (MÓVIL | TELEFONO)`,
+    );
+    expect(calls.filter((call) => call.kind !== "token" && call.kind !== "grid")).toHaveLength(0);
+    expect(tabs[KP_DENTAL_TAB].rows).toHaveLength(0);
+    expect(tabs[kpIngestaTab()].rows).toHaveLength(0);
+  });
+
+  it("una fila 1 vacía falla con 502 y no adivina ningún layout", async () => {
+    const sa = await makeSaJson();
+    const tabs = campaignTabs([]);
+    const { calls } = fakeSheets(tabs);
+
+    await expect(kpDentalAdapter.persistLead(lead, env(sa))).rejects.toThrow(
+      `sheets_header_mismatch:${KP_DENTAL_TAB} missing (header)`,
+    );
+    expect(calls.filter((call) => call.kind !== "token" && call.kind !== "grid")).toHaveLength(0);
+
+    const res = await handleLeadRequest(
+      {
+        clinic: "kp-dental",
+        nombre: "Ana Pérez",
+        telefono: "600111222",
+        email: "ana@example.com",
+        horario: "tarde",
+        slug: "impl",
+        consent: true,
+      },
+      env(sa),
+      kpDentalAdapter,
+    );
+    expect(res.status).toBe(502);
+    expect(String(res.json.error)).toContain(`sheets_header_mismatch:${KP_DENTAL_TAB}`);
+  });
+
+  it("falla con missing SHEET_ID_KP_DENTAL sin tocar la red", async () => {
+    const sa = await makeSaJson();
+    const { calls } = fakeSheets(campaignTabs());
+
+    await expect(kpDentalAdapter.persistLead(lead, { GOOGLE_SA_JSON: sa })).rejects.toThrow(
+      "missing SHEET_ID_KP_DENTAL",
+    );
+    expect(calls).toHaveLength(0);
+  });
+
+  it("SHEETS_MOCK=1 no toca Google (stub local)", async () => {
+    const { calls } = fakeSheets(campaignTabs());
+    await expect(kpDentalAdapter.persistLead(lead, { SHEETS_MOCK: "1" })).resolves.toBeUndefined();
+    expect(calls).toHaveLength(0);
+  });
+});
+
+/* -------------------------------------------------------------------------- *
+ * S4 · registro de la planilla.
+ * ------------------------------------------------------------------------ */
+
+describe("S4 · registro de la planilla", () => {
+  it("declara la hoja, la cola de implantes y su ingesta en el contrato", () => {
+    const entry = clinicSheet("kp-dental");
+    expect(entry).toBeDefined();
+    expect(entry!.sheetId).toBe(SHEET_ID);
+    expect(entry!.ingestaTab).toBe("LEADS");
+    expect(entry!.queues.map((queue) => queue.tab)).toEqual([KP_DENTAL_TAB]);
+    expect(entry!.queues[0].identity).toEqual({ motivo: true });
+  });
+
+  it("el adaptador de la clínica es el de KP, no el genérico", () => {
+    expect(adapterFor("kp-dental")).toBe(kpDentalAdapter);
+  });
+});
+
+/* -------------------------------------------------------------------------- *
+ * S9 · dual-write a la ingesta consolidada `LEADS`.
+ * ------------------------------------------------------------------------ */
+
 describe("S9 · dual-write a la ingesta consolidada LEADS", () => {
   afterEach(() => {
+    vi.useRealTimers();
     resetKpDentalFetch();
     clearRateLimit();
     vi.restoreAllMocks();
@@ -381,14 +849,13 @@ describe("S9 · dual-write a la ingesta consolidada LEADS", () => {
     expect(kpIngestaTab()).toBe(entry!.ingestaTab);
     // Vocabulario declarado: base universal (12) + horario/motivo.
     expect(kpIngestaHeader()).toEqual(LIVE_INGESTA_HEADER.slice(0, 13));
-    // La cabecera viva añade la columna del niño al final.
     expect(LIVE_INGESTA_HEADER[13]).toBe("NOMBRE Y EDAD DEL NIÑO");
   });
 
   it("escribe el lead en LEADS_IMPLANTES y en LEADS con el mismo ID y sus UTMs", async () => {
     const sa = await makeSaJson();
-    const tabs = dualTabs();
-    const { calls } = dualSheets(tabs);
+    const tabs = campaignTabs();
+    const { calls } = fakeSheets(tabs);
 
     await kpDentalAdapter.persistLead(
       {
@@ -401,66 +868,58 @@ describe("S9 · dual-write a la ingesta consolidada LEADS", () => {
           utm_term: "adset-1",
         },
       },
-      { SHEET_ID_KP_DENTAL: SHEET_ID, GOOGLE_SA_JSON: sa },
+      env(sa),
     );
 
-    const campaign = appends(calls, KP_DENTAL_TAB);
-    const ingesta = appends(calls, "LEADS");
-    expect(campaign).toHaveLength(1);
-    expect(ingesta).toHaveLength(1);
+    const ingestaCalls = calls.filter((call) => call.kind === "values-append");
+    expect(ingestaCalls).toHaveLength(1);
+    const ingestaRow = (ingestaCalls[0].body as { values: string[][] }).values[0];
+    const byName = (header: string[], row: string[]) =>
+      Object.fromEntries(header.map((name, i) => [name, row[i] ?? ""]));
+    const crudo = byName(LIVE_INGESTA_HEADER, ingestaRow);
 
-    // Mismo ID en las dos pestañas: las filas se pueden cruzar.
-    const campaignRow = byName(KP_DENTAL_SHEET_HEADER, rowOf(campaign[0]));
-    const ingestaRow = byName(LIVE_INGESTA_HEADER, rowOf(ingesta[0]));
-    expect(resolveKpLeadId({ ...lead })).toMatch(/^kp-[0-9a-f]{16}$/);
-    expect(campaignRow["ID"]).toBe(ingestaRow["ID"]);
-    expect(ingestaRow["ID"]).toBe(resolveKpLeadId({ ...lead }));
+    expect(crudo["ID"]).toBe(resolveKpLeadId({ ...lead }));
+    expect(crudo["NOMBRE"]).toBe("Ana Pérez");
+    expect(crudo["MÓVIL"]).toBe("+34600111222");
+    expect(crudo["EMAIL"]).toBe("ana@example.com");
+    expect(crudo["CATEGORIA"]).toBe("");
+    expect(crudo["SLUG"]).toBe("impl");
+    expect(crudo["UTM_SOURCE"]).toBe("meta");
+    expect(crudo["UTM_MEDIUM"]).toBe("cpc");
+    expect(crudo["UTM_CAMPAIGN"]).toBe("implantes-madrid");
+    expect(crudo["UTM_CONTENT"]).toBe("ad-1");
+    expect(crudo["UTM_TERM"]).toBe("adset-1");
+    expect(crudo["HORARIO PARA LLAMAR / MOTIVO DE CONSULTA"]).toBe("tarde");
+    expect(crudo["NOMBRE Y EDAD DEL NIÑO"]).toBe("");
+    expect(crudo["FECHA ENTRADA"]).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    expect(ingestaRow).toHaveLength(LIVE_INGESTA_HEADER.length);
 
-    // Datos técnicos + contacto de la ingesta.
-    expect(ingestaRow["NOMBRE"]).toBe("Ana Pérez");
-    expect(ingestaRow["MÓVIL"]).toBe("+34600111222");
-    expect(ingestaRow["EMAIL"]).toBe("ana@example.com");
-    expect(ingestaRow["CATEGORIA"]).toBe("");
-    expect(ingestaRow["SLUG"]).toBe("impl");
-    expect(ingestaRow["UTM_SOURCE"]).toBe("meta");
-    expect(ingestaRow["UTM_MEDIUM"]).toBe("cpc");
-    expect(ingestaRow["UTM_CAMPAIGN"]).toBe("implantes-madrid");
-    expect(ingestaRow["UTM_CONTENT"]).toBe("ad-1");
-    expect(ingestaRow["UTM_TERM"]).toBe("adset-1");
-    expect(ingestaRow["HORARIO PARA LLAMAR / MOTIVO DE CONSULTA"]).toBe("tarde");
-    expect(ingestaRow["NOMBRE Y EDAD DEL NIÑO"]).toBe("");
-    expect(ingestaRow["FECHA ENTRADA"]).toMatch(/^\d{4}-\d{2}-\d{2}T/);
-
-    // La fila escrita tiene el ancho vivo y ambas pestañas la guardan.
-    expect(rowOf(ingesta[0])).toHaveLength(LIVE_INGESTA_HEADER.length);
-    expect(tabs["LEADS"].rows).toHaveLength(1);
+    // Las dos pestañas guardan la fila, y el append va acotado a 'LEADS'!A:N.
+    expect(tabs[kpIngestaTab()].rows).toHaveLength(1);
     expect(tabs[KP_DENTAL_TAB].rows).toHaveLength(1);
-
-    // Append acotado a la pestaña de la ingesta: `'LEADS'!A:N`, nunca A1.
-    expect(ingesta[0].url).toContain(`'LEADS'!A:N:append?valueInputOption=USER_ENTERED`);
-    expect(ingesta[0].url).not.toContain("!A1:");
+    expect(ingestaCalls[0].url).toContain(`'LEADS'!A:N:append?valueInputOption=USER_ENTERED`);
+    expect(ingestaCalls[0].url).not.toContain("!A1:");
   });
 
   it("mapea la columna del niño cuando la cabecera viva la declara", async () => {
     const sa = await makeSaJson();
-    const tabs = dualTabs();
-    const { calls } = dualSheets(tabs);
+    const { calls } = fakeSheets(campaignTabs());
 
-    // /impl no pide niño: la columna existe en la hoja y se mapea desde el lead
-    // (queda vacía), nunca se resuelve por posición.
-    await kpDentalAdapter.persistLead({ ...lead, hijo: "Marta, 9 años" }, {
-      SHEET_ID_KP_DENTAL: SHEET_ID,
-      GOOGLE_SA_JSON: sa,
-    });
+    await kpDentalAdapter.persistLead({ ...lead, hijo: "Marta, 9 años" }, env(sa));
 
-    const ingestaRow = byName(LIVE_INGESTA_HEADER, rowOf(appends(calls, "LEADS")[0]));
-    expect(ingestaRow["NOMBRE Y EDAD DEL NIÑO"]).toBe("Marta, 9 años");
+    const ingestaRow = (calls.find((call) => call.kind === "values-append")!.body as {
+      values: string[][];
+    }).values[0];
+    expect(ingestaRow[LIVE_INGESTA_HEADER.indexOf("NOMBRE Y EDAD DEL NIÑO")]).toBe(
+      "Marta, 9 años",
+    );
   });
 
   it("un fallo de la ingesta no pierde el lead ni hace fallar la petición", async () => {
+    freezeClock();
     const sa = await makeSaJson();
-    const tabs = dualTabs();
-    const { calls } = dualSheets(tabs, { failOnTab: "LEADS" });
+    const tabs = campaignTabs();
+    const { calls } = fakeSheets(tabs, { failOnTab: "LEADS" });
     const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
     const res = await handleLeadRequest(
@@ -474,7 +933,7 @@ describe("S9 · dual-write a la ingesta consolidada LEADS", () => {
         consent: true,
         utms: { utm_source: "meta", utm_medium: "cpc", utm_campaign: "implantes-madrid" },
       },
-      { SHEET_ID_KP_DENTAL: SHEET_ID, GOOGLE_SA_JSON: sa },
+      env(sa),
       kpDentalAdapter,
       { fetchFn: (async () => new Response(null, { status: 204 })) as unknown as typeof fetch },
     );
@@ -483,15 +942,14 @@ describe("S9 · dual-write a la ingesta consolidada LEADS", () => {
     expect(res.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
 
     // La cola de campaña sí quedó escrita: la fuente de verdad nunca se pierde.
-    expect(appends(calls, KP_DENTAL_TAB)).toHaveLength(1);
     expect(tabs[KP_DENTAL_TAB].rows).toHaveLength(1);
-    const campaignRow = byName(KP_DENTAL_SHEET_HEADER, tabs[KP_DENTAL_TAB].rows[0]);
-    expect(campaignRow["NOMBRE"]).toBe("Ana Pérez");
-    expect(campaignRow["ID"]).toMatch(/^kp-[0-9a-f]{16}$/);
+    const row = tabs[KP_DENTAL_TAB].rows[0];
+    expect(cellAt(row, 2)).toBe("Ana Pérez");
+    expect(cellAt(row, 0)).toBe(FECHA_MADRID);
 
     // La ingesta falló y quedó registrada, pero no rompió nada más.
-    expect(appends(calls, "LEADS")).toHaveLength(0);
-    expect(tabs["LEADS"].rows).toHaveLength(0);
+    expect(tabs[kpIngestaTab()].rows).toHaveLength(0);
+    expect(calls.filter((call) => call.kind === "values-append")).toHaveLength(0);
     expect(
       warn.mock.calls.some((args) => String(args[0]).includes("kp_dental_leads_ingesta_error")),
     ).toBe(true);
