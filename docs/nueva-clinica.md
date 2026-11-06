@@ -37,14 +37,24 @@ hay dirección, teléfono ni email; las líneas que falten se omiten.
 
 8. **Hoja y contrato.** La hoja de la clínica, su tab y su cabecera se declaran
    en `functions/api/_lib/sheetContract.ts`; el adaptador va en
-   `functions/api/adapters/` y se registra en `functions/api/lead.ts`. En Pages:
+   `functions/api/adapters/` y se registra en el mapa `ADAPTERS` de
+   `src/pages/api/lead.ts`, no en `functions/api/lead.ts`, que es el handler. En
+   Pages:
    `SHEET_ID_<CLINICA>`, `GOOGLE_SA_JSON` y, si hay aviso por email,
    `BREVO_API_KEY` con la clínica en `CLINIC_NOTIFY_TO` (`notify.ts`).
 9. **Formulario.** Sin campos de salud, sin selects de motivo y sin texto libre;
    email opcional; consentimiento con enlace a `/privacidad`. La conversión es
    el evento propio `user_lead`, que `PixelManager` dispara solo en las rutas de
-   conversión con `?lead_ok=1`.
-10. **Enlace de WhatsApp de la hoja.** Lo escribe el adaptador, no se prefija a
+   conversión con `?lead_ok=1`. El `name` del input del teléfono tiene que ser
+   `telefono`: los scripts de los formularios lo leen así.
+10. **Nunca clones un tab de otra clínica** para estrenar una hoja. Un clon se
+    trae el formato, las dimensiones y el estado oculto de la hoja de origen, y
+    el append deja de anclar en A1: el primer lead de KP Dental apareció en la
+    fila 136, arrancando en la columna S. Crea el tab vacío con `addSheet`, pone
+    la cabecera con `values` y aplícale el formato con `repeatCell`. Si querés
+    partir de la cabecera de otra clínica, copiá solo la fila 1 y verificá
+    `A1`/`J1` antes de seguir.
+11. **Enlace de WhatsApp de la hoja.** Lo escribe el adaptador, no se prefija a
     mano: el append usa `USER_ENTERED` y escribe todas las celdas, así que una
     fórmula puesta a mano se borra con el lead siguiente.
 
