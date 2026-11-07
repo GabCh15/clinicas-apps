@@ -19,12 +19,14 @@ import {
 } from "./sheets";
 
 /**
- * Ingesta de KP Dental: una sola cola, la campaña de implantes.
+ * Ingesta de KP Dental: una cola de campaña por sede, en la MISMA hoja.
  *
- * La hoja es la de la clínica (S4) y su pestaña `LEADS_IMPLANTES` (gid
- * 815263753) es SUYA: 24 columnas A..X con la fórmula del enlace de WhatsApp en
- * `CONTACTO WHATSAPP` (F) y desplegables en ocho columnas. El estándar de
- * escritura está en `docs/hojas-estandar.md` y manda sobre este archivo:
+ * La hoja es la de la clínica (S4) y tiene una pestaña de campaña por landing,
+ * las tres con la misma cabecera de 24 columnas A..X, la fórmula del enlace de
+ * WhatsApp en `CONTACTO WHATSAPP` (F) y desplegables en ocho columnas:
+ * `🟩 LEADS_MORATALAZ`, `⭕ LEADS_AVASTURIAS` y `LEADS_IMPLANTES` (el destino de
+ * cualquier otro slug). El estándar de escritura está en
+ * `docs/hojas-estandar.md` y manda sobre este archivo:
  *
  * - **Todo por NOMBRE.** Cada columna se resuelve contra la fila 1 VIVA de la
  *   pestaña (`FECHA ENTRADA`, `MÓVIL`, `CONTACTO WHATSAPP`…). Lo que la
@@ -48,8 +50,55 @@ import {
 /** Variable de entorno con la planilla de la clínica (S8). Sin default: se inyecta en Pages. */
 export const KP_DENTAL_SHEET_ID_ENV = "SHEET_ID_KP_DENTAL";
 
-/** Única pestaña que escribe la landing (`/impl`). */
+/**
+ * Pestaña de campaña de las landings SIN sede propia (`/impl` hoy). Es también
+ * el fallback de cualquier slug ausente, desconocido o futuro: un slug
+ * inesperado NUNCA deja el lead sin cola.
+ */
 export const KP_DENTAL_TAB = "LEADS_IMPLANTES";
+
+/** Pestaña de campaña de la sede de Moratalaz (`/moratalaz`). Nombre EXACTO del Sheet. */
+export const KP_SHEET_TAB_MORATALAZ = "🟩 LEADS_MORATALAZ";
+
+/** Pestaña de campaña de la sede de Av. de Asturias (`/av-asturias`). Nombre EXACTO del Sheet. */
+export const KP_SHEET_TAB_AVASTURIAS = "⭕ LEADS_AVASTURIAS";
+
+/** Pestaña de campaña declarada por slug: sólo las sedes se mueven de `LEADS_IMPLANTES`. */
+export const KP_TAB_BY_SLUG: Readonly<Record<string, string>> = {
+  moratalaz: KP_SHEET_TAB_MORATALAZ,
+  "av-asturias": KP_SHEET_TAB_AVASTURIAS,
+};
+
+/** Override por env de cada slug declarado (convención `SHEET_TAB_<CLINIC>_<CAMPAIGN>`). */
+const KP_TAB_ENV_BY_SLUG: Readonly<Record<string, string>> = {
+  moratalaz: "SHEET_TAB_KP_MORATALAZ",
+  "av-asturias": "SHEET_TAB_KP_AVASTURIAS",
+};
+
+/**
+ * Pestaña de campaña de un lead, por slug de la landing (S5).
+ *
+ * El dueño creó una pestaña de campaña por sede en la MISMA hoja. El slug es la
+ * única señal fiable: el destino se resuelve así, en este orden:
+ *
+ * 1. Override por env del slug (`SHEET_TAB_KP_MORATALAZ`,
+ *    `SHEET_TAB_KP_AVASTURIAS`) y, para el resto, el global `SHEET_TAB_KP_DENTAL`
+ *    — convención del repo `SHEET_TAB_<CLINIC>[_<CAMPAIGN>]`. Un override vacío
+ *    no borra la pestaña declarada.
+ * 2. El mapa `KP_TAB_BY_SLUG`.
+ * 3. `LEADS_IMPLANTES`.
+ *
+ * El nombre se devuelve LITERAL: no se normaliza ni se compara por parecido, así
+ * que un nombre mal escrito no cae en otra pestaña — la lectura falla con
+ * `sheets_read_failed:tab_not_found` antes de escribir nada (ver
+ * `readKpCampaignLayout`).
+ */
+export function resolveKpTab(slug: string | undefined, env: Env): string {
+  const key = (slug ?? "").trim();
+  const declared = KP_TAB_BY_SLUG[key];
+  if (declared) return env[KP_TAB_ENV_BY_SLUG[key]] || declared;
+  return env.SHEET_TAB_KP_DENTAL || KP_DENTAL_TAB;
+}
 
 /** Max length for the UTM_CAMPAIGN column (utm_campaign, sanitized). */
 export const KP_CAMPAIGN_MAX_LENGTH = 120;
@@ -468,8 +517,8 @@ function gridCellHasFormula(cell: KpGridCell | undefined): boolean {
  * sirve para colocar un lead: fila 1 vacía (no se adivina un layout) o sin
  * columna de teléfono (el lead no se podría llamar de vuelta).
  */
-async function readKpCampaignLayout(ctx: KpWriteCtx): Promise<KpCampaignLayout> {
-  const range = `${a1Tab(KP_DENTAL_TAB)}!A1:${KP_CAMPAIGN_SCAN_LAST_COLUMN}${KP_CAMPAIGN_SCAN_ROWS}`;
+async function readKpCampaignLayout(ctx: KpWriteCtx, tab: string): Promise<KpCampaignLayout> {
+  const range = `${a1Tab(tab)}!A1:${KP_CAMPAIGN_SCAN_LAST_COLUMN}${KP_CAMPAIGN_SCAN_ROWS}`;
   const url =
     `https://sheets.googleapis.com/v4/spreadsheets/${ctx.sheetId}` +
     `?includeGridData=true&ranges=${encodeURIComponent(range)}` +
@@ -484,7 +533,9 @@ async function readKpCampaignLayout(ctx: KpWriteCtx): Promise<KpCampaignLayout> 
       data?: Array<{ rowData?: Array<{ values?: KpGridCell[] }> }>;
     }>;
   };
-  const sheet = (json.sheets ?? []).find((entry) => entry?.properties?.title === KP_DENTAL_TAB);
+  // Búsqueda por TÍTULO exacto: un nombre mal escrito (emoji incluido) no
+  // encuentra pestaña y falla aquí, antes de escribir en ninguna otra.
+  const sheet = (json.sheets ?? []).find((entry) => entry?.properties?.title === tab);
   const gid = sheet?.properties?.sheetId;
   if (!sheet || typeof gid !== "number") throw new Error("sheets_read_failed:tab_not_found");
   const rowData = sheet.data?.[0]?.rowData ?? [];
@@ -495,12 +546,12 @@ async function readKpCampaignLayout(ctx: KpWriteCtx): Promise<KpCampaignLayout> 
     if (key.length > 0 && !present.has(key)) present.set(key, index);
   });
   if (present.size === 0) {
-    throw new Error(`sheets_header_mismatch:${KP_DENTAL_TAB} missing (header)`);
+    throw new Error(`sheets_header_mismatch:${tab} missing (header)`);
   }
   const phones = KP_PHONE_COLUMN_NAMES.filter((name) => present.has(columnNameKey(name)));
   if (phones.length === 0) {
     throw new Error(
-      `sheets_header_mismatch:${KP_DENTAL_TAB} missing (${KP_PHONE_COLUMN_NAMES.join(" | ")})`,
+      `sheets_header_mismatch:${tab} missing (${KP_PHONE_COLUMN_NAMES.join(" | ")})`,
     );
   }
   // Ancla: `NOMBRE` (la última con nombre más uno) y, si la cabecera no lo
@@ -596,8 +647,9 @@ async function writeKpCampaignValues(
   ctx: KpWriteCtx,
   layout: KpCampaignLayout,
   runs: KpValueRun[],
+  writeTab: string,
 ): Promise<void> {
-  const tab = a1Tab(KP_DENTAL_TAB);
+  const tab = a1Tab(writeTab);
   const row = layout.targetRow;
   const data = runs.map((run) => {
     const from = `${toColLetters(run.fromIndex + 1)}${row}`;
@@ -693,27 +745,32 @@ async function writeKpCampaignRules(
  * 3. UNA escritura de reglas (`spreadsheets.batchUpdate`): el móvil como texto
  *    exacto y los desplegables de las ocho columnas con las opciones de la hoja.
  */
-async function placeKpCampaignLead(ctx: KpWriteCtx, row: LeadRow, fechaISO: string): Promise<void> {
-  const layout = await readKpCampaignLayout(ctx);
+async function placeKpCampaignLead(
+  ctx: KpWriteCtx,
+  row: LeadRow,
+  fechaISO: string,
+  tab: string,
+): Promise<void> {
+  const layout = await readKpCampaignLayout(ctx, tab);
   const runs = kpCampaignValueRuns(layout, kpCampaignCells(row, fechaISO));
-  if (runs.length > 0) await writeKpCampaignValues(ctx, layout, runs);
+  if (runs.length > 0) await writeKpCampaignValues(ctx, layout, runs, tab);
   const requests = kpCampaignRuleRequests(layout, row);
   if (requests.length > 0) await writeKpCampaignRules(ctx, requests);
 }
 
 /** Completa el alta inicial de Moratalaz sin crear una segunda fila. */
-async function updateKpMoratalazStep2(ctx: KpWriteCtx, row: LeadRow): Promise<void> {
+async function updateKpMoratalazStep2(ctx: KpWriteCtx, row: LeadRow, tab: string): Promise<void> {
   const leadId = row.lead_id?.trim() ?? "";
   if (!leadId) throw new Error("lead_not_found");
 
-  const layout = await readKpCampaignLayout(ctx);
+  const layout = await readKpCampaignLayout(ctx, tab);
   const phoneKeys = new Set(KP_PHONE_COLUMN_NAMES.map(columnNameKey));
   const phoneIndex = layout.header.findIndex((name) => phoneKeys.has(columnNameKey(name)));
   const detailIndex = layout.header.findIndex(
     (name) => columnNameKey(name) === columnNameKey("HORARIO PARA LLAMAR / MOTIVO DE CONSULTA"),
   );
   if (phoneIndex < 0 || detailIndex < 0) {
-    throw new Error(`sheets_header_mismatch:${KP_DENTAL_TAB} missing (step 2 columns)`);
+    throw new Error(`sheets_header_mismatch:${tab} missing (step 2 columns)`);
   }
 
   const wantedPhone = row.telefono.replace(/\D/g, "");
@@ -729,7 +786,7 @@ async function updateKpMoratalazStep2(ctx: KpWriteCtx, row: LeadRow): Promise<vo
   const detailColumn = toColLetters(detailIndex + 1);
   await updateRangeValues({
     ...ctx,
-    range: `${a1Tab(KP_DENTAL_TAB)}!${detailColumn}${campaignRow}:${detailColumn}${campaignRow}`,
+    range: `${a1Tab(tab)}!${detailColumn}${campaignRow}:${detailColumn}${campaignRow}`,
     values: [[resolveKpHorarioMotivo(row)]],
   });
 
@@ -792,6 +849,10 @@ function serviceAccountFrom(env: Env): { clientEmail: string; privateKey: string
 
 export const kpDentalAdapter: LeadAdapter = {
   async persistLead(row: LeadRow, env: Env) {
+    // Pestaña de campaña de la SEDE del slug (una por landing, misma hoja).
+    const tab = resolveKpTab(row.slug, env);
+    // El flujo progresivo de dos pasos sigue siendo el de /moratalaz: no se
+    // generaliza aquí (cambiar el shape de la respuesta es otra tarea).
     const isMoratalaz = row.slug === "moratalaz";
     const step = row.step ?? 1;
     const leadId = resolveKpLeadId(row);
@@ -808,7 +869,7 @@ export const kpDentalAdapter: LeadAdapter = {
     const accessToken = await requestAccessToken(fetchFn, jwt);
     const ctx: KpWriteCtx = { fetchFn, accessToken, sheetId };
     if (isMoratalaz && step === 2) {
-      await updateKpMoratalazStep2(ctx, row);
+      await updateKpMoratalazStep2(ctx, row, tab);
       return undefined;
     }
     // MISMA fecha en la cola y en la ingesta (un lead = un instante).
@@ -816,7 +877,7 @@ export const kpDentalAdapter: LeadAdapter = {
     // Pestaña de campaña: primera fila libre, columnas por NOMBRE, 3 peticiones
     // y cero formato (ver `placeKpCampaignLead`). Es la fuente de verdad: si
     // falla, el lead se pierde y la petición responde 502 con el código.
-    await placeKpCampaignLead(ctx, row, fechaISO);
+    await placeKpCampaignLead(ctx, row, fechaISO, tab);
     // Dual-write best-effort a la ingesta `LEADS`: la cola de campaña YA está
     // escrita, así que un fallo de la ingesta se registra y NUNCA pierde el
     // lead ni hace fallar la petición.

@@ -20,6 +20,8 @@ import {
   KP_DENTAL_TAB,
   KP_NAME_COLUMN_NAME,
   KP_PHONE_COLUMN_NAMES,
+  KP_SHEET_TAB_AVASTURIAS,
+  KP_SHEET_TAB_MORATALAZ,
   formatKpCallSlot,
   formatKpCampaignDate,
   kpCampaignCells,
@@ -46,6 +48,9 @@ const read = (p: string) => readFileSync(join(root, p), "utf8");
 const SHEET_ID = "1rx9kyOhd6Rv8gg_BVhO3S5zvN95HYpCjwMK6C3nOE4U";
 /** gid de `LEADS_IMPLANTES` en la planilla de la clínica. */
 const CAMPAIGN_GID = 815263753;
+/** gids medidos de las pestañas de campaña de cada sede (misma hoja). */
+const CAMPAIGN_GID_MORATALAZ = 1016204799;
+const CAMPAIGN_GID_AVASTURIAS = 1674674262;
 /** Instante fijo de entrada: 10:20 UTC = 11:20 en Madrid (CET). */
 const FECHA = "2026-11-06T10:20:30.400Z";
 const FECHA_MADRID = "06/11/2026 11:20";
@@ -151,7 +156,12 @@ function gridRows(sheet: FakeTab): Array<{ values: Array<Record<string, unknown>
 function fakeSheets(tabs: Record<string, FakeTab>, opts: { failOnTab?: string } = {}) {
   const calls: SheetCall[] = [];
   const applied: AppliedRule[] = [];
-  const tabByGid = new Map<number, string>([[CAMPAIGN_GID, KP_DENTAL_TAB]]);
+  const tabByGid = new Map<number, string>([
+    [CAMPAIGN_GID, KP_DENTAL_TAB],
+    [CAMPAIGN_GID_MORATALAZ, KP_SHEET_TAB_MORATALAZ],
+    [CAMPAIGN_GID_AVASTURIAS, KP_SHEET_TAB_AVASTURIAS],
+  ]);
+  const gidByTab = new Map<string, number>([...tabByGid].map(([gid, tab]) => [tab, gid]));
 
   const writeRow = (tab: FakeTab, sheetRow: number, startColumn: number, values: string[]) => {
     if (sheetRow === 1) {
@@ -186,7 +196,7 @@ function fakeSheets(tabs: Record<string, FakeTab>, opts: { failOnTab?: string } 
       return Response.json({
         sheets: [
           {
-            properties: { title: tab, sheetId: CAMPAIGN_GID },
+            properties: { title: tab, sheetId: gidByTab.get(tab) ?? CAMPAIGN_GID },
             data: [{ rowData: gridRows(sheet) }],
           },
         ],
@@ -371,8 +381,14 @@ function campaignTabs(
   header: string[] = LIVE_CAMPAIGN_HEADER,
   rows: string[][] = [],
 ): Record<string, FakeTab> {
+  // Las tres pestañas de campaña existen en la hoja (una por sede, misma
+  // cabecera). Esta fixture les da el MISMO almacén de filas: el enrutado por
+  // slug, con pestañas separadas, se prueba en `tests/kp-dental-sedes.test.ts`.
+  const campaign: FakeTab = { header: [...header], rows, reference: referenceRow(header) };
   return {
-    [KP_DENTAL_TAB]: { header: [...header], rows, reference: referenceRow(header) },
+    [KP_DENTAL_TAB]: campaign,
+    [KP_SHEET_TAB_MORATALAZ]: campaign,
+    [KP_SHEET_TAB_AVASTURIAS]: campaign,
     [kpIngestaTab()]: { header: [...LIVE_INGESTA_HEADER], rows: [] },
   };
 }
