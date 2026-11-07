@@ -2,6 +2,7 @@ import type { Env, LeadAdapter, LeadRow } from "./base";
 import { WHATSAPP_LINK_FORMULA } from "./goi";
 import { newIngestaHeader } from "../_lib/sheetAdmin";
 import { clinicSheet } from "../_lib/sheetContract";
+import { isKpTwoStepSede } from "../_lib/validate";
 import {
   a1Tab,
   appendValuesRow,
@@ -758,8 +759,8 @@ async function placeKpCampaignLead(
   if (requests.length > 0) await writeKpCampaignRules(ctx, requests);
 }
 
-/** Completa el alta inicial de Moratalaz sin crear una segunda fila. */
-async function updateKpMoratalazStep2(ctx: KpWriteCtx, row: LeadRow, tab: string): Promise<void> {
+/** Completa el alta inicial del paso 1 de una sede sin crear una segunda fila. */
+async function updateKpStep2(ctx: KpWriteCtx, row: LeadRow, tab: string): Promise<void> {
   const leadId = row.lead_id?.trim() ?? "";
   if (!leadId) throw new Error("lead_not_found");
 
@@ -851,15 +852,15 @@ export const kpDentalAdapter: LeadAdapter = {
   async persistLead(row: LeadRow, env: Env) {
     // Pestaña de campaña de la SEDE del slug (una por landing, misma hoja).
     const tab = resolveKpTab(row.slug, env);
-    // El flujo progresivo de dos pasos sigue siendo el de /moratalaz: no se
-    // generaliza aquí (cambiar el shape de la respuesta es otra tarea).
-    const isMoratalaz = row.slug === "moratalaz";
+    // Formulario de dos pasos: sólo las landings de sede de KP (ver
+    // `isKpTwoStepSede`). Cualquier otro slug se resuelve de un paso.
+    const isTwoStepSede = isKpTwoStepSede(row.slug);
     const step = row.step ?? 1;
     const leadId = resolveKpLeadId(row);
     // Explicit local/dev stub: SHEETS_MOCK=1 never touches Google.
     // Production Pages projects MUST NOT set this variable.
     if (env.SHEETS_MOCK === "1") {
-      return isMoratalaz && step === 1 ? { id: leadId, mocked: true } : undefined;
+      return isTwoStepSede && step === 1 ? { id: leadId, mocked: true } : undefined;
     }
     const sheetId = env[KP_DENTAL_SHEET_ID_ENV];
     if (!sheetId) throw new Error(`missing ${KP_DENTAL_SHEET_ID_ENV}`);
@@ -868,8 +869,8 @@ export const kpDentalAdapter: LeadAdapter = {
     const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);
     const accessToken = await requestAccessToken(fetchFn, jwt);
     const ctx: KpWriteCtx = { fetchFn, accessToken, sheetId };
-    if (isMoratalaz && step === 2) {
-      await updateKpMoratalazStep2(ctx, row, tab);
+    if (isTwoStepSede && step === 2) {
+      await updateKpStep2(ctx, row, tab);
       return undefined;
     }
     // MISMA fecha en la cola y en la ingesta (un lead = un instante).
@@ -886,6 +887,6 @@ export const kpDentalAdapter: LeadAdapter = {
     } catch (err) {
       console.warn(KP_INGESTA_LOG_KEY, err);
     }
-    return isMoratalaz ? { id: leadId } : undefined;
+    return isTwoStepSede ? { id: leadId } : undefined;
   },
 };

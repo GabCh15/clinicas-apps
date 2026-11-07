@@ -1,6 +1,6 @@
 import type { Env, LeadAdapter, LeadRow } from "./adapters/base";
 import { isDentalaraImplantesSlug } from "./adapters/dentalara";
-import { validateLead, type LeadInput } from "./_lib/validate";
+import { isKpTwoStepSlug, validateLead, type LeadInput } from "./_lib/validate";
 import {
   DEFAULT_NOTIFY_FROM,
   DEFAULT_NOTIFY_TO,
@@ -101,11 +101,10 @@ export async function handleLeadRequest(
     }
     return { status: 500, json: { ok: false, error: "persist_failed" } };
   }
-  // KP Dental Moratalaz guarda primero el contacto y devuelve su ID estable.
+  // KP Dental (ambas sedes) guarda primero el contacto y devuelve su ID estable.
   // El segundo paso completa horario + situación sobre esa misma fila.
   if (
-    body.clinic === "kp-dental" &&
-    (row.slug ?? body.slug) === "moratalaz" &&
+    isKpTwoStepSlug(body.clinic, row.slug ?? body.slug) &&
     (row.step ?? 1) === 1
   ) {
     const leadId = persistedId ?? row.lead_id;

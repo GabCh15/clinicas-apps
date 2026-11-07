@@ -43,8 +43,8 @@ export const GOI_SANCHEZ_SHARED_SLUGS = ["estetica"] as const;
 /** Rutas exclusivas del despliegue de Clínica Dental Goi. */
 export const GOI_ONLY_SLUGS = ["alineadores"] as const;
 
-/** Rutas exclusivas del despliegue de KP Dental. */
-export const KP_DENTAL_ONLY_SLUGS = ["moratalaz"] as const;
+/** Rutas exclusivas del despliegue de KP Dental (una por sede). */
+export const KP_DENTAL_ONLY_SLUGS = ["moratalaz", "av-asturias"] as const;
 
 /** Slugs que solo deben responder en el despliegue de Fades. */
 export const FADES_ONLY_SLUGS = ["carmona"] as const;

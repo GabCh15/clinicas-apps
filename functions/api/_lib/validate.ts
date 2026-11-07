@@ -5,6 +5,28 @@ import { extractPequesAge } from "./peques";
 
 export const DOCUMENTOS = ["DNI", "NIE", "Otro"] as const;
 
+/**
+ * Landings de KP Dental con formulario en DOS PASOS: el primer envío guarda el
+ * contacto y devuelve su `lead_id`; el segundo completa horario y motivo sobre
+ * esa misma fila. Cada sede tiene su landing y su pestaña, pero el flujo es el
+ * mismo: el slug es la única señal.
+ *
+ * Cualquier otro slug de KP (`impl` hoy) y cualquier otra clínica conservan el
+ * formulario de un solo paso: esto NO es una lista de slugs de KP ni un
+ * interruptor global.
+ */
+export const KP_TWO_STEP_SLUGS = ["moratalaz", "av-asturias"] as const;
+
+/** True si el slug es una landing de KP con formulario en dos pasos (sin mirar la clínica). */
+export function isKpTwoStepSede(slug: string | undefined): boolean {
+  return (KP_TWO_STEP_SLUGS as readonly string[]).includes((slug ?? "").trim());
+}
+
+/** True sólo en el formulario de dos pasos de KP Dental: por clínica Y por slug. */
+export function isKpTwoStepSlug(clinic: string | undefined, slug: string | undefined): boolean {
+  return clinic === "kp-dental" && isKpTwoStepSede(slug);
+}
+
 export interface LeadInput {
   clinic: string;
   nombre: string;
@@ -91,7 +113,7 @@ export function validateLead(input: LeadInput): ValidateResult {
   const isVueltaCole = input.clinic === "sanchez-arranz" && slugEarly === "vuelta-cole";
   const isGoiPeques = input.clinic === "goi" && slugEarly === "peques";
   const step = typeof input.step === "number" && Number.isFinite(input.step) ? input.step : 1;
-  const isKpMoratalaz = input.clinic === "kp-dental" && slugEarly === "moratalaz";
+  const isKpTwoStep = isKpTwoStepSlug(input.clinic, slugEarly);
   const nombre = (input.nombre ?? "").trim();
   if (nombre.length === 0) {
     if (!isVueltaCole) return { ok: false, error: "invalid_nombre" };
@@ -118,7 +140,7 @@ export function validateLead(input: LeadInput): ValidateResult {
     if (!(HORARIOS as readonly string[]).includes(input.horario)) {
       return { ok: false, error: "invalid_horario" };
     }
-  } else if (!isSanchez && !isGoiPeques && !(isKpMoratalaz && step === 1)) {
+  } else if (!isSanchez && !isGoiPeques && !(isKpTwoStep && step === 1)) {
     return { ok: false, error: "invalid_horario" };
   }
   const hijo = typeof input.hijo === "string" ? input.hijo.trim() : "";
@@ -132,10 +154,10 @@ export function validateLead(input: LeadInput): ValidateResult {
   if (consulta.length > 120) return { ok: false, error: "invalid_consulta" };
   const situacion = typeof input.situacion === "string" ? input.situacion.trim() : "";
   if (situacion.length > 300) return { ok: false, error: "invalid_situacion" };
-  if (isKpMoratalaz && step === 2 && situacion.length < 2) {
+  if (isKpTwoStep && step === 2 && situacion.length < 2) {
     return { ok: false, error: "invalid_situacion" };
   }
-  if (isKpMoratalaz && step === 2) {
+  if (isKpTwoStep && step === 2) {
     const leadId = typeof input.lead_id === "string" ? input.lead_id.trim() : "";
     if (!leadId) return { ok: false, error: "missing_lead_id" };
   }
