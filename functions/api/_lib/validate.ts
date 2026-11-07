@@ -90,6 +90,8 @@ export function validateLead(input: LeadInput): ValidateResult {
   const slugEarly = typeof input.slug === "string" ? input.slug.trim() : "";
   const isVueltaCole = input.clinic === "sanchez-arranz" && slugEarly === "vuelta-cole";
   const isGoiPeques = input.clinic === "goi" && slugEarly === "peques";
+  const step = typeof input.step === "number" && Number.isFinite(input.step) ? input.step : 1;
+  const isKpMoratalaz = input.clinic === "kp-dental" && slugEarly === "moratalaz";
   const nombre = (input.nombre ?? "").trim();
   if (nombre.length === 0) {
     if (!isVueltaCole) return { ok: false, error: "invalid_nombre" };
@@ -116,7 +118,7 @@ export function validateLead(input: LeadInput): ValidateResult {
     if (!(HORARIOS as readonly string[]).includes(input.horario)) {
       return { ok: false, error: "invalid_horario" };
     }
-  } else if (!isSanchez && !isGoiPeques) {
+  } else if (!isSanchez && !isGoiPeques && !(isKpMoratalaz && step === 1)) {
     return { ok: false, error: "invalid_horario" };
   }
   const hijo = typeof input.hijo === "string" ? input.hijo.trim() : "";
@@ -130,6 +132,13 @@ export function validateLead(input: LeadInput): ValidateResult {
   if (consulta.length > 120) return { ok: false, error: "invalid_consulta" };
   const situacion = typeof input.situacion === "string" ? input.situacion.trim() : "";
   if (situacion.length > 300) return { ok: false, error: "invalid_situacion" };
+  if (isKpMoratalaz && step === 2 && situacion.length < 2) {
+    return { ok: false, error: "invalid_situacion" };
+  }
+  if (isKpMoratalaz && step === 2) {
+    const leadId = typeof input.lead_id === "string" ? input.lead_id.trim() : "";
+    if (!leadId) return { ok: false, error: "missing_lead_id" };
+  }
   const documento = typeof input.documento === "string" ? input.documento.trim() : "";
   if (documento && !(DOCUMENTOS as readonly string[]).includes(documento)) {
     return { ok: false, error: "invalid_documento" };

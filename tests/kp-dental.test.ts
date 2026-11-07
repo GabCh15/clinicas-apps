@@ -1,5 +1,5 @@
 /**
- * Alta de KP Dental: sólo home y /privacidad, sin landings.
+ * Alta de KP Dental: home, privacidad y rutas propias sin heredar landings.
  * Datos verificados en la política de privacidad de kpdental.es y en el píxel
  * y la hoja que entregó la clínica.
  */
@@ -21,6 +21,7 @@ describe("KP Dental", () => {
     for (const slug of ["implantes", "estetica", "alineadores", "carmona", "vuelta-cole"]) {
       expect(isSlugAllowed("kp-dental", slug)).toBe(false);
     }
+    expect(isSlugAllowed("kp-dental", "moratalaz")).toBe(true);
     // El corte es sólo de KP: las demás conservan las suyas.
     expect(isSlugAllowed("goi", "implantes")).toBe(true);
     expect(isSlugAllowed("sanchez-arranz", "estetica")).toBe(true);

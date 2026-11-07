@@ -101,6 +101,17 @@ export async function handleLeadRequest(
     }
     return { status: 500, json: { ok: false, error: "persist_failed" } };
   }
+  // KP Dental Moratalaz guarda primero el contacto y devuelve su ID estable.
+  // El segundo paso completa horario + situación sobre esa misma fila.
+  if (
+    body.clinic === "kp-dental" &&
+    (row.slug ?? body.slug) === "moratalaz" &&
+    (row.step ?? 1) === 1
+  ) {
+    const leadId = persistedId ?? row.lead_id;
+    if (!leadId) return { status: 500, json: { ok: false, error: "missing_lead_id" } };
+    return { status: 200, json: mocked ? { ok: true, lead_id: leadId, mock: true } : { ok: true, lead_id: leadId } };
+  }
   // Reclutamiento dentalara en 2 pasos: paso 1 devuelve el ID para el
   // hidden+sessionStorage del form; paso 2 redirige al gracias compartido.
   // La landing de implantes NO entra aquí: es un solo paso y responde con

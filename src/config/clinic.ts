@@ -43,6 +43,9 @@ export const GOI_SANCHEZ_SHARED_SLUGS = ["estetica"] as const;
 /** Rutas exclusivas del despliegue de Clínica Dental Goi. */
 export const GOI_ONLY_SLUGS = ["alineadores"] as const;
 
+/** Rutas exclusivas del despliegue de KP Dental. */
+export const KP_DENTAL_ONLY_SLUGS = ["moratalaz"] as const;
+
 /** Slugs que solo deben responder en el despliegue de Fades. */
 export const FADES_ONLY_SLUGS = ["carmona"] as const;
 
@@ -56,9 +59,11 @@ export const TRINIDAD_ONLY_SLUGS = ["gracias-trinidad-fonolla"] as const;
 
 export function isSlugAllowed(clinic: string, slug: string | undefined): boolean {
   if (!slug) return false;
-  // KP Dental todavía no tiene landings: sólo su home y /privacidad. Sin este
-  // corte heredaría las landings genéricas de las demás clínicas (implantes,
-  // estetica, carmona...), que no son suyas y llevarían copy y datos ajenos.
+  if ((KP_DENTAL_ONLY_SLUGS as readonly string[]).includes(slug)) {
+    return clinic === "kp-dental";
+  }
+  // KP Dental no hereda landings genéricas de otras clínicas. Sus rutas
+  // propias se resuelven arriba antes de este corte.
   if (clinic === "kp-dental") return false;
   if ((SANCHEZ_ONLY_SLUGS as readonly string[]).includes(slug)) {
     return clinic === "sanchez-arranz";

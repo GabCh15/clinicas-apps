@@ -211,6 +211,14 @@ export function formatKpCallSlot(slot?: string): string {
   return KP_CALL_SLOTS[key] ?? raw;
 }
 
+/** Texto legible que completa el paso 2 de Moratalaz. */
+export function resolveKpHorarioMotivo(row: LeadRow): string {
+  const horario = formatKpCallSlot(row.horario);
+  const situacion = row.situacion?.trim() ?? "";
+  if (horario && situacion) return `${horario} · ${situacion}`;
+  return situacion || horario;
+}
+
 /**
  * Valores que la app aporta a la pestaña de campaña, indexados por NOMBRE de
  * columna. Los nombres son los vivos de KP (`FECHA ENTRADA`, `MÓVIL`,
@@ -230,7 +238,7 @@ export function kpCampaignCells(
   const fecha = formatKpCampaignDate(fechaISO);
   const cells: Record<string, string> = {
     NOMBRE: row.nombre,
-    "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA": formatKpCallSlot(row.horario),
+    "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA": resolveKpHorarioMotivo(row),
     EMAIL: row.email ?? "",
   };
   for (const name of KP_ENTERED_DATE_COLUMN_NAMES) cells[name] = fecha;
@@ -423,6 +431,8 @@ interface KpCampaignLayout {
   target: Array<KpGridCell | undefined>;
   /** Primera fila libre: última con `NOMBRE` más uno (nunca la 1). */
   targetRow: number;
+  /** Filas leídas, necesarias para localizar el alta del paso 1. */
+  rows: Array<Array<KpGridCell | undefined>>;
 }
 
 /** `fields` de la lectura: nombres, valores de la columna `NOMBRE` y reglas. */
@@ -506,7 +516,7 @@ async function readKpCampaignLayout(ctx: KpWriteCtx): Promise<KpCampaignLayout> 
   const targetRow = Math.max(last + 1, 2);
   const reference = (rowData[1]?.values ?? []).map((cell) => cell?.dataValidation);
   const target = rowData[targetRow - 1]?.values ?? [];
-  return { gid, header, reference, target, targetRow };
+  return { gid, header, reference, target, targetRow, rows: rowData.map((row) => row.values ?? []) };
 }
 
 /** Índices de las columnas de la pestaña que la app llama `names`. */
@@ -691,6 +701,65 @@ async function placeKpCampaignLead(ctx: KpWriteCtx, row: LeadRow, fechaISO: stri
   if (requests.length > 0) await writeKpCampaignRules(ctx, requests);
 }
 
+/** Completa el alta inicial de Moratalaz sin crear una segunda fila. */
+async function updateKpMoratalazStep2(ctx: KpWriteCtx, row: LeadRow): Promise<void> {
+  const leadId = row.lead_id?.trim() ?? "";
+  if (!leadId) throw new Error("lead_not_found");
+
+  const layout = await readKpCampaignLayout(ctx);
+  const phoneKeys = new Set(KP_PHONE_COLUMN_NAMES.map(columnNameKey));
+  const phoneIndex = layout.header.findIndex((name) => phoneKeys.has(columnNameKey(name)));
+  const detailIndex = layout.header.findIndex(
+    (name) => columnNameKey(name) === columnNameKey("HORARIO PARA LLAMAR / MOTIVO DE CONSULTA"),
+  );
+  if (phoneIndex < 0 || detailIndex < 0) {
+    throw new Error(`sheets_header_mismatch:${KP_DENTAL_TAB} missing (step 2 columns)`);
+  }
+
+  const wantedPhone = row.telefono.replace(/\D/g, "");
+  let campaignRow: number | null = null;
+  for (let index = layout.rows.length - 1; index >= 1; index--) {
+    const currentPhone = gridCellText(layout.rows[index]?.[phoneIndex]).replace(/\D/g, "");
+    if (currentPhone && currentPhone === wantedPhone) {
+      campaignRow = index + 1;
+      break;
+    }
+  }
+  if (!campaignRow) throw new Error("lead_not_found");
+  const detailColumn = toColLetters(detailIndex + 1);
+  await updateRangeValues({
+    ...ctx,
+    range: `${a1Tab(KP_DENTAL_TAB)}!${detailColumn}${campaignRow}:${detailColumn}${campaignRow}`,
+    values: [[resolveKpHorarioMotivo(row)]],
+  });
+
+  // La ingesta consolidada es best-effort, igual que en el alta inicial.
+  try {
+    const tab = kpIngestaTab();
+    const live = await ensureKpIngestaReady(ctx);
+    const idIndex = live.findIndex((col) => columnNameKey(col) === "ID");
+    const detailIngestaIndex = live.findIndex(
+      (col) => columnNameKey(col) === columnNameKey("HORARIO PARA LLAMAR / MOTIVO DE CONSULTA"),
+    );
+    if (idIndex < 0 || detailIngestaIndex < 0) throw new Error("kp_dental_ingesta_columns_missing");
+    const ingestaRow = await findRowIndexById({
+      ...ctx,
+      tab,
+      leadId,
+      idColumn: toColLetters(idIndex + 1),
+    });
+    if (!ingestaRow) throw new Error("lead_not_found");
+    const column = toColLetters(detailIngestaIndex + 1);
+    await updateRangeValues({
+      ...ctx,
+      range: `${a1Tab(tab)}!${column}${ingestaRow}:${column}${ingestaRow}`,
+      values: [[resolveKpHorarioMotivo(row)]],
+    });
+  } catch (err) {
+    console.warn(KP_INGESTA_LOG_KEY, err);
+  }
+}
+
 // Fetch seam for tests: inject a mock so unit tests never hit real network.
 export type KpFetch = FetchLike;
 export function setKpDentalFetch(fn: FetchLike | undefined): void {
@@ -722,19 +791,28 @@ function serviceAccountFrom(env: Env): { clientEmail: string; privateKey: string
 }
 
 export const kpDentalAdapter: LeadAdapter = {
-  async persistLead(row: LeadRow, env: Env): Promise<void> {
+  async persistLead(row: LeadRow, env: Env) {
+    const isMoratalaz = row.slug === "moratalaz";
+    const step = row.step ?? 1;
+    const leadId = resolveKpLeadId(row);
     // Explicit local/dev stub: SHEETS_MOCK=1 never touches Google.
     // Production Pages projects MUST NOT set this variable.
-    if (env.SHEETS_MOCK === "1") return undefined;
+    if (env.SHEETS_MOCK === "1") {
+      return isMoratalaz && step === 1 ? { id: leadId, mocked: true } : undefined;
+    }
     const sheetId = env[KP_DENTAL_SHEET_ID_ENV];
     if (!sheetId) throw new Error(`missing ${KP_DENTAL_SHEET_ID_ENV}`);
     const sa = serviceAccountFrom(env);
     const fetchFn = resolveSheetsFetch();
     const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);
     const accessToken = await requestAccessToken(fetchFn, jwt);
+    const ctx: KpWriteCtx = { fetchFn, accessToken, sheetId };
+    if (isMoratalaz && step === 2) {
+      await updateKpMoratalazStep2(ctx, row);
+      return undefined;
+    }
     // MISMA fecha en la cola y en la ingesta (un lead = un instante).
     const fechaISO = new Date().toISOString();
-    const ctx: KpWriteCtx = { fetchFn, accessToken, sheetId };
     // Pestaña de campaña: primera fila libre, columnas por NOMBRE, 3 peticiones
     // y cero formato (ver `placeKpCampaignLead`). Es la fuente de verdad: si
     // falla, el lead se pierde y la petición responde 502 con el código.
@@ -747,6 +825,6 @@ export const kpDentalAdapter: LeadAdapter = {
     } catch (err) {
       console.warn(KP_INGESTA_LOG_KEY, err);
     }
-    return undefined;
+    return isMoratalaz ? { id: leadId } : undefined;
   },
 };

@@ -28,6 +28,7 @@ import {
   kpIngestaTab,
   resetKpDentalFetch,
   resolveKpCampaign,
+  resolveKpHorarioMotivo,
   resolveKpLeadId,
   setKpDentalFetch,
 } from "../functions/api/adapters/kp-dental";
@@ -507,6 +508,30 @@ describe("S10 · valores legibles de la pestaña de campaña", () => {
     expect(formatKpCallSlot("")).toBe("");
     expect(formatKpCallSlot(undefined)).toBe("");
     expect(formatKpCallSlot("a convenir")).toBe("a convenir");
+  });
+
+  it("combina la franja y la situación del segundo paso de Moratalaz", () => {
+    expect(resolveKpHorarioMotivo({ ...lead, situacion: "Dolor al masticar" })).toBe(
+      "Tarde · Dolor al masticar",
+    );
+    expect(resolveKpHorarioMotivo(lead)).toBe("Tarde");
+  });
+
+  it("el segundo paso de Moratalaz completa la fila inicial sin duplicarla", async () => {
+    const sa = await makeSaJson();
+    const tabs = campaignTabs();
+    fakeSheets(tabs);
+    const first = { ...lead, slug: "moratalaz", step: 1, horario: undefined };
+
+    const result = await kpDentalAdapter.persistLead(first, env(sa));
+    const id = result && "id" in result ? result.id : undefined;
+    await kpDentalAdapter.persistLead(
+      { ...first, step: 2, lead_id: id ?? undefined, horario: "tarde", situacion: "Dolor al masticar" },
+      env(sa),
+    );
+
+    expect(tabs[KP_DENTAL_TAB].rows).toHaveLength(1);
+    expect(cellAt(tabs[KP_DENTAL_TAB].rows[0], 1)).toBe("Tarde · Dolor al masticar");
   });
 
   it("escribe fecha, franja, nombre, email y la fórmula del enlace en la fila 2", async () => {
@@ -1050,13 +1075,13 @@ describe("S3 · formulario de paciente mínimo", () => {
     expect(form).toContain("href={privacyHref}");
   });
 
-  it("no añade campos de salud, texto libre ni selects de motivo", () => {
-    // Lista cerrada de campos: cualquier nombre nuevo rompe este test.
+  it("mantiene el formulario de /impl mínimo y reserva situación para el flujo progresivo", () => {
     const names = [...form.matchAll(/name="([^"]+)"/g)].map((m) => m[1]);
     expect(new Set(names)).toEqual(
-      new Set(["nombre", "telefono", "email", "horario", "consent", "hp"]),
+      new Set(["nombre", "telefono", "email", "horario", "situacion", "consent", "hp"]),
     );
-    expect(form.toLowerCase()).not.toContain("<textarea");
+    expect(form).toContain("{progressive && (");
+    expect(form).toContain("<textarea");
     expect(form.toLowerCase()).not.toContain("<select");
   });
 });
