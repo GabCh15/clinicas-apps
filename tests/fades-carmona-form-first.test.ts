@@ -13,7 +13,7 @@ import { describe, expect, it } from "vitest";
  */
 const root = join(__dirname, "..");
 const source = readFileSync(join(root, "src/clinics/fades/carmona.astro"), "utf8");
-const formComponent = readFileSync(join(root, "src/components/FormLeadSanchez.astro"), "utf8");
+const formComponent = readFileSync(join(root, "src/components/FormLeadFadesCarmona.astro"), "utf8");
 
 /** Returns the dialog markup block so assertions stay scoped to the popup. */
 const dialogBlock = () => {
@@ -39,8 +39,8 @@ describe("Fades /carmona form-first", () => {
     expect(firstSection).toBeGreaterThan(-1);
     // The first <section> of the page is the form section.
     expect(firstSection).toBe(source.indexOf('<section class="form-first"'));
-    expect(source).toContain('<section class="form-first" aria-labelledby="form-first-title"');
-    expect(source).toContain('<h2 id="form-first-title">Quiero visitaros</h2>');
+    expect(source).toContain('<section class="form-first" aria-label="Solicita tu valoración"');
+    expect(formComponent).toContain('<h2>Quiero visitaros</h2>');
   });
 
   it("places the inline form before the previous hero content", () => {
@@ -59,33 +59,29 @@ describe("Fades /carmona form-first", () => {
     expect(footer).toBeGreaterThan(sedation);
   });
 
-  it("keeps a heading immediately above the inline form", () => {
-    const formSection = source.indexOf('<section class="form-first"');
-    const inlineForm = source.indexOf('instanceId="carmona-inline"');
-    // Everything between the section tag and the form is the heading block.
-    const section = source.slice(formSection, inlineForm);
-    const heading = section.indexOf('<h2 id="form-first-title">Quiero visitaros</h2>');
-    const supporting = section.indexOf("Déjanos tus datos y te llamaremos lo antes posible para tu valoración");
+  it("keeps a heading and supporting copy inside the reusable form", () => {
+    const heading = formComponent.indexOf('<h2>Quiero visitaros</h2>');
+    const supporting = formComponent.indexOf("Déjanos tu nombre y teléfono. Te llamaremos para conocerte y ayudarte.");
     expect(heading).toBeGreaterThan(-1);
     expect(supporting).toBeGreaterThan(heading);
-    // No other block sneaks between the heading and the form.
-    expect(section).not.toContain("</section>");
-    expect(section).not.toContain("<dialog");
+    expect(formComponent).toContain('<h2>Cuéntanos un poco más</h2>');
+    expect(formComponent).not.toContain("Paso 1 de 2");
+    expect(formComponent).not.toContain("Último paso");
   });
 
   it("stretches the form across the content column", () => {
     expect(source).toContain(".form-first-card {");
     const card = source.slice(source.indexOf(".form-first-card {"), source.indexOf("}", source.indexOf(".form-first-card {")));
-    expect(card).toContain("width: min(720px, 100%)");
+    expect(card).toContain("width: min(620px, 100%)");
     expect(card).toContain("margin: 0 auto");
     // The form itself fills the card, no inner column narrowing it.
-    expect(source).toContain(':global(.carmona-page .sanchez-form input)');
+    expect(source).toContain(':global(.carmona-page .fades-carmona-form input)');
   });
 
   it("keeps the first section compact enough to reach the form on a 390x844 viewport", () => {
     const mobile = source.slice(source.indexOf("@media (max-width: 760px)"));
-    expect(mobile).toContain(".form-first { padding: 20px 16px 48px; }");
-    expect(mobile).toContain(".form-first-heading { margin-bottom: 16px; }");
+    expect(mobile).toContain(".form-first { padding: 16px 14px 38px; }");
+    expect(mobile).toContain(".form-first-card { padding: 22px 16px 18px; border-radius: 20px; }");
   });
 
   it("never opens the dialog on load", () => {
@@ -152,17 +148,18 @@ describe("Fades /carmona form-first", () => {
   it("keeps the inline form and the popup on distinct instance ids", () => {
     expect(source.match(/instanceId="carmona-inline"/g)).toHaveLength(1);
     expect(source.match(/instanceId="carmona-popup"/g)).toHaveLength(1);
-    // Distinct heading ids on the two blocks that introduce a form.
-    expect(source.match(/id="form-first-title"/g)).toHaveLength(1);
     expect(source.match(/id="form-dialog-title"/g)).toHaveLength(1);
-    expect(source).toContain('aria-labelledby="form-first-title"');
+    expect(source).toContain('aria-label="Solicita tu valoración"');
     expect(source).toContain('aria-labelledby="form-dialog-title"');
   });
 
-  it("keeps the form component untouched", () => {
-    for (const label of ["lead-nombre", "lead-telefono", "lead-email", "lead-horario-manana"]) {
-      expect(formComponent).toContain(`fid("${label}")`);
+  it("keeps the form in two explicit steps", () => {
+    for (const field of ['name="nombre"', 'name="telefono"', 'name="email"', 'name="horario"', 'name="situacion"']) {
+      expect(formComponent).toContain(field);
     }
+    expect(formComponent).toContain("data-fades-step-one");
+    expect(formComponent).toContain("data-fades-step-two");
+    expect(formComponent).toContain("¿Hay algo en específico que te esté molestando, generando dolor o que quieras mejorar de tus dientes?");
     expect(formComponent).toContain("<label");
     expect(formComponent).not.toContain("sessionStorage");
     expect(formComponent).not.toContain("showModal");
@@ -172,7 +169,6 @@ describe("Fades /carmona form-first", () => {
   it("keeps every other block of the page below the form", () => {
     const inlineForm = source.indexOf('instanceId="carmona-inline"');
     const pageBlocks = [
-      "Si vives en Carmona o alrededores, escribí esto para ti",
       "Nadie piensa “qué ganas de ir al dentista”.",
       '<span class="headline-ending">Hasta que nos encuentra</span>',
       "Utilizamos sedación consciente</h2>",

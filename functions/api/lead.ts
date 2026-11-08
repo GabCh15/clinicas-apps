@@ -1,6 +1,6 @@
 import type { Env, LeadAdapter, LeadRow } from "./adapters/base";
 import { isDentalaraImplantesSlug } from "./adapters/dentalara";
-import { isKpTwoStepSlug, validateLead, type LeadInput } from "./_lib/validate";
+import { isFadesCarmonaTwoStep, isKpTwoStepSlug, validateLead, type LeadInput } from "./_lib/validate";
 import {
   DEFAULT_NOTIFY_FROM,
   DEFAULT_NOTIFY_TO,
@@ -101,10 +101,11 @@ export async function handleLeadRequest(
     }
     return { status: 500, json: { ok: false, error: "persist_failed" } };
   }
-  // KP Dental (ambas sedes) guarda primero el contacto y devuelve su ID estable.
-  // El segundo paso completa horario + situación sobre esa misma fila.
+  // Los formularios progresivos guardan primero el contacto y devuelven su ID
+  // estable. El segundo paso completa horario + situación sobre esa misma fila.
   if (
-    isKpTwoStepSlug(body.clinic, row.slug ?? body.slug) &&
+    (isKpTwoStepSlug(body.clinic, row.slug ?? body.slug) ||
+      isFadesCarmonaTwoStep(body.clinic, row.slug ?? body.slug)) &&
     (row.step ?? 1) === 1
   ) {
     const leadId = persistedId ?? row.lead_id;

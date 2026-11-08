@@ -1,11 +1,14 @@
 import type { Env, LeadAdapter, LeadRow } from "./base";
 import {
+  a1Tab,
   createServiceAccountJwt,
   ensureHeaderAndAppend,
+  readTabGrid,
   requestAccessToken,
   resolveSheetsFetch,
   resetSheetsFetch,
   setSheetsFetch,
+  updateRangeValues,
   type FetchLike,
 } from "./sheets";
 
@@ -77,6 +80,30 @@ const MOVIL_IDX = 3;
 const EMAIL_IDX = 4;
 const CAMPANA_IDX = 25;
 
+function fnv1a64Hex(input: string): string {
+  let hash = 0xcbf29ce484222325n;
+  const prime = 0x100000001b3n;
+  for (const byte of new TextEncoder().encode(input)) {
+    hash ^= BigInt(byte);
+    hash = BigInt.asUintN(64, hash * prime);
+  }
+  return hash.toString(16).padStart(16, "0");
+}
+
+/** ID opaco y estable que enlaza los dos envíos del formulario de Carmona. */
+export function resolveFadesLeadId(row: LeadRow): string {
+  const explicit = (row.lead_id ?? "").trim();
+  if (explicit) return explicit;
+  const canonical = ["fades-carmona-v1", row.telefono, row.nombre, row.slug ?? ""].join("\u0000");
+  return `fades-${fnv1a64Hex(canonical)}`;
+}
+
+export function resolveFadesStepTwoDetail(row: LeadRow): string {
+  const labels: Record<string, string> = { manana: "Mañana", mediodia: "Mediodía", tarde: "Tarde" };
+  const horario = row.horario ? (labels[row.horario] ?? row.horario) : "";
+  return [horario, row.situacion?.trim() ?? ""].filter(Boolean).join(" · ");
+}
+
 /**
  * Row values in FADES_SHEET_HEADER order (26 cells, positional). The ISO
  * timestamp goes to FECHA ENTRADA (A), never to FECHA (Y): that column is a
@@ -124,16 +151,51 @@ function serviceAccountFrom(env: Env): { clientEmail: string; privateKey: string
 }
 
 export const fadesAdapter: LeadAdapter = {
-  async persistLead(row: LeadRow, env: Env): Promise<void> {
+  async persistLead(row: LeadRow, env: Env) {
+    const isCarmonaTwoStep = row.slug === "carmona";
+    const step = row.step ?? 1;
+    const leadId = resolveFadesLeadId(row);
     // Explicit local/dev stub: SHEETS_MOCK=1 never touches Google.
     // Production Pages projects MUST NOT set this variable.
-    if (env.SHEETS_MOCK === "1") return undefined;
+    if (env.SHEETS_MOCK === "1") {
+      return isCarmonaTwoStep && step === 1 ? { id: leadId, mocked: true } : undefined;
+    }
     const sheetId = sheetIdFor(row.clinic, env) ?? FADES_SHEET_ID_DEFAULT;
     const sa = serviceAccountFrom(env);
     const tab = env.SHEET_TAB_FADES || SHEET_TAB_FADES;
     const fetchFn = resolveSheetsFetch();
     const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);
     const accessToken = await requestAccessToken(fetchFn, jwt);
+    if (isCarmonaTwoStep && step === 2) {
+      const grid = await readTabGrid({ fetchFn, accessToken, sheetId, tab, lastColumn: "Z" });
+      const wantedPhone = row.telefono.replace(/\D/g, "");
+      let sheetRow: number | null = null;
+      for (let index = grid.rows.length - 1; index >= 0; index--) {
+        const currentPhone = String(grid.rows[index]?.[MOVIL_IDX] ?? "").replace(/\D/g, "");
+        if (currentPhone && currentPhone === wantedPhone) {
+          sheetRow = index + 2;
+          break;
+        }
+      }
+      if (!sheetRow) throw new Error("lead_not_found");
+      await updateRangeValues({
+        fetchFn,
+        accessToken,
+        sheetId,
+        range: `${a1Tab(tab)}!B${sheetRow}:B${sheetRow}`,
+        values: [[resolveFadesStepTwoDetail(row)]],
+      });
+      if (row.email) {
+        await updateRangeValues({
+          fetchFn,
+          accessToken,
+          sheetId,
+          range: `${a1Tab(tab)}!E${sheetRow}:E${sheetRow}`,
+          values: [[row.email]],
+        });
+      }
+      return undefined;
+    }
     await ensureHeaderAndAppend({
       fetchFn,
       accessToken,
@@ -163,6 +225,6 @@ export const fadesAdapter: LeadAdapter = {
       // row cannot move it.
       anchorColumn: 3,
     });
-    return undefined;
+    return isCarmonaTwoStep ? { id: leadId } : undefined;
   },
 };

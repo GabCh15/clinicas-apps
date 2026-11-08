@@ -1,24 +1,12 @@
 ---
 export const prerender = false;
 
-import FormLeadSanchez from "../../components/FormLeadSanchez.astro";
+import FormLeadFadesCarmona from "../../components/FormLeadFadesCarmona.astro";
 import LandingLayout from "../../layouts/LandingLayout.astro";
 import { getClinicConfig } from "../../config/clinic";
 
 const clinic = "fades";
 const config = getClinicConfig(clinic);
-const formProps = {
-  clinic,
-  slug: "carmona",
-  submitLabel: "QUIERO VISITAROS",
-  consentMode: "notice" as const,
-  emailOptional: true,
-  nombrePlaceholder: "Dinos tu nombre y apellido",
-  telefonoPlaceholder: "Tu teléfono",
-  emailPlaceholder: "Tu email (opcional)",
-  noticePurpose: "una valoración dental",
-  fields: { hijo: false, horario: true },
-};
 ---
 
 <LandingLayout
@@ -31,18 +19,13 @@ const formProps = {
 >
   <main class="carmona-page">
     <!-- El formulario es el primer bloque de la página: visible sin scroll. -->
-    <section class="form-first" aria-labelledby="form-first-title">
+    <section class="form-first" aria-label="Solicita tu valoración">
       <div class="form-first-card">
-        <div class="form-first-heading">
-          <h2 id="form-first-title">Quiero visitaros</h2>
-          <p>Déjanos tus datos y te llamaremos lo antes posible para tu valoración</p>
-        </div>
-        <FormLeadSanchez {...formProps} instanceId="carmona-inline" variant="medio" />
+        <FormLeadFadesCarmona instanceId="carmona-inline" />
       </div>
     </section>
 
     <section class="hero">
-      <p class="local-banner">Si vives en Carmona o alrededores, escribí esto para ti</p>
       <div class="hero-content">
         <h1><span>Nadie piensa “qué ganas de ir al dentista”.</span><span class="headline-ending">Hasta que nos encuentra</span></h1>
 
@@ -105,11 +88,8 @@ const formProps = {
     >
       <div class="dialog-card">
         <button class="dialog-close" type="button" data-close-form aria-label="Cerrar formulario">×</button>
-        <div class="form-heading">
-          <strong id="form-dialog-title">Déjanos tus datos</strong>
-          <span>Te llamaremos lo antes posible para tu valoración</span>
-        </div>
-        <FormLeadSanchez {...formProps} instanceId="carmona-popup" variant="medio" />
+        <strong id="form-dialog-title" class="sr-only">Formulario para visitar Fades</strong>
+        <FormLeadFadesCarmona instanceId="carmona-popup" />
       </div>
     </dialog>
   </main>
@@ -176,43 +156,27 @@ const formProps = {
   </script>
 
   <style>
-    :global(body) { margin: 0; background: #fff; }
+    :global(body) { margin: 0; background: #000; }
     .carmona-page {
       --forest: #183025;
       --fades-green: #328861;
       min-height: 100svh;
-      color: #111512;
+      color: #fff;
       font-family: "DM Sans", sans-serif;
+      background: #000;
     }
     .hero {
       position: relative;
       display: grid;
       min-height: 100svh;
       align-items: center;
-      background: #fff;
-    }
-    .local-banner {
-      position: absolute;
-      z-index: 2;
-      top: 0;
-      left: 0;
-      box-sizing: border-box;
-      width: 100%;
-      margin: 0;
-      padding: 10px 18px;
-      border-bottom: 1px solid #000;
       background: #000;
-      color: #fff;
-      font-size: .76rem;
-      font-weight: 700;
-      letter-spacing: .01em;
-      text-align: center;
     }
     .hero-content {
       position: relative;
       z-index: 1;
       width: min(720px, calc(100% - 48px));
-      margin: 58px max(24px, calc((100vw - 1180px) / 2));
+      margin: 0 max(24px, calc((100vw - 1180px) / 2));
       padding-block: 40px;
     }
     h1 {
@@ -224,10 +188,11 @@ const formProps = {
       letter-spacing: -.047em;
       text-wrap: balance;
     }
-    h1 span { color: #ff1525; }
-    h1 .headline-ending { display: block; color: #111512; }
+    h1 span { color: #70bb99; }
+    h1 .headline-ending { display: block; color: #fff; }
     .story {
       max-width: 650px;
+      color: #fff;
       font-size: clamp(1rem, 1.35vw, 1.15rem);
       line-height: 1.52;
     }
@@ -270,8 +235,8 @@ const formProps = {
       animation: button-shine 2.8s ease-in-out infinite;
     }
     .sedation {
-      background: #000;
-      color: #fff;
+      background: #fff;
+      color: #111512;
     }
     .sedation-content {
       box-sizing: border-box;
@@ -299,39 +264,24 @@ const formProps = {
        entre en el primer viewport (390x844 incluido). */
     .form-first {
       box-sizing: border-box;
-      padding: clamp(24px, 3.2vw, 48px) 24px clamp(56px, 7vw, 96px);
-      background: #fff;
+      padding: clamp(24px, 4vw, 54px) 24px clamp(42px, 6vw, 72px);
+      background: #000;
     }
     .form-first-card {
       box-sizing: border-box;
-      width: min(720px, 100%);
+      width: min(620px, 100%);
       margin: 0 auto;
-      padding: clamp(24px, 4vw, 40px);
-      border: 1px solid rgba(31, 59, 45, .14);
-      border-radius: 28px;
-      background: #fff;
-      box-shadow: 0 24px 70px rgba(24, 48, 37, .1);
-    }
-    .form-first-heading {
-      margin: 0 0 22px;
-      text-align: center;
-    }
-    .form-first-heading h2 {
-      margin: 0 0 8px;
-      font-family: "Manrope", sans-serif;
-      font-size: clamp(1.9rem, 3.4vw, 2.5rem);
-      line-height: 1.05;
-      letter-spacing: -.04em;
-    }
-    .form-first-heading p {
-      max-width: 450px;
-      margin: 0 auto;
-      color: #5b7063;
-      line-height: 1.5;
-    }
-    .site-footer {
+      padding: clamp(24px, 4vw, 38px);
+      border: 1px solid rgba(31, 59, 45, .11);
+      border-radius: 24px;
       background: #fff;
       color: #111512;
+      box-shadow: 0 20px 60px rgba(24, 48, 37, .1), 0 2px 8px rgba(24, 48, 37, .04);
+    }
+    .site-footer {
+      border-top: 1px solid rgba(255, 255, 255, .16);
+      background: #000;
+      color: #fff;
     }
     .footer-content {
       display: flex;
@@ -351,7 +301,7 @@ const formProps = {
       font-family: "Manrope", sans-serif;
       font-size: 1.15rem;
     }
-    .footer-identity span { color: #59615c; }
+    .footer-identity span { color: #aeb8b2; }
     .footer-legal {
       display: flex;
       flex-wrap: wrap;
@@ -407,36 +357,99 @@ const formProps = {
       font-size: 1.7rem;
       line-height: 1;
     }
-    .form-heading {
+    :global(.carmona-page .fades-carmona-form .fades-step) {
       display: grid;
-      gap: 5px;
-      margin: 4px 32px 20px;
+      gap: 12px;
+    }
+    :global(.carmona-page .fades-carmona-form .fades-step.hidden) { display: none; }
+    :global(.carmona-page .fades-carmona-form .fades-step-heading) {
+      margin: 0 0 10px;
       text-align: center;
     }
-    .form-heading strong {
+    :global(.carmona-page .fades-carmona-form .fades-step-heading h2) {
+      margin: 0;
       font-family: "Manrope", sans-serif;
-      font-size: 1.45rem;
-      line-height: 1.08;
-      letter-spacing: -.025em;
+      font-size: clamp(1.8rem, 4vw, 2.35rem);
+      line-height: 1.04;
+      letter-spacing: -.045em;
     }
-    .form-heading span { color: #5b7063; font-size: .9rem; line-height: 1.2; }
-    :global(.carmona-page .sanchez-form input) {
+    :global(.carmona-page .fades-carmona-form .fades-step-heading p) {
+      max-width: 440px;
+      margin: 10px auto 0;
+      color: #617267;
+      font-size: .94rem;
+      line-height: 1.42;
+      text-align: justify;
+      text-align-last: center;
+    }
+    :global(.carmona-page .fades-carmona-form input),
+    :global(.carmona-page .fades-carmona-form textarea) {
       border-color: rgba(31, 59, 45, .2);
       border-radius: 12px;
+      box-shadow: 0 1px 0 rgba(24, 48, 37, .02);
+      transition: border-color .2s ease, box-shadow .2s ease;
     }
-    :global(.carmona-page .sanchez-form fieldset legend) { color: var(--forest); }
-    :global(.carmona-page .sanchez-form fieldset label) {
+    :global(.carmona-page .fades-carmona-form input:focus),
+    :global(.carmona-page .fades-carmona-form textarea:focus) {
+      border-color: var(--fades-green);
+      box-shadow: 0 0 0 3px rgba(50, 136, 97, .12);
+    }
+    :global(.carmona-page .fades-carmona-form fieldset legend),
+    :global(.carmona-page .fades-carmona-form .fades-situation-label) {
+      display: block;
+      margin-bottom: .45rem;
+      color: var(--forest);
+      font-size: .82rem;
+      font-weight: 600;
+      line-height: 1.25;
+    }
+    :global(.carmona-page .fades-carmona-form .fades-time-options) {
+      display: flex;
+      flex-wrap: wrap;
+      gap: .5rem;
+    }
+    :global(.carmona-page .fades-carmona-form fieldset label) {
+      display: flex;
+      align-items: center;
+      gap: .5rem;
+      padding: .625rem 1rem;
+      border: 1px solid rgba(31, 59, 45, .18);
       border-color: rgba(31, 59, 45, .18);
       border-radius: 12px;
       color: var(--forest);
     }
-    :global(.carmona-page .sanchez-form input[type="radio"]) { accent-color: var(--fades-green); }
-    :global(.carmona-page .sanchez-form button[type="submit"]) {
+    :global(.carmona-page .fades-carmona-form input[type="radio"]) { accent-color: var(--fades-green); }
+    :global(.carmona-page .fades-carmona-form .fades-consent-notice) {
+      margin: 0;
+      color: #406579;
+      font-size: 11px;
+      font-weight: 500;
+      line-height: 1.4;
+      text-align: justify;
+      text-align-last: center;
+    }
+    :global(.carmona-page .fades-carmona-form .fades-consent-notice a) { text-decoration: underline; }
+    :global(.carmona-page .fades-carmona-form button[type="submit"]) {
+      display: block;
+      width: 100%;
+      padding: 1rem 1.5rem;
+      border: 0;
       border-radius: 999px;
       background: var(--fades-green);
       color: #fff;
+      cursor: pointer;
+      font-size: 1rem;
+      font-weight: 700;
       box-shadow: 0 14px 30px rgba(40, 89, 67, .28);
+      transition: transform .2s ease, background .2s ease, box-shadow .2s ease;
     }
+    :global(.carmona-page .fades-carmona-form button[type="submit"] span:last-child) { margin-left: .45rem; }
+    :global(.carmona-page .fades-carmona-form button[type="submit"]:hover) {
+      transform: translateY(-1px);
+      background: #28744f;
+      box-shadow: 0 17px 34px rgba(40, 89, 67, .32);
+    }
+    :global(.carmona-page .fades-carmona-form button[disabled]) { cursor: wait; opacity: .65; }
     @keyframes cta-pulse {
       0% { box-shadow: 0 0 0 0 rgba(50,136,97,.36), 0 16px 38px rgba(24,67,47,.28); }
       70% { box-shadow: 0 0 0 12px rgba(50,136,97,0), 0 16px 38px rgba(24,67,47,.28); }
@@ -451,13 +464,12 @@ const formProps = {
       to { opacity: 1; transform: none; }
     }
     @media (max-width: 760px) {
-      .hero { align-items: start; }
+      .hero { min-height: calc(100svh - 14px); align-items: start; }
       .hero-content {
         width: calc(100% - 32px);
         margin: 0 auto;
-        padding: 82px 0 46px;
+        padding: 0;
       }
-      .local-banner { padding: 9px 12px; font-size: 1rem; line-height: 1.1; }
       h1 { max-width: 600px; margin-bottom: 22px; font-size: clamp(2.25rem, 9.5vw, 3.3rem); }
       h1 > span:first-child { font-size: 2rem; }
       h1 .headline-ending { margin: 8px 0 -15px; }
@@ -472,11 +484,8 @@ const formProps = {
       .sedation-copy p { margin-bottom: 18px; }
       .sedation-copy p:nth-of-type(4) { font-size: 24.8px; line-height: 1.2; }
       .sedation-copy p:nth-of-type(7) { font-size: 18.8px; font-weight: 700; line-height: 1.28; }
-      .form-first { padding: 20px 16px 48px; }
-      .form-first-card { padding: 22px 14px 20px; border-radius: 22px; }
-      .form-first-heading { margin-bottom: 16px; }
-      .form-first-heading h2 { font-size: 1.75rem; }
-      .form-first-heading p { font-size: .9rem; }
+      .form-first { padding: 16px 14px 38px; }
+      .form-first-card { padding: 22px 16px 18px; border-radius: 20px; }
       .footer-content {
         width: calc(100% - 32px);
         padding: 36px 0 42px;
@@ -487,19 +496,23 @@ const formProps = {
       .footer-legal { justify-content: flex-start; gap: 12px 20px; }
       .dialog-card {
         box-sizing: border-box;
-        height: min(442.06px, calc(100svh - 28px));
+        min-height: min(442.06px, calc(100svh - 28px));
+        height: auto;
         padding: 35px 14px 17px;
         border-radius: 10px;
       }
-      .form-heading { gap: 2px; margin: 3px 28px 12px; }
-      .form-heading strong { font-size: 1.455rem; line-height: 1.05; }
-      .form-heading span { font-size: 1rem; line-height: 1.15; }
-      :global(.carmona-page .sanchez-form > :not([hidden]) ~ :not([hidden])) { margin-top: .38rem; }
-      :global(.carmona-page .sanchez-form input) { padding: .6rem .8rem; font-size: .84rem; }
-      :global(.carmona-page .sanchez-form fieldset legend) { font-size: .73rem; }
-      :global(.carmona-page .sanchez-form fieldset label) { padding: .45rem .62rem; font-size: .72rem; }
-      :global(.carmona-page .sanchez-form p) { font-size: 8px; line-height: 1.18; }
-      :global(.carmona-page .sanchez-form button[type="submit"]) { padding-block: .8875rem; font-size: .76rem; }
+      :global(.carmona-page .fades-carmona-form > :not([hidden]) ~ :not([hidden])) { margin-top: .38rem; }
+      :global(.carmona-page .fades-carmona-form .fades-step) { gap: 10px; }
+      :global(.carmona-page .fades-carmona-form .fades-step-heading) { margin-bottom: 7px; }
+      :global(.carmona-page .fades-carmona-form .fades-step-heading h2) { font-size: 1.8rem; }
+      :global(.carmona-page .fades-carmona-form .fades-step-heading p) { margin-top: 7px; font-size: .84rem; line-height: 1.35; }
+      :global(.carmona-page .fades-carmona-form input),
+      :global(.carmona-page .fades-carmona-form textarea) { padding: .6rem .8rem; font-size: .84rem; }
+      :global(.carmona-page .fades-carmona-form fieldset legend),
+      :global(.carmona-page .fades-carmona-form .fades-situation-label) { font-size: .73rem; }
+      :global(.carmona-page .fades-carmona-form fieldset label) { padding: .45rem .62rem; font-size: .72rem; }
+      :global(.carmona-page .fades-carmona-form .fades-consent-notice) { font-size: 10px; line-height: 1.35; }
+      :global(.carmona-page .fades-carmona-form button[type="submit"]) { padding-block: .9rem; font-size: .92rem; }
     }
     @media (prefers-reduced-motion: reduce) {
       .hero-cta, .hero-cta::after { animation: none; }

@@ -27,6 +27,11 @@ export function isKpTwoStepSlug(clinic: string | undefined, slug: string | undef
   return clinic === "kp-dental" && isKpTwoStepSede(slug);
 }
 
+/** Formulario progresivo propio de la landing local de Fades. */
+export function isFadesCarmonaTwoStep(clinic: string | undefined, slug: string | undefined): boolean {
+  return clinic === "fades" && (slug ?? "").trim() === "carmona";
+}
+
 export interface LeadInput {
   clinic: string;
   nombre: string;
@@ -114,6 +119,8 @@ export function validateLead(input: LeadInput): ValidateResult {
   const isGoiPeques = input.clinic === "goi" && slugEarly === "peques";
   const step = typeof input.step === "number" && Number.isFinite(input.step) ? input.step : 1;
   const isKpTwoStep = isKpTwoStepSlug(input.clinic, slugEarly);
+  const isFadesTwoStep = isFadesCarmonaTwoStep(input.clinic, slugEarly);
+  const isPatientTwoStep = isKpTwoStep || isFadesTwoStep;
   const nombre = (input.nombre ?? "").trim();
   if (nombre.length === 0) {
     if (!isVueltaCole) return { ok: false, error: "invalid_nombre" };
@@ -140,7 +147,7 @@ export function validateLead(input: LeadInput): ValidateResult {
     if (!(HORARIOS as readonly string[]).includes(input.horario)) {
       return { ok: false, error: "invalid_horario" };
     }
-  } else if (!isSanchez && !isGoiPeques && !(isKpTwoStep && step === 1)) {
+  } else if (!isSanchez && !isGoiPeques && !(isPatientTwoStep && step === 1)) {
     return { ok: false, error: "invalid_horario" };
   }
   const hijo = typeof input.hijo === "string" ? input.hijo.trim() : "";
@@ -154,10 +161,10 @@ export function validateLead(input: LeadInput): ValidateResult {
   if (consulta.length > 120) return { ok: false, error: "invalid_consulta" };
   const situacion = typeof input.situacion === "string" ? input.situacion.trim() : "";
   if (situacion.length > 300) return { ok: false, error: "invalid_situacion" };
-  if (isKpTwoStep && step === 2 && situacion.length < 2) {
+  if (isPatientTwoStep && step === 2 && situacion.length < 2) {
     return { ok: false, error: "invalid_situacion" };
   }
-  if (isKpTwoStep && step === 2) {
+  if (isPatientTwoStep && step === 2) {
     const leadId = typeof input.lead_id === "string" ? input.lead_id.trim() : "";
     if (!leadId) return { ok: false, error: "missing_lead_id" };
   }

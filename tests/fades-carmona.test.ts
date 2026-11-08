@@ -23,9 +23,8 @@ describe("Fades /carmona", () => {
     expect(existsSync(image)).toBe(true);
 
     const source = readFileSync(partial, "utf8");
-    expect(source).toContain('slug: "carmona"');
+    expect(source).toContain('FormLeadFadesCarmona');
     expect(source).toContain('instanceId="carmona-popup"');
-    expect(source).toContain("fields: { hijo: false, horario: true }");
     expect(source).toContain('id="formulario-carmona"');
     expect(source).toContain("dialog.showModal()");
     expect(source).toContain("Quiero visitaros");
@@ -33,30 +32,52 @@ describe("Fades /carmona", () => {
     expect(source).toContain('instanceId="carmona-inline"');
     expect(source).toContain("Clínica Dental Fades");
     expect(source).toContain("https://clinicafades.es/politica-privacidad/");
-    expect(source).toContain("Si vives en Carmona o alrededores, escribí esto para ti");
+    expect(source).not.toContain("Si vives en Carmona o alrededores");
+    expect(source).toContain(":global(body) { margin: 0; background: #000; }");
     expect(source).toContain("--fades-green: #328861;");
     expect(source).toContain('font: 700 1.375rem "DM Sans", sans-serif;');
     expect(source).toContain("font-size: clamp(2.25rem, 9.5vw, 3.3rem)");
     expect(source).toContain("font-size: 1rem");
     expect(source).toContain("Nadie piensa “qué ganas de ir al dentista”.");
     expect(source).toContain('<span class="headline-ending">Hasta que nos encuentra</span>');
-    expect(source).toContain("h1 span { color: #ff1525; }");
+    expect(source).toContain("h1 span { color: #70bb99; }");
+    expect(source).toContain("background: #fff;");
+    expect(source).toContain("color: #111512;");
   });
 
-  it("el formulario produce un lead válido para Fades", () => {
-    const result = validateLead({
+  it("valida el contacto inicial y exige los datos clínicos en el segundo paso", () => {
+    const first = validateLead({
       clinic: "fades",
       slug: "carmona",
       nombre: "Laura García",
       telefono: "612345678",
-      email: "",
-      horario: "tarde",
+      step: 1,
       consent: true,
     });
-    expect(result.ok).toBe(true);
-    if (result.ok) {
-      expect(result.row.slug).toBe("carmona");
-      expect(result.row.horario).toBe("tarde");
+    expect(first.ok).toBe(true);
+
+    const second = validateLead({
+      clinic: "fades",
+      slug: "carmona",
+      nombre: "Laura García",
+      telefono: "612345678",
+      email: "laura@example.com",
+      horario: "tarde",
+      situacion: "Tengo dolor en una muela",
+      lead_id: "fades-test",
+      step: 2,
+      consent: true,
+    });
+    expect(second.ok).toBe(true);
+    if (second.ok) {
+      expect(second.row.slug).toBe("carmona");
+      expect(second.row.horario).toBe("tarde");
+      expect(second.row.situacion).toBe("Tengo dolor en una muela");
     }
+
+    expect(validateLead({
+      clinic: "fades", slug: "carmona", nombre: "Laura García", telefono: "612345678",
+      horario: "tarde", lead_id: "fades-test", step: 2, consent: true,
+    })).toEqual({ ok: false, error: "invalid_situacion" });
   });
 });

@@ -1,0 +1,163 @@
+---
+interface Props {
+  instanceId: string;
+}
+
+const { instanceId } = Astro.props;
+const id = (name: string) => `fades-carmona-${name}-${instanceId}`;
+const inputClass =
+  "w-full rounded-xl border border-[#1f3b2d]/20 bg-white px-4 py-3 text-[#183025] placeholder:text-[#7a7a7a] focus:outline-none";
+---
+
+<form
+  id={id("form")}
+  class="fades-carmona-form space-y-3"
+  data-clinic="fades"
+  data-slug="carmona"
+  data-instance={instanceId}
+  method="post"
+  action="/api/lead"
+  novalidate
+>
+  <div data-fades-step-one class="fades-step">
+    <div class="fades-step-heading">
+      <h2>Quiero visitaros</h2>
+      <p>Déjanos tu nombre y teléfono. Te llamaremos para conocerte y ayudarte.</p>
+    </div>
+    <div>
+      <label for={id("nombre")} class="sr-only">Nombre y apellidos</label>
+      <input id={id("nombre")} name="nombre" type="text" required autocomplete="name" placeholder="Dinos tu nombre y apellido" class={inputClass} />
+    </div>
+    <div>
+      <label for={id("telefono")} class="sr-only">Tu teléfono</label>
+      <input id={id("telefono")} name="telefono" type="tel" inputmode="tel" required autocomplete="tel" placeholder="Tu teléfono" class={inputClass} />
+    </div>
+    <input name="consent" type="hidden" value="on" />
+    <button type="submit"><span>Continuar</span><span aria-hidden="true">→</span></button>
+    <p class="fades-consent-notice">
+      Al continuar aceptas nuestra <a href="/privacidad" target="_blank" rel="noopener noreferrer">política de privacidad</a> y que podamos llamarte para agendar una valoración dental.
+    </p>
+  </div>
+
+  <div data-fades-step-two class="fades-step hidden">
+    <div class="fades-step-heading">
+      <h2>Cuéntanos un poco más</h2>
+      <p>Así podremos preparar mejor la llamada y orientarte desde el principio.</p>
+    </div>
+    <div>
+      <label for={id("email")} class="sr-only">Tu email (opcional)</label>
+      <input id={id("email")} name="email" type="email" autocomplete="email" placeholder="Tu email (opcional)" class={inputClass} />
+    </div>
+    <fieldset>
+      <legend>¿En qué horario te llamamos?</legend>
+      <div class="fades-time-options">
+        <label><input type="radio" name="horario" value="manana" required /> Mañana</label>
+        <label><input type="radio" name="horario" value="mediodia" required /> Mediodía</label>
+        <label><input type="radio" name="horario" value="tarde" required /> Tarde</label>
+      </div>
+    </fieldset>
+    <div>
+      <label for={id("situacion")} class="fades-situation-label">¿Hay algo en específico que te esté molestando, generando dolor o que quieras mejorar de tus dientes?</label>
+      <textarea
+        id={id("situacion")}
+        name="situacion"
+        required
+        maxlength="300"
+        rows="4"
+        placeholder="Cuéntanoslo aquí"
+        class={`${inputClass} min-h-[108px] resize-y`}
+      ></textarea>
+    </div>
+    <button type="submit"><span>Enviar mis datos</span><span aria-hidden="true">→</span></button>
+  </div>
+
+  <div class="hidden" aria-hidden="true">
+    <label for={id("hp")}>No rellenar</label>
+    <input id={id("hp")} name="hp" type="text" tabindex="-1" autocomplete="off" />
+  </div>
+  <p data-fades-lead-error role="alert" class="hidden text-sm text-red-600"></p>
+</form>
+
+<script>
+  import { buildLeadPayload, leadErrorMessage } from "../lib/lead";
+  import type { HorarioSlot } from "../lib/lead";
+
+  document.querySelectorAll<HTMLFormElement>(".fades-carmona-form").forEach((form) => {
+    if (form.dataset.bound === "true") return;
+    form.dataset.bound = "true";
+    const stepOne = form.querySelector<HTMLElement>("[data-fades-step-one]");
+    const stepTwo = form.querySelector<HTMLElement>("[data-fades-step-two]");
+    const error = form.querySelector<HTMLElement>("[data-fades-lead-error]");
+
+    const showError = (message: string) => {
+      if (!error) return;
+      error.textContent = message;
+      error.classList.remove("hidden");
+    };
+
+    form.addEventListener("submit", async (event) => {
+      event.preventDefault();
+      error?.classList.add("hidden");
+      const data = new FormData(form);
+      const nombre = String(data.get("nombre") ?? "").trim();
+      const telefono = String(data.get("telefono") ?? "").trim();
+      const secondStep = Boolean(form.dataset.leadId);
+      const email = String(data.get("email") ?? "").trim();
+      const horario = String(data.get("horario") ?? "");
+      const situacion = String(data.get("situacion") ?? "").trim();
+      const validHorario = horario === "manana" || horario === "mediodia" || horario === "tarde";
+
+      if (nombre.length < 2) return showError(leadErrorMessage("invalid_nombre"));
+      if (!telefono) return showError(leadErrorMessage("invalid_telefono"));
+      if (secondStep && email && !/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email)) {
+        return showError(leadErrorMessage("invalid_email"));
+      }
+      if (secondStep && !validHorario) return showError(leadErrorMessage("invalid_horario"));
+      if (secondStep && situacion.length < 2) return showError(leadErrorMessage("invalid_situacion"));
+
+      const basePayload = buildLeadPayload({
+        clinic: form.dataset.clinic ?? "fades",
+        slug: form.dataset.slug ?? "carmona",
+        nombre,
+        telefono,
+        email: secondStep ? email : "",
+        horario: secondStep && validHorario ? horario as HorarioSlot : undefined,
+        situacion: secondStep ? situacion : "",
+        consent: data.get("consent") === "on",
+        hp: String(data.get("hp") ?? ""),
+        query: window.location.search,
+        cookieHeader: document.cookie,
+      });
+      const payload = {
+        ...basePayload,
+        step: secondStep ? 2 : 1,
+        ...(secondStep ? { lead_id: form.dataset.leadId } : {}),
+      };
+      const submit = form.querySelector<HTMLButtonElement>(secondStep ? "[data-fades-step-two] button" : "[data-fades-step-one] button");
+      submit?.setAttribute("disabled", "");
+
+      try {
+        const response = await fetch("/api/lead", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const body = await response.json() as { ok?: boolean; lead_id?: string; redirect?: string; error?: string };
+        if (!response.ok || !body.ok) return showError(leadErrorMessage(body.error));
+        if (!secondStep) {
+          if (!body.lead_id) return showError(leadErrorMessage("missing_lead_id"));
+          form.dataset.leadId = body.lead_id;
+          stepOne?.classList.add("hidden");
+          stepTwo?.classList.remove("hidden");
+          form.querySelector<HTMLInputElement>("[data-fades-step-two] input")?.focus();
+          return;
+        }
+        window.location.href = body.redirect ?? "/gracias?lead_ok=1";
+      } catch {
+        showError("Sin conexión. Inténtalo de nuevo.");
+      } finally {
+        submit?.removeAttribute("disabled");
+      }
+    });
+  });
+</script>

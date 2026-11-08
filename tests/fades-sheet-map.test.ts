@@ -7,6 +7,8 @@ import {
   leadRowToAppendValues,
   resetFadesFetch,
   resolveFadesCampaign,
+  resolveFadesLeadId,
+  resolveFadesStepTwoDetail,
   setFadesFetch,
 } from "../functions/api/adapters/fades";
 import type { LeadRow } from "../functions/api/adapters/base";
@@ -135,6 +137,14 @@ function mockSheets(input: { tab?: string; header?: string[]; rows?: SheetRows }
     calls.push({ url, method, values });
     if (url === "https://oauth2.googleapis.com/token") {
       return Response.json({ access_token: "tok-test", expires_in: 3600 });
+    }
+    if (url.startsWith(`${SHEETS_BASE}/`) && url.includes("includeGridData=true")) {
+      const lastRow = Math.max(1, ...rows.keys());
+      const rowData = [header, ...Array.from({ length: lastRow - 1 }, (_, index) => denseCells(rows.get(index + 2) ?? {}))]
+        .map((cells) => ({
+          values: cells.map((value) => value === "" ? {} : { userEnteredValue: { stringValue: value } }),
+        }));
+      return Response.json({ sheets: [{ properties: { title: tab }, data: [{ rowData }] }] });
     }
     if (url.includes("/values/") && method === "GET") {
       const range = decodeURIComponent(url.split("/values/")[1] ?? "");
@@ -342,5 +352,46 @@ describe("fades LEADS_IMPLANTES column map (live row 1, 26 columns A..Z)", () =>
     await fadesAdapter.persistLead(lead, { SHEETS_MOCK: "1" });
 
     expect(calls).toHaveLength(0);
+  });
+
+  it("returns a stable lead id after Carmona step 1", async () => {
+    const sa = await makeSaJson();
+    const { calls } = mockSheets();
+    const row = { ...lead, slug: "carmona", step: 1, email: undefined, horario: undefined };
+
+    const result = await fadesAdapter.persistLead(row, { GOOGLE_SA_JSON: sa });
+
+    expect(result).toEqual({ id: resolveFadesLeadId(row) });
+    const written = leadRowPut(calls).values![0];
+    expect(written[NOMBRE_IDX]).toBe("Ana");
+    expect(written[MOVIL_IDX]).toBe("600111222");
+    expect(written[HORARIO_IDX]).toBe("");
+    expect(written[EMAIL_IDX]).toBe("");
+  });
+
+  it("completes the existing Carmona row instead of appending a duplicate", async () => {
+    const sa = await makeSaJson();
+    const rows = leadsThrough(4);
+    rows.set(5, { 0: FECHA, 2: "Ana", 3: "600111222" });
+    const { calls } = mockSheets({ rows });
+    const row: LeadRow = {
+      ...lead,
+      slug: "carmona",
+      step: 2,
+      lead_id: "fades-test",
+      situacion: "Me duele una muela",
+      horario: "tarde",
+    };
+
+    await fadesAdapter.persistLead(row, { GOOGLE_SA_JSON: sa });
+
+    expect(resolveFadesStepTwoDetail(row)).toBe("Tarde · Me duele una muela");
+    const writes = valueWrites(calls);
+    expect(writes).toHaveLength(2);
+    expect(decodeURIComponent(writes[0].url)).toContain(`'${SHEET_TAB_FADES}'!B5:B5?`);
+    expect(writes[0].values).toEqual([["Tarde · Me duele una muela"]]);
+    expect(decodeURIComponent(writes[1].url)).toContain(`'${SHEET_TAB_FADES}'!E5:E5?`);
+    expect(writes[1].values).toEqual([["ana@x.es"]]);
+    expect(appendPosts(calls)).toHaveLength(0);
   });
 });
