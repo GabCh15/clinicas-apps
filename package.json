@@ -16,6 +16,7 @@
     "build": "astro build",
     "test": "vitest run",
     "audit:dns": "node scripts/audit-dns.mjs",
+    "check:uptime": "node scripts/check-uptime.mjs",
     "e2e": "playwright test"
   },
   "dependencies": {
