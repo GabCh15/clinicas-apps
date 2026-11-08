@@ -9,3 +9,6 @@ _migrar/
 *service-account*.json
 sheets.json
 .atl/
+
+# Netlify build output
+.netlify/
