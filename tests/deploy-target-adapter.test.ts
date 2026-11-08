@@ -3,22 +3,60 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 /**
  * El adaptador del build se elige con DEPLOY_TARGET:
  *   DEPLOY_TARGET=netlify  -> @astrojs/netlify
+ *   DEPLOY_TARGET=node     -> @astrojs/node en modo standalone (VPS propio)
  *   cualquier otra cosa    -> @astrojs/cloudflare (comportamiento por defecto)
  */
-async function loadConfig() {
+type AdapterLike = {
+  name?: string;
+  hooks?: Record<string, (args: unknown) => unknown>;
+  args?: Record<string, unknown>;
+};
+
+async function loadConfigModule() {
   vi.resetModules();
-  const mod = await import("../astro.config.mjs");
+  return import("../astro.config.mjs");
+}
+
+async function loadConfig() {
+  const mod = await loadConfigModule();
   return mod.default as {
     output: string;
-    adapter: { name?: string };
+    adapter: AdapterLike;
+    server?: { port?: number; host?: boolean | string };
     integrations?: Array<{ name?: string }>;
   };
 }
 
+/**
+ * El adaptador de Astro es una integración: sus opciones reales (mode,
+ * port…) sólo se materializan en `astro:config:done`, así que el test corre
+ * ese hook con un `setAdapter` de mentira y mira lo que el adaptador registra.
+ */
+function resolvedAdapter(config: { output: string; adapter: AdapterLike; server?: { port?: number } }) {
+  let captured: AdapterLike | undefined;
+  const hook = config.adapter.hooks?.["astro:config:done"];
+  if (!hook) throw new Error(`el adaptador ${config.adapter.name} no expone astro:config:done`);
+  hook({
+    setAdapter: (adapter: AdapterLike) => {
+      captured = adapter;
+    },
+    config: {
+      output: config.output,
+      build: { client: "./dist/client", server: "./dist/server", assets: "_astro" },
+      server: { host: false, port: config.server?.port ?? 4321 },
+    },
+    logger: { warn: () => {} },
+  });
+  if (!captured) throw new Error("el adaptador no se registró");
+  return captured;
+}
+
 const ORIGINAL_DEPLOY_TARGET = process.env.DEPLOY_TARGET;
+const ORIGINAL_PORT = process.env.PORT;
 
 beforeEach(() => {
   delete process.env.DEPLOY_TARGET;
+  delete process.env.PORT;
 });
 
 afterEach(() => {
@@ -26,6 +64,11 @@ afterEach(() => {
     delete process.env.DEPLOY_TARGET;
   } else {
     process.env.DEPLOY_TARGET = ORIGINAL_DEPLOY_TARGET;
+  }
+  if (ORIGINAL_PORT === undefined) {
+    delete process.env.PORT;
+  } else {
+    process.env.PORT = ORIGINAL_PORT;
   }
 });
 
@@ -60,10 +103,71 @@ describe("DEPLOY_TARGET elige el adaptador", () => {
   });
 });
 
-describe("configuración compartida entre ambos targets", () => {
+describe("deployTarget(): sólo netlify y node cambian de adaptador", () => {
+  it("cada destino declarado se respeta a sí mismo", async () => {
+    const mod = await loadConfigModule();
+    expect(mod.DEPLOY_TARGETS).toEqual(["cloudflare", "netlify", "node"]);
+    for (const target of mod.DEPLOY_TARGETS) {
+      expect(mod.deployTarget(target)).toBe(target);
+    }
+  });
+
+  it("lo vacío o lo desconocido cae a Cloudflare", async () => {
+    const mod = await loadConfigModule();
+    for (const raw of [undefined, null, "", "  ", "vercel", "NETLIFY", "Node", "nodejs"]) {
+      expect(mod.deployTarget(raw)).toBe("cloudflare");
+    }
+  });
+});
+
+describe("DEPLOY_TARGET=node (servidor propio)", () => {
+  it("usa el adaptador de Node", async () => {
+    process.env.DEPLOY_TARGET = "node";
+    const config = await loadConfig();
+    expect(config.adapter.name).toBe("@astrojs/node");
+  });
+
+  it("compila en modo standalone: `node ./dist/server/entry.mjs` arranca el servidor", async () => {
+    process.env.DEPLOY_TARGET = "node";
+    const config = await loadConfig();
+    const adapter = resolvedAdapter(config);
+    expect(adapter.args?.mode).toBe("standalone");
+  });
+
+  it("sin PORT compila el puerto por defecto 4321", async () => {
+    process.env.DEPLOY_TARGET = "node";
+    const config = await loadConfig();
+    expect(config.server?.port).toBe(4321);
+    expect(resolvedAdapter(config).args?.port).toBe(4321);
+  });
+
+  it("PORT elige el puerto por defecto del build (ocho procesos, ocho puertos)", async () => {
+    process.env.DEPLOY_TARGET = "node";
+    process.env.PORT = "3003";
+    const config = await loadConfig();
+    expect(config.server?.port).toBe(3003);
+    expect(resolvedAdapter(config).args?.port).toBe(3003);
+  });
+
+  it("un PORT inválido rompe el build en vez de caer en silencio a otro puerto", async () => {
+    process.env.DEPLOY_TARGET = "node";
+    process.env.PORT = "ocho mil";
+    await expect(loadConfig()).rejects.toThrow(/PORT/);
+  });
+
+  it("en otros destinos PORT no se cuela en la configuración (la salida no cambia)", async () => {
+    process.env.PORT = "3003";
+    const config = await loadConfig();
+    expect(config.adapter.name).toBe("@astrojs/cloudflare");
+    expect(config.server).toBeUndefined();
+  });
+});
+
+describe("configuración compartida entre los tres targets", () => {
   it.each([
     ["cloudflare", undefined],
     ["netlify", "netlify"],
+    ["node", "node"],
   ])("target %s mantiene output de servidor y Tailwind", async (_label, target) => {
     if (target === undefined) {
       delete process.env.DEPLOY_TARGET;

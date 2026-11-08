@@ -39,26 +39,56 @@ export function adapterFor(clinic: string): LeadAdapter | undefined {
   return ADAPTERS[clinic] ?? genericSheetAdapter;
 }
 
-function serverEnv(locals: unknown, metaEnv: Record<string, unknown>): Env {
-  const runtime = (locals as { runtime?: { env?: Env } } | undefined)?.runtime;
-  const out: Env = {};
-  // .env file (dev) + build-time vars come through import.meta.env;
-  // Astro/Vite does NOT populate process.env from .env, so read it explicitly.
-  for (const [k, v] of Object.entries(metaEnv)) {
+/**
+ * Origen de las variables de servidor, de MENOR a MAYOR prioridad (el último
+ * gana). Copiado literal en `serverEnv`, que es la única implementación:
+ *
+ *   1. `import.meta.env`   variables del build y del `.env` de desarrollo.
+ *   2. `process.env`       entorno del proceso en runtime.
+ *   3. `locals.runtime.env` entorno del borde (Cloudflare Pages).
+ *
+ * Por qué este orden:
+ * - En Cloudflare Pages (`workerd`) no existe `process.env`: la capa 3 es la
+ *   que trae los secretos reales y por eso va arriba.
+ * - En un VPS con `@astrojs/node` no existe `locals.runtime`: la capa 2 es la
+ *   única fuente de verdad (`EnvironmentFile` de systemd), así que tiene que
+ *   pisar lo que quedó compilado en el build (capa 1). Si el build se hizo con
+ *   el `.env` de otra clínica, ese `.env` no puede secuestrar el runtime.
+ * - Netlify Functions corre en Node y tampoco inyecta `locals.runtime`: lee
+ *   sus variables del proyecto por `process.env` (capa 2), igual que el VPS.
+ */
+export const SERVER_ENV_PRECEDENCE = ["import.meta.env", "process.env", "locals.runtime.env"] as const;
+
+/** Copia a `out` sólo los valores string de `source` (ignora undefined/números). */
+function assignStringEntries(out: Env, source: unknown): void {
+  if (typeof source !== "object" || source === null) return;
+  for (const [k, v] of Object.entries(source)) {
     if (typeof v === "string") out[k] = v;
   }
+}
+
+/**
+ * `process.env` del proceso actual, o `{}` donde no exista.
+ * En `workerd` el global `process` no está definido (`typeof` no lanza) y
+ * además el acceso va envuelto por si el runtime lo define a medias.
+ */
+function processEnvSource(): Record<string, string | undefined> {
   try {
-    for (const [k, v] of Object.entries(process.env)) {
-      if (typeof v === "string" && !(k in out)) out[k] = v;
-    }
+    if (typeof process === "undefined" || !process || !process.env) return {};
+    return process.env;
   } catch {
-    // workerd has no process.env — fall through to runtime env
+    return {};
   }
-  if (runtime?.env) {
-    for (const [k, v] of Object.entries(runtime.env)) {
-      if (typeof v === "string") out[k] = v;
-    }
-  }
+}
+
+export function serverEnv(locals: unknown, metaEnv: Record<string, unknown> | undefined): Env {
+  const out: Env = {};
+  // Capas en el orden declarado en SERVER_ENV_PRECEDENCE: la última gana.
+  // `import.meta.env` puede no existir en el bundle de Node: se guarda.
+  assignStringEntries(out, metaEnv);
+  assignStringEntries(out, processEnvSource());
+  const runtime = (locals as { runtime?: { env?: Env } } | undefined)?.runtime;
+  assignStringEntries(out, runtime?.env);
   return out;
 }
 
