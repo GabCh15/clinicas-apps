@@ -15,6 +15,7 @@
     "dev:trinidad-fonolla": "cross-env CLINIC=trinidad-fonolla astro dev",
     "build": "astro build",
     "test": "vitest run",
+    "audit:dns": "node scripts/audit-dns.mjs",
     "e2e": "playwright test"
   },
   "dependencies": {

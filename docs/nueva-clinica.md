@@ -32,6 +32,11 @@ hay dirección, teléfono ni email; las líneas que falten se omiten.
    `PIXEL_ID_<CLINICA>`; dominio `<slug>.publiparadentistas.com`; y el par
    build/deploy en `.github/workflows/ci.yml`. Cada clínica tiene su proyecto y
    su build: el HTML de home y `/gracias` se prerenderiza con su `CLINIC`.
+   El dominio se da de alta en Cloudflare como **CNAME de solo DNS** al
+   `*.pages.dev` del proyecto —nunca proxied— y a la vez como dominio propio en
+   el proyecto de Pages. La regla, sus excepciones y la comprobación están en
+   [dns-cloudflare.md](./dns-cloudflare.md): la clínica no está terminada hasta
+   que `npm run audit:dns` sale `0`.
 
 ## B. Landings y leads
 
