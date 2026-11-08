@@ -39,83 +39,27 @@ export function adapterFor(clinic: string): LeadAdapter | undefined {
   return ADAPTERS[clinic] ?? genericSheetAdapter;
 }
 
-/**
- * Qué capas de entorno ve el handler y qué NOMBRES aporta cada una.
- * Nunca guarda valores: solo nombres, ordenados. Es lo que la sonda
- * `?diag=1` puede devolver sin filtrar secretos.
- */
-export interface EnvSourceReport {
-  available: boolean;
-  names: string[];
-}
-
-export interface EnvSourcesReport {
-  meta: EnvSourceReport;
-  process: EnvSourceReport;
-  runtime: EnvSourceReport;
-}
-
-export function createEnvSourcesReport(): EnvSourcesReport {
-  return {
-    meta: { available: false, names: [] },
-    process: { available: false, names: [] },
-    runtime: { available: false, names: [] },
-  };
-}
-
-function serverEnv(locals: unknown, metaEnv: Record<string, unknown>, report?: EnvSourcesReport): Env {
+function serverEnv(locals: unknown, metaEnv: Record<string, unknown>): Env {
   const runtime = (locals as { runtime?: { env?: Env } } | undefined)?.runtime;
   const out: Env = {};
   // .env file (dev) + build-time vars come through import.meta.env;
   // Astro/Vite does NOT populate process.env from .env, so read it explicitly.
-  if (report) report.meta.available = true;
   for (const [k, v] of Object.entries(metaEnv)) {
-    if (typeof v === "string") {
-      out[k] = v;
-      report?.meta.names.push(k);
-    }
+    if (typeof v === "string") out[k] = v;
   }
   try {
-    const procEnv = process.env;
-    if (report) report.process.available = typeof procEnv === "object" && procEnv !== null;
-    for (const [k, v] of Object.entries(procEnv)) {
-      if (typeof v === "string" && !(k in out)) {
-        out[k] = v;
-        report?.process.names.push(k);
-      }
+    for (const [k, v] of Object.entries(process.env)) {
+      if (typeof v === "string" && !(k in out)) out[k] = v;
     }
   } catch {
     // workerd has no process.env — fall through to runtime env
   }
   if (runtime?.env) {
-    if (report) report.runtime.available = true;
     for (const [k, v] of Object.entries(runtime.env)) {
-      if (typeof v === "string") {
-        out[k] = v;
-        report?.runtime.names.push(k);
-      }
+      if (typeof v === "string") out[k] = v;
     }
   }
   return out;
-}
-
-/**
- * Sonda de diagnóstico de entorno (`?diag=1`).
- *
- * Existe porque en producción la hoja se escribe pero Brevo no ve ni un evento
- * y no hay acceso a los logs de Pages. Devuelve SOLO datos no sensibles:
- * - nombres de las variables visibles y de qué capa sale cada una;
- * - para BREVO_API_KEY, presencia y longitud del valor.
- * Nunca un valor, ni un prefijo, ni un fragmento.
- */
-const DIAG_KEY = "BREVO_API_KEY";
-
-export function isDiagRequest(request: Request): boolean {
-  try {
-    return new URL(request.url).searchParams.get("diag") === "1";
-  } catch {
-    return false;
-  }
 }
 
 /**
@@ -138,41 +82,7 @@ export function isTestRequest(request: Request): boolean {
   }
 }
 
-export function diagPayload(env: Env, sources: EnvSourcesReport): Record<string, unknown> {
-  const raw = env[DIAG_KEY];
-  const length = typeof raw === "string" ? raw.length : 0;
-  return {
-    ok: true,
-    diag: "lead_env",
-    env_names: Object.keys(env).sort(),
-    env_sources: {
-      meta: { available: sources.meta.available, names: [...sources.meta.names].sort() },
-      process: { available: sources.process.available, names: [...sources.process.names].sort() },
-      runtime: { available: sources.runtime.available, names: [...sources.runtime.names].sort() },
-    },
-    // Mismo criterio que notifyLead: cadena vacía = sin clave.
-    brevo_api_key: { present: length > 0, length },
-  };
-}
-
-function diagResponse(locals: unknown): Response {
-  const sources = createEnvSourcesReport();
-  const env = serverEnv(locals, import.meta.env as Record<string, unknown>, sources);
-  return Response.json(diagPayload(env, sources), { headers: { "cache-control": "no-store" } });
-}
-
-// GET solo existe para la sonda. Sin `?diag=1` devuelve exactamente lo que
-// Astro responde cuando un endpoint no exporta el método (ver
-// astro/dist/runtime/server/endpoint.js): 404 con cuerpo vacío.
-export const GET: APIRoute = async ({ request, locals }) => {
-  if (!isDiagRequest(request)) return new Response(null, { status: 404 });
-  return diagResponse(locals);
-};
-
 export const POST: APIRoute = async ({ request, locals, clientAddress }) => {
-  // Sonda: responde antes de leer el cuerpo, así que nunca persiste nada
-  // ni depende de que el POST traiga un lead.
-  if (isDiagRequest(request)) return diagResponse(locals);
   let body: unknown;
   try {
     body = await request.json();
