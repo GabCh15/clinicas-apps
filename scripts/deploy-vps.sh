@@ -208,8 +208,10 @@ healthy() {
   local code
   for _ in $(seq 1 40); do
     if systemctl is-active --quiet "$unit"; then
+      # 200 directo, o 308 cuando el sitio ya tiene HTTPS y Caddy redirige.
+      # Aceptar el 308 evita que una clínica migrada a TLS se revierta sola.
       code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 -H "Host: $slug.$zone" http://127.0.0.1/ || true)
-      [ "$code" = "200" ] && return 0
+      case "$code" in 200|308) return 0 ;; esac
     fi
     sleep 2
   done
@@ -416,8 +418,8 @@ main() {
     title="$(printf '%s' "$body" | grep -o '<title>[^<]*</title>' | head -1 | sed 's/<\/\?title>//g' || true)"
     [[ -z "$title" ]] && title="—"
     summary+=("| $slug | $code | $title |")
-    if [[ "$code" != "200" ]]; then
-      log "ERROR: $slug no responde 200 desde fuera (HTTP $code)"
+    if [[ "$code" != "200" && "$code" != "308" ]]; then
+      log "ERROR: $slug no responde 200/308 desde fuera (HTTP $code)"
       failed=1
     fi
   done
