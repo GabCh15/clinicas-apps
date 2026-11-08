@@ -36,6 +36,7 @@ import {
 } from "../functions/api/adapters/kp-dental";
 import { WHATSAPP_LINK_FORMULA } from "../functions/api/adapters/goi";
 import type { FetchLike } from "../functions/api/adapters/sheets";
+import { toColLetters } from "../functions/api/adapters/sheets";
 import type { Env, LeadAdapter, LeadRow } from "../functions/api/adapters/base";
 import { clinicSheet } from "../functions/api/_lib/sheetContract";
 import { DEFAULT_NOTIFY_TO, resolveNotifyTo } from "../functions/api/_lib/notify";
@@ -615,7 +616,10 @@ describe("S10 · valores legibles de la pestaña de campaña", () => {
     // Y la campaña escribe lo legible: un lead, dos vistas.
     expect(cellAt(tabs[KP_DENTAL_TAB].rows[0], 0)).toBe(FECHA_MADRID);
     expect(cellAt(tabs[KP_DENTAL_TAB].rows[0], 1)).toBe("Tarde");
-    expect(calls.filter((call) => call.kind === "values-append")).toHaveLength(1);
+    expect(calls.filter((call) => call.kind === "values-append")).toHaveLength(0);
+    expect(
+      calls.filter((call) => call.kind === "values-put" && call.tab === kpIngestaTab()),
+    ).toHaveLength(1);
   });
 });
 
@@ -912,9 +916,13 @@ describe("S9 · dual-write a la ingesta consolidada LEADS", () => {
       env(sa),
     );
 
-    const ingestaCalls = calls.filter((call) => call.kind === "values-append");
-    expect(ingestaCalls).toHaveLength(1);
-    const ingestaRow = (ingestaCalls[0].body as { values: string[][] }).values[0];
+    // La ingesta escribe con `values` en un rango explícito que empieza en A:
+    // nunca `values.append` (medido: con la pestaña ocupada arranca fuera de A).
+    const ingestaWrites = calls.filter(
+      (call) => call.kind === "values-put" && call.tab === kpIngestaTab(),
+    );
+    expect(ingestaWrites).toHaveLength(1);
+    const ingestaRow = (ingestaWrites[0].body as { values: string[][] }).values[0];
     const byName = (header: string[], row: string[]) =>
       Object.fromEntries(header.map((name, i) => [name, row[i] ?? ""]));
     const crudo = byName(LIVE_INGESTA_HEADER, ingestaRow);
@@ -935,11 +943,11 @@ describe("S9 · dual-write a la ingesta consolidada LEADS", () => {
     expect(crudo["FECHA ENTRADA"]).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     expect(ingestaRow).toHaveLength(LIVE_INGESTA_HEADER.length);
 
-    // Las dos pestañas guardan la fila, y el append va acotado a 'LEADS'!A:N.
+    // Las dos pestañas guardan la fila, y la ingesta va de A al ancho vivo.
     expect(tabs[kpIngestaTab()].rows).toHaveLength(1);
     expect(tabs[KP_DENTAL_TAB].rows).toHaveLength(1);
-    expect(ingestaCalls[0].url).toContain(`'LEADS'!A:N:append?valueInputOption=USER_ENTERED`);
-    expect(ingestaCalls[0].url).not.toContain("!A1:");
+    expect(ingestaWrites[0].range).toBe(`A2:${toColLetters(LIVE_INGESTA_HEADER.length)}2`);
+    expect(ingestaWrites[0].url).not.toContain(":append");
   });
 
   it("mapea la columna del niño cuando la cabecera viva la declara", async () => {
@@ -948,7 +956,9 @@ describe("S9 · dual-write a la ingesta consolidada LEADS", () => {
 
     await kpDentalAdapter.persistLead({ ...lead, hijo: "Marta, 9 años" }, env(sa));
 
-    const ingestaRow = (calls.find((call) => call.kind === "values-append")!.body as {
+    const ingestaRow = (calls.find(
+      (call) => call.kind === "values-put" && call.tab === kpIngestaTab(),
+    )!.body as {
       values: string[][];
     }).values[0];
     expect(ingestaRow[LIVE_INGESTA_HEADER.indexOf("NOMBRE Y EDAD DEL NIÑO")]).toBe(
@@ -990,7 +1000,13 @@ describe("S9 · dual-write a la ingesta consolidada LEADS", () => {
 
     // La ingesta falló y quedó registrada, pero no rompió nada más.
     expect(tabs[kpIngestaTab()].rows).toHaveLength(0);
-    expect(calls.filter((call) => call.kind === "values-append")).toHaveLength(0);
+    expect(
+      calls.filter(
+        (call) =>
+          call.tab === kpIngestaTab() &&
+          (call.kind === "values-append" || call.kind === "values-put"),
+      ),
+    ).toHaveLength(0);
     expect(
       warn.mock.calls.some((args) => String(args[0]).includes("kp_dental_leads_ingesta_error")),
     ).toBe(true);

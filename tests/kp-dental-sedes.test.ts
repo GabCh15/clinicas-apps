@@ -24,6 +24,7 @@ import {
   setKpDentalFetch,
 } from "../functions/api/adapters/kp-dental";
 import type { FetchLike } from "../functions/api/adapters/sheets";
+import { toColLetters } from "../functions/api/adapters/sheets";
 import type { Env, LeadRow } from "../functions/api/adapters/base";
 
 const SHEET_ID = "1rx9kyOhd6Rv8gg_BVhO3S5zvN95HYpCjwMK6C3nOE4U";
@@ -122,7 +123,7 @@ interface FakeTab {
 }
 
 interface SheetCall {
-  kind: "token" | "grid" | "values-get" | "values-update" | "values-append" | "batch-update";
+  kind: "token" | "grid" | "values-get" | "values-update" | "values-append" | "values-put" | "batch-update";
   tab?: string;
   range?: string;
   method: string;
@@ -258,6 +259,16 @@ function fakeSheets(tabs: Record<string, FakeTab>) {
       if (!sheet) return new Response("not found", { status: 404 });
       sheet.rows.push((JSON.parse(String(init?.body)) as { values: string[][] }).values[0]);
       return Response.json({ updates: { updatedRange: `'${tab}'!A2` } });
+    }
+
+    if (method === "PUT") {
+      const body = JSON.parse(String(init?.body)) as { values: string[][] };
+      calls.push({ kind: "values-put", tab, range, method, url: decoded, body });
+      if (!sheet) return new Response("not found", { status: 404 });
+      const first = Number(/[A-Z]+(\d+)/.exec(range)?.[1] ?? "1");
+      const column = columnIndex(/^[A-Z]+/.exec(range)?.[0] ?? "A");
+      body.values.forEach((values, offset) => writeRow(sheet, first + offset, column, values));
+      return Response.json({});
     }
 
     calls.push({ kind: "values-get", tab, range, method, url: decoded });
@@ -452,11 +463,15 @@ describe("S5 · escritura en la pestaña de la sede", () => {
 
     await kpDentalAdapter.persistLead({ ...lead, slug: "av-asturias" }, env(sa));
 
-    const append = calls.filter((call) => call.kind === "values-append");
-    expect(append).toHaveLength(1);
-    expect(append[0].tab).toBe(kpIngestaTab());
-    const row = (append[0].body as { values: string[][] }).values[0];
+    // La ingesta escribe con `values` y rango explícito desde A (sin append).
+    const writes = calls.filter((call) => call.kind === "values-put");
+    expect(writes).toHaveLength(1);
+    expect(writes[0].tab).toBe(kpIngestaTab());
+    expect(writes[0].range).toBe(`A2:${toColLetters(LIVE_INGESTA_HEADER.length)}2`);
+    const row = (writes[0].body as { values: string[][] }).values[0];
     expect(row[LIVE_INGESTA_HEADER.indexOf("SLUG")]).toBe("av-asturias");
+    expect(row[0]).toBe(row[LIVE_INGESTA_HEADER.indexOf("FECHA ENTRADA")]);
+    expect(calls.filter((call) => call.kind === "values-append")).toHaveLength(0);
     // La fila de campaña de la sede también quedó escrita.
     expect(tabs[KP_SHEET_TAB_AVASTURIAS].rows).toHaveLength(1);
     expect(tabs[KP_DENTAL_TAB].rows).toHaveLength(0);

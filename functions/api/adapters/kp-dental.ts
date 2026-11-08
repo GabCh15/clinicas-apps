@@ -5,15 +5,16 @@ import { clinicSheet } from "../_lib/sheetContract";
 import { isKpTwoStepSede } from "../_lib/validate";
 import {
   a1Tab,
-  appendValuesRow,
   columnNameKey,
   createServiceAccountJwt,
   findRowIndexById,
   getTabHeaderRow,
+  readTabGrid,
   requestAccessToken,
   resolveSheetsFetch,
   resetSheetsFetch,
   setSheetsFetch,
+  TAB_GRID_LAST_COLUMN,
   toColLetters,
   updateRangeValues,
   type FetchLike,
@@ -369,6 +370,12 @@ interface KpWriteCtx {
   sheetId: string;
 }
 
+/** Columnas que la ingesta debe declarar en la fila 1 viva (vocabulario del contrato). */
+function missingKpIngestaColumns(live: string[]): string[] {
+  const present = new Set(live.map(columnNameKey));
+  return kpIngestaHeader().filter((name) => !present.has(columnNameKey(name)));
+}
+
 /**
  * Deja la ingesta lista para escribir y devuelve la fila 1 viva con la que
  * alinear la fila nueva:
@@ -390,8 +397,7 @@ async function ensureKpIngestaReady(ctx: KpWriteCtx): Promise<string[]> {
     });
     return [...contract];
   }
-  const present = new Set(live.map(columnNameKey));
-  const missing = contract.filter((name) => !present.has(columnNameKey(name)));
+  const missing = missingKpIngestaColumns(live);
   if (missing.length > 0) {
     throw new Error(`sheets_header_mismatch:${tab} missing (${missing.join(", ")})`);
   }
@@ -407,33 +413,82 @@ function alignKpIngestaRow(live: string[], cells: Record<string, string>): strin
 }
 
 /**
+ * Primera fila libre de la ingesta: la última OCUPADA (fila 2 en adelante) más
+ * uno. Cuenta cualquier celda con dato dentro del ancho leído, no sólo
+ * `NOMBRE`: `LEADS` es la pestaña técnica de la app y una fila corrida (la que
+ * dejó `values.append`, medida el 2026-11-08) también está ocupada, así que
+ * nunca se escribe encima de ella. Con la pestaña ordenada el resultado es el
+ * del estándar: última fila con `NOMBRE` más uno.
+ */
+export function kpIngestaTargetRow(rows: string[][]): number {
+  let last = 1;
+  rows.forEach((cells, index) => {
+    if (cells.some((cell) => (cell ?? "").trim() !== "")) last = index + 2;
+  });
+  return Math.max(last + 1, 2);
+}
+
+/**
  * Dual-write a la ingesta `LEADS`.
  *
+ * UNA lectura (fila 1 viva + filas hasta la 2.000 + columna `ID`) y UNA
+ * escritura determinista con `values` en un rango explícito que empieza en A.
+ * Nunca `values.append`: con la pestaña ya ocupada Google detecta su propia
+ * "tabla" y arranca la escritura fuera de la columna A (medido: la fila cayó
+ * en G y luego en N aunque la cabecera viva estaba en A..M).
+ *
  * Sin duplicados en reintentos: el ID es determinista (`resolveKpLeadId`), así
- * que si la fila ya está en la columna ID no se vuelve a escribir (misma regla
- * de upsert por ID que el raw de dentalara). El append va acotado a
- * `'TAB'!A:<ancho vivo>` para que Sheets no arranque la escritura fuera de A.
+ * que si el lead ya está en la columna `ID` no se vuelve a escribir (upstream
+ * upsert por ID, mismo criterio que el raw de dentalara).
  */
 async function appendKpIngesta(ctx: KpWriteCtx, row: LeadRow, fechaISO: string): Promise<void> {
   const tab = kpIngestaTab();
-  const live = await ensureKpIngestaReady(ctx);
-  const leadId = resolveKpLeadId(row);
-  const idIndex = live.findIndex((col) => columnNameKey(col) === "ID");
-  if (idIndex >= 0) {
-    const existing = await findRowIndexById({
-      ...ctx,
-      tab,
-      leadId,
-      idColumn: toColLetters(idIndex + 1),
-    });
-    if (existing !== null) return;
-  }
-  const outRow = alignKpIngestaRow(live, kpIngestaCells(row, fechaISO));
-  await appendValuesRow({
+  const contract = kpIngestaHeader();
+  const grid = await readTabGrid({
     ...ctx,
     tab,
-    row: outRow,
-    range: `${a1Tab(tab)}!A:${toColLetters(live.length)}`,
+    lastColumn: TAB_GRID_LAST_COLUMN,
+  });
+  const cells = kpIngestaCells(row, fechaISO);
+  const live = grid.header.length > 0;
+  if (live) {
+    const missing = missingKpIngestaColumns(grid.header);
+    if (missing.length > 0) {
+      throw new Error(`sheets_header_mismatch:${tab} missing (${missing.join(", ")})`);
+    }
+    // Upsert por ID: un reintento del mismo lead no crea una segunda fila.
+    const leadId = cells.ID;
+    const idIndex = grid.header.findIndex((col) => columnNameKey(col) === "ID");
+    if (idIndex >= 0 && grid.rows.some((other) => (other[idIndex] ?? "") === leadId)) return;
+  }
+  // Ancho y alineación contra la fila 1 viva; sin fila 1, contra el contrato.
+  const header = live ? grid.header : contract;
+  const width = toColLetters(header.length);
+  const outRow = alignKpIngestaRow(header, cells);
+  const targetRow = kpIngestaTargetRow(grid.rows);
+  // Pestaña vacía: la cabecera del contrato y la fila van en UNA escritura, así
+  // el alta cuesta lo mismo que en una pestaña ya viva.
+  if (!live && targetRow === 2) {
+    await updateRangeValues({
+      ...ctx,
+      range: `${a1Tab(tab)}!A1:${width}2`,
+      values: [[...contract], outRow],
+    });
+    return;
+  }
+  if (!live) {
+    // Fila 1 vacía pero con datos debajo: primero el contrato, y la fila nueva
+    // va DEBAJO de lo que ya hay (nunca encima de una fila con contenido).
+    await updateRangeValues({
+      ...ctx,
+      range: `${a1Tab(tab)}!A1:${width}1`,
+      values: [[...contract]],
+    });
+  }
+  await updateRangeValues({
+    ...ctx,
+    range: `${a1Tab(tab)}!A${targetRow}:${width}${targetRow}`,
+    values: [outRow],
   });
 }
 

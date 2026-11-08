@@ -656,3 +656,102 @@ describe("asunto: cada clínica tiene su emoji y código", () => {
     });
   }
 });
+
+/* -------------------------------------------------------------------------- *
+ * Rastro verificable del aviso (defecto medido el 2026-11-08: las altas de KP
+ * no llegaron a Brevo y el log sólo decía `lead_notify_failed:kp-dental`, sin
+ * motivo, así que no se podía distinguir "falta la clave en Pages" de "Brevo
+ * rechazó el envío").
+ * ------------------------------------------------------------------------ */
+describe("S7 · rastro verificable cuando el aviso falla", () => {
+  const kpRow = {
+    nombre: "AUDIT FIX moratalaz",
+    telefono: "+34600330001",
+    consent: true as const,
+    clinic: "kp-dental",
+    slug: "moratalaz",
+    utms: {},
+  };
+
+  function traces(warn: { mock: { calls: unknown[][] } }): string[] {
+    return warn.mock.calls.map((args) => String(args[0]));
+  }
+
+  it("Brevo rechaza (401): el log lleva clínica y motivo exacto, sin la clave", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fetchFn = vi.fn(async (url: string) => {
+      if (String(url).includes("api.brevo.com")) {
+        return new Response(JSON.stringify({ code: "unauthorized", message: "Key not found" }), {
+          status: 401,
+          headers: { "content-type": "application/json" },
+        });
+      }
+      return new Response(null, { status: 200 });
+    }) as unknown as typeof fetch;
+
+    const result = await sendLeadNotification({
+      fetchFn,
+      apiKey: "clave-vencida",
+      from: DEFAULT_NOTIFY_FROM,
+      to: "info@kpdental.es",
+      row: kpRow,
+      clinic: "kp-dental",
+      redirect: "/gracias?lead_ok=1",
+    });
+
+    expect(result).toEqual({ sent: false, reason: "brevo_401:unauthorized" });
+    expect(traces(warn)).toContain("lead_notify_failed:kp-dental:brevo_401:unauthorized");
+    const detalle = warn.mock.calls.find((args) =>
+      String(args[0]).startsWith("lead_notify_failed:kp-dental"),
+    )?.[1];
+    expect(detalle).toEqual({ slug: "moratalaz", recipients: 1 });
+    // El rastro no filtra la credencial.
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("clave-vencida");
+    warn.mockRestore();
+  });
+
+  it("un código que parece una credencial no se loguea", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const fetchFn = vi.fn(
+      async () =>
+        new Response(JSON.stringify({ code: "xkeysib-abc123", message: "nope" }), {
+          status: 401,
+          headers: { "content-type": "application/json" },
+        }),
+    ) as unknown as typeof fetch;
+
+    const result = await sendLeadNotification({
+      fetchFn,
+      apiKey: "clave-vencida",
+      from: DEFAULT_NOTIFY_FROM,
+      to: "info@kpdental.es",
+      row: kpRow,
+      clinic: "kp-dental",
+      redirect: "/gracias?lead_ok=1",
+    });
+
+    expect(result).toEqual({ sent: false, reason: "brevo_401" });
+    expect(traces(warn)).toContain("lead_notify_failed:kp-dental:brevo_401");
+    expect(JSON.stringify(warn.mock.calls)).not.toContain("xkeysib");
+    warn.mockRestore();
+  });
+
+  it("PRESERVE: un envío aceptado (201) no deja rastro de error", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { fetchFn } = mockFetchRouter();
+
+    const result = await sendLeadNotification({
+      fetchFn,
+      apiKey: "k",
+      from: DEFAULT_NOTIFY_FROM,
+      to: "info@kpdental.es",
+      row: kpRow,
+      clinic: "kp-dental",
+      redirect: "/gracias?lead_ok=1",
+    });
+
+    expect(result).toEqual({ sent: true });
+    expect(traces(warn).filter((line) => line.includes("lead_notify_failed"))).toEqual([]);
+    warn.mockRestore();
+  });
+});

@@ -184,12 +184,54 @@ function brevoHeaders(apiKey: string): Record<string, string> {
 }
 
 /**
+ * Código corto de error de Brevo (`unauthorized`, `invalid_parameter`…),
+ * sanitizado: fuera de `[A-Za-z0-9_]`, tope 32 caracteres y NADA que parezca una
+ * credencial (la clave de Brevo empieza por `xkeysib-`). El rastro de un aviso
+ * caído existe para diagnosticar, no para filtrar secretos en los logs.
+ */
+function brevoErrorCode(value: unknown): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const clean = value.replace(/[^A-Za-z0-9_]/g, "");
+  if (clean.length === 0 || clean.length > 32) return undefined;
+  if (/key/i.test(clean)) return undefined;
+  return clean;
+}
+
+/** Lee el `code` del cuerpo de error de Brevo, sin lanzar ni exigir el cuerpo. */
+async function readBrevoErrorCode(res: Response): Promise<string | undefined> {
+  if (typeof (res as { json?: unknown }).json !== "function") return undefined;
+  try {
+    const json = (await res.json()) as { code?: unknown };
+    return brevoErrorCode(json?.code);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
  * Envía el aviso de lead vía Brevo (SMTP API v3). Nunca lanza: cualquier
  * fallo de red, timeout o respuesta distinta de 201 se devuelve como
  * `{sent:false, reason}`.
  * El fetch va inyectado (tests) — nunca se importa el fetch global aquí.
+ *
+ * Un fallo NUNCA se queda en silencio: deja un rastro con clínica y motivo en
+ * los logs de Pages (`lead_notify_failed:<clínica>:<motivo>`), que es lo que
+ * permitió medir el 2026-11-08 que ningún lead de KP llegaba a Brevo.
  */
 export async function sendLeadNotification(args: NotifyArgs): Promise<NotifyResult> {
+  const result = await deliverLeadNotification(args);
+  if (!result.sent) {
+    const clinic = args.clinic.trim().toLowerCase() || "desconocida";
+    const recipients = args.to.split(",").map((s) => s.trim()).filter((s) => s.length > 0).length;
+    console.warn(`lead_notify_failed:${clinic}:${result.reason}`, {
+      slug: args.row.slug ?? "",
+      recipients,
+    });
+  }
+  return result;
+}
+
+async function deliverLeadNotification(args: NotifyArgs): Promise<NotifyResult> {
   const { fetchFn, apiKey, from, to, row, clinic, redirect } = args;
   const subject = subjectFor(row, clinic);
   const text = textFor(row, clinic, redirect);
@@ -255,7 +297,10 @@ export async function sendLeadNotification(args: NotifyArgs): Promise<NotifyResu
       }
     }
     // Brevo responde 201 Created en envío aceptado: solo eso cuenta como éxito.
-    if (res!.status !== 201) return { sent: false, reason: `brevo_${res!.status}` };
+    if (res!.status !== 201) {
+      const code = await readBrevoErrorCode(res!);
+      return { sent: false, reason: code ? `brevo_${res!.status}:${code}` : `brevo_${res!.status}` };
+    }
     return { sent: true };
   } catch (err) {
     if (err instanceof Error && (err.name === "TimeoutError" || err.name === "AbortError")) {

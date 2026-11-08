@@ -304,6 +304,95 @@ export async function findLastContentRow(args: FindLastContentRowArgs): Promise<
   return last;
 }
 
+/* ------------------------------------------------------------------ *
+ * Lectura del grid de una pestaña en UNA sola petición.
+ *
+ * `spreadsheets.get` con `includeGridData` y `ranges` acotado devuelve la fila
+ * 1 viva y las filas de datos de una vez: es la lectura que necesitan las
+ * escrituras deterministas (primera fila libre calculada + `values` con rango
+ * explícito). Nunca se leen más de 2.000 filas: el estándar de
+ * `docs/hojas-estandar.md`.
+ * ------------------------------------------------------------------ */
+
+/** Techo de filas de `readTabGrid`: el estándar del repo son 2.000. */
+export const TAB_GRID_MAX_ROWS = 2000;
+
+/** Última columna leída por defecto (40 columnas: cubre hojas ya anchas). */
+export const TAB_GRID_LAST_COLUMN = toColLetters(40);
+
+export interface ReadTabGridArgs {
+  fetchFn: FetchLike;
+  accessToken: string;
+  sheetId: string;
+  tab: string;
+  /** Techo de filas leídas desde la 1 (default `TAB_GRID_MAX_ROWS`). */
+  maxRows?: number;
+  /** Última columna leída, en letras (default `TAB_GRID_LAST_COLUMN`). */
+  lastColumn?: string;
+}
+
+export interface TabGrid {
+  /** Fila 1 viva tal cual la devuelve la hoja (puede traer huecos y ""). */
+  header: string[];
+  /** Filas de datos desde la fila 2: `rows[i]` es la fila `i + 2` de la hoja. */
+  rows: string[][];
+}
+
+/** Celda del grid tal como la devuelve la hoja (sólo `userEnteredValue`). */
+interface GridCellValue {
+  userEnteredValue?: {
+    stringValue?: string;
+    numberValue?: number;
+    boolValue?: boolean;
+    formulaValue?: string;
+  };
+}
+
+/** Texto visible de una celda del grid ("" si está vacía). */
+function gridValueText(cell: GridCellValue | undefined): string {
+  const value = cell?.userEnteredValue;
+  if (!value) return "";
+  if (typeof value.stringValue === "string") return value.stringValue;
+  if (typeof value.numberValue === "number") return String(value.numberValue);
+  if (typeof value.boolValue === "boolean") return String(value.boolValue);
+  if (typeof value.formulaValue === "string") return value.formulaValue;
+  return "";
+}
+
+/**
+ * Lee la pestaña completa (fila 1 + datos) en UNA petición, acotada por
+ * `maxRows`/`lastColumn`. Las celdas vacías del grid son huecos en el array: el
+ * llamador decide qué cuenta como ocupado (ninguna fila se rellena aquí).
+ *
+ * Falla en voz alta: `sheets_read_failed:<detalle>` en cualquier error de
+ * Google y `sheets_read_failed:tab_not_found` si el tab no existe (el nombre se
+ * compara literal, así que una pestaña mal escrita no cae en otra).
+ */
+export async function readTabGrid(args: ReadTabGridArgs): Promise<TabGrid> {
+  const { fetchFn, accessToken, sheetId, tab } = args;
+  const maxRows = args.maxRows ?? TAB_GRID_MAX_ROWS;
+  const lastColumn = args.lastColumn ?? TAB_GRID_LAST_COLUMN;
+  const range = `${a1Tab(tab)}!A1:${lastColumn}${maxRows}`;
+  const url =
+    `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}` +
+    `?includeGridData=true&ranges=${encodeURIComponent(range)}` +
+    `&fields=${encodeURIComponent("sheets(properties(title),data(rowData(values(userEnteredValue))))")}`;
+  const res = await fetchFn(url, { headers: { Authorization: `Bearer ${accessToken}` } });
+  if (!res.ok) throw new Error(`sheets_read_failed:${await googleErrorSuffix(res)}`);
+  const json = (await res.json()) as {
+    sheets?: Array<{
+      properties?: { title?: string };
+      data?: Array<{ rowData?: Array<{ values?: GridCellValue[] }> }>;
+    }>;
+  };
+  const sheet = (json.sheets ?? []).find((entry) => entry?.properties?.title === tab);
+  if (!sheet) throw new Error("sheets_read_failed:tab_not_found");
+  const rowData = sheet.data?.[0]?.rowData ?? [];
+  const header = (rowData[0]?.values ?? []).map(gridValueText);
+  const rows = rowData.slice(1).map((row) => (row?.values ?? []).map(gridValueText));
+  return { header, rows };
+}
+
 /** GET header range → PUT header when empty → POST append row (USER_ENTERED).
  * Retorna el updatedRange del append ("TAB!A5:J5") o null si Google no lo
  * devuelve (el llamador puede resolver la fila por ID como fallback).
