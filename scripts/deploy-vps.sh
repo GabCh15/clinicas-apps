@@ -1,0 +1,448 @@
+#!/usr/bin/env bash
+#
+# Despliegue de las ocho clínicas al VPS propio (Oracle, 130.61.140.170).
+#
+# Lo lanza .github/workflows/deploy-vps.yml en cada push a `main` y a mano con
+# `workflow_dispatch`. Es independiente de `.github/workflows/ci.yml`: aquel
+# publica en Cloudflare Pages y este en el servidor; ninguno depende del otro.
+#
+# El servidor ya estaba montado a mano (ver `.tmp/deploy-servidor.md`): cada
+# clínica vive en `/srv/clinicas/<slug>` con `dist/`, `node_modules/`,
+# `package.json` y el unit `clinica-<slug>.service` (puertos 3001…3008, usuario
+# `clinica`, Caddy delante). Este script no monta nada: sólo reemplaza el build.
+#
+# Qué hace, en este orden:
+#   1. `npm ci` (dependencias completas, para poder compilar).
+#   2. Por clínica: `DEPLOY_TARGET=node CLINIC=<slug> npm run build` y se
+#      guarda ese `dist/` en un directorio temporal FUERA del repo.
+#   3. `npm ci --omit=dev` en un directorio aparte: dependencias de producción.
+#   4. Preflight por SSH: sudo sin contraseña, rsync, node y los ocho
+#      directorios del servidor.
+#   5. Por clínica: sube el `dist` por rsync a un staging del servidor, sustituye
+#      `dist/` y —sólo si cambió `package.json`/`package-lock.json`—
+#      `node_modules/`, reinicia el servicio y comprueba 200 vía Caddy. Si la
+#      comprobación falla, revierte y termina en rojo.
+#   6. Comprobación externa final: las ocho responden 200 por su Host.
+#
+# Por qué un rename y no `rsync --delete` directo sobre `dist/`: escribir el
+# build nuevo sobre el que se está sirviendo deja, durante toda la
+# transferencia, una mezcla de build viejo con assets nuevos (y un 500 en cuanto
+# alguien pida un asset que todavía no llegó). Con el swap, el proceso sólo ve
+# el build completo anterior o el build completo nuevo.
+#
+# Uso:
+#   scripts/deploy-vps.sh [--dry-run] [--clinic SLUG]... [--skip-install] [--skip-build]
+#
+# Entorno (los tres primeros son secrets del repo):
+#   VPS_HOST           IP o nombre del servidor            (obligatorio)
+#   VPS_USER           usuario SSH con sudo sin contraseña (por defecto ubuntu)
+#   VPS_SSH_KEY_FILE   ruta de la clave privada            (obligatorio)
+#   VPS_ZONE           zona de los dominios de clínica     (por defecto, la de
+#                      scripts/dns-expectations.mjs)
+#   DEPLOY_ROOT        raíz en el servidor                 (por defecto /srv/clinicas)
+#   STAGING_ROOT       directorio de staging               (por defecto $DEPLOY_ROOT/.deploy)
+#
+# Códigos de salida: 0 todo desplegado y respondiendo 200; 1 algún despliegue
+# falló (y se revirtió lo que se había tocado); 2 uso o precondiciones
+# incumplidas, sin haber tocado el servidor.
+#
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT_DIR"
+
+DEPLOY_ROOT="${DEPLOY_ROOT:-/srv/clinicas}"
+STAGING_ROOT="${STAGING_ROOT:-$DEPLOY_ROOT/.deploy}"
+VPS_USER="${VPS_USER:-ubuntu}"
+VPS_HOST="${VPS_HOST:-}"
+VPS_SSH_KEY_FILE="${VPS_SSH_KEY_FILE:-}"
+VPS_ZONE="${VPS_ZONE:-}"
+
+# Las ocho clínicas desplegadas, en el orden de puertos 3001…3008. Es el mismo
+# conjunto que `ALLOWED_CLINICS` de src/config/clinic.ts sin `template`, que es
+# el molde sin proyecto (ni servicio) y por eso no se despliega. El orden importa
+# sólo para leer el resumen; el despliegue es secuencial y fail-fast.
+CLINICS=(goi sanchez-arranz dentalara doctor-touron fades barbara-lizaur trinidad-fonolla kp-dental)
+
+DRY_RUN=0
+DO_INSTALL=1
+DO_BUILD=1
+SELECTED=()
+
+log() { printf '%s\n' "$*"; }
+die() { printf 'ERROR: %s\n' "$*" >&2; exit 2; }
+
+usage() {
+  sed -n '/^# Uso:/,/^# Códigos de salida:/p' "$0" | sed 's/^# \{0,1\}//'
+}
+
+while (($#)); do
+  case "$1" in
+    --dry-run) DRY_RUN=1 ;;
+    --skip-install) DO_INSTALL=0 ;;
+    --skip-build) DO_BUILD=0 ;;
+    --clinic)
+      [[ $# -ge 2 ]] || die "--clinic necesita un slug"
+      IFS=',' read -r -a _slugs <<<"$2"
+      SELECTED+=("${_slugs[@]}")
+      shift
+      ;;
+    --clinic=*)
+      IFS=',' read -r -a _slugs <<<"${1#--clinic=}"
+      SELECTED+=("${_slugs[@]}")
+      ;;
+    -h | --help)
+      usage
+      exit 0
+      ;;
+    *) die "opción desconocida: $1 (ver --help)" ;;
+  esac
+  shift
+done
+
+in_list() {
+  local needle="$1" item
+  shift
+  for item in "$@"; do [[ "$item" == "$needle" ]] && return 0; done
+  return 1
+}
+
+if ((${#SELECTED[@]})); then
+  for slug in "${SELECTED[@]}"; do
+    in_list "$slug" "${CLINICS[@]}" || die "clínica desconocida: $slug (válidas: ${CLINICS[*]})"
+  done
+  TARGETS=("${SELECTED[@]}")
+else
+  TARGETS=("${CLINICS[@]}")
+fi
+
+# Una sola zona para los ocho dominios: se reutiliza la constante del repo en vez
+# de repetir el literal.
+resolve_zone() {
+  if [[ -n "$VPS_ZONE" ]]; then
+    printf '%s' "$VPS_ZONE"
+    return 0
+  fi
+  node --input-type=module -e \
+    "import('./scripts/dns-expectations.mjs').then((m) => process.stdout.write(m.ZONE)).catch(() => process.exit(1))" 2>/dev/null
+}
+
+SSH_OPTS=()
+
+setup_connection() {
+  [[ -n "$VPS_HOST" ]] || die "falta VPS_HOST"
+  [[ -n "$VPS_SSH_KEY_FILE" ]] || die "falta VPS_SSH_KEY_FILE"
+  [[ -r "$VPS_SSH_KEY_FILE" ]] || die "no se puede leer VPS_SSH_KEY_FILE ($VPS_SSH_KEY_FILE)"
+  command -v ssh >/dev/null || die "falta ssh"
+  command -v rsync >/dev/null || die "falta rsync (necesario para subir dist y node_modules)"
+  VPS_ZONE="$(resolve_zone)" || true
+  [[ "$VPS_ZONE" =~ ^[A-Za-z0-9.-]+$ ]] || die "no se pudo resolver la zona de los dominios (VPS_ZONE)"
+  SSH_OPTS=(
+    -i "$VPS_SSH_KEY_FILE"
+    -o BatchMode=yes
+    -o StrictHostKeyChecking=accept-new
+    -o ConnectTimeout=20
+    -o ServerAliveInterval=15
+    -o ServerAliveCountMax=4
+  )
+}
+
+remote() { printf '%s@%s' "$VPS_USER" "$VPS_HOST"; }
+
+ssh_run() {
+  ssh "${SSH_OPTS[@]}" "$(remote)" "$@"
+}
+
+# Los scripts que corren en el servidor van por stdin y no como fichero: el
+# servidor no gana un script que actualizar, y así el texto es el mismo que se
+# imprime en --dry-run.
+run_remote() {
+  local script="$1"
+  shift
+  if ((DRY_RUN)); then
+    printf '  [dry-run] ssh %s bash -s -- %s\n' "$(remote)" "$*"
+    return 0
+  fi
+  printf '%s' "$script" | ssh_run bash -s -- "$@"
+}
+
+remote_preflight_script() {
+  cat <<'REMOTE'
+set -euo pipefail
+root=$1; staging=$2; shift 2
+
+[ "$(id -u)" -ne 0 ] || { echo "ERROR: ejecutar como el usuario SSH, no como root" >&2; exit 1; }
+sudo -n true 2>/dev/null || { echo "ERROR: $USER no tiene sudo sin contraseña" >&2; exit 1; }
+command -v rsync >/dev/null || { echo "ERROR: falta rsync en el servidor" >&2; exit 1; }
+node -v >/dev/null || { echo "ERROR: falta node en el servidor" >&2; exit 1; }
+[ -d "$root" ] || { echo "ERROR: no existe $root" >&2; exit 1; }
+
+# Staging escribible por el usuario SSH (el swap final sí necesita sudo).
+sudo install -d -m 0755 -o "$USER" -g "$(id -gn)" "$staging"
+
+for slug in "$@"; do
+  [ -d "$root/$slug" ] || { echo "ERROR: no existe $root/$slug" >&2; exit 1; }
+  [ -f "$root/$slug/dist/server/entry.mjs" ] || { echo "ERROR: $root/$slug/dist/server/entry.mjs no existe" >&2; exit 1; }
+  systemctl cat "clinica-$slug.service" >/dev/null 2>&1 || { echo "ERROR: no existe clinica-$slug.service" >&2; exit 1; }
+  # hash actual del manifiesto de dependencias: decide si hay que subir node_modules
+  printf '%s\t%s\n' "$slug" "$(sudo cat "$root/$slug/.lock-hash" 2>/dev/null || true)"
+done
+REMOTE
+}
+
+remote_deploy_script() {
+  cat <<'REMOTE'
+set -euo pipefail
+slug=$1; lock_hash=$2; root=$3; staging=$4; zone=$5; need_deps=$6
+dir="$root/$slug"
+unit="clinica-$slug"
+
+fail() { printf 'ERROR %s: %s\n' "$slug" "$*" >&2; }
+
+[ -d "$dir" ] || { fail "no existe $dir"; exit 1; }
+[ -f "$staging/dist-$slug/server/entry.mjs" ] || { fail "el dist subido no tiene server/entry.mjs"; exit 1; }
+
+# El servicio tiene Restart=always: «activo» no basta, hay que ver un 200 real
+# por el mismo camino que usa un visitante (Caddy, con el Host de la clínica).
+healthy() {
+  local code
+  for _ in $(seq 1 40); do
+    if systemctl is-active --quiet "$unit"; then
+      code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 -H "Host: $slug.$zone" http://127.0.0.1/ || true)
+      [ "$code" = "200" ] && return 0
+    fi
+    sleep 2
+  done
+  return 1
+}
+
+restore() {
+  sudo rm -rf "$dir/dist.bad"
+  if [ -d "$dir/dist" ]; then sudo mv "$dir/dist" "$dir/dist.bad"; fi
+  if [ -d "$dir/dist.prev" ]; then sudo mv "$dir/dist.prev" "$dir/dist"; fi
+  if [ "$need_deps" = "1" ] && [ -d "$dir/node_modules.prev" ]; then
+    sudo rm -rf "$dir/node_modules.bad"
+    if [ -d "$dir/node_modules" ]; then sudo mv "$dir/node_modules" "$dir/node_modules.bad"; fi
+    sudo mv "$dir/node_modules.prev" "$dir/node_modules"
+  fi
+  sudo systemctl restart "$unit"
+  sudo rm -rf "$dir/dist.bad" "$dir/node_modules.bad"
+}
+
+# 1. Dependencias de producción SÓLO si cambió el manifiesto. Se copian con
+#    hardlinks desde el staging: ocho copias de 339 MB no caben como copias
+#    reales y los ficheros son idénticos para las ocho clínicas.
+if [ "$need_deps" = "1" ]; then
+  [ -d "$staging/node_modules" ] || { fail "faltan las dependencias de producción en el staging"; exit 1; }
+  sudo rm -rf "$staging/nm-$slug"
+  cp -al "$staging/node_modules/." "$staging/nm-$slug/"
+  sudo rm -rf "$dir/node_modules.prev"
+  sudo mv "$dir/node_modules" "$dir/node_modules.prev"
+  sudo mv "$staging/nm-$slug" "$dir/node_modules"
+  sudo install -m 0644 "$staging/package.json" "$dir/package.json"
+  sudo install -m 0644 "$staging/package-lock.json" "$dir/package-lock.json"
+  printf '%s' "$lock_hash" | sudo tee "$dir/.lock-hash" >/dev/null
+fi
+
+# 2. dist: el build nuevo entra por un rename atómico; el anterior queda como
+#    dist.prev para poder volver atrás a mano.
+sudo rm -rf "$dir/dist.next"
+sudo mv "$staging/dist-$slug" "$dir/dist.next"
+sudo rm -rf "$dir/dist.prev"
+sudo mv "$dir/dist" "$dir/dist.prev"
+sudo mv "$dir/dist.next" "$dir/dist"
+
+# 3. Reinicio y comprobación real.
+sudo systemctl restart "$unit"
+if ! healthy; then
+  fail "no da 200 tras reiniciar; revirtiendo al build anterior"
+  restore
+  if healthy; then
+    fail "revertido: con el build anterior vuelve a dar 200"
+  else
+    fail "la reversión TAMPOCO da 200: hay que mirarlo a mano en el servidor"
+    systemctl status --no-pager --lines=0 "$unit" >&2 || true
+  fi
+  exit 1
+fi
+
+if [ "$need_deps" = "1" ]; then sudo rm -rf "$dir/node_modules.prev"; fi
+printf 'ok %s %s\n' "$slug" "$(systemctl is-active "$unit")"
+REMOTE
+}
+
+# --- 1. Compilar ------------------------------------------------------------
+
+build_all() {
+  if ((DO_INSTALL)); then
+    log '==> npm ci (dependencias completas, para compilar)'
+    npm ci --no-audit --no-fund
+  fi
+  for slug in "${TARGETS[@]}"; do
+    log "==> build $slug (DEPLOY_TARGET=node)"
+    DEPLOY_TARGET=node CLINIC="$slug" npm run build
+    [[ -f dist/server/entry.mjs ]] || die "el build de $slug no generó dist/server/entry.mjs"
+    rm -rf "$WORK/dist-$slug"
+    mv dist "$WORK/dist-$slug"
+  done
+}
+
+prod_deps() {
+  log '==> npm ci --omit=dev (dependencias de producción)'
+  mkdir -p "$WORK/prod"
+  cp package.json package-lock.json "$WORK/prod/"
+  (cd "$WORK/prod" && npm ci --omit=dev --no-audit --no-fund)
+  [[ -d "$WORK/prod/node_modules" ]] || die 'no se instalaron las dependencias de producción'
+}
+
+lock_hash() {
+  local file
+  {
+    cat package.json
+    cat package-lock.json
+  } >"$WORK/manifiesto"
+  file="$WORK/manifiesto"
+  if command -v sha256sum >/dev/null; then
+    sha256sum "$file" | cut -d' ' -f1
+  else
+    shasum -a 256 "$file" | cut -d' ' -f1
+  fi
+}
+
+# --- 2. Subir y desplegar ---------------------------------------------------
+
+main() {
+  local started=$SECONDS
+  local current need_deps summary=() deploy_ok=0
+  local -A CURRENT_HASH=()
+
+  if ((DRY_RUN)); then
+    log '==> DRY RUN: no se compila, no se conecta y no se toca el servidor'
+    VPS_ZONE="$(resolve_zone)" || true
+    [[ "$VPS_ZONE" =~ ^[A-Za-z0-9.-]+$ ]] || VPS_ZONE='<zona>'
+  else
+    setup_connection
+  fi
+
+  if ((DRY_RUN)); then
+    log "==> npm ci"
+    for slug in "${TARGETS[@]}"; do
+      log "==> DEPLOY_TARGET=node CLINIC=$slug npm run build  ->  dist/server/entry.mjs"
+    done
+    log '==> npm ci --omit=dev  (dependencias de producción, se suben una sola vez)'
+  else
+    WORK="$(mktemp -d "${TMPDIR:-/tmp}/clinicas-deploy.XXXXXX")"
+    trap 'rm -rf "$WORK"' EXIT
+    build_all
+    prod_deps
+  fi
+
+  LOCK_HASH=""
+  if ((DRY_RUN)); then
+    LOCK_HASH="<sha256 de package.json + package-lock.json>"
+  else
+    LOCK_HASH="$(lock_hash)"
+  fi
+
+  # Preflight: comprueba antes de tocar nada que el servidor está como se espera.
+  local preflight
+  preflight="$(remote_preflight_script)"
+  if ((DRY_RUN)); then
+    run_remote "$preflight" "$DEPLOY_ROOT" "$STAGING_ROOT" "${TARGETS[@]}"
+  else
+    log '==> preflight por SSH'
+    while IFS=$'\t' read -r slug current; do
+      if [[ -n "$slug" ]]; then CURRENT_HASH[$slug]="$current"; fi
+    done < <(printf '%s' "$preflight" | ssh_run bash -s -- "$DEPLOY_ROOT" "$STAGING_ROOT" "${TARGETS[@]}")
+  fi
+
+  # Dependencias: se suben sólo si alguna clínica objetivo cambió de manifiesto.
+  need_deps=0
+  for slug in "${TARGETS[@]}"; do
+    if [[ "${CURRENT_HASH[$slug]:-}" != "$LOCK_HASH" ]]; then need_deps=1; fi
+  done
+  if ((DRY_RUN)); then need_deps=1; fi
+
+  if ((DRY_RUN)); then
+    if ((need_deps)); then
+      log "==> rsync node_modules de producción -> $(remote):$STAGING_ROOT/node_modules/  (sólo si cambió el manifiesto)"
+    fi
+    log "==> rsync package.json package-lock.json -> $(remote):$STAGING_ROOT/"
+  elif ((need_deps)); then
+    log '==> subir dependencias de producción (el manifiesto cambió)'
+    rsync -a --delete -e "ssh ${SSH_OPTS[*]}" \
+      "$WORK/prod/node_modules/" "$(remote):$STAGING_ROOT/node_modules/"
+    rsync -a -e "ssh ${SSH_OPTS[*]}" \
+      package.json package-lock.json "$(remote):$STAGING_ROOT/"
+  else
+    log '==> dependencias de producción sin cambios: no se suben'
+  fi
+
+  local script
+  script="$(remote_deploy_script)"
+  for slug in "${TARGETS[@]}"; do
+    log "==> desplegar $slug"
+    if ((DRY_RUN)); then
+      run_remote "$script" "$slug" "$LOCK_HASH" "$DEPLOY_ROOT" "$STAGING_ROOT" "$VPS_ZONE" "$need_deps"
+      continue
+    fi
+    if ! rsync -az --delete --chmod=D755,F644 -e "ssh ${SSH_OPTS[*]}" \
+      "$WORK/dist-$slug/" "$(remote):$STAGING_ROOT/dist-$slug/"; then
+      log "ERROR: falló la subida de $slug; el servidor sigue con el build anterior"
+      exit 1
+    fi
+    if ! printf '%s' "$script" | ssh_run bash -s -- \
+      "$slug" "$LOCK_HASH" "$DEPLOY_ROOT" "$STAGING_ROOT" "$VPS_ZONE" "$need_deps"; then
+      log "ERROR: el despliegue de $slug falló y se revirtió al build anterior"
+      exit 1
+    fi
+    deploy_ok=$((deploy_ok + 1))
+  done
+
+  if ((DRY_RUN)); then
+    log "==> comprobación externa: 200 por http://${VPS_HOST:-<host>}/ con Host: <slug>.$VPS_ZONE"
+    log '==> resumen en $GITHUB_STEP_SUMMARY (si existe)'
+    return 0
+  fi
+
+  # Comprobación desde FUERA del servidor: la misma petición que haría un
+  # visitante, sin depender de DNS (IP + Host).
+  summary+=("| Clínica | HTTP | Título servido |")
+  summary+=("|---|---|---|")
+  local body code title failed=0
+  for slug in "${CLINICS[@]}"; do
+    body="$(curl -sS --max-time 15 -H "Host: $slug.$VPS_ZONE" "http://$VPS_HOST/" || true)"
+    code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 -H "Host: $slug.$VPS_ZONE" "http://$VPS_HOST/" || true)"
+    title="$(printf '%s' "$body" | grep -o '<title>[^<]*</title>' | head -1 | sed 's/<\/\?title>//g' || true)"
+    [[ -z "$title" ]] && title="—"
+    summary+=("| $slug | $code | $title |")
+    if [[ "$code" != "200" ]]; then
+      log "ERROR: $slug no responde 200 desde fuera (HTTP $code)"
+      failed=1
+    fi
+  done
+
+  local tabla
+  tabla="$(printf '%s\n' "${summary[@]}")"
+  log ''
+  log '==> comprobación externa (IP + Host, sin DNS)'
+  log "$tabla"
+  log ''
+  log "==> ${deploy_ok}/${#TARGETS[@]} clínicas desplegadas en $((SECONDS - started)) s"
+
+  if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
+    {
+      echo '### Despliegue al VPS'
+      echo
+      echo "Commit: \`${GITHUB_SHA:-local}\`"
+      echo
+      echo "$tabla"
+    } >>"$GITHUB_STEP_SUMMARY"
+  fi
+
+  ((failed == 0)) || exit 1
+}
+
+if [[ "${BASH_SOURCE[0]}" == "$0" ]]; then
+  main "$@"
+fi
