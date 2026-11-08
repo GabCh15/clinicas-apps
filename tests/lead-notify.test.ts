@@ -658,6 +658,78 @@ describe("asunto: cada clínica tiene su emoji y código", () => {
 });
 
 /* -------------------------------------------------------------------------- *
+ * KP Dental: el asunto distingue la SEDE por color, con el MISMO emoji de la
+ * pestaña de la hoja donde cae el lead (`🟩 LEADS_MORATALAZ`,
+ * `⭕ LEADS_AVASTURIAS`). El resto de clínicas y la pestaña `LEADS_IMPLANTES`
+ * (`impl`) siguen con el emoji de siempre.
+ * ------------------------------------------------------------------------ */
+describe("asunto KP: cada sede lleva el emoji de su pestaña", () => {
+  async function subjectForKp(row: { slug?: string; test?: boolean }): Promise<string> {
+    const { fetchFn, brevoCalls } = mockFetchRouter();
+    const ok = await sendLeadNotification({
+      fetchFn,
+      apiKey: "k",
+      from: "f@dominio.com",
+      to: DEFAULT_NOTIFY_TO,
+      row: {
+        nombre: "Ana",
+        telefono: "600000000",
+        consent: true,
+        clinic: "kp-dental",
+        slug: row.slug,
+        test: row.test,
+        utms: {},
+      },
+      clinic: "kp-dental",
+      redirect: "/gracias?lead_ok=1",
+    });
+    expect(ok).toEqual({ sent: true });
+    const payload = JSON.parse(brevoCalls[0].init.body as string);
+    return payload.subject as string;
+  }
+
+  it("moratalaz → 🟩 (pestaña 🟩 LEADS_MORATALAZ), mismo código KP", async () => {
+    expect(await subjectForKp({ slug: "moratalaz" })).toBe("🟩 KP · moratalaz — Ana");
+  });
+
+  it("av-asturias → ⭕ (pestaña ⭕ LEADS_AVASTURIAS), sin renombrar el slug", async () => {
+    expect(await subjectForKp({ slug: "av-asturias" })).toBe("⭕ KP · av-asturias — Ana");
+  });
+
+  it("PRESERVE: impl (LEADS_IMPLANTES) sigue con ⚫", async () => {
+    expect(await subjectForKp({ slug: "impl" })).toBe("⚫ KP · IMP — Ana");
+  });
+
+  it("PRESERVE: sin slug sigue con ⚫ y `general`", async () => {
+    expect(await subjectForKp({})).toBe("⚫ KP · general — Ana");
+  });
+
+  it("el prefijo 🧪 TEST · va delante de todo, también del emoji de la sede", async () => {
+    expect(await subjectForKp({ slug: "moratalaz", test: true })).toBe(
+      "🧪 TEST · 🟩 KP · moratalaz — Ana",
+    );
+    expect(await subjectForKp({ slug: "av-asturias", test: true })).toBe(
+      "🧪 TEST · ⭕ KP · av-asturias — Ana",
+    );
+  });
+
+  it("PRESERVE: la sede de KP no cambia el emoji de ninguna otra clínica", async () => {
+    const { fetchFn, brevoCalls } = mockFetchRouter();
+    await sendLeadNotification({
+      fetchFn,
+      apiKey: "k",
+      from: "f@dominio.com",
+      to: "t@example.com",
+      row: { nombre: "Ana", telefono: "600000000", consent: true, clinic: "goi", slug: "moratalaz", utms: {} },
+      clinic: "goi",
+      redirect: "/gracias?lead_ok=1",
+    });
+    const payload = JSON.parse(brevoCalls[0].init.body as string);
+    expect(payload.subject).toBe("🟢 GOI · moratalaz — Ana");
+  });
+});
+
+/* -------------------------------------------------------------------------- *
  * Rastro verificable del aviso (defecto medido el 2026-11-08: las altas de KP
  * no llegaron a Brevo y el log sólo decía `lead_notify_failed:kp-dental`, sin
  * motivo, así que no se podía distinguir "falta la clave en Pages" de "Brevo

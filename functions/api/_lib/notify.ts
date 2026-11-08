@@ -88,6 +88,27 @@ const CLINIC_SUBJECT: Record<string, { emoji: string; code: string }> = {
   "kp-dental": { emoji: "⚫", code: "KP" },
 };
 
+/**
+ * Emoji propio de una SEDE, por clínica y por slug. El emoji es EXACTAMENTE el
+ * de la pestaña de la hoja donde cae el lead, para que el correo y la planilla
+ * se lean igual de un vistazo (el mapa de pestañas vive en
+ * `adapters/kp-dental.ts`, `KP_TAB_BY_SLUG`):
+ *
+ * - pestaña `🟩 LEADS_MORATALAZ` → 🟩 (slug `moratalaz`)
+ * - pestaña `⭕ LEADS_AVASTURIAS` → ⭕ (slug `av-asturias`)
+ *
+ * Solo se cambia el COLOR del asunto: el código (`KP`) y el slug tal cual llega
+ * (`moratalaz`, `av-asturias`) no se tocan. Un slug que no declara sede (hoy
+ * `impl`, en la pestaña `LEADS_IMPLANTES`) conserva el emoji de la clínica, y
+ * ninguna otra clínica consulta esta tabla.
+ */
+const CLINIC_SLUG_SUBJECT: Record<string, Record<string, { emoji: string }>> = {
+  "kp-dental": {
+    moratalaz: { emoji: "🟩" },
+    "av-asturias": { emoji: "⭕" },
+  },
+};
+
 const SLUG_SUBJECT: Record<string, string> = {
   "vuelta-cole": "VC",
   implantes: "IMP",
@@ -104,6 +125,18 @@ function clinicSubject(clinic: string): { emoji: string; code: string } {
   return { emoji: "⚪", code: clinic.trim() || "general" };
 }
 
+/**
+ * Emoji del asunto: el de la sede si el lead trae una y la clínica la declara;
+ * si no, el emoji de la clínica (`clinicSubject`) sin tocar. La tabla de sedes
+ * SOLO puede reemplazar el emoji, nunca el código ni el resto del formato.
+ */
+function subjectEmoji(clinic: string, slug: string | undefined, fallback: string): string {
+  const bySlug = CLINIC_SLUG_SUBJECT[clinic.trim().toLowerCase()];
+  const key = slug?.trim().toLowerCase() ?? "";
+  if (!bySlug || key.length === 0) return fallback;
+  return bySlug[key]?.emoji ?? fallback;
+}
+
 function slugSubject(slug?: string): string {
   const raw = slug?.trim() ? slug.trim() : "";
   if (!raw) return "general";
@@ -112,11 +145,12 @@ function slugSubject(slug?: string): string {
 
 function subjectFor(row: LeadRow, clinic: string): string {
   const { emoji, code } = clinicSubject(clinic);
+  const icon = subjectEmoji(clinic, row.slug, emoji);
   const slugCode = slugSubject(row.slug);
   const name = row.nombre?.trim() ? row.nombre.trim() : "Nuevo lead";
   // Los leads de prueba se marcan para no confundirlos con un lead real.
   const testTag = row.test ? "🧪 TEST · " : "";
-  return `${testTag}${emoji} ${code} · ${slugCode} — ${name}`;
+  return `${testTag}${icon} ${code} · ${slugCode} — ${name}`;
 }
 
 // Una línea por campo presente del LeadRow, en este orden. `consent` se
