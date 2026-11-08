@@ -8,6 +8,11 @@
 # `ERR_CONNECTION_TIMED_OUT` desde otra red).
 #
 # - Cron cada 15 minutos + workflow_dispatch para lanzarla a mano.
+# - Además de las landings por nombre, abre un TCP al 443 de una IP fija de
+#   CADA rango de borde de Cloudflare (`188.114.96.5` europeo y
+#   `172.66.45.33` fuera de Europa). El runner está fuera de Europa, así que
+#   sin esto nunca vería caído el borde europeo: un fallo de TCP en cualquiera
+#   de los dos rangos cuenta como incidencia y nombra el rango afectado.
 # - Si algo falla, el detalle (estado, latencia e IPs por host) queda en el
 #   resumen del run y en UNA sola issue con la etiqueta `incidencia-uptime`, que
 #   se actualiza en cada ejecución con fallos en vez de crear una nueva.
@@ -44,7 +49,7 @@ jobs:
 
       # Sin `npm ci`: el script solo usa Node y un archivo del repo. El resumen
       # del run lo escribe el propio script cuando ve GITHUB_STEP_SUMMARY.
-      - name: Comprobar landings y su pages.dev
+      - name: Comprobar landings, su pages.dev y los dos rangos de borde
         id: check
         continue-on-error: true
         run: npm run check:uptime -- --json "$RUNNER_TEMP/uptime.json"

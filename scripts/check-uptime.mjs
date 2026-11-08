@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * Comprueba que cada landing de clínica esté disponible AHORA, y lo deja escrito
  * para poder mirar atrás la próxima vez que alguien diga que no le carga.
@@ -14,6 +13,13 @@
  * conexión desde otra red, y lo único que distingue esos dos casos en el
  * momento del fallo es a qué par de IPs se está conectando el visitante. Esto
  * vigila disponibilidad; la regla de configuración DNS la vigila `audit:dns`.
+ *
+ * Las comprobaciones por nombre solo ven el rango de borde que resuelve el
+ * resolutor de quien las ejecuta, y el runner de GitHub está fuera de Europa:
+ * nunca vería caído el borde europeo. Por eso, además, se abre un TCP al 443
+ * de una IP fija de CADA rango de borde (`EDGE_RANGES`): si una usuaria de
+ * Lleida no alcanza `188.114.96.5` mientras el sitio responde por `172.66.x`,
+ * el fallo de rango aparece como incidencia aunque las landings den 200.
  *
  * Sin reintentos y con timeouts cortos: una comprobación tarda segundos, no
  * minutos, para no gastar minutos de Actions.
@@ -32,6 +38,7 @@
  */
 
 import { appendFileSync, writeFileSync } from 'node:fs'
+import { connect } from 'node:net'
 import { pathToFileURL } from 'node:url'
 import { AUDITED_HOSTS, fqdn } from './dns-expectations.mjs'
 
@@ -40,8 +47,25 @@ const DOH = 'https://dns.google/resolve'
 /** Una conexión que no contesta en este tiempo cuenta como caída. */
 export const FETCH_TIMEOUT_MS = 8000
 
+/** Lo mismo para el TCP de un rango de borde: ni un segundo más. */
+export const TCP_TIMEOUT_MS = FETCH_TIMEOUT_MS
+
 /** Por encima de esto la respuesta sigue siendo válida, pero queda marcada lenta. */
 export const SLOW_MS = 3000
+
+/**
+ * Los dos rangos desde los que Cloudflare sirve las landings, con una IP fija
+ * de cada uno. No se resuelven por nombre: la gracia es medir el alcance de
+ * cada rango por separado, que es justo lo que el DNS del runner no distingue.
+ *
+ * - `188.114.96.0/22` (CLOUDFLARENET-EU): lo que devuelven los resolutores
+ *   europeos; es el rango que la usuaria de Lleida no alcanzaba.
+ * - `172.66.x`: lo que devuelven los resolutores fuera de Europa (y el runner).
+ */
+export const EDGE_RANGES = [
+  { range: 'borde europeo', ip: '188.114.96.5', block: '188.114.96.0/22' },
+  { range: 'borde fuera de Europa', ip: '172.66.45.33', block: '172.66.x' },
+]
 
 /**
  * Decide si una comprobación pasa. Pure, so it can be tested without a
@@ -90,6 +114,34 @@ export function classify({
 }
 
 /**
+ * Decide si un rango de borde es alcanzable. Pure, como `classify`: la
+ * comprobación solo aporta si el TCP al 443 abrió y cuánto tardó.
+ *
+ * - sin conexión (timeout, rechazo) ⇒ falla, y el motivo dice que fue el 443;
+ * - conecta pero lento ⇒ pasa, marcado como lento.
+ *
+ * @param {{ connected?: boolean|null, latencyMs?: number|null, error?: string, slowMs?: number }} probe
+ * @returns {{ ok: boolean, slow: boolean, reason: string }}
+ */
+export function classifyEdge({ connected, latencyMs, error, slowMs = SLOW_MS }) {
+  if (connected !== true) {
+    return {
+      ok: false,
+      slow: false,
+      reason: `sin conexión TCP al 443${error ? `: ${error}` : ''}`,
+    }
+  }
+  if (typeof latencyMs === 'number' && latencyMs > slowMs) {
+    return {
+      ok: true,
+      slow: true,
+      reason: `conecta pero lento (${latencyMs} ms, umbral ${slowMs} ms)`,
+    }
+  }
+  return { ok: true, slow: false, reason: '' }
+}
+
+/**
  * Los destinos de la comprobación: cada host auditado y su proyecto de Pages.
  * Se derivan de `AUDITED_HOSTS` para no mantener dos listas de clínicas: si
  * aparece una clínica nueva en la regla DNS, también se vigila su uptime.
@@ -107,6 +159,29 @@ export function buildTargets(hosts = AUDITED_HOSTS) {
       },
     ]
   })
+}
+
+/**
+ * Los dos rangos de borde, como destinos más: misma forma que los demás, con
+ * `kind: 'edge'` para que el resumen los distinga de las comprobaciones por
+ * nombre y una etiqueta que ya dice el puerto.
+ */
+export function buildEdgeTargets(edges = EDGE_RANGES) {
+  return edges.map(({ range, ip, block }) => ({
+    kind: 'edge',
+    range,
+    ip,
+    block,
+    port: 443,
+    label: `${ip}:443`,
+    ips: [],
+    expect: null,
+  }))
+}
+
+/** Todo lo que se comprueba: las landings por nombre y los rangos de borde. */
+export function buildAllTargets({ hosts = AUDITED_HOSTS, edges = EDGE_RANGES } = {}) {
+  return [...buildTargets(hosts), ...buildEdgeTargets(edges)]
 }
 
 async function resolveIps(name) {
@@ -146,6 +221,50 @@ async function probe(url) {
   }
 }
 
+/** Abre el TCP al 443 de una IP fija y mide cuánto tarda en conectar. */
+function probeTcp(ip, port) {
+  const started = performance.now()
+  return new Promise((resolve) => {
+    const socket = connect({ host: ip, port })
+    let settled = false
+    const finish = (result) => {
+      if (settled) return
+      settled = true
+      socket.destroy()
+      resolve({ ...result, latencyMs: Math.round(performance.now() - started) })
+    }
+    socket.setTimeout(TCP_TIMEOUT_MS)
+    socket.once('connect', () => finish({ connected: true }))
+    socket.once('timeout', () =>
+      finish({ connected: false, error: `sin conexión en ${TCP_TIMEOUT_MS} ms (timeout)` }),
+    )
+    socket.once('error', (error) =>
+      finish({
+        connected: false,
+        error: error?.code ? `${error.code}: ${error.message}` : String(error?.message ?? error),
+      }),
+    )
+  })
+}
+
+async function checkEdge(target) {
+  const tcp = await probeTcp(target.ip, target.port)
+  const verdict = classifyEdge({
+    connected: tcp.connected,
+    latencyMs: tcp.latencyMs,
+    error: tcp.error,
+  })
+  return {
+    ...target,
+    status: null,
+    connected: tcp.connected,
+    latencyMs: tcp.latencyMs,
+    ok: verdict.ok,
+    slow: verdict.slow,
+    detail: verdict.reason,
+  }
+}
+
 async function checkTarget(target) {
   let ips = []
   let dnsError
@@ -177,20 +296,44 @@ async function checkTarget(target) {
   }
 }
 
-function buildReport(targets) {
-  const checkedAt = new Date().toISOString()
-  const failed = targets.filter((t) => !t.ok).length
-  const report = { checkedAt, total: targets.length, failed, targets }
+/** Los rangos que no se alcanzaron: la issue única nombra el rango afectado. */
+export function affectedRanges(targets) {
+  return targets
+    .filter((t) => t.kind === 'edge' && !t.ok)
+    .map(({ ip, range, block, detail }) => ({ ip, range, block, reason: detail }))
+}
+
+export function buildReport(results, checkedAt = new Date().toISOString()) {
+  const failed = results.filter((t) => !t.ok).length
+  const report = {
+    checkedAt,
+    total: results.length,
+    failed,
+    edgeFailures: affectedRanges(results),
+    targets: results,
+  }
   report.markdown = renderMarkdown(report)
   return report
+}
+
+/** Cómo se llama cada comprobación en el resumen. */
+function kindLabel(target) {
+  if (target.kind === 'edge') return target.range
+  return target.kind === 'host' ? 'landing' : 'pages.dev'
+}
+
+/** La columna IPs: en un rango de borde se nombra el bloque que se tocó. */
+function ipsLabel(target) {
+  if (target.kind === 'edge') return target.block
+  return target.ips.length > 0 ? target.ips.join(', ') : '—'
 }
 
 /** La tabla que se ve en el run y en la issue: estado, latencia e IPs, sin adornos. */
 export function renderMarkdown(report) {
   const heading =
     report.failed === 0
-      ? `Landings OK: ${report.total} de ${report.total} responden`
-      : `Landings con fallos: ${report.failed} de ${report.total}`
+      ? `Comprobaciones OK: ${report.total} de ${report.total} responden`
+      : `Comprobaciones con fallos: ${report.failed} de ${report.total}`
   const lines = [
     `## ${heading}`,
     '',
@@ -200,14 +343,20 @@ export function renderMarkdown(report) {
     '| --- | --- | --- | --- | --- | --- |',
   ]
   for (const t of report.targets) {
-    const status = t.status ?? 'sin respuesta'
+    const status = t.kind === 'edge' ? (t.connected ? 'conecta' : 'sin conexión') : (t.status ?? 'sin respuesta')
     const latency = typeof t.latencyMs === 'number' ? `${t.latencyMs} ms` : '—'
-    const ips = t.ips.length > 0 ? t.ips.join(', ') : '—'
     const result = t.ok ? (t.slow ? `lento (${t.detail})` : 'ok') : t.detail
     lines.push(
-      `| \`${t.label}\` | ${t.kind === 'host' ? 'landing' : 'pages.dev'} | ` +
-        `${status} | ${latency} | ${ips} | ${result} |`,
+      `| \`${t.label}\` | ${kindLabel(t)} | ` +
+        `${status} | ${latency} | ${ipsLabel(t)} | ${result} |`,
     )
+  }
+  const ranges = report.edgeFailures ?? affectedRanges(report.targets)
+  if (ranges.length > 0) {
+    lines.push('', '### Rangos de borde sin alcanzar', '')
+    for (const { ip, range, block, reason } of ranges) {
+      lines.push(`- \`${ip}:443\` (${range}, ${block}): ${reason}`)
+    }
   }
   return lines.join('\n')
 }
@@ -216,9 +365,11 @@ function printTable(report) {
   const width = Math.max(...report.targets.map((t) => t.label.length))
   for (const t of report.targets) {
     const mark = t.ok ? (t.slow ? 'LENTO' : 'ok   ') : 'FALLA'
-    const status = String(t.status ?? '—').padEnd(5)
+    const status = String(
+      t.kind === 'edge' ? (t.connected ? 'conecta' : 'sin conexión') : (t.status ?? '—'),
+    ).padEnd(5)
     const latency = `${t.latencyMs ?? '—'} ms`.padStart(8)
-    const ips = t.ips.length > 0 ? t.ips.join(', ') : 'sin IPs'
+    const ips = t.kind === 'edge' ? t.block : t.ips.length > 0 ? t.ips.join(', ') : 'sin IPs'
     const detail = t.detail ? `  ${t.detail}` : ''
     console.log(`${mark} ${t.label.padEnd(width)}  ${status}${latency}  ${ips}${detail}`)
   }
@@ -248,7 +399,11 @@ function parseArgs(argv) {
 
 async function main(argv) {
   const options = parseArgs(argv)
-  const results = await Promise.all(buildTargets().map(checkTarget))
+  const results = await Promise.all(
+    buildAllTargets().map((target) =>
+      target.kind === 'edge' ? checkEdge(target) : checkTarget(target),
+    ),
+  )
   const report = buildReport(results)
 
   printTable(report)
@@ -260,6 +415,9 @@ async function main(argv) {
       `\n${report.failed} de ${report.total} comprobaciones fallan. ` +
         'El detalle (estado, latencia e IPs) está en la tabla de arriba.',
     )
+    for (const { ip, range, block, reason } of report.edgeFailures) {
+      console.error(`Rango sin alcanzar: ${ip}:443 (${range}, ${block}): ${reason}`)
+    }
     process.exitCode = 1
     return
   }
