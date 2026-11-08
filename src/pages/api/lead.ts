@@ -118,6 +118,26 @@ export function isDiagRequest(request: Request): boolean {
   }
 }
 
+/**
+ * `?test=1` en la URL del ENDPOINT marca el lead como prueba.
+ *
+ * El formulario ya manda `test` en el cuerpo cuando la query está en la URL de
+ * la PÁGINA (`src/lib/lead.ts`, `buildLeadPayload`), pero un alta directa al
+ * endpoint (`POST /api/lead?test=1`, la forma de probar en producción) no pasa
+ * por ese cliente y el flag se perdía: el aviso salía SIN el prefijo 🧪 y se
+ * entregaba al buzón de la clínica. Medido en producción el 2026-11-07.
+ *
+ * Misma regla que el cliente y que `?diag=1`: sólo el valor `1` activa;
+ * cualquier otro valor deja el lead como normal.
+ */
+export function isTestRequest(request: Request): boolean {
+  try {
+    return new URL(request.url).searchParams.get("test") === "1";
+  } catch {
+    return false;
+  }
+}
+
 export function diagPayload(env: Env, sources: EnvSourcesReport): Record<string, unknown> {
   const raw = env[DIAG_KEY];
   const length = typeof raw === "string" ? raw.length : 0;
@@ -165,7 +185,11 @@ export const POST: APIRoute = async ({ request, locals, clientAddress }) => {
     return Response.json({ ok: false, error: "unknown_clinic" }, { status: 400 });
   }
   const result = await handleLeadRequest(
-    body as Parameters<typeof handleLeadRequest>[0],
+    // El flag de prueba de la URL del endpoint entra por el MISMO camino que el
+    // del cuerpo (`validateLead` → `row.test`): una sola decisión, la de
+    // siempre, sobre quién recibe el aviso. `?test=1` manda sobre el cuerpo,
+    // así un lead de prueba nunca puede colarse al buzón del cliente.
+    isTestRequest(request) ? { ...(body as Parameters<typeof handleLeadRequest>[0]), test: true } : (body as Parameters<typeof handleLeadRequest>[0]),
     serverEnv(locals, import.meta.env as Record<string, unknown>),
     adapter,
     { ip: clientAddress },

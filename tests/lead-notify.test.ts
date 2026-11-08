@@ -1,5 +1,13 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { handleLeadRequest, clearRateLimit } from "../functions/api/lead";
+import { POST } from "../src/pages/api/lead";
+import {
+  GOI_SHEET_HEADER,
+  GOI_SHEET_TAB_ESTETICA,
+  goiIngestaHeader,
+  goiIngestaTab,
+} from "../functions/api/adapters/goi";
+import { resetSheetsFetch, setSheetsFetch } from "../functions/api/adapters/sheets";
 import {
   sendLeadNotification,
   DEFAULT_NOTIFY_FROM,
@@ -825,5 +833,178 @@ describe("S7 · rastro verificable cuando el aviso falla", () => {
     expect(result).toEqual({ sent: true });
     expect(traces(warn).filter((line) => line.includes("lead_notify_failed"))).toEqual([]);
     warn.mockRestore();
+  });
+});
+
+/* -------------------------------------------------------------------------- *
+ * `?test=1` en la URL del ENDPOINT (defecto medido en producción el
+ * 2026-11-07): un alta directa a `/api/lead?test=1` salió con el asunto normal
+ * (`🟢 GOI · estetica — …`) y se entregó al buzón de la clínica. El flag sólo
+ * se leía de la query de la PÁGINA (`src/lib/lead.ts` → `payload.test`), así
+ * que un POST al endpoint lo perdía y un lead de prueba terminaba en la
+ * bandeja del cliente.
+ *
+ * Regla fijada aquí: `?test=1` en la URL del endpoint marca el lead como
+ * prueba — asunto con el prefijo 🧪 y destinatarios SOLO internos, con la
+ * misma decisión de siempre (`row.test`).
+ * ------------------------------------------------------------------------ */
+describe("POST /api/lead?test=1: el flag de prueba en la URL del endpoint", () => {
+  const INTERNOS = [
+    { email: "gabch15@hotmail.com" },
+    { email: "Seguimiento.leads@creativebrainly.com" },
+  ];
+
+  const goiLead = {
+    clinic: "goi",
+    slug: "estetica",
+    nombre: "SONDA RUTA TEST",
+    telefono: "+34600330226",
+    email: "sonda.ruta@example.com",
+    horario: "manana",
+    consent: true,
+    hp: "",
+    utms: {},
+  };
+
+  type RouteContext = Parameters<typeof POST>[0];
+
+  function routeCtx(
+    url: string,
+    body: unknown,
+    ip: string,
+    runtimeEnv: Record<string, string>,
+  ): RouteContext {
+    return {
+      request: new Request(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(body),
+      }),
+      locals: { runtime: { env: runtimeEnv } },
+      clientAddress: ip,
+      url: new URL(url),
+    } as unknown as RouteContext;
+  }
+
+  function jsonResponse(payload: unknown): Response {
+    return new Response(JSON.stringify(payload), {
+      status: 200,
+      headers: { "content-type": "application/json" },
+    });
+  }
+
+  /**
+   * Seam de Sheets del adaptador GOI (nunca red real): token, fila 1 del tab
+   * de campaña y fila 1 de la ingesta. Todo lo demás responde vacío.
+   */
+  function stubSheets(): void {
+    setSheetsFetch(async (url: string, init: RequestInit = {}) => {
+      if (url === "https://oauth2.googleapis.com/token") return jsonResponse({ access_token: "tok" });
+      if (init.method && init.method !== "GET") return jsonResponse({});
+      const decoded = decodeURIComponent(url);
+      if (decoded.includes(`'${GOI_SHEET_TAB_ESTETICA}'`)) return jsonResponse({ values: [GOI_SHEET_HEADER] });
+      if (decoded.includes(`'${goiIngestaTab()}'`)) return jsonResponse({ values: [goiIngestaHeader()] });
+      return jsonResponse({ values: [] });
+    });
+  }
+
+  let cachedSa: string | undefined;
+  async function ephemeralSaJson(): Promise<string> {
+    if (cachedSa) return cachedSa;
+    const pair = await crypto.subtle.generateKey(
+      { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+      true,
+      ["sign", "verify"],
+    );
+    const der = new Uint8Array(await crypto.subtle.exportKey("pkcs8", pair.privateKey));
+    let bin = "";
+    for (const b of der) bin += String.fromCharCode(b);
+    const pem = `-----BEGIN PRIVATE KEY-----\n${btoa(bin)}\n-----END PRIVATE KEY-----\n`;
+    cachedSa = JSON.stringify({ client_email: "test@test.iam.gserviceaccount.com", private_key: pem });
+    return cachedSa;
+  }
+
+  const RUNTIME_ENV = {
+    BREVO_API_KEY: "brevo_route_key",
+    SHEET_ID_GOI: "sheet-goi",
+  };
+
+  /** Corre el POST real de la ruta Astro (la que sirve producción). */
+  async function postRoute(
+    url: string,
+    body: unknown,
+    ip: string,
+  ): Promise<{ status: number; json: unknown; brevoCalls: SeenCall[] }> {
+    clearRateLimit();
+    const { fetchFn, brevoCalls } = mockFetchRouter();
+    vi.stubGlobal("fetch", fetchFn);
+    stubSheets();
+    try {
+      const res = await POST(
+        routeCtx(url, body, ip, { ...RUNTIME_ENV, GOOGLE_SA_JSON: await ephemeralSaJson() }),
+      );
+      return { status: res.status, json: await res.json(), brevoCalls };
+    } finally {
+      vi.unstubAllGlobals();
+      resetSheetsFetch();
+    }
+  }
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    resetSheetsFetch();
+    clearRateLimit();
+  });
+
+  it("un alta a /api/lead?test=1 sale con 🧪 TEST · y sin el buzón de la clínica", async () => {
+    const { status, json, brevoCalls } = await postRoute(
+      "https://goi.publiparadentistas.com/api/lead?test=1",
+      goiLead,
+      "203.0.113.21",
+    );
+
+    expect(status).toBe(200);
+    expect(json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
+    expect(brevoCalls).toHaveLength(1);
+
+    const payload = JSON.parse(String(brevoCalls[0].init.body)) as {
+      subject: string;
+      to: Array<{ email: string }>;
+    };
+    expect(payload.subject).toBe("🧪 TEST · 🟢 GOI · estetica — SONDA RUTA TEST");
+    expect(payload.to).toEqual(INTERNOS);
+    expect(payload.to.map((r) => r.email.toLowerCase())).not.toContain("info@clinicadentalgoi.es");
+  });
+
+  it("un valor distinto de 1 no marca el lead como prueba (?test=0)", async () => {
+    const { status, brevoCalls } = await postRoute(
+      "https://goi.publiparadentistas.com/api/lead?test=0",
+      goiLead,
+      "203.0.113.22",
+    );
+
+    expect(status).toBe(200);
+    const payload = JSON.parse(String(brevoCalls[0].init.body)) as {
+      subject: string;
+      to: Array<{ email: string }>;
+    };
+    expect(payload.subject).toBe("🟢 GOI · estetica — SONDA RUTA TEST");
+    expect(payload.to.map((r) => r.email.toLowerCase())).toContain("info@clinicadentalgoi.es");
+  });
+
+  it("PRESERVE: un alta normal (sin la query) sigue llegando a la clínica y sin prefijo", async () => {
+    const { status, brevoCalls } = await postRoute(
+      "https://goi.publiparadentistas.com/api/lead",
+      goiLead,
+      "203.0.113.23",
+    );
+
+    expect(status).toBe(200);
+    const payload = JSON.parse(String(brevoCalls[0].init.body)) as {
+      subject: string;
+      to: Array<{ email: string }>;
+    };
+    expect(payload.subject.startsWith("🧪 TEST · ")).toBe(false);
+    expect(payload.to.map((r) => r.email.toLowerCase())).toContain("info@clinicadentalgoi.es");
   });
 });
