@@ -31,7 +31,7 @@ describe("KP Dental · gracias alternativo tras el primer paso", () => {
     expect(route).toContain('import Gracias from "./gracias.astro"');
     expect(route).toContain('clinic !== "kp-dental"');
     expect(route).toContain('return new Response("Not found", { status: 404 })');
-    expect(route).toContain("<Gracias />");
+    expect(route).toContain('<Gracias clinicOverride="kp-dental" />');
   });
 
   it("trata /gracias-2?lead_ok=1 como conversión y conserva el guard anti duplicado", () => {

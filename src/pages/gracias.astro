@@ -2,7 +2,7 @@
 import LandingLayout from "../layouts/LandingLayout.astro";
 import { getClinicConfig } from "../config/clinic";
 
-const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+const clinic = Astro.props.clinicOverride ?? import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
 const config = getClinicConfig(clinic);
 
 // Consolidación TKP (2026-09-29): /tkp-implantes muere, /gracias vive.
@@ -14,11 +14,12 @@ const config = getClinicConfig(clinic);
 // - resto de clínicas → contenido Goi actual intacto (testid thanks-card).
 const isSanchez = clinic === "sanchez-arranz";
 const isDentalara = clinic === "dentalara";
+const isKpDental = clinic === "kp-dental";
 // La tarjeta serif (Fraunces) la comparten la tarjeta de Sánchez y la de dentalara.
 const isSerifCard = isSanchez || isDentalara;
 // Rama genérica neutra (sin marca goi) para clínicas nuevas sin diseño
 // propio de gracias. isSanchez intacto; resto sigue estilo goi como hoy.
-const isGeneric = ["fades", "doctor-touron", "barbara-lizaur", "trinidad-fonolla", "template", "kp-dental"].includes(clinic);
+const isGeneric = ["fades", "doctor-touron", "barbara-lizaur", "trinidad-fonolla", "template"].includes(clinic);
 
 // Mismo número que la landing (implantes.astro WA_LINK): 34687559836.
 const WA_LINK_GOI =
@@ -101,18 +102,20 @@ const title = isDentalara
   ? "Confirmación de Valoración · Dentalara Implantes A Coruña"
   : isSanchez
     ? "Tu valoración aún no ha sido reservada — Clínica Dental Sánchez Arranz"
-    : isGeneric
+    : isKpDental || isGeneric
       ? "Gracias — hemos recibido tu solicitud"
       : "Gracias — te llamamos enseguida";
 const description = isDentalara
   ? "Hemos recibido tus datos correctamente. Te llamaremos para confirmar tu cita de implantes en A Coruña."
   : isSanchez
     ? "Te falta un último paso: te llamaremos para confirmar el día y la hora. Escríbenos por WhatsApp para asegurar tu cita."
-    : isGeneric
+    : isKpDental || isGeneric
       ? "Hemos recibido tu solicitud. Te llamaremos para confirmar tu visita."
       : "Hemos recibido tu solicitud. Te contactaremos hoy mismo.";
 const bodyClass = isDentalara
   ? "min-h-screen bg-brand-lino font-sans text-brand-slate antialiased"
+  : isKpDental
+    ? "min-h-screen bg-[#EEEEF6] font-[Bricolage_Grotesque,sans-serif] text-[#161627] antialiased"
   : isSerifCard
     ? "min-h-screen bg-[#1f516f] font-[Fraunces,serif] text-slate-900 antialiased"
     : "min-h-screen bg-[#1f516f] font-[Poppins,sans-serif] text-slate-900 antialiased";
@@ -127,6 +130,8 @@ const bodyClass = isDentalara
   fontsHref={
     isDentalara
       ? DENTALARA_FONTS
+      : isKpDental
+        ? "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800&display=swap"
       : isSerifCard
         ? "https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700;9..144,900&display=swap"
         : "https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800;900&display=swap"
@@ -329,6 +334,37 @@ const bodyClass = isDentalara
           Clínica Dental Sánchez Arranz · C/ Progreso, 10 – Burgos 09002<br />
           947 200 375 / 683 26 50 08 · info@clinicasanchezarranz.com
         </p>
+      </div>
+    </section>
+  ) : isKpDental ? (
+    <section
+      class="flex min-h-screen items-center justify-center bg-[#EEEEF6] px-5 py-10 text-[#161627] sm:px-8 sm:py-16"
+      style="min-height:100vh;min-height:100svh;min-height:100dvh"
+    >
+      <div
+        data-testid="thanks-kp-dental"
+        class="w-full max-w-[720px] overflow-hidden rounded-[32px] border border-[#D8D8E5] bg-white shadow-[0_24px_70px_rgba(46,46,75,0.16)]"
+      >
+        <div class="h-3 bg-[#2E2E4B]" aria-hidden="true"></div>
+        <div class="px-6 py-12 text-center sm:px-12 sm:py-16 md:px-16 md:py-20">
+          <h1 class="mx-auto max-w-[610px] text-[2.35rem] font-semibold leading-[1.03] tracking-[-0.045em] text-[#161627] sm:text-5xl md:text-[3.5rem]">
+            Gracias — hemos recibido tu solicitud
+          </h1>
+          <div class="mx-auto my-7 h-px w-16 bg-[#D8D8E5]" aria-hidden="true"></div>
+          <p class="mx-auto max-w-[540px] text-lg leading-relaxed text-[#555568] sm:text-xl">
+            Te llamaremos para confirmar tu visita.
+          </p>
+          {config.whatsapp ? (
+            <a
+              href={`https://wa.me/${config.whatsapp}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="mx-auto mt-9 inline-flex min-h-[60px] w-full max-w-[420px] items-center justify-center rounded-full bg-[#2E2E4B] px-6 py-4 text-[0.92rem] font-bold uppercase tracking-[0.07em] text-white shadow-[0_14px_32px_rgba(46,46,75,0.24)] transition-colors hover:bg-[#161627] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2E2E4B]"
+            >
+              Escribir por WhatsApp
+            </a>
+          ) : null}
+        </div>
       </div>
     </section>
   ) : isGeneric ? (

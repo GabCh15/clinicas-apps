@@ -1,0 +1,146 @@
+:where(.kp-moratalaz, .kp-av-asturias) {
+  background: #eeeef6 !important;
+  color: #161627 !important;
+}
+
+:where(.kp-moratalaz, .kp-av-asturias) > div:first-child {
+  border-color: #ddddea !important;
+  color: #2e2e4b !important;
+}
+
+:where(.kp-moratalaz, .kp-av-asturias) .kp-form-card,
+:where(.kp-moratalaz, .kp-av-asturias) .kp-lead-drawer-panel {
+  border-color: #d8d8e5 !important;
+  background: #eeeef6 !important;
+  box-shadow: 0 20px 60px rgba(46, 46, 75, 0.12) !important;
+}
+
+:where(.kp-moratalaz, .kp-av-asturias) .kp-marquee {
+  border-color: #d2d2e1 !important;
+  background: #e3e3ee !important;
+}
+
+:where(.kp-moratalaz, .kp-av-asturias) .kp-marquee-track,
+:where(.kp-moratalaz, .kp-av-asturias) h1,
+:where(.kp-moratalaz, .kp-av-asturias) h2,
+:where(.kp-moratalaz, .kp-av-asturias) h3,
+:where(.kp-moratalaz, .kp-av-asturias) strong {
+  color: #161627 !important;
+}
+
+:where(.kp-moratalaz, .kp-av-asturias) h1 span,
+:where(.kp-moratalaz, .kp-av-asturias) blockquote footer,
+:where(.kp-moratalaz, .kp-av-asturias) a {
+  color: #2e2e4b !important;
+}
+
+:where(.kp-moratalaz, .kp-av-asturias) .kp-whatsapp-button {
+  color: #fff !important;
+}
+
+:where(.kp-moratalaz, .kp-av-asturias) address,
+:where(.kp-moratalaz, .kp-av-asturias) blockquote,
+:where(.kp-moratalaz, .kp-av-asturias) section p,
+:where(.kp-moratalaz, .kp-av-asturias) section dd,
+:where(.kp-moratalaz, .kp-av-asturias) dialog p {
+  color: #555568 !important;
+}
+
+:where(.kp-moratalaz, .kp-av-asturias) section[aria-labelledby^="historia-"],
+:where(.kp-moratalaz, .kp-av-asturias) section[aria-labelledby^="contacto-clinica-"] {
+  border-color: #d4d4e2 !important;
+  background: #eeeef6 !important;
+}
+
+:where(.kp-moratalaz, .kp-av-asturias) section[aria-labelledby^="resultados-"] {
+  background: #fdfcfb !important;
+}
+
+:where(.kp-moratalaz, .kp-av-asturias) section[aria-labelledby^="despues-datos-"] {
+  background: #fff !important;
+}
+
+:where(.kp-moratalaz, .kp-av-asturias) section[aria-labelledby^="despues-datos-"] > div > div {
+  border-color: #d8d8e5 !important;
+}
+
+:where(.kp-moratalaz, .kp-av-asturias) section[aria-labelledby^="despues-datos-"] article > div:first-child {
+  background: #eeeef6 !important;
+  color: #2e2e4b !important;
+}
+
+:where(.kp-moratalaz, .kp-av-asturias) section[aria-labelledby^="opiniones-"] {
+  border-color: rgba(255, 255, 255, 0.14) !important;
+  background: #2e2e4b !important;
+  color: #fff !important;
+}
+
+:where(.kp-moratalaz, .kp-av-asturias) section[aria-labelledby^="opiniones-"] h2,
+:where(.kp-moratalaz, .kp-av-asturias) section[aria-labelledby^="opiniones-"] blockquote,
+:where(.kp-moratalaz, .kp-av-asturias) section[aria-labelledby^="opiniones-"] article p,
+:where(.kp-moratalaz, .kp-av-asturias) section[aria-labelledby^="opiniones-"] > div > p {
+  color: #fff !important;
+}
+
+:where(.kp-moratalaz, .kp-av-asturias) section[aria-labelledby^="opiniones-"] article {
+  border-color: rgba(255, 255, 255, 0.48) !important;
+  background: rgba(255, 255, 255, 0.06) !important;
+}
+
+:where(.kp-moratalaz, .kp-av-asturias) section article,
+:where(.kp-moratalaz, .kp-av-asturias) section figure,
+:where(.kp-moratalaz, .kp-av-asturias) section[aria-labelledby^="contacto-clinica-"] > div > div {
+  border-color: #d8d8e5 !important;
+}
+
+:where(.kp-moratalaz, .kp-av-asturias) section[aria-labelledby^="contacto-clinica-"] > div > div > div:last-child {
+  border-color: #d8d8e5 !important;
+  background: #f7f7fb !important;
+}
+
+:where(.kp-moratalaz, .kp-av-asturias) dt,
+:where(.kp-moratalaz, .kp-av-asturias) dialog > div > div:first-child p {
+  color: #777789 !important;
+}
+
+:where(.kp-moratalaz, .kp-av-asturias) .kp-lead-form input,
+:where(.kp-moratalaz, .kp-av-asturias) .kp-lead-form textarea,
+:where(.kp-moratalaz, .kp-av-asturias) .kp-lead-form fieldset label {
+  border-color: #d2d2df !important;
+  background: #fff !important;
+  color: #161627 !important;
+}
+
+:where(.kp-moratalaz, .kp-av-asturias) .kp-lead-form input::placeholder,
+:where(.kp-moratalaz, .kp-av-asturias) .kp-lead-form textarea::placeholder,
+:where(.kp-moratalaz, .kp-av-asturias) .kp-lead-form p,
+:where(.kp-moratalaz, .kp-av-asturias) .kp-lead-form fieldset legend {
+  color: #676779 !important;
+}
+
+:where(.kp-moratalaz, .kp-av-asturias) .kp-lead-form input[type="radio"],
+:where(.kp-moratalaz, .kp-av-asturias) .kp-lead-form input[type="checkbox"] {
+  accent-color: #2e2e4b !important;
+}
+
+:where(.kp-moratalaz, .kp-av-asturias) .kp-lead-form button[type="submit"],
+:where(.kp-moratalaz, .kp-av-asturias) .kp-sticky-cta button {
+  background: #2e2e4b !important;
+  color: #fff !important;
+  box-shadow: 0 14px 36px rgba(46, 46, 75, 0.3) !important;
+}
+
+:where(.kp-moratalaz, .kp-av-asturias) .kp-lead-drawer-close {
+  border-color: #d2d2df !important;
+  color: #2e2e4b !important;
+}
+
+:where(.kp-moratalaz, .kp-av-asturias) #kp-site-footer {
+  background: #161627 !important;
+}
+
+:where(.kp-moratalaz, .kp-av-asturias) #kp-site-footer,
+:where(.kp-moratalaz, .kp-av-asturias) #kp-site-footer a,
+:where(.kp-moratalaz, .kp-av-asturias) #kp-site-footer p {
+  color: rgba(255, 255, 255, 0.72) !important;
+}

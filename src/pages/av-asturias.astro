@@ -4,6 +4,7 @@ export const prerender = false;
 import FormLeadKp from "../components/FormLeadKp.astro";
 import { getClinicConfig, isSlugAllowed } from "../config/clinic";
 import LandingLayout from "../layouts/LandingLayout.astro";
+import "../styles/kp-dental-palette.css";
 
 const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
 const slug = "av-asturias";
@@ -100,7 +101,7 @@ const reviews = [
 
         <section class="mt-10 min-w-0 sm:mt-14">
           <h1 class="mx-auto max-w-[820px] text-center text-[32.6px] font-medium leading-[1.02] tracking-[-0.055em] sm:text-[clamp(2.35rem,6.2vw,5.4rem)]">
-            No queremos que sigas sufriendo por tu boca. <span class="text-[#064b4a]">Ven a conocernos</span>
+            No queremos que sigas sufriendo por tu boca <span class="block text-[#064b4a]">Ven a conocernos</span>
           </h1>
 
           <blockquote class="mx-auto mt-7 max-w-[690px] text-center text-[#294744] sm:mt-9">
@@ -392,13 +393,13 @@ const reviews = [
     overflow: hidden;
     border: 1px solid rgba(255, 255, 255, 0.78);
     border-radius: 999px;
-    background: #064b4a;
+    background: #2e2e4b;
     color: #fff;
     font-size: 0.92rem;
     font-weight: 800;
     letter-spacing: 0.06em;
     text-transform: uppercase;
-    box-shadow: 0 14px 38px rgba(4, 44, 43, 0.36);
+    box-shadow: 0 14px 38px rgba(46, 46, 75, 0.34);
     pointer-events: auto;
     animation: kp-pulse 1.9s ease-in-out infinite;
   }
@@ -425,7 +426,7 @@ const reviews = [
     overflow: visible;
   }
   .kp-lead-drawer::backdrop {
-    background: rgba(3, 30, 29, 0.62);
+    background: rgba(22, 22, 39, 0.62);
     backdrop-filter: blur(3px);
   }
   .kp-lead-drawer-panel {
@@ -437,13 +438,13 @@ const reviews = [
     border: 1px solid #d8dfdc;
     border-bottom: 0;
     border-radius: 28px 28px 0 0;
-    background: #f7f2e8;
+    background: #eeeef6;
     box-shadow: 0 -24px 70px rgba(0, 0, 0, 0.24);
   }
   .kp-lead-drawer[open] .kp-lead-drawer-panel { animation: kp-drawer-up 280ms ease-out; }
   .kp-marquee-track i {
     margin-inline: 1.15rem;
-    color: rgba(6, 75, 74, 0.38);
+    color: rgba(46, 46, 75, 0.38);
     font-style: normal;
   }
 
@@ -486,14 +487,14 @@ const reviews = [
   :global(.kp-av-asturias .kp-lead-form p),
   :global(.kp-av-asturias .kp-lead-form a) { color: #425653 !important; }
   :global(.kp-av-asturias .kp-lead-form input[type="radio"]),
-  :global(.kp-av-asturias .kp-lead-form input[type="checkbox"]) { accent-color: #064b4a; }
+  :global(.kp-av-asturias .kp-lead-form input[type="checkbox"]) { accent-color: #2e2e4b; }
   :global(.kp-av-asturias .kp-lead-form button[type="submit"]) {
     position: relative;
     overflow: hidden;
     margin-top: 0.35rem !important;
-    background: #064b4a !important;
+    background: #2e2e4b !important;
     color: #fff !important;
-    box-shadow: 0 14px 30px rgba(6, 75, 74, 0.18) !important;
+    box-shadow: 0 14px 30px rgba(46, 46, 75, 0.22) !important;
     animation: kp-pulse 1.9s ease-in-out infinite;
   }
   :global(.kp-av-asturias .kp-lead-form button[type="submit"]::after) {

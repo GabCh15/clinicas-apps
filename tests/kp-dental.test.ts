@@ -43,11 +43,12 @@ describe("KP Dental", () => {
     }
   });
 
-  it("usa la tarjeta genérica de /gracias y no la de otra clínica", () => {
+  it("usa una tarjeta de /gracias propia y no la de otra clínica", () => {
     const page = read("src/pages/gracias.astro");
     const generic = /const isGeneric = \[([^\]]+)\]/.exec(page)?.[1] ?? "";
-    // Fuera de esta lista cae en la tarjeta de Goi, con su marca y su número.
-    expect(generic).toContain('"kp-dental"');
+    expect(generic).not.toContain('"kp-dental"');
+    expect(page).toContain('const isKpDental = clinic === "kp-dental"');
+    expect(page).toContain('data-testid="thanks-kp-dental"');
   });
 
   it("publica el responsable del tratamiento de su política de privacidad", () => {
