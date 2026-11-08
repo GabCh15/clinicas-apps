@@ -68,8 +68,11 @@ jobs:
             -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 \
             "$VPS_USER@$VPS_HOST" 'node -v'
 
+      # Se invoca con `bash` a propósito: en un checkout de Windows (o con
+      # core.filemode=false) el bit de ejecución no viaja en el commit y
+      # `./scripts/deploy-vps.sh` muere con «Permission denied» (exit 126).
       - name: Compilar y desplegar las ocho clínicas
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
-        run: ./scripts/deploy-vps.sh
+        run: bash scripts/deploy-vps.sh
