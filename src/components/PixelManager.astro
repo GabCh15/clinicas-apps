@@ -29,12 +29,14 @@ const { pixelId } = Astro.props;
         clean = clean.slice(0, -1);
       }
       // Rutas de conversión (consolidación 2026-09-29): /gracias (todas las
-      // marcas) + /gracias-reclutamiento. Las páginas de captación antiguas
+      // marcas), /gracias-2 (contacto KP guardado antes de abandonar el segundo
+      // paso) + /gracias-reclutamiento. Las páginas de captación antiguas
       // murieron (ahora viven en /gracias); las dos de vuelta al cole nunca
       // convierten a propósito. Sin vocabulario del sector a propósito: este
       // comentario viaja al navegador y lo lee el rastreador de Meta.
       return (
         clean === "/gracias" ||
+        clean === "/gracias-2" ||
         clean === "/gracias-reclutamiento"
       );
     }

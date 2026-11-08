@@ -172,6 +172,11 @@ const inputCls =
 <script>
   import { buildLeadPayload, leadErrorMessage } from "../lib/lead";
   import type { HorarioSlot } from "../lib/lead";
+  import {
+    KP_INCOMPLETE_STEP_DELAY_MS,
+    KP_INCOMPLETE_STEP_REDIRECT,
+    shouldRedirectIncompleteKpStep,
+  } from "../lib/kp-progressive";
 
   document.querySelectorAll<HTMLFormElement>(".kp-lead-form").forEach((form) => {
     if (form.dataset.bound === "true") return;
@@ -180,6 +185,25 @@ const inputCls =
     const progressive = form.dataset.progressive === "true";
     const stepOne = form.querySelector<HTMLElement>("[data-kp-step-one]");
     const stepTwo = form.querySelector<HTMLElement>("[data-kp-step-two]");
+    let incompleteStepTimer: number | undefined;
+
+    function clearIncompleteStepTimer() {
+      if (incompleteStepTimer === undefined) return;
+      window.clearTimeout(incompleteStepTimer);
+      incompleteStepTimer = undefined;
+    }
+
+    function startIncompleteStepTimer() {
+      clearIncompleteStepTimer();
+      incompleteStepTimer = window.setTimeout(() => {
+        incompleteStepTimer = undefined;
+        const selectedHorario = form.querySelector<HTMLInputElement>('input[name="horario"]:checked')?.value;
+        const currentSituacion = form.querySelector<HTMLTextAreaElement>('textarea[name="situacion"]')?.value;
+        if (shouldRedirectIncompleteKpStep(selectedHorario, currentSituacion)) {
+          window.location.href = KP_INCOMPLETE_STEP_REDIRECT;
+        }
+      }, KP_INCOMPLETE_STEP_DELAY_MS);
+    }
 
     function showError(message: string) {
       if (!errorEl) return;
@@ -270,13 +294,16 @@ const inputCls =
           stepTwo?.classList.remove("hidden");
           stepTwo?.classList.add("contents");
           form.querySelector<HTMLElement>("[data-kp-step-two] input")?.focus();
+          startIncompleteStepTimer();
           return;
         }
+        clearIncompleteStepTimer();
         // El único disparo del píxel vive en /gracias?lead_ok=1 (backend → query).
         window.location.href = body.redirect ?? "/gracias?lead_ok=1";
       } catch {
         showError("Sin conexión. Inténtalo de nuevo.");
       }
     });
+    window.addEventListener("pagehide", clearIncompleteStepTimer, { once: true });
   });
 </script>
