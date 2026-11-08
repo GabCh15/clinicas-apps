@@ -18,6 +18,7 @@
     "test": "vitest run",
     "audit:dns": "node scripts/audit-dns.mjs",
     "check:uptime": "node scripts/check-uptime.mjs",
+    "check:spain": "node scripts/check-spain.mjs",
     "e2e": "playwright test"
   },
   "dependencies": {
