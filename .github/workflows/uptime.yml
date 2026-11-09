@@ -1,0 +1,112 @@
+# Comprobación periódica de disponibilidad de las landings (uptime).
+#
+# Deliberadamente FUERA de ci.yml: el CI de PR mide el repo y decide si se
+# despliega; esta comprobación mide producción cada 15 minutos y no debe
+# bloquear merges. Su único trabajo es dejar registro de si las landings
+# responden —y desde qué IPs— para poder mirar atrás la próxima vez que alguien
+# diga que la web no le carga (incidente 2026-11-07: 200 desde Barcelona,
+# `ERR_CONNECTION_TIMED_OUT` desde otra red).
+#
+# - Cron cada 15 minutos + workflow_dispatch para lanzarla a mano.
+# - Además de las landings por nombre, abre un TCP al 443 de una IP fija de
+#   CADA rango de borde de Cloudflare (`188.114.96.5` europeo y
+#   `172.66.45.33` fuera de Europa). El runner está fuera de Europa, así que
+#   sin esto nunca vería caído el borde europeo: un fallo de TCP en cualquiera
+#   de los dos rangos cuenta como incidencia y nombra el rango afectado.
+# - Si algo falla, el detalle (estado, latencia e IPs por host) queda en el
+#   resumen del run y en UNA sola issue con la etiqueta `incidencia-uptime`, que
+#   se actualiza en cada ejecución con fallos en vez de crear una nueva.
+# - Cuando todo vuelve a responder, esa issue se cierra con un comentario.
+# - `timeout-minutes: 5` y timeouts de 8 s dentro del script, sin reintentos: la
+#   comprobación entera dura segundos y no gasta minutos de Actions.
+#
+# No usa secrets: el script solo consulta DNS público y HTTPS. El único permiso
+# es escribir issues con el token efímero del run.
+name: Uptime check
+
+on:
+  schedule:
+    - cron: "*/15 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: uptime-check
+  cancel-in-progress: false
+
+jobs:
+  uptime:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+
+      # Sin `npm ci`: el script solo usa Node y un archivo del repo. El resumen
+      # del run lo escribe el propio script cuando ve GITHUB_STEP_SUMMARY.
+      - name: Comprobar landings, su pages.dev y los dos rangos de borde
+        id: check
+        continue-on-error: true
+        run: npm run check:uptime -- --json "$RUNNER_TEMP/uptime.json"
+
+      - name: Abrir o actualizar la incidencia
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPORT: ${{ runner.temp }}/uptime.json
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          set -euo pipefail
+          title="[uptime] Landings de clínica con fallos"
+          if [ ! -f "$REPORT" ]; then
+            echo "::warning::La comprobación no dejó informe; no se toca la incidencia."
+            exit 0
+          fi
+          failed=$(node --input-type=module -e 'import { readFileSync } from "node:fs"; const r = JSON.parse(readFileSync(process.argv[1], "utf8")); console.log(r.failed)' "$REPORT")
+          number=$(gh issue list \
+            --label incidencia-uptime \
+            --state open \
+            --limit 1 \
+            --json number \
+            --jq '.[0].number // empty' || true)
+
+          if [ "$failed" -eq 0 ]; then
+            if [ -n "$number" ]; then
+              gh issue comment "$number" \
+                --body "Todas las comprobaciones vuelven a responder. Ver $RUN_URL"
+              gh issue close "$number" --reason completed
+            fi
+            exit 0
+          fi
+
+          {
+            echo "Comprobación automática de disponibilidad de las landings."
+            echo
+            echo "**Run:** $RUN_URL"
+            echo
+            node --input-type=module -e 'import { readFileSync } from "node:fs"; const r = JSON.parse(readFileSync(process.argv[1], "utf8")); process.stdout.write(r.markdown + "\n")' "$REPORT"
+            echo
+            echo "_Issue única: se actualiza en cada ejecución con fallos, no se crea una nueva._"
+          } > "$RUNNER_TEMP/issue-body.md"
+
+          if [ -n "$number" ]; then
+            gh issue edit "$number" --body-file "$RUNNER_TEMP/issue-body.md"
+            echo "Incidencia #$number actualizada."
+          else
+            gh label create incidencia-uptime \
+              --description "Fallo automático de disponibilidad de las landings" \
+              --color B60205 || true
+            gh issue create \
+              --title "$title" \
+              --label incidencia-uptime \
+              --body-file "$RUNNER_TEMP/issue-body.md"
+          fi
+
+      - name: Marcar el run como fallido si algo no responde
+        if: steps.check.outcome == 'failure'
+        run: exit 1
