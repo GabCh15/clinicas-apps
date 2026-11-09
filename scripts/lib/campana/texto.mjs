@@ -1,0 +1,87 @@
+/**
+ * Salida legible del dry-run: la misma información que el JSON, en texto para
+ * leer de un vistazo qué se crearía. No decide nada: sólo formatea el payload.
+ */
+
+const euros = (unidadesMenores) => `${(unidadesMenores / 100).toFixed(2).replace(".", ",")} €`;
+
+export function formatearTexto(payload, { plan } = {}) {
+  const { campana, conjuntos } = payload;
+  const lineas = [];
+
+  lineas.push("Ejecutor en seco · no se llama a la API de Meta");
+  lineas.push("");
+  if (plan) lineas.push(`Plan: ${plan}`);
+  lineas.push(
+    `Cuenta: ${payload.cuenta} · clínica ${payload.clinica} · estructura ${payload.estructura}`,
+  );
+  lineas.push("");
+  lineas.push(`CAMPAÑA «${campana.nombre}»`);
+  lineas.push(`  objective: ${campana.objective}`);
+  lineas.push(
+    `  status: ${campana.status} · buying_type: ${campana.buying_type} · bid_strategy: ${campana.bid_strategy}`,
+  );
+  lineas.push(
+    `  special_ad_categories: ${
+      campana.special_ad_categories.length === 0
+        ? "(ninguna)"
+        : campana.special_ad_categories.join(", ")
+    }`,
+  );
+  lineas.push(
+    campana.daily_budget === undefined
+      ? "  presupuesto: (ABO: va en cada conjunto)"
+      : `  presupuesto: ${euros(campana.daily_budget)}/día (CBO: en la campaña)`,
+  );
+
+  conjuntos.forEach((conjunto, i) => {
+    const { targeting } = conjunto;
+    lineas.push("");
+    lineas.push(`CONJUNTO ${i + 1} «${conjunto.nombre}»`);
+    lineas.push(`  status: ${conjunto.status} · destination_type: ${conjunto.destination_type}`);
+    if (conjunto.daily_budget !== undefined) {
+      lineas.push(`  presupuesto: ${euros(conjunto.daily_budget)}/día`);
+    }
+    lineas.push("  targeting:");
+    lineas.push(`    publisher_platforms: ${targeting.publisher_platforms.join(", ")}`);
+    lineas.push(`    facebook_positions: ${targeting.facebook_positions.join(", ")}`);
+    lineas.push(`    instagram_positions: ${targeting.instagram_positions.join(", ")}`);
+    lineas.push(`    audience_network_positions: ${targeting.audience_network_positions.join(", ")}`);
+    lineas.push(
+      `    edad: ${targeting.age_min}-${targeting.age_max} · genders: ${targeting.genders.join(", ")}`,
+    );
+    for (const ubicacion of targeting.geo_locations.custom_locations) {
+      lineas.push(
+        `    geo_locations: radius: ${ubicacion.radius} km · ${ubicacion.latitude}, ${ubicacion.longitude} (${ubicacion.distance_unit})`,
+      );
+    }
+    lineas.push(
+      `  promoted_object: pixel ${conjunto.promoted_object.pixel_id} · ${conjunto.promoted_object.custom_event_type}`,
+    );
+    lineas.push(
+      `  anuncios multianunciante: ${conjunto.multi_advertiser_ads_opted_out ? "desactivado" : "activado"}`,
+    );
+    lineas.push(`  anuncios: ${conjunto.anuncios.length}`);
+    conjunto.anuncios.forEach((anuncio, j) => {
+      const { creative } = anuncio;
+      lineas.push(`    ${j + 1} «${anuncio.nombre}»`);
+      lineas.push(`       ángulo: ${anuncio.angulo} · vídeo: ${anuncio.video} · sede: ${anuncio.sede}`);
+      lineas.push(
+        `       creative: ${creative.destination_type} · ${creative.call_to_action_type} · página ${creative.page_id}`,
+      );
+      lineas.push(`       link: ${creative.link}`);
+      lineas.push(`       url_tags: ${creative.url_tags}`);
+      lineas.push(
+        `       formulario instantáneo: ${
+          creative.instant_form ? "activado" : "desactivado"
+        } · complementos: ${
+          creative.browser_add_ons.length === 0
+            ? "ninguno"
+            : creative.browser_add_ons.join(", ")
+        }`,
+      );
+    });
+  });
+
+  return lineas.join("\n");
+}

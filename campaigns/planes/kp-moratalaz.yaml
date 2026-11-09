@@ -1,0 +1,47 @@
+# Plan de campaña · KP Dental · Moratalaz
+#
+# Un plan declara SÓLO lo variable (S13): estructura de presupuesto, número de
+# conjuntos, reparto de anuncios, presupuesto, geografía, vídeos y ángulo.
+# Lo demás vive en el estándar (campaigns/estandar.yaml) y el ejecutor no lo
+# reinterpreta (S14): si algo no encaja, el validador lo rechaza.
+#
+# El texto de cada anuncio —título y texto principal— NO va acá: lo genera la
+# IA desde la transcripción del vídeo y la sede del anuncio (S7/S8).
+#
+#   node scripts/campana.mjs campaigns/planes/kp-moratalaz.yaml --dry-run
+
+version: 1
+nombre: KP Dental · Moratalaz · Implantes
+clinica: kp-dental
+
+# S1 · ABO: el presupuesto va en cada conjunto, no en la campaña.
+estructura: ABO
+presupuesto_conjunto:
+  tipo: diario
+  importe: 25 # €/día por conjunto
+  moneda: EUR
+
+conjuntos:
+  - nombre: Moratalaz · radio 10 km
+    # S10 · la geografía no está estandarizada: la define el plan, siempre
+    # sobre las coordenadas de una sede del contrato (nunca a mano).
+    geolocalizacion:
+      tipo: radio
+      sede: moratalaz
+      radio_km: 10
+    anuncios:
+      - video: implantes-moratalaz-01
+        angulo: precio-implantes
+      - video: implantes-moratalaz-02
+        angulo: sin-dolor
+
+  - nombre: Moratalaz · radio 20 km
+    geolocalizacion:
+      tipo: radio
+      sede: moratalaz
+      radio_km: 20
+    anuncios:
+      - video: implantes-moratalaz-03
+        angulo: financiacion
+      - video: implantes-moratalaz-04
+        angulo: revision-gratuita

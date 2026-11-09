@@ -29,9 +29,11 @@ conjunto:
   pixel: del_contrato
 
   # S3 y S4 · sólo lo verde. "Apps and sites" va aunque la UI lo muestre sin marcar.
+  # S4 · "Apps and sites" va: Audience Network es plataforma, no solo posición.
   plataformas:
     - facebook
     - instagram
+    - audience_network
 
   facebook_positions:
     - feed
