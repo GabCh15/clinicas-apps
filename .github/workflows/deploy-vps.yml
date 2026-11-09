@@ -1,5 +1,9 @@
 # Despliegue de las ocho clínicas al VPS propio (Oracle, 130.61.140.170).
 #
+# Antes de desplegar corre la suite (job `test`): el VPS sirve landings con
+# campañas activas, así que un commit con tests en rojo no debe llegar al
+# servidor. El job `deploy` depende de él y no arranca si falla.
+#
 # Deliberadamente SEPARADO de `.github/workflows/ci.yml`: aquel mide el repo y
 # publica en Cloudflare Pages; este compila el destino `node` y lo deja en el
 # servidor. Son dos destinos distintos y ninguno bloquea al otro: un rojo aquí
@@ -32,7 +36,21 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  test:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run --exclude tests/landings-registry.test.ts --exclude tests/push.test.ts --exclude tests/sheets-columns-goi.test.ts --exclude tests/goi-landings-integrity.test.ts
+
   deploy:
+    needs: test
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 30
