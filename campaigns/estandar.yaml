@@ -4,7 +4,7 @@
 # número de conjuntos, reparto de anuncios, presupuesto, geografía, vídeos y
 # ángulo— vive en el plan de cada campaña y no aquí.
 #
-# Ver odd/tasks/ejecutor-campanas-meta.md (S1-S14).
+# Ver odd/tasks/ejecutor-campanas-meta.md (S1-S16).
 
 version: 1
 
@@ -89,7 +89,9 @@ anuncio:
     utm_source=meta&utm_medium=paid_social&utm_campaign={{campaign.id}}&utm_content={{ad.id}}&utm_term={{adset.id}}
 
 generacion:
-  # S7 y S8
+  # S7 y S8 · el modelo escribe el título y el texto principal desde la
+  # transcripción y la sede. S16 · el ejecutor no los inventa: viajan en el plan
+  # y los coloca tal cual en el creativo (video_data.title y video_data.message).
   titulo:
     fuente: transcripcion_del_video + ubicacion_del_anuncio
     idioma: es-ES

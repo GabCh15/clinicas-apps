@@ -1,18 +1,25 @@
 # Plan de campaña · KP Dental · Moratalaz
 #
-# Un plan declara SÓLO lo variable (S13): estructura de presupuesto, número de
-# conjuntos, reparto de anuncios, presupuesto, geografía, vídeos y ángulo.
-# Lo demás vive en el estándar (campaigns/estandar.yaml) y el ejecutor no lo
-# reinterpreta (S14): si algo no encaja, el validador lo rechaza.
+# Un plan declara SÓLO lo variable (S13): sede de la campaña, estructura de
+# presupuesto, número de conjuntos, reparto de anuncios, presupuesto, geografía,
+# vídeos, ángulo y los textos de cada anuncio. Lo demás vive en el estándar
+# (campaigns/estandar.yaml) y el ejecutor no lo reinterpreta (S14): si algo no
+# encaja, el validador lo rechaza.
 #
-# El texto de cada anuncio —título y texto principal— NO va acá: lo genera la
-# IA desde la transcripción del vídeo y la sede del anuncio (S7/S8).
+# La sede es de la campaña (S15): manda para todo el plan — la geografía sale de
+# sus coordenadas, el creativo apunta a su landing y el texto principal cierra
+# con su dirección. Un conjunto no puede declarar otra.
+#
+# El título y el texto principal de cada anuncio los escribe el modelo desde la
+# transcripción del vídeo y la sede (S7/S8), pero viajan acá (S16): el ejecutor
+# los coloca en el creativo y sin ellos el anuncio sale mudo, así que son error.
 #
 #   node scripts/campana.mjs campaigns/planes/kp-moratalaz.yaml --dry-run
 
 version: 1
 nombre: KP Dental · Moratalaz · Implantes
 clinica: kp-dental
+sede: moratalaz # S15 · una campaña por sede; de acá salen geo, landing y texto
 
 # S1 · ABO: el presupuesto va en cada conjunto, no en la campaña.
 estructura: ABO
@@ -24,24 +31,45 @@ presupuesto_conjunto:
 conjuntos:
   - nombre: Moratalaz · radio 10 km
     # S10 · la geografía no está estandarizada: la define el plan, siempre
-    # sobre las coordenadas de una sede del contrato (nunca a mano).
+    # sobre las coordenadas de la sede de la campaña (nunca a mano).
     geolocalizacion:
       tipo: radio
-      sede: moratalaz
       radio_km: 10
     anuncios:
       - video: implantes-moratalaz-01
         angulo: precio-implantes
+        titulo: Implantes dentales en Moratalaz
+        texto_principal: >-
+          ¿Te preguntas cuánto cuestan los implantes? En KP Dental estudiamos tu caso
+          y te explicamos las opciones, sin compromiso. Podemos verte esta semana en
+          Moratalaz.
+          Cl. de la Hacienda de Pavones 89, Moratalaz, 28030 Madrid
       - video: implantes-moratalaz-02
         angulo: sin-dolor
+        titulo: Implantes sin miedo en KP Dental
+        texto_principal: >-
+          El miedo al dentista no tiene por qué frenarte: en KP Dental trabajamos con
+          técnicas suaves y te acompañamos en cada paso. Cuéntanos tu caso y lo vemos
+          juntos en la clínica.
+          Cl. de la Hacienda de Pavones 89, Moratalaz, 28030 Madrid
 
   - nombre: Moratalaz · radio 20 km
     geolocalizacion:
       tipo: radio
-      sede: moratalaz
       radio_km: 20
     anuncios:
       - video: implantes-moratalaz-03
         angulo: financiacion
+        titulo: Financia tus implantes en KP Dental
+        texto_principal: >-
+          Ponte los implantes que necesitas y págalos a tu ritmo: en KP Dental te
+          contamos las opciones de financiación disponibles para tu caso. Hablamos en
+          la clínica, sin prisa.
+          Cl. de la Hacienda de Pavones 89, Moratalaz, 28030 Madrid
       - video: implantes-moratalaz-04
         angulo: revision-gratuita
+        titulo: Revisión de implantes en Moratalaz
+        texto_principal: >-
+          Si llevas tiempo sin revisar tu boca, en KP Dental miramos cómo está tu caso
+          y te explicamos qué necesitas, paso a paso. Reserva tu visita en Moratalaz.
+          Cl. de la Hacienda de Pavones 89, Moratalaz, 28030 Madrid

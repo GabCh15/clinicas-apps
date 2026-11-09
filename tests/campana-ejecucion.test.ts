@@ -32,6 +32,8 @@ const CONTRATO_GOI = leerYaml("campaigns/clinicas/goi.yaml");
 const PLAN_GOI = leerYaml("campaigns/planes/goi-alineadores.yaml");
 const PAYLOAD = construirPayload({ plan: PLAN_GOI, estandar: ESTANDAR, contrato: CONTRATO_GOI });
 
+const DIRECCION_CIUDAD_REAL = "Calle Alamillo Alto 4, local 2, Ciudad Real (España)";
+
 /** A qué paso de la ejecución corresponde cada ruta de la API. */
 function tipoDeRuta(ruta: string): string {
   if (ruta.endsWith("/advideos")) return "videos";
@@ -169,6 +171,8 @@ describe("ejecución real · orden y estado (S12)", () => {
         video_data: {
           video_id: anuncio.video_id,
           image_url: "https://example.test/video-thumb.jpg",
+          title: anuncio.titulo,
+          message: anuncio.texto_principal,
           call_to_action: {
             type: anuncio.creative.call_to_action_type,
             value: { link: anuncio.creative.link },
@@ -176,6 +180,20 @@ describe("ejecución real · orden y estado (S12)", () => {
         },
       });
       expect(creativos[i].params.url_tags).toBe(anuncio.creative.url_tags);
+    });
+  });
+
+  it("el creativo lleva el título y el texto principal del plan: el anuncio no sale mudo (S16)", async () => {
+    const { llamadas, resultado } = await ejecutar();
+    expect(resultado.ok).toBe(true);
+    const creativos = llamadas.filter((l) => l.tipo === "creativos");
+    const anuncios = PLAN_GOI.conjuntos.map((conjunto: any) => conjunto.anuncios[0]);
+    creativos.forEach((llamada, i) => {
+      const spec = JSON.parse(llamada.params.object_story_spec);
+      expect(spec.video_data.title).toBe(anuncios[i].titulo);
+      expect(spec.video_data.message).toBe(anuncios[i].texto_principal);
+      // S8 · la dirección de la sede del plan cierra el texto.
+      expect(spec.video_data.message.endsWith(DIRECCION_CIUDAD_REAL)).toBe(true);
     });
   });
 
@@ -307,6 +325,7 @@ describe("vídeos: la subida entra en la atomicidad (S12)", () => {
       version: 1,
       nombre: "GOI | Subida | Prueba",
       clinica: "goi",
+      sede: "ciudad-real",
       estructura: "ABO",
       presupuesto_conjunto: { tipo: "diario", importe: 15, moneda: "EUR" },
       conjuntos: [
@@ -314,13 +333,20 @@ describe("vídeos: la subida entra en la atomicidad (S12)", () => {
           nombre: "GOI | Alineadores | Ciudad Real | GL_6",
           geolocalizacion: {
             tipo: "ciudad",
-            sede: "ciudad-real",
             clave: "680130",
             nombre: "Ciudad Real",
             pais: "ES",
             radio_millas: 19,
           },
-          anuncios: [{ video: "GL_6", video_archivo: ruta, angulo: "alineadores-invisibles" }],
+          anuncios: [
+            {
+              video: "GL_6",
+              video_archivo: ruta,
+              angulo: "alineadores-invisibles",
+              titulo: "Alineadores invisibles en Ciudad Real",
+              texto_principal: `Corrige tu sonrisa sin que nadie lo note. ${DIRECCION_CIUDAD_REAL}`,
+            },
+          ],
         },
       ],
     };
@@ -620,6 +646,7 @@ describe("CLI · --execute contra una API simulada", () => {
       version: 1,
       nombre: "GOI | Subida | CLI",
       clinica: "goi",
+      sede: "ciudad-real",
       estructura: "ABO",
       presupuesto_conjunto: { tipo: "diario", importe: 15, moneda: "EUR" },
       conjuntos: [
@@ -627,13 +654,20 @@ describe("CLI · --execute contra una API simulada", () => {
           nombre: "GOI | Alineadores | Ciudad Real | GL_6",
           geolocalizacion: {
             tipo: "ciudad",
-            sede: "ciudad-real",
             clave: "680130",
             nombre: "Ciudad Real",
             pais: "ES",
             radio_millas: 19,
           },
-          anuncios: [{ video: "GL_6", video_archivo: archivo, angulo: "alineadores-invisibles" }],
+          anuncios: [
+            {
+              video: "GL_6",
+              video_archivo: archivo,
+              angulo: "alineadores-invisibles",
+              titulo: "Alineadores invisibles en Ciudad Real",
+              texto_principal: `Corrige tu sonrisa sin que nadie lo note. ${DIRECCION_CIUDAD_REAL}`,
+            },
+          ],
         },
       ],
     };
@@ -694,6 +728,7 @@ describe("CLI · --execute contra una API simulada", () => {
       version: 1,
       nombre: "GOI | Subida | Sin archivo",
       clinica: "goi",
+      sede: "ciudad-real",
       estructura: "ABO",
       presupuesto_conjunto: { tipo: "diario", importe: 15, moneda: "EUR" },
       conjuntos: [
@@ -701,13 +736,20 @@ describe("CLI · --execute contra una API simulada", () => {
           nombre: "GOI | Alineadores | Ciudad Real | GL_6",
           geolocalizacion: {
             tipo: "ciudad",
-            sede: "ciudad-real",
             clave: "680130",
             nombre: "Ciudad Real",
             pais: "ES",
             radio_millas: 19,
           },
-          anuncios: [{ video: "GL_6", video_archivo: join(carpetaVideo, "no-existe.mp4"), angulo: "a" }],
+          anuncios: [
+            {
+              video: "GL_6",
+              video_archivo: join(carpetaVideo, "no-existe.mp4"),
+              angulo: "a",
+              titulo: "Alineadores en Ciudad Real",
+              texto_principal: `Alineadores a medida. ${DIRECCION_CIUDAD_REAL}`,
+            },
+          ],
         },
       ],
     };
@@ -721,6 +763,28 @@ describe("CLI · --execute contra una API simulada", () => {
     expect(estado).toBe(1);
     expect(stderr).toContain("[VIDEO_ARCHIVO_INEXISTENTE]");
     expect(api.peticiones).toEqual([]);
+  });
+
+  it("un plan sin texto principal no se ejecuta: sale con 1 y no toca la red (S16)", async () => {
+    const api = await apiLocal();
+    const destino = comprobantes();
+    const carpetaPlan = mkdtempSync(join(tmpdir(), "campana-plan-"));
+    temporales.push(carpetaPlan);
+    const plan = structuredClone(PLAN_GOI);
+    delete plan.conjuntos[1].anuncios[0].texto_principal;
+    const rutaPlan = join(carpetaPlan, "plan-sin-texto.yaml");
+    writeFileSync(rutaPlan, JSON.stringify(plan), "utf8");
+    const { estado, stdout, stderr } = await correr([rutaPlan, "--execute"], {
+      META_ACCESS_TOKEN: TOKEN,
+      CAMPANA_API_URL: api.url,
+      CAMPANA_COMPROBANTES: destino,
+    });
+    expect(estado).toBe(1);
+    expect(stderr).toContain("[ANUNCIO_SIN_TEXTO]");
+    expect(stderr).toContain("conjuntos[1].anuncios[0].texto_principal");
+    expect(stdout).toBe("");
+    expect(api.peticiones).toEqual([]);
+    expect(readdirSync(destino)).toEqual([]);
   });
 
   it("--dry-run sigue funcionando sin token y no escribe nada", async () => {

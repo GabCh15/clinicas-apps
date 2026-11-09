@@ -27,18 +27,29 @@ const PLAN_GOI = leerYaml("campaigns/planes/goi-alineadores.yaml");
 const URL_TAGS_ESTANDAR =
   "utm_source=meta&utm_medium=paid_social&utm_campaign={{campaign.id}}&utm_content={{ad.id}}&utm_term={{adset.id}}";
 
+const DIRECCION_MORATALAZ = "Cl. de la Hacienda de Pavones 89, Moratalaz, 28030 Madrid";
+const DIRECCION_CIUDAD_REAL = "Calle Alamillo Alto 4, local 2, Ciudad Real (España)";
+
 function planCbo(): any {
   return {
     version: 1,
     nombre: "Prueba CBO",
     clinica: "kp-dental",
+    sede: "moratalaz",
     estructura: "CBO",
     presupuesto_campana: { tipo: "diario", importe: 40, moneda: "EUR" },
     conjuntos: [
       {
         nombre: "Moratalaz 5 km",
-        geolocalizacion: { tipo: "radio", sede: "moratalaz", radio_km: 5 },
-        anuncios: [{ video: "video-1", angulo: "precio" }],
+        geolocalizacion: { tipo: "radio", radio_km: 5 },
+        anuncios: [
+          {
+            video: "video-1",
+            angulo: "precio",
+            titulo: "Implantes dentales en Moratalaz",
+            texto_principal: `Implantes a medida para tu caso. ${DIRECCION_MORATALAZ}`,
+          },
+        ],
       },
     ],
   };
@@ -49,6 +60,7 @@ describe("payload en seco · campaña", () => {
     expect(construirPayload({ plan: planCbo(), estandar: ESTANDAR, contrato: CONTRATO })).toEqual({
       cuenta: "act_1731633664661123",
       clinica: "kp-dental",
+      sede: "moratalaz",
       estructura: "CBO",
       campana: {
         nombre: "Prueba CBO",
@@ -105,6 +117,8 @@ describe("payload en seco · campaña", () => {
               nombre: "Moratalaz 5 km · precio",
               angulo: "precio",
               video: "video-1",
+              titulo: "Implantes dentales en Moratalaz",
+              texto_principal: `Implantes a medida para tu caso. ${DIRECCION_MORATALAZ}`,
               sede: "moratalaz",
               status: "PAUSED",
               creative: {
@@ -223,13 +237,16 @@ describe("payload en seco · plan de ejemplo real (kp-moratalaz)", () => {
     }
   });
 
-  it("el texto del anuncio (título y texto principal) NO viaja en el plan ni en el payload (S7/S8)", () => {
-    const planSerializado = JSON.stringify(PLAN_REAL);
-    expect(planSerializado).not.toContain("titulo");
-    expect(planSerializado).not.toContain("texto_principal");
-    const payloadSerializado = JSON.stringify(payload);
-    expect(payloadSerializado).not.toContain("title");
-    expect(payloadSerializado).not.toContain("message");
+  it("cada anuncio viaja con su título y su texto principal, que cierra con la dirección de la sede (S16)", () => {
+    const payload = construirPayload({ plan: PLAN_REAL, estandar: ESTANDAR, contrato: CONTRATO });
+    const anuncios = payload.conjuntos.flatMap((c: any) => c.anuncios);
+    expect(anuncios).toHaveLength(4);
+    for (const anuncio of anuncios) {
+      expect(typeof anuncio.titulo).toBe("string");
+      expect(anuncio.titulo.trim()).not.toBe("");
+      expect(anuncio.texto_principal).toContain(DIRECCION_MORATALAZ);
+    }
+    expect(new Set(anuncios.map((a: any) => a.titulo)).size).toBe(4);
   });
 });
 
@@ -243,6 +260,7 @@ describe("plan espejo de la campaña viva de GOI", () => {
     expect(payload).toEqual({
       cuenta: "act_895761574683975",
       clinica: "goi",
+      sede: "ciudad-real",
       estructura: "ABO",
       campana: {
         nombre: "GOI | ALINEADORES | ABO 15 | Landing | NOV2026",
@@ -294,6 +312,8 @@ describe("plan espejo de la campaña viva de GOI", () => {
             angulo: i === 0 ? "alineadores-invisibles" : "dientes-sin-brackets",
             video: clave,
             video_id: PLAN_GOI.conjuntos[i].anuncios[0].video_id,
+            titulo: PLAN_GOI.conjuntos[i].anuncios[0].titulo,
+            texto_principal: PLAN_GOI.conjuntos[i].anuncios[0].texto_principal,
             sede: "ciudad-real",
             status: "PAUSED",
             creative: {
@@ -327,11 +347,15 @@ describe("plan espejo de la campaña viva de GOI", () => {
     }
   });
 
-  it("el plan no lleva texto: título y texto principal los genera la IA (S7/S8)", () => {
-    const serializado = JSON.stringify(PLAN_GOI);
-    expect(serializado).not.toContain("titulo");
-    expect(serializado).not.toContain("texto_principal");
-    expect(serializado).not.toContain("message");
+  it("el plan lleva los textos y cierran con la dirección de Ciudad Real (S16)", () => {
+    const anuncios = payload.conjuntos.flatMap((c: any) => c.anuncios);
+    expect(anuncios.map((a: any) => a.titulo)).toEqual([
+      PLAN_GOI.conjuntos[0].anuncios[0].titulo,
+      PLAN_GOI.conjuntos[1].anuncios[0].titulo,
+    ]);
+    for (const anuncio of anuncios) {
+      expect(anuncio.texto_principal.endsWith(DIRECCION_CIUDAD_REAL)).toBe(true);
+    }
   });
 
   it("cada anuncio lleva el video_id real del vídeo ya subido (T4)", () => {
@@ -339,6 +363,57 @@ describe("plan espejo de la campaña viva de GOI", () => {
       "1687598476101205",
       "2464465230630194",
     ]);
+  });
+});
+
+describe("payload en seco · la sede es de la campaña (S15)", () => {
+  /** El mismo plan de KP, con la otra sede real de la clínica. */
+  const planEnAvAsturias = () => ({
+    ...structuredClone(PLAN_REAL),
+    nombre: "KP Dental · Av. de Asturias · Implantes",
+    sede: "av-asturias",
+  });
+
+  it("la geografía de todos los conjuntos sale de la sede del plan", () => {
+    const payload = construirPayload({
+      plan: planEnAvAsturias(),
+      estandar: ESTANDAR,
+      contrato: CONTRATO,
+    });
+    for (const conjunto of payload.conjuntos) {
+      expect(conjunto.targeting.geo_locations.custom_locations[0]).toMatchObject({
+        latitude: CONTRATO.sedes["av-asturias"].coordenadas.lat,
+        longitude: CONTRATO.sedes["av-asturias"].coordenadas.lon,
+        distance_unit: "kilometer",
+      });
+    }
+    // Los radios siguen siendo los de cada conjunto: lo que cambia es la sede.
+    expect(payload.conjuntos.map((c: any) => c.targeting.geo_locations.custom_locations[0].radius)).toEqual([
+      10, 20,
+    ]);
+  });
+
+  it("el creativo apunta a la landing de la sede del plan y el anuncio la declara", () => {
+    const payload = construirPayload({
+      plan: planEnAvAsturias(),
+      estandar: ESTANDAR,
+      contrato: CONTRATO,
+    });
+    for (const conjunto of payload.conjuntos) {
+      for (const anuncio of conjunto.anuncios) {
+        expect(anuncio.sede).toBe("av-asturias");
+        expect(anuncio.creative.link).toBe("https://kp-dental.publiparadentistas.com/av-asturias");
+      }
+    }
+  });
+
+  it("el payload declara una sola sede, en la campaña: ningún conjunto la repite", () => {
+    const payload = construirPayload({ plan: PLAN_REAL, estandar: ESTANDAR, contrato: CONTRATO });
+    expect(payload.sede).toBe("moratalaz");
+    for (const conjunto of payload.conjuntos) {
+      expect(conjunto).not.toHaveProperty("sede");
+      expect(conjunto.targeting.geo_locations.custom_locations).toHaveLength(1);
+    }
   });
 });
 
@@ -351,6 +426,15 @@ describe("salida legible del dry-run", () => {
     expect(texto).toContain("act_1731633664661123");
     expect(texto).toContain("PAUSED");
     expect(texto).toContain("25,00 €");
+  });
+
+  it("muestra la sede de la campaña y el título y texto principal de cada anuncio (S15/S16)", () => {
+    expect(texto).toContain("Sede: moratalaz");
+    for (const anuncio of payload.conjuntos.flatMap((c: any) => c.anuncios)) {
+      expect(texto).toContain(`título: ${anuncio.titulo}`);
+      expect(texto).toContain(anuncio.texto_principal);
+    }
+    expect(texto).toContain(DIRECCION_MORATALAZ);
   });
 
   it("muestra cada conjunto con su targeting y cada anuncio con su ángulo y creativo", () => {
@@ -392,6 +476,11 @@ describe("salida legible del plan espejo de GOI", () => {
     expect(texto).toContain("LEARN_MORE");
     expect(texto).toContain("https://goi.publiparadentistas.com/alineadores");
   });
+
+  it("muestra la sede Ciudad Real y los textos que cierran con su dirección", () => {
+    expect(texto).toContain("Sede: ciudad-real");
+    expect(texto).toContain(DIRECCION_CIUDAD_REAL);
+  });
 });
 
 describe("CLI scripts/campana.mjs", () => {
@@ -431,6 +520,59 @@ describe("CLI scripts/campana.mjs", () => {
     expect(salida).toContain("Ciudad Real");
     expect(salida).toContain("15,00 €");
     expect(salida).toContain("UNDEFINED");
+  });
+
+  it("en seco, un plan sin título o sin texto principal no valida: sale con 1 y lista el código (S16)", () => {
+    const carpeta = mkdtempSync(join(tmpdir(), "campana-plan-"));
+    const sinTitulo = join(carpeta, "sin-titulo.yaml");
+    const planSinTitulo = structuredClone(PLAN_REAL);
+    delete planSinTitulo.conjuntos[0].anuncios[0].titulo;
+    writeFileSync(sinTitulo, stringifyYaml(planSinTitulo), "utf8");
+    const sinTexto = join(carpeta, "sin-texto.yaml");
+    const planSinTexto = structuredClone(PLAN_REAL);
+    planSinTexto.conjuntos[0].anuncios[0].texto_principal = "Sin la dirección al cierre.";
+    writeFileSync(sinTexto, stringifyYaml(planSinTexto), "utf8");
+    let titulo: any;
+    let texto: any;
+    try {
+      try {
+        correr(sinTitulo, "--dry-run", "--json");
+      } catch (error: any) {
+        titulo = error;
+      }
+      try {
+        correr(sinTexto, "--dry-run", "--json");
+      } catch (error: any) {
+        texto = error;
+      }
+    } finally {
+      rmSync(carpeta, { recursive: true, force: true });
+    }
+    expect(titulo.status).toBe(1);
+    expect(titulo.stderr).toContain("[ANUNCIO_SIN_TITULO]");
+    expect(titulo.stdout).toBe("");
+    expect(texto.status).toBe(1);
+    expect(texto.stderr).toContain("[TEXTO_SIN_DIRECCION]");
+    expect(texto.stdout).toBe("");
+  });
+
+  it("un plan con la sede dentro de un conjunto no valida: sale con 1 (S15)", () => {
+    const carpeta = mkdtempSync(join(tmpdir(), "campana-plan-"));
+    const ruta = join(carpeta, "sede-en-conjunto.yaml");
+    const plan = structuredClone(PLAN_REAL);
+    plan.conjuntos[0].sede = "av-asturias";
+    writeFileSync(ruta, stringifyYaml(plan), "utf8");
+    let salida: any;
+    try {
+      correr(ruta, "--dry-run", "--json");
+    } catch (error: any) {
+      salida = error;
+    } finally {
+      rmSync(carpeta, { recursive: true, force: true });
+    }
+    expect(salida.status).toBe(1);
+    expect(salida.stderr).toContain("[SEDE_EN_CONJUNTO]");
+    expect(salida.stdout).toBe("");
   });
 
   it("sin --dry-run no ejecuta nada: T4 no está implementado", () => {

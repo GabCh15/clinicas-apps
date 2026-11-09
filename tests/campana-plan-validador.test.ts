@@ -22,19 +22,33 @@ const ESTANDAR = leerYaml("campaigns/estandar.yaml");
 const CONTRATO = leerYaml("campaigns/clinicas/kp-dental.yaml");
 const CONTRATO_GOI = leerYaml("campaigns/clinicas/goi.yaml");
 
-/** Plan mínimo válido: ABO, 1 conjunto con geo por radio, 1 anuncio con ángulo. */
+const DIRECCION_MORATALAZ = "Cl. de la Hacienda de Pavones 89, Moratalaz, 28030 Madrid";
+const DIRECCION_CIUDAD_REAL = "Calle Alamillo Alto 4, local 2, Ciudad Real (España)";
+
+/**
+ * Plan mínimo válido: ABO, 1 conjunto con geo por radio, 1 anuncio con ángulo,
+ * título y texto. La sede es de la campaña (S15), no del conjunto.
+ */
 function planValido(): any {
   return {
     version: 1,
     nombre: "Prueba ABO",
     clinica: "kp-dental",
+    sede: "moratalaz",
     estructura: "ABO",
     presupuesto_conjunto: { tipo: "diario", importe: 25, moneda: "EUR" },
     conjuntos: [
       {
         nombre: "Moratalaz 10 km",
-        geolocalizacion: { tipo: "radio", sede: "moratalaz", radio_km: 10 },
-        anuncios: [{ video: "video-1", angulo: "precio" }],
+        geolocalizacion: { tipo: "radio", radio_km: 10 },
+        anuncios: [
+          {
+            video: "video-1",
+            angulo: "precio",
+            titulo: "Implantes dentales en Moratalaz",
+            texto_principal: `Implantes a medida para tu caso. ${DIRECCION_MORATALAZ}`,
+          },
+        ],
       },
     ],
   };
@@ -74,9 +88,12 @@ describe("validador del plan · casos válidos", () => {
     expect(validar(plan, CONTRATO_GOI)).toEqual([]);
   });
 
-  it("acepta un anuncio con sede propia declarada en el contrato", () => {
+  it("acepta el plan con la sede del contrato declarada en la campaña", () => {
     const plan = planValido();
-    plan.conjuntos[0].anuncios[0].sede = "av-asturias";
+    plan.sede = "av-asturias";
+    plan.nombre = "KP Dental · Av. de Asturias · Implantes";
+    plan.conjuntos[0].anuncios[0].texto_principal =
+      "Implantes a medida para tu caso. Avenida de Asturias 57, Tetuán, 28029 Madrid";
     expect(validar(plan)).toEqual([]);
   });
 });
@@ -105,20 +122,18 @@ describe("validador del plan · clínica y contrato", () => {
     expect(codigos(validar(planValido(), sinPagina))).toContain("CONTRATO_PAGINA_AUSENTE");
   });
 
-  it("rechaza una sede inexistente en la geolocalización", () => {
+  it("rechaza una sede de la campaña que no existe en el contrato", () => {
     const plan = planValido();
-    plan.conjuntos[0].geolocalizacion.sede = "sede-inventada";
+    plan.sede = "sede-inventada";
     const errores = validar(plan);
     expect(codigos(errores)).toContain("SEDE_INEXISTENTE");
-    expect(errores.find((e) => e.codigo === "SEDE_INEXISTENTE")!.ruta).toBe(
-      "conjuntos[0].geolocalizacion.sede",
-    );
+    expect(errores.find((e) => e.codigo === "SEDE_INEXISTENTE")!.ruta).toBe("sede");
   });
 
-  it("rechaza una sede inexistente en el anuncio", () => {
+  it("rechaza una sede declarada en el anuncio: la sede es de la campaña (S15)", () => {
     const plan = planValido();
     plan.conjuntos[0].anuncios[0].sede = "sede-inventada";
-    expect(codigos(validar(plan))).toContain("SEDE_INEXISTENTE");
+    expect(codigos(validar(plan))).toContain("SEDE_EN_CONJUNTO");
   });
 
   it("rechaza una sede del contrato sin coordenadas (la geo no se inventa)", () => {
@@ -249,9 +264,10 @@ describe("validador del plan · geolocalización (S10)", () => {
   it("acepta geografía por ciudad con su radio en millas (así la campaña viva de GOI)", () => {
     const plan = planValido();
     plan.clinica = "goi";
+    plan.sede = "ciudad-real";
+    plan.conjuntos[0].anuncios[0].texto_principal = `Alineadores a medida. ${DIRECCION_CIUDAD_REAL}`;
     plan.conjuntos[0].geolocalizacion = {
       tipo: "ciudad",
-      sede: "ciudad-real",
       clave: "680130",
       nombre: "Ciudad Real",
       pais: "ES",
@@ -264,9 +280,9 @@ describe("validador del plan · geolocalización (S10)", () => {
     const conCiudad = (cambios: any) => {
       const plan = planValido();
       plan.clinica = "goi";
+      plan.sede = "ciudad-real";
       plan.conjuntos[0].geolocalizacion = {
         tipo: "ciudad",
-        sede: "ciudad-real",
         clave: "680130",
         nombre: "Ciudad Real",
         pais: "ES",
@@ -283,9 +299,9 @@ describe("validador del plan · geolocalización (S10)", () => {
   it("rechaza mezclar los campos de radio y de ciudad en la misma geografía", () => {
     const conRadioKm = planValido();
     conRadioKm.clinica = "goi";
+    conRadioKm.sede = "ciudad-real";
     conRadioKm.conjuntos[0].geolocalizacion = {
       tipo: "ciudad",
-      sede: "ciudad-real",
       clave: "680130",
       nombre: "Ciudad Real",
       pais: "ES",
@@ -362,12 +378,173 @@ describe("validador del plan · nada fuera del estándar (S3, S4, S5, S9, S11, S
 
   it("rechaza una clave desconocida sin inventar semántica", () => {
     const plan = planValido();
-    plan.conjuntos[0].anuncios[0].titulo = "texto escrito a mano";
+    plan.conjuntos[0].anuncios[0].subtitulo = "texto escrito a mano";
     const errores = validar(plan);
     expect(codigos(errores)).toContain("CAMPO_DESCONOCIDO");
     expect(errores.find((e) => e.codigo === "CAMPO_DESCONOCIDO")!.ruta).toBe(
+      "conjuntos[0].anuncios[0].subtitulo",
+    );
+  });
+});
+
+describe("validador del plan · la sede es de la campaña (S15)", () => {
+  it("la sede se declara en el plan, al mismo nivel que clinica, y el conjunto no la repite", () => {
+    const plan = planValido();
+    expect(plan.sede).toBe("moratalaz");
+    expect(plan.conjuntos[0]).not.toHaveProperty("sede");
+    expect(plan.conjuntos[0].geolocalizacion).not.toHaveProperty("sede");
+    expect(validar(plan)).toEqual([]);
+  });
+
+  it("rechaza un plan sin sede", () => {
+    const plan = planValido();
+    delete plan.sede;
+    const errores = validar(plan);
+    expect(codigos(errores)).toContain("SEDE_AUSENTE");
+    expect(errores.find((e) => e.codigo === "SEDE_AUSENTE")!.ruta).toBe("sede");
+  });
+
+  it("rechaza la sede declarada dentro de un conjunto, en cualquiera de sus formas", () => {
+    const enConjunto = planValido();
+    enConjunto.conjuntos[0].sede = "av-asturias";
+    const erroresConjunto = validar(enConjunto);
+    expect(codigos(erroresConjunto)).toContain("SEDE_EN_CONJUNTO");
+    expect(erroresConjunto.find((e) => e.codigo === "SEDE_EN_CONJUNTO")!.ruta).toBe(
+      "conjuntos[0].sede",
+    );
+
+    const enGeo = planValido();
+    enGeo.conjuntos[0].geolocalizacion.sede = "av-asturias";
+    const erroresGeo = validar(enGeo);
+    expect(codigos(erroresGeo)).toContain("SEDE_EN_CONJUNTO");
+    expect(erroresGeo.find((e) => e.codigo === "SEDE_EN_CONJUNTO")!.ruta).toBe(
+      "conjuntos[0].geolocalizacion.sede",
+    );
+
+    const enAnuncio = planValido();
+    enAnuncio.conjuntos[0].anuncios[0].sede = "av-asturias";
+    const erroresAnuncio = validar(enAnuncio);
+    expect(codigos(erroresAnuncio)).toContain("SEDE_EN_CONJUNTO");
+    expect(erroresAnuncio.find((e) => e.codigo === "SEDE_EN_CONJUNTO")!.ruta).toBe(
+      "conjuntos[0].anuncios[0].sede",
+    );
+  });
+
+  it("rechaza un nombre de campaña que menciona otra sede del contrato", () => {
+    const plan = planValido();
+    plan.sede = "av-asturias";
+    plan.nombre = "KP Dental · MORATALAZ · Implantes";
+    const errores = validar(plan);
+    expect(codigos(errores)).toContain("NOMBRE_MENCIONA_OTRA_SEDE");
+    const error = errores.find((e) => e.codigo === "NOMBRE_MENCIONA_OTRA_SEDE")!;
+    expect(error.ruta).toBe("nombre");
+    expect(error.mensaje).toContain("moratalaz");
+    expect(error.mensaje).toContain("av-asturias");
+  });
+
+  it("acepta el nombre que menciona la sede del plan o que no menciona ninguna", () => {
+    const conSuSede = planValido();
+    conSuSede.nombre = "KP Dental · Moratalaz · Implantes";
+    expect(validar(conSuSede)).toEqual([]);
+
+    const sinSede = planValido();
+    sinSede.nombre = "KP Dental · Implantes";
+    expect(validar(sinSede)).toEqual([]);
+  });
+
+  it("rechaza una sede del plan sin landing o sin dirección en el contrato", () => {
+    const sinLanding = structuredClone(CONTRATO);
+    delete sinLanding.sedes.moratalaz.landing;
+    expect(codigos(validar(planValido(), sinLanding))).toContain("CONTRATO_SEDE_SIN_LANDING");
+
+    const sinDireccion = structuredClone(CONTRATO);
+    delete sinDireccion.sedes.moratalaz.direccion;
+    expect(codigos(validar(planValido(), sinDireccion))).toContain("CONTRATO_SEDE_SIN_DIRECCION");
+  });
+});
+
+describe("validador del plan · título y texto principal (S16)", () => {
+  it("acepta los textos que cierran con la dirección de la sede del plan", () => {
+    const plan = planValido();
+    plan.conjuntos[0].anuncios[0].texto_principal =
+      "Implantes que duran toda la vida. Cl. de la Hacienda de Pavones 89, Moratalaz, 28030 Madrid";
+    expect(validar(plan)).toEqual([]);
+  });
+
+  it("compara la dirección tolerando espacios y mayúsculas", () => {
+    const plan = planValido();
+    plan.conjuntos[0].anuncios[0].texto_principal =
+      "Implantes que duran.\n  CL. DE LA HACIENDA DE PAVONES 89,   MORATALAZ, 28030 MADRID  ";
+    expect(validar(plan)).toEqual([]);
+  });
+
+  it("rechaza un anuncio sin título o sin texto principal, también en seco", () => {
+    const sinTitulo = planValido();
+    delete sinTitulo.conjuntos[0].anuncios[0].titulo;
+    const erroresTitulo = validar(sinTitulo);
+    expect(codigos(erroresTitulo)).toContain("ANUNCIO_SIN_TITULO");
+    expect(erroresTitulo.find((e) => e.codigo === "ANUNCIO_SIN_TITULO")!.ruta).toBe(
       "conjuntos[0].anuncios[0].titulo",
     );
+
+    const sinTexto = planValido();
+    delete sinTexto.conjuntos[0].anuncios[0].texto_principal;
+    const erroresTexto = validar(sinTexto);
+    expect(codigos(erroresTexto)).toContain("ANUNCIO_SIN_TEXTO");
+    expect(erroresTexto.find((e) => e.codigo === "ANUNCIO_SIN_TEXTO")!.ruta).toBe(
+      "conjuntos[0].anuncios[0].texto_principal",
+    );
+  });
+
+  it("rechaza un texto que no cierra con la dirección de la sede del plan", () => {
+    const plan = planValido();
+    plan.conjuntos[0].anuncios[0].texto_principal = "Implantes que duran. Pásate a vernos cuando quieras.";
+    const errores = validar(plan);
+    expect(codigos(errores)).toContain("TEXTO_SIN_DIRECCION");
+    expect(errores.find((e) => e.codigo === "TEXTO_SIN_DIRECCION")!.mensaje).toContain(
+      "Hacienda de Pavones 89",
+    );
+  });
+
+  it("rechaza el texto que cierra con la dirección de OTRA sede del contrato", () => {
+    const plan = planValido();
+    plan.conjuntos[0].anuncios[0].texto_principal =
+      "Implantes que duran. Avenida de Asturias 57, Tetuán, 28029 Madrid";
+    expect(codigos(validar(plan))).toContain("TEXTO_SIN_DIRECCION");
+  });
+
+  it("rechaza las promesas prohibidas aunque la landing pudiera sostenerlas", () => {
+    for (const promesa of ["radiografía", "presupuesto por escrito", "valoración gratuita"]) {
+      const plan = planValido();
+      plan.conjuntos[0].anuncios[0].texto_principal =
+        `Incluye ${promesa.toUpperCase()} en la primera visita. ${DIRECCION_MORATALAZ}`;
+      const errores = validar(plan);
+      expect(codigos(errores), promesa).toContain("TEXTO_CON_PROMESA_PROHIBIDA");
+      expect(errores.find((e) => e.codigo === "TEXTO_CON_PROMESA_PROHIBIDA")!.mensaje).toContain(
+        promesa,
+      );
+    }
+  });
+
+  it("rechaza un título vacío o igual a la primera línea del texto", () => {
+    const vacio = planValido();
+    vacio.conjuntos[0].anuncios[0].titulo = "   ";
+    expect(codigos(validar(vacio))).toContain("ANUNCIO_SIN_TITULO");
+
+    const copiado = planValido();
+    copiado.conjuntos[0].anuncios[0].texto_principal =
+      "Implantes dentales en Moratalaz\nSegunda línea del texto.\nCl. de la Hacienda de Pavones 89, Moratalaz, 28030 Madrid";
+    copiado.conjuntos[0].anuncios[0].titulo = "implantes dentales en  MORATALAZ";
+    const errores = validar(copiado);
+    expect(codigos(errores)).toContain("TITULO_IGUAL_AL_TEXTO");
+    expect(errores.find((e) => e.codigo === "TITULO_IGUAL_AL_TEXTO")!.ruta).toBe(
+      "conjuntos[0].anuncios[0].titulo",
+    );
+  });
+
+  it("los planes de ejemplo del repo llevan sus textos y validan", () => {
+    expect(validar(leerYaml("campaigns/planes/kp-moratalaz.yaml"))).toEqual([]);
+    expect(validar(leerYaml("campaigns/planes/goi-alineadores.yaml"), CONTRATO_GOI)).toEqual([]);
   });
 });
 

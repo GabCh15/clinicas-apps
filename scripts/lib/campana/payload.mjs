@@ -45,7 +45,11 @@ function plataformasDeApi(estandar) {
   return plataformas;
 }
 
-function geoDeApi(geo, contrato) {
+/**
+ * S10 · la geografía sale del plan, y la sede que la ancla es la de la campaña
+ * (S15): el conjunto sólo aporta el tipo y el radio.
+ */
+function geoDeApi(geo, contrato, sedeDeCampana) {
   // S10 · ciudad de Meta: la clave y el radio en millas los declara el plan; acá
   // sólo se traducen al shape de la API (es lo que devuelve la campaña viva).
   if (geo.tipo === "ciudad") {
@@ -63,9 +67,9 @@ function geoDeApi(geo, contrato) {
   }
   const unidad = GEO_API[geo.tipo];
   if (!unidad) throw new Error(`geolocalización "${geo.tipo}" sin traducción a la API`);
-  const sede = esObjeto(contrato.sedes) ? contrato.sedes[geo.sede] : undefined;
+  const sede = esObjeto(contrato.sedes) ? contrato.sedes[sedeDeCampana] : undefined;
   if (!esObjeto(sede) || !esObjeto(sede.coordenadas)) {
-    throw new Error(`la sede "${geo.sede}" no tiene coordenadas en el contrato`);
+    throw new Error(`la sede "${sedeDeCampana}" no tiene coordenadas en el contrato`);
   }
   return {
     custom_locations: [
@@ -104,6 +108,8 @@ export function construirPayload({ plan, estandar, contrato }) {
   const campanaEstandar = estandar.campana;
   const conjuntoEstandar = estandar.conjunto;
   const anuncioEstandar = estandar.anuncio;
+  // S15 · una sola sede manda para todo el plan: geografía, landing y texto.
+  const sede = plan.sede;
 
   const campana = {
     nombre: plan.nombre,
@@ -138,7 +144,7 @@ export function construirPayload({ plan, estandar, contrato }) {
       age_min: conjuntoEstandar.edad_minima,
       age_max: conjuntoEstandar.edad_maxima,
       genders: generosDeApi(estandar),
-      geo_locations: geoDeApi(conjunto.geolocalizacion, contrato),
+      geo_locations: geoDeApi(conjunto.geolocalizacion, contrato, sede),
             targeting_automation: { advantage_audience: conjuntoEstandar.ventaja_publico ? 1 : 0 },
     };
     // S2 · el evento va dentro de promoted_object, no como string suelto. El
@@ -154,7 +160,6 @@ export function construirPayload({ plan, estandar, contrato }) {
     };
     adset.multi_advertiser_ads_opted_out = !conjuntoEstandar.anuncios_multianunciante;
     adset.anuncios = conjunto.anuncios.map((anuncio) => {
-      const sede = anuncio.sede ?? conjunto.geolocalizacion.sede;
       return {
         nombre: `${conjunto.nombre} · ${anuncio.angulo}`,
         angulo: anuncio.angulo,
@@ -164,6 +169,10 @@ export function construirPayload({ plan, estandar, contrato }) {
         // sólo se muestra, pendiente de subir).
         ...(anuncio.video_id !== undefined ? { video_id: aTexto(anuncio.video_id) } : {}),
         ...(anuncio.video_archivo !== undefined ? { video_archivo: anuncio.video_archivo } : {}),
+        // S16 · el texto viaja en el plan y termina en el creativo
+        // (video_data.title y video_data.message).
+        titulo: anuncio.titulo,
+        texto_principal: anuncio.texto_principal,
         sede,
         status: campanaEstandar.estado_inicial,
         creative: {
@@ -184,6 +193,7 @@ export function construirPayload({ plan, estandar, contrato }) {
   return {
     cuenta: aTexto(contrato.meta.cuenta),
     clinica: plan.clinica,
+    sede,
     estructura: plan.estructura,
     campana,
     conjuntos,

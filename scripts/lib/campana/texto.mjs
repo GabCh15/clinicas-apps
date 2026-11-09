@@ -15,6 +15,7 @@ export function formatearTexto(payload, { plan } = {}) {
   lineas.push(
     `Cuenta: ${payload.cuenta} · clínica ${payload.clinica} · estructura ${payload.estructura}`,
   );
+  lineas.push(`Sede: ${payload.sede} · de acá salen la geografía, la landing y el cierre del texto`);
   lineas.push("");
   lineas.push(`CAMPAÑA «${campana.nombre}»`);
   lineas.push(`  objective: ${campana.objective}`);
@@ -86,6 +87,10 @@ export function formatearTexto(payload, { plan } = {}) {
       lineas.push(
         `       creative: ${creative.destination_type} · ${creative.call_to_action_type} · página ${creative.page_id}`,
       );
+      lineas.push(`       título: ${anuncio.titulo}`);
+      const lineasTexto = String(anuncio.texto_principal).split(/\r?\n/);
+      lineas.push(`       texto principal: ${lineasTexto[0]}`);
+      for (const extra of lineasTexto.slice(1)) lineas.push(`       ${extra}`);
       lineas.push(`       link: ${creative.link}`);
       lineas.push(`       url_tags: ${creative.url_tags}`);
       lineas.push(

@@ -18,6 +18,7 @@ const CLAVES_PLAN = [
   "version",
   "nombre",
   "clinica",
+  "sede",
   "estructura",
   "presupuesto_campana",
   "presupuesto_conjunto",
@@ -27,14 +28,26 @@ const CLAVES_PRESUPUESTO = ["tipo", "importe", "moneda"];
 const CLAVES_CONJUNTO = ["nombre", "geolocalizacion", "anuncios"];
 const CLAVES_GEO = [
   "tipo",
-  "sede",
   "radio_km",
   "clave",
   "nombre",
   "pais",
   "radio_millas",
 ];
-const CLAVES_ANUNCIO = ["video", "video_id", "video_archivo", "angulo", "sede"];
+const CLAVES_ANUNCIO = [
+  "video",
+  "video_id",
+  "video_archivo",
+  "angulo",
+  "titulo",
+  "texto_principal",
+];
+
+/**
+ * S16 · promesas que la landing no sostiene y que el validador no puede
+ * comprobar (no la lee): se rechazan siempre y el dueño decide si las habilita.
+ */
+const PROMESAS_PROHIBIDAS = ["radiografía", "presupuesto por escrito", "valoración gratuita"];
 
 /** Ubicaciones: se deciden en el estándar (S3/S4), nunca en el plan. */
 const CLAVES_UBICACION = [
@@ -95,7 +108,14 @@ function revisarClaves(objeto, ruta, permitidas, error) {
   for (const clave of Object.keys(objeto)) {
     if (permitidas.includes(clave)) continue;
     const destino = ruta ? `${ruta}.${clave}` : clave;
-    if (CLAVES_UBICACION.includes(clave)) {
+    if (clave === "sede") {
+      // S15 · la sede es de la campaña: se declara una sola vez, en el plan.
+      error(
+        "SEDE_EN_CONJUNTO",
+        destino,
+        `"sede" es de la campaña (S15): se declara una sola vez en el plan, al mismo nivel que clinica`,
+      );
+    } else if (CLAVES_UBICACION.includes(clave)) {
       error(
         "UBICACION_FUERA_DEL_ESTANDAR",
         destino,
@@ -118,37 +138,113 @@ function sedeDe(contrato, sede) {
   return esObjeto(contrato.sedes[sede]) ? contrato.sedes[sede] : undefined;
 }
 
+/** Comparación tolerante a espacios y mayúsculas, y a nada más (S8/S16). */
+const normalizar = (valor) => String(valor).replace(/\s+/g, " ").trim().toLowerCase();
+
+/** Palabras sin tildes ni signos, para buscar una sede dentro del nombre. */
+function palabras(valor) {
+  return String(valor)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim()
+    .split(" ")
+    .filter(Boolean);
+}
+
+/** ¿La secuencia de palabras buscada aparece completa en la lista? */
+function contieneSecuencia(lista, buscada) {
+  if (buscada.length === 0) return false;
+  for (let i = 0; i + buscada.length <= lista.length; i += 1) {
+    if (buscada.every((palabra, j) => lista[i + j] === palabra)) return true;
+  }
+  return false;
+}
+
 /**
- * La sede sale del contrato de la clínica: si no existe, o no tiene
- * coordenadas / landing, no se inventa nada.
+ * S15 · la sede es de la campaña y manda para todo el plan: de acá salen la
+ * geografía (coordenadas), la landing del creativo y el cierre del texto.
+ * @returns {any | null} la sede del contrato, o null si el plan no tiene una válida
  */
-function revisarSede(sede, ruta, contrato, error, { coordenadas }) {
+function validarSedeDeCampana(plan, contrato, error) {
+  const sede = plan.sede;
+  if (!noVacio(sede)) {
+    error(
+      "SEDE_AUSENTE",
+      "sede",
+      "el plan necesita la sede de la campaña (S15): de acá salen la geografía, la landing y el cierre del texto",
+    );
+    return null;
+  }
   const datos = sedeDe(contrato, sede);
   if (!datos) {
-    error("SEDE_INEXISTENTE", ruta, `la sede "${sede}" no existe en el contrato de la clínica`);
-    return;
-  }
-  const coords = datos.coordenadas;
-  if (
-    coordenadas &&
-    (!esObjeto(coords) || !Number.isFinite(coords.lat) || !Number.isFinite(coords.lon))
-  ) {
-    error(
-      "CONTRATO_SEDE_SIN_COORDENADAS",
-      ruta,
-      `la sede "${sede}" no tiene coordenadas en el contrato: la geolocalización no se inventa`,
-    );
+    error("SEDE_INEXISTENTE", "sede", `la sede "${sede}" no existe en el contrato de la clínica`);
+    return null;
   }
   if (!noVacio(datos.landing)) {
     error(
       "CONTRATO_SEDE_SIN_LANDING",
-      ruta,
+      "sede",
       `la sede "${sede}" no tiene landing en el contrato: el creativo no tiene destino`,
+    );
+  }
+  if (!noVacio(datos.direccion)) {
+    error(
+      "CONTRATO_SEDE_SIN_DIRECCION",
+      "sede",
+      `la sede "${sede}" no tiene dirección en el contrato: el texto principal cierra con ella (S8)`,
+    );
+  }
+  return datos;
+}
+
+/**
+ * S15 · una campaña es de una sede: si el nombre menciona otra sede del
+ * contrato ("KP Dental · MORATALAZ" con la sede av-asturias), es error.
+ */
+function revisarNombreDeCampana(plan, contrato, error) {
+  if (!noVacio(plan.nombre) || !noVacio(plan.sede) || !esObjeto(contrato?.sedes)) return;
+  const enNombre = palabras(plan.nombre);
+  for (const [clave, datos] of Object.entries(contrato.sedes)) {
+    if (clave === plan.sede) continue;
+    const candidatos = [clave, esObjeto(datos) ? datos.nombre : undefined].filter(noVacio);
+    const mencionada = candidatos.find((candidato) => contieneSecuencia(enNombre, palabras(candidato)));
+    if (mencionada !== undefined) {
+      error(
+        "NOMBRE_MENCIONA_OTRA_SEDE",
+        "nombre",
+        `el nombre de la campaña menciona "${mencionada}" y la sede del plan es "${plan.sede}": una campaña es de una sede (S15)`,
+      );
+      return;
+    }
+  }
+}
+
+/**
+ * S16 · el texto principal cierra con la dirección de la sede del plan y no
+ * promete nada que la landing no sostenga.
+ */
+function validarTextoPrincipal(texto, direccion, ruta, error) {
+  const normalizado = normalizar(texto);
+  const prohibida = PROMESAS_PROHIBIDAS.find((promesa) => normalizado.includes(normalizar(promesa)));
+  if (prohibida !== undefined) {
+    error(
+      "TEXTO_CON_PROMESA_PROHIBIDA",
+      ruta,
+      `el texto principal promete "${prohibida}": la landing no lo sostiene y el validador no la lee, así que se rechaza siempre`,
+    );
+  }
+  if (noVacio(direccion) && !normalizado.endsWith(normalizar(direccion))) {
+    error(
+      "TEXTO_SIN_DIRECCION",
+      ruta,
+      `el texto principal tiene que terminar con la dirección de la sede del plan: "${direccion}" (S8)`,
     );
   }
 }
 
-function validarGeolocalizacion(geo, ruta, contrato, error) {
+function validarGeolocalizacion(geo, ruta, sedeDeCampana, error) {
   if (geo === undefined) {
     error(
       "GEOLOCALIZACION_AUSENTE",
@@ -183,15 +279,20 @@ function validarGeolocalizacion(geo, ruta, contrato, error) {
       }
     }
   }
-  if (!noVacio(geo.sede)) {
+  // La sede ya está validada a nivel de plan (S15): acá sólo se comprueba que
+  // el radio tenga de dónde salir. La ciudad la resuelve Meta.
+  if (
+    tipo === "radio" &&
+    esObjeto(sedeDeCampana) &&
+    (!esObjeto(sedeDeCampana.coordenadas) ||
+      !Number.isFinite(sedeDeCampana.coordenadas.lat) ||
+      !Number.isFinite(sedeDeCampana.coordenadas.lon))
+  ) {
     error(
-      "GEOLOCALIZACION_INVALIDA",
-      `${ruta}.sede`,
-      "la geolocalización necesita la sede del contrato de la que salen las coordenadas y la landing",
+      "CONTRATO_SEDE_SIN_COORDENADAS",
+      "sede",
+      `la sede de la campaña no tiene coordenadas en el contrato: la geolocalización no se inventa`,
     );
-  } else {
-    // Las coordenadas sólo hacen falta para el radio: la ciudad las resuelve Meta.
-    revisarSede(geo.sede, `${ruta}.sede`, contrato, error, { coordenadas: tipo === "radio" });
   }
   if (tipo === "radio") {
     if (typeof geo.radio_km !== "number" || !Number.isFinite(geo.radio_km) || geo.radio_km <= 0) {
@@ -343,6 +444,12 @@ export function validarPlan({ plan, estandar, contrato } = {}, { ejecutar = fals
     }
   }
 
+  // S15 · la sede es de la campaña: de acá salen la geografía, la landing y el
+  // cierre del texto de todos los anuncios. El conjunto no puede declarar otra.
+  const sedeDeCampana = esObjeto(contrato) ? validarSedeDeCampana(plan, contrato, error) : null;
+  revisarNombreDeCampana(plan, contrato, error);
+  const direccionDeLaSede = esObjeto(sedeDeCampana) ? sedeDeCampana.direccion : undefined;
+
   // Estructura y presupuesto (S1, S12: no hay híbrido).
   const estructura = plan.estructura;
   if (!ESTRUCTURAS.includes(estructura)) {
@@ -398,7 +505,7 @@ export function validarPlan({ plan, estandar, contrato } = {}, { ejecutar = fals
     if (!noVacio(conjunto.nombre)) {
       error("CONJUNTO_SIN_NOMBRE", `${ruta}.nombre`, "el conjunto necesita nombre");
     }
-    validarGeolocalizacion(conjunto.geolocalizacion, `${ruta}.geolocalizacion`, contrato, error);
+    validarGeolocalizacion(conjunto.geolocalizacion, `${ruta}.geolocalizacion`, sedeDeCampana, error);
 
     const anuncios = conjunto.anuncios;
     if (!Array.isArray(anuncios) || anuncios.length === 0) {
@@ -477,8 +584,38 @@ export function validarPlan({ plan, estandar, contrato } = {}, { ejecutar = fals
           angulos.set(anuncio.angulo, rutaAnuncio);
         }
       }
-      if (anuncio.sede !== undefined) {
-        revisarSede(anuncio.sede, `${rutaAnuncio}.sede`, contrato, error, { coordenadas: false });
+      // S16 · el texto viaja en el plan: sin título ni texto principal el
+      // anuncio se crea mudo, así que es error en seco y al ejecutar.
+      if (!noVacio(anuncio.titulo)) {
+        error(
+          "ANUNCIO_SIN_TITULO",
+          `${rutaAnuncio}.titulo`,
+          "el anuncio necesita título (S7/S16): lo escribe el modelo desde la transcripción y sin él el creativo sale mudo",
+        );
+      }
+      if (!noVacio(anuncio.texto_principal)) {
+        error(
+          "ANUNCIO_SIN_TEXTO",
+          `${rutaAnuncio}.texto_principal`,
+          "el anuncio necesita texto principal (S8/S16): lo escribe el modelo desde la transcripción y sin él el creativo sale mudo",
+        );
+      } else {
+        validarTextoPrincipal(
+          anuncio.texto_principal,
+          direccionDeLaSede,
+          `${rutaAnuncio}.texto_principal`,
+          error,
+        );
+      }
+      if (noVacio(anuncio.titulo) && noVacio(anuncio.texto_principal)) {
+        const primeraLinea = String(anuncio.texto_principal).split(/\r?\n/)[0];
+        if (normalizar(anuncio.titulo) === normalizar(primeraLinea)) {
+          error(
+            "TITULO_IGUAL_AL_TEXTO",
+            `${rutaAnuncio}.titulo`,
+            "el título no puede ser la primera línea del texto principal: el creativo repetiría lo mismo",
+          );
+        }
       }
     });
   });

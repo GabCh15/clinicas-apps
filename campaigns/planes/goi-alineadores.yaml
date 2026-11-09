@@ -2,13 +2,15 @@
 #
 # Reproduce en seco la campaña 120250361176390097 "GOI | ALINEADORES | ABO 15 |
 # Landing | NOV2026" de la cuenta act_895761574683975, con los valores que Meta
-# devuelve para ella. Un plan declara SÓLO lo variable (S13): estructura de
-# presupuesto, número de conjuntos, reparto de anuncios, presupuesto, geografía,
-# vídeos y ángulo. Lo demás vive en el estándar (campaigns/estandar.yaml) y el
-# ejecutor no lo reinterpreta (S14).
+# devuelve para ella. Un plan declara SÓLO lo variable (S13): sede de la campaña,
+# estructura de presupuesto, número de conjuntos, reparto de anuncios,
+# presupuesto, geografía, vídeos, ángulo y los textos de cada anuncio. Lo demás
+# vive en el estándar (campaigns/estandar.yaml) y el ejecutor no lo reinterpreta
+# (S14).
 #
-# El texto de cada anuncio —título y texto principal— NO va acá: lo genera la IA
-# desde la transcripción del vídeo y la sede del anuncio (S7/S8).
+# La sede es de la campaña (S15): manda para todo el plan. El título y el texto
+# principal los escribe el modelo desde la transcripción del vídeo y la sede
+# (S7/S8), pero viajan acá (S16) y el texto cierra con la dirección de la sede.
 #
 #   node scripts/campana.mjs campaigns/planes/goi-alineadores.yaml --dry-run
 #   node scripts/campana.mjs campaigns/planes/goi-alineadores.yaml --execute
@@ -20,6 +22,7 @@
 version: 1
 nombre: GOI | ALINEADORES | ABO 15 | Landing | NOV2026
 clinica: goi
+sede: ciudad-real # S15 · la única sede de GOI
 
 # S1 · ABO: el presupuesto va en cada conjunto, no en la campaña.
 estructura: ABO
@@ -32,10 +35,9 @@ conjuntos:
   - nombre: GOI | Alineadores | Ciudad Real | GL_6
     # S10 · la geografía no está estandarizada: la define el plan. Acá va la de
     # la campaña viva, que segmenta por ciudad de Meta (key 680130) y no por
-    # radio sobre las coordenadas de una sede.
+    # radio sobre las coordenadas de la sede.
     geolocalizacion:
       tipo: ciudad
-      sede: ciudad-real
       clave: "680130" # Ciudad Real · Castilla-La Mancha (region_id 1027)
       nombre: Ciudad Real
       pais: ES
@@ -44,11 +46,16 @@ conjuntos:
       - video: GL_6 # nombre del vídeo de arriba
         video_id: "1687598476101205" # GL_6 · id real en act_895761574683975
         angulo: alineadores-invisibles
+        titulo: Alineadores invisibles en Ciudad Real
+        texto_principal: >-
+          Corrige tu sonrisa sin que nadie lo note: los alineadores transparentes se
+          quitan para comer y para cepillarte los dientes. En Clínica Dental Goi
+          estudiamos tu caso y te decimos si son para ti.
+          Calle Alamillo Alto 4, local 2, Ciudad Real (España)
 
   - nombre: GOI | Alineadores | Ciudad Real | GL_8
     geolocalizacion:
       tipo: ciudad
-      sede: ciudad-real
       clave: "680130"
       nombre: Ciudad Real
       pais: ES
@@ -57,3 +64,9 @@ conjuntos:
       - video: GL_8 # nombre del vídeo de arriba
         video_id: "2464465230630194" # GL_8 · id real en act_895761574683975
         angulo: dientes-sin-brackets
+        titulo: Dientes alineados sin brackets
+        texto_principal: >-
+          Si los brackets no son lo tuyo, hay alternativas: alineadores a medida que
+          se cambian cada pocas semanas. Te lo explicamos en una visita en Clínica
+          Dental Goi.
+          Calle Alamillo Alto 4, local 2, Ciudad Real (España)

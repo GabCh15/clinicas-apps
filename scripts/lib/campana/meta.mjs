@@ -192,6 +192,13 @@ export function clienteMeta({
           `el anuncio «${anuncio.nombre}» no tiene video_id: con el nombre del vídeo ("${anuncio.video}") Meta no puede crear el creativo`,
         );
       }
+      // S16 · sin título ni texto principal el anuncio se crea mudo: es error,
+      // no un aviso (el validador ya lo exige; acá no se manda nada a medias).
+      if (!noVacio(anuncio.titulo) || !noVacio(anuncio.texto_principal)) {
+        throw new ErrorMeta(
+          `el anuncio «${anuncio.nombre}» no tiene título o texto principal: el creativo saldría mudo (S16)`,
+        );
+      }
       const cuerpo = await llamar("POST", `${cuenta}/adcreatives`, {
         name: anuncio.nombre,
         object_story_spec: JSON.stringify({
@@ -200,6 +207,10 @@ export function clienteMeta({
             video_id: texto(anuncio.video_id),
             // La miniatura la sirve el propio vídeo ya subido.
             ...(noVacio(anuncio.image_url) ? { image_url: texto(anuncio.image_url) } : {}),
+            // S7/S8 · título y texto principal escritos por el modelo, tal
+            // cual vienen del plan.
+            title: texto(anuncio.titulo),
+            message: texto(anuncio.texto_principal),
             call_to_action: {
               type: creative.call_to_action_type,
               value: { link: creative.link },
