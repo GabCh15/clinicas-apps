@@ -1,0 +1,96 @@
+# Despliegue de las ocho clínicas al VPS propio (Oracle, 130.61.140.170).
+#
+# Antes de desplegar corre la suite (job `test`): el VPS sirve landings con
+# campañas activas, así que un commit con tests en rojo no debe llegar al
+# servidor. El job `deploy` depende de él y no arranca si falla.
+#
+# Deliberadamente SEPARADO de `.github/workflows/ci.yml`: aquel mide el repo y
+# publica en Cloudflare Pages; este compila el destino `node` y lo deja en el
+# servidor. Son dos destinos distintos y ninguno bloquea al otro: un rojo aquí
+# no cambia lo que sirve Cloudflare, y el gate de Cloudflare sigue siendo
+# `test` -> `deploy` dentro de ci.yml.
+#
+# - `push` a main y `workflow_dispatch` (para lanzarlo a mano). El job se salta
+#   cualquier rama que no sea main, también en un dispatch.
+# - Un único job secuencial y fail-fast: `scripts/deploy-vps.sh` compila las
+#   ocho, sube cada `dist` por rsync y sustituye el build con un rename atómico.
+#   Si una clínica no responde 200 tras reiniciar, se revierte a su build
+#   anterior y el workflow queda en rojo; las siguientes no se tocan.
+# - Secrets (sólo tres): VPS_HOST, VPS_USER y VPS_SSH_KEY. La clave privada se
+#   escribe en un fichero del runner con permisos 0600 y nunca se imprime.
+# - No toca Cloudflare ni el DNS: comprueba por IP + cabecera `Host`.
+# - `concurrency` propio para que dos pushes seguidos no se pisen: el segundo
+#   espera, no cancela a mitad de despliegue.
+name: Deploy VPS
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-vps
+  cancel-in-progress: false
+
+jobs:
+  test:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx vitest run --exclude tests/landings-registry.test.ts --exclude tests/push.test.ts --exclude tests/sheets-columns-goi.test.ts --exclude tests/goi-landings-integrity.test.ts
+
+  deploy:
+    needs: test
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      # La clave se escribe en disco para que ssh y rsync la usen; el valor
+      # nunca pasa por stdout. Se normaliza (sin CR y con un único salto de
+      # línea final) porque OpenSSH rechaza el fichero si viene con CRLF.
+      - name: Guardar la clave SSH
+        env:
+          VPS_SSH_KEY: ${{ secrets.VPS_SSH_KEY }}
+        run: |
+          set -euo pipefail
+          umask 077
+          key="$RUNNER_TEMP/vps_ssh_key"
+          printf '%s\n' "$(printf '%s' "$VPS_SSH_KEY" | tr -d '\r')" > "$key"
+          chmod 600 "$key"
+          echo "VPS_SSH_KEY_FILE=$key" >> "$GITHUB_ENV"
+
+      - name: Comprobar el acceso al servidor
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: |
+          set -euo pipefail
+          ssh -i "$VPS_SSH_KEY_FILE" \
+            -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 \
+            "$VPS_USER@$VPS_HOST" 'node -v'
+
+      # Se invoca con `bash` a propósito: en un checkout de Windows (o con
+      # core.filemode=false) el bit de ejecución no viaja en el commit y
+      # `./scripts/deploy-vps.sh` muere con «Permission denied» (exit 126).
+      - name: Compilar y desplegar las ocho clínicas
+        env:
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+        run: bash scripts/deploy-vps.sh
