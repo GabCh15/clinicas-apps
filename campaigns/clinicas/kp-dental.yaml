@@ -1,0 +1,32 @@
+# Contrato de la clínica: lo que el ejecutor nunca debe adivinar.
+#
+# Cada valor está verificado contra la API de Meta o contra la ficha pública de
+# la clínica. Si falta uno, se deja como null con su motivo; nunca se rellena a
+# ojo.
+
+version: 1
+slug: kp-dental
+nombre: CLINICA DENTAL KP SL
+nif: B10975738
+
+meta:
+  cuenta: act_1731633664661123 # KP Dental · EUR · Europe/Madrid
+  pagina: "1049667098231630"
+  pixel: "1691749648376135" # Pixel KP Dental, el propio de la clínica
+  dominio: kp-dental.publiparadentistas.com
+
+sedes:
+  moratalaz:
+    nombre: Moratalaz
+    direccion: "Cl. de la Hacienda de Pavones 89, Moratalaz, 28030 Madrid"
+    telefono: "914397791"
+    whatsapp: null
+    landing: /moratalaz
+    coordenadas: { lat: 40.4002357, lon: -3.6337541 }
+  av-asturias:
+    nombre: Av. de Asturias
+    direccion: "Avenida de Asturias 57, Tetuán, 28029 Madrid"
+    telefono: "913 86 37 35"
+    whatsapp: "+34 609 528 059"
+    landing: /av-asturias
+    coordenadas: { lat: 40.4710119, lon: -3.69829 }

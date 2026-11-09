@@ -1,0 +1,85 @@
+# Estándar de campañas de Meta. Fuente de verdad: no se reinterpreta.
+#
+# Lo que está acá NO se decide por campaña. Lo que varía —tipo de presupuesto,
+# número de conjuntos, reparto de anuncios, presupuesto, geografía, vídeos y
+# ángulo— vive en el plan de cada campaña y no aquí.
+#
+# Ver odd/tasks/ejecutor-campanas-meta.md (S1-S14).
+
+version: 1
+
+campana:
+  # S1 · CBO deja el presupuesto en la campaña; ABO lo pone en cada conjunto.
+  #     Cuál se usa lo dice el plan.
+  estado_inicial: PAUSED
+  pujas: LOWEST_COST_WITHOUT_CAP
+  compra: AUCTION
+  categorias_especiales: [] # ninguna: son clínicas, no política ni empleo
+
+conjunto:
+  # S2
+  ubicacion_conversion: WEBSITE
+  evento: user_lead
+  anuncios_multianunciante: false # OPT_OUT siempre
+  # S9
+  edad_minima: 18
+  edad_maxima: 65
+  genero: todos
+  # S2 · el píxel sale del contrato de la clínica, nunca se escribe a mano
+  pixel: del_contrato
+
+  # S3 y S4 · sólo lo verde. "Apps and sites" va aunque la UI lo muestre sin marcar.
+  plataformas:
+    - facebook
+    - instagram
+
+  facebook_positions:
+    - feed
+    - right_hand_column
+    - business_explore
+    - story
+    - facebook_reels
+
+  instagram_positions:
+    - stream
+    - explore_home
+    - story
+    - reels
+
+  audience_network_positions:
+    - native_banner_and_interstitial
+    - rewarded_videos
+
+  excluidas:
+    - messenger # Messenger Stories (rojo)
+    - threads # Threads feed (naranja)
+    - instream_video # Facebook in-stream reels (naranja)
+    - facebook_reels_overlay # Ads on Facebook Reels (naranja)
+    - search # Search results (sin recuadro)
+
+  # S10 · la geografía NO está estandarizada: viene siempre del plan.
+
+anuncio:
+  # S5
+  destino: WEBSITE
+  formulario_instantaneo: false
+  complementos_navegador: []
+  # S11
+  cta: LEARN_MORE # "Más información", siempre
+  # S6 · en el creativo, nunca en el alta del anuncio
+  url_tags: >-
+    utm_source=meta&utm_medium=paid_social&utm_campaign={{campaign.id}}&utm_content={{ad.id}}&utm_term={{adset.id}}
+
+generacion:
+  # S7 y S8
+  titulo:
+    fuente: transcripcion_del_video + ubicacion_del_anuncio
+    idioma: es-ES
+    estilo: neutral
+    variacion: cada anuncio con un angulo distinto
+  texto_principal:
+    fuente: transcripcion_del_video + ubicacion_del_anuncio
+    idioma: es-ES
+    estilo: neutral
+    variacion: cada anuncio con un angulo distinto
+    cierre_obligatorio: direccion_de_la_clinica
