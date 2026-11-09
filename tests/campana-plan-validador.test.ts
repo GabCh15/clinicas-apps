@@ -40,8 +40,13 @@ function planValido(): any {
   };
 }
 
-function validar(plan: any, contrato: any = CONTRATO, estandar: any = ESTANDAR) {
-  return validarPlan({ plan, estandar, contrato });
+function validar(
+  plan: any,
+  contrato: any = CONTRATO,
+  estandar: any = ESTANDAR,
+  modo: { ejecutar?: boolean; existeArchivo?: (ruta: string) => boolean } = {},
+) {
+  return validarPlan({ plan, estandar, contrato }, modo);
 }
 
 const codigos = (errores: Array<{ codigo: string }>) => errores.map((e) => e.codigo);
@@ -191,7 +196,6 @@ describe("validador del plan · conjuntos y anuncios (S13, S7)", () => {
     delete plan.conjuntos[0].anuncios[0].video;
     expect(codigos(validar(plan))).toContain("ANUNCIO_SIN_VIDEO");
   });
-
   it("rechaza ángulos repetidos entre conjuntos", () => {
     const plan = planValido();
     plan.conjuntos.push({
@@ -364,6 +368,71 @@ describe("validador del plan · nada fuera del estándar (S3, S4, S5, S9, S11, S
     expect(errores.find((e) => e.codigo === "CAMPO_DESCONOCIDO")!.ruta).toBe(
       "conjuntos[0].anuncios[0].titulo",
     );
+  });
+});
+
+describe("validador del plan · vídeo del anuncio (T4)", () => {
+  it("acepta video_id ya subido, como texto o como número", () => {
+    const comoTexto = planValido();
+    comoTexto.conjuntos[0].anuncios[0].video_id = "1687598476101205";
+    expect(validar(comoTexto)).toEqual([]);
+
+    const comoNumero = planValido();
+    comoNumero.conjuntos[0].anuncios[0].video_id = 1687598476101205;
+    expect(validar(comoNumero)).toEqual([]);
+  });
+
+  it("rechaza un video_id que no es el id numérico del vídeo", () => {
+    const plan = planValido();
+    plan.conjuntos[0].anuncios[0].video_id = "GL_6";
+    const errores = validar(plan);
+    expect(codigos(errores)).toContain("VIDEO_ID_INVALIDO");
+    expect(errores.find((e) => e.codigo === "VIDEO_ID_INVALIDO")!.ruta).toBe(
+      "conjuntos[0].anuncios[0].video_id",
+    );
+  });
+
+  it("acepta video_archivo (ruta local) en lugar de video_id", () => {
+    const plan = planValido();
+    plan.conjuntos[0].anuncios[0].video_archivo = "videos/gl6.mp4";
+    expect(validar(plan)).toEqual([]);
+    expect(validar(plan, CONTRATO, ESTANDAR, { ejecutar: true })).toEqual([]);
+  });
+
+  it("rechaza declarar las dos formas a la vez: son excluyentes", () => {
+    const plan = planValido();
+    plan.conjuntos[0].anuncios[0].video_id = "1687598476101205";
+    plan.conjuntos[0].anuncios[0].video_archivo = "videos/gl6.mp4";
+    const errores = validar(plan);
+    expect(codigos(errores)).toContain("VIDEO_AMBIGUO");
+    expect(errores.find((e) => e.codigo === "VIDEO_AMBIGUO")!.ruta).toBe(
+      "conjuntos[0].anuncios[0].video_archivo",
+    );
+  });
+
+  it("rechaza un video_archivo vacío", () => {
+    const plan = planValido();
+    plan.conjuntos[0].anuncios[0].video_archivo = "   ";
+    expect(codigos(validar(plan))).toContain("VIDEO_ARCHIVO_INVALIDO");
+  });
+
+  it("en seco el vídeo es opcional; al ejecutar, falta si no hay ninguna de las dos formas", () => {
+    const plan = planValido();
+    expect(validar(plan)).toEqual([]);
+    const errores = validar(plan, CONTRATO, ESTANDAR, { ejecutar: true });
+    expect(codigos(errores)).toContain("ANUNCIO_SIN_VIDEO_ID");
+    expect(errores.find((e) => e.codigo === "ANUNCIO_SIN_VIDEO_ID")!.ruta).toBe(
+      "conjuntos[0].anuncios[0].video_id",
+    );
+  });
+
+  it("al ejecutar, un video_archivo que no existe es error de validación, no un aviso", () => {
+    const plan = planValido();
+    plan.conjuntos[0].anuncios[0].video_archivo = "videos/no-existe.mp4";
+    const existeArchivo = () => false;
+    expect(validar(plan, CONTRATO, ESTANDAR, { existeArchivo })).toEqual([]);
+    const errores = validar(plan, CONTRATO, ESTANDAR, { ejecutar: true, existeArchivo });
+    expect(codigos(errores)).toContain("VIDEO_ARCHIVO_INEXISTENTE");
   });
 });
 

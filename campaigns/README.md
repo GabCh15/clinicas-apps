@@ -37,6 +37,23 @@ conjuntos:
       # sede: av-asturias   # opcional: cambia la landing de ese anuncio
 ```
 
+Cada anuncio declara su vídeo de una de estas dos formas, excluyentes (T4):
+
+```yaml
+      - video: GL_6 # nombre con el que se lee el anuncio
+        video_id: "1687598476101205" # ya está subido en la biblioteca de la cuenta
+        angulo: alineadores-invisibles
+
+      - video: GL_7
+        video_archivo: videos/gl7.mp4 # ruta local (relativa a la raíz del repo)
+        angulo: dientes-sin-brackets
+```
+
+Con `video_archivo` el ejecutor sube el archivo a la cuenta (`POST
+/act_<id>/advideos`) antes de crear la campaña y usa el id que devuelve Meta. En
+seco no se toca la red: se muestra la ruta y queda «pendiente de subir». Un
+`video_archivo` que no existe es error de validación al ejecutar, no un aviso.
+
 La geografía admite dos tipos, con los campos de su tipo y no los del otro
 (mezclarlos es `GEOLOCALIZACION_INVALIDA`):
 
@@ -65,13 +82,31 @@ fuera del esquema es `CAMPO_DESCONOCIDO`.
 ```bash
 node scripts/campana.mjs campaigns/planes/kp-moratalaz.yaml --dry-run        # legible
 node scripts/campana.mjs campaigns/planes/kp-moratalaz.yaml --dry-run --json # payload
+node scripts/campana.mjs campaigns/planes/goi-alineadores.yaml --execute     # crea
 ```
 
 En seco: valida el plan contra el estándar y el contrato, y arma el payload
-exacto que se enviaría a la API de Meta, sin llamar a la red. Sale con 0 si el
-plan es válido, 1 si no cumple el estándar (lista los errores con código y
-ruta) y 2 si el uso o la lectura fallan. La ejecución real (T4) todavía no está
-implementada: sin `--dry-run` el comando no crea nada.
+exacto que se enviaría a la API de Meta, sin llamar a la red y sin token. Sale
+con 0 si el plan es válido, 1 si no cumple el estándar (lista los errores con
+código y ruta) y 2 si el uso o la lectura fallan.
+
+Con `--execute` crea de verdad, en este orden: vídeos pendientes de subir →
+campaña → conjuntos → creativos → anuncios. Todo queda **PAUSED**. Si un paso
+falla se deshace lo creado en orden inverso (anuncios → creativos → conjuntos →
+campaña → vídeos subidos) y el comando sale con error informando qué se creó y
+qué se borró (S12: o la campaña completa y pausada, o nada).
+
+El token va en la variable de entorno `META_ACCESS_TOKEN`: nunca se lee del
+repo ni se imprime, y si falta el comando falla antes de tocar la red.
+
+Cada ejecución exitosa escribe `campaigns/creados/<slug>-<AAAAMMDD-HHMM>.yaml`
+con la campaña, los conjuntos, los creativos, los anuncios, el `video_id` de
+cada anuncio (el del plan o el que devolvió la subida), el plan de origen y la
+fecha. Sin secretos.
+
+Códigos de salida: `0` ok · `1` el plan no cumple el estándar · `2` uso, lectura
+o token · `3` la ejecución falló y se deshizo · `4` la ejecución falló y
+quedaron objetos huérfanos (el error lista los ids para limpiarlos a mano).
 
 Códigos de error que puede devolver el validador: `CLINICA_INEXISTENTE`,
 `CONTRATO_NO_COINCIDE`, `CONTRATO_PIXEL_AUSENTE`, `CONTRATO_PAGINA_AUSENTE`,
@@ -81,6 +116,7 @@ Códigos de error que puede devolver el validador: `CLINICA_INEXISTENTE`,
 `PRESUPUESTO_ABO_EN_CAMPANA`, `PRESUPUESTO_INVALIDO`,
 `PRESUPUESTO_TIPO_INVALIDO`, `MONEDA_NO_SOPORTADA`, `SIN_CONJUNTOS`,
 `CONJUNTO_SIN_NOMBRE`, `CONJUNTO_SIN_ANUNCIOS`, `ANUNCIO_SIN_VIDEO`,
-`ANUNCIO_SIN_ANGULO`, `ANGULO_REPETIDO`, `GEOLOCALIZACION_AUSENTE`,
-`GEOLOCALIZACION_INVALIDA`, `UBICACION_FUERA_DEL_ESTANDAR`,
-`FUERA_DEL_ESTANDAR`, `CAMPO_DESCONOCIDO`.
+`ANUNCIO_SIN_ANGULO`, `ANGULO_REPETIDO`, `VIDEO_AMBIGUO`, `VIDEO_ID_INVALIDO`,
+`VIDEO_ARCHIVO_INVALIDO`, `VIDEO_ARCHIVO_INEXISTENTE`, `ANUNCIO_SIN_VIDEO_ID`,
+`GEOLOCALIZACION_AUSENTE`, `GEOLOCALIZACION_INVALIDA`,
+`UBICACION_FUERA_DEL_ESTANDAR`, `FUERA_DEL_ESTANDAR`, `CAMPO_DESCONOCIDO`.

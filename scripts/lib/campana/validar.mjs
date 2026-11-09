@@ -34,7 +34,7 @@ const CLAVES_GEO = [
   "pais",
   "radio_millas",
 ];
-const CLAVES_ANUNCIO = ["video", "angulo", "sede"];
+const CLAVES_ANUNCIO = ["video", "video_id", "video_archivo", "angulo", "sede"];
 
 /** Ubicaciones: se deciden en el estándar (S3/S4), nunca en el plan. */
 const CLAVES_UBICACION = [
@@ -274,9 +274,16 @@ function validarPresupuesto(presupuesto, ruta, error) {
 
 /**
  * @param {{ plan: any, estandar: any, contrato: any }} documentos
+ * @param {{ ejecutar?: boolean, existeArchivo?: (ruta: string) => boolean }} modo
+ *   `ejecutar` es la ejecución real (--execute): ahí hace falta un vídeo que
+ *   Meta pueda usar, ya sea `video_id` (ya subido) o `video_archivo` (se sube
+ *   al ejecutar). En seco ambos son opcionales: el plan puede circular antes de
+ *   tener el vídeo subido.
+ *   `existeArchivo` lo inyecta quien llama (el validador no toca el disco): sólo
+ *   se usa al ejecutar, para no subir un archivo que no está.
  * @returns {Array<{ codigo: string, ruta: string, mensaje: string }>}
  */
-export function validarPlan({ plan, estandar, contrato } = {}) {
+export function validarPlan({ plan, estandar, contrato } = {}, { ejecutar = false, existeArchivo } = {}) {
   const errores = [];
   const error = (codigo, ruta, mensaje) => errores.push({ codigo, ruta, mensaje });
 
@@ -411,6 +418,46 @@ export function validarPlan({ plan, estandar, contrato } = {}) {
       revisarClaves(anuncio, rutaAnuncio, CLAVES_ANUNCIO, error);
       if (!noVacio(anuncio.video)) {
         error("ANUNCIO_SIN_VIDEO", `${rutaAnuncio}.video`, "el anuncio no referencia vídeo");
+      }
+      // El vídeo: o ya está subido (`video_id`) o se sube al ejecutar
+      // (`video_archivo`). Las dos formas son excluyentes y, al ejecutar, una
+      // de las dos es obligatoria: el nombre del vídeo (GL_6) no sirve para la API.
+      const tieneId = anuncio.video_id !== undefined;
+      const tieneArchivo = anuncio.video_archivo !== undefined;
+      if (tieneId && tieneArchivo) {
+        error(
+          "VIDEO_AMBIGUO",
+          `${rutaAnuncio}.video_archivo`,
+          `el anuncio declara video_id y video_archivo: es uno u otro, no los dos`,
+        );
+      } else if (tieneId) {
+        if (!/^\d+$/.test(String(anuncio.video_id))) {
+          error(
+            "VIDEO_ID_INVALIDO",
+            `${rutaAnuncio}.video_id`,
+            `video_id "${anuncio.video_id}": tiene que ser el id numérico del vídeo en la cuenta`,
+          );
+        }
+      } else if (tieneArchivo) {
+        if (typeof anuncio.video_archivo !== "string" || anuncio.video_archivo.trim() === "") {
+          error(
+            "VIDEO_ARCHIVO_INVALIDO",
+            `${rutaAnuncio}.video_archivo`,
+            "video_archivo: la ruta local del vídeo (por ejemplo videos/gl6.mp4)",
+          );
+        } else if (ejecutar && typeof existeArchivo === "function" && !existeArchivo(anuncio.video_archivo)) {
+          error(
+            "VIDEO_ARCHIVO_INEXISTENTE",
+            `${rutaAnuncio}.video_archivo`,
+            `no existe el vídeo ${anuncio.video_archivo}: sin archivo no hay nada que subir`,
+          );
+        }
+      } else if (ejecutar) {
+        error(
+          "ANUNCIO_SIN_VIDEO_ID",
+          `${rutaAnuncio}.video_id`,
+          "sin video_id ni video_archivo no hay vídeo que Meta pueda usar (agregá uno antes de --execute)",
+        );
       }
       if (!noVacio(anuncio.angulo)) {
         error(

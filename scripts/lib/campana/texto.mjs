@@ -77,7 +77,12 @@ export function formatearTexto(payload, { plan } = {}) {
     conjunto.anuncios.forEach((anuncio, j) => {
       const { creative } = anuncio;
       lineas.push(`    ${j + 1} «${anuncio.nombre}»`);
-      lineas.push(`       ángulo: ${anuncio.angulo} · vídeo: ${anuncio.video} · sede: ${anuncio.sede}`);
+      lineas.push(`       ángulo: ${anuncio.angulo} · sede: ${anuncio.sede}`);
+      lineas.push(
+        anuncio.video_id !== undefined
+          ? `       vídeo: ${anuncio.video} · video_id ${anuncio.video_id} (ya subido en la cuenta)`
+          : `       vídeo: ${anuncio.video} · archivo ${anuncio.video_archivo} (pendiente de subir con --execute)`,
+      );
       lineas.push(
         `       creative: ${creative.destination_type} · ${creative.call_to_action_type} · página ${creative.page_id}`,
       );
@@ -95,5 +100,72 @@ export function formatearTexto(payload, { plan } = {}) {
     });
   });
 
+  return lineas.join("\n");
+}
+
+const LISTA = {
+  vídeo: "VÍDEO",
+  campaña: "CAMPAÑA",
+  conjunto: "CONJUNTO",
+  creativo: "CREATIVO",
+  anuncio: "ANUNCIO",
+};
+
+/**
+ * Parte de una ejecución real: qué se creó (con sus ids) y dónde quedó el
+ * comprobante. Es lo que se imprime cuando la API dijo que sí a todo.
+ */
+export function formatearEjecucion({ resultado, plan, payload, comprobante }) {
+  const { creado } = resultado;
+  const lineas = [];
+
+  lineas.push("Ejecución real · lo creado en Meta quedó en PAUSED");
+  lineas.push("");
+  if (plan) lineas.push(`Plan: ${plan}`);
+  if (payload) lineas.push(`Cuenta: ${payload.cuenta} · clínica ${payload.clinica}`);
+  lineas.push("");
+
+  for (const registro of creado) {
+    lineas.push(`${LISTA[registro.tipo] ?? registro.tipo} «${registro.etiqueta}» → ${registro.id}`);
+  }
+
+  if (comprobante) {
+    lineas.push("");
+    lineas.push(`Comprobante: ${comprobante}`);
+  }
+
+  return lineas.join("\n");
+}
+
+/**
+ * Parte de una ejecución que falló: qué se creó, qué se pudo deshacer y, si
+ * algo quedó huérfano, el aviso grave con los ids para limpiarlo a mano (S12).
+ */
+export function formatearFallo({ resultado, plan }) {
+  const { error, creado, borrado, fallos } = resultado;
+  const lineas = [];
+
+  lineas.push(`la ejecución falló: ${error?.message ?? error}`);
+  if (plan) lineas.push(`plan: ${plan}`);
+  lineas.push("");
+  lineas.push(`se creó y se borró (en orden inverso): ${borrado.length} de ${creado.length}`);
+  lineas.push("");
+  for (const registro of borrado) {
+    lineas.push(`  borrado · ${registro.tipo} ${registro.id} «${registro.etiqueta}»`);
+  }
+  lineas.push("");
+
+  if (fallos.length === 0) {
+    lineas.push("estado final: no quedó nada creado en la cuenta.");
+    return lineas.join("\n");
+  }
+
+  lineas.push(
+    `ERROR GRAVE: no se pudieron borrar ${fallos.length} objeto${fallos.length === 1 ? "" : "s"}.`,
+  );
+  lineas.push("Quedan huérfanos en la cuenta y hay que limpiarlos a mano:");
+  for (const fallo of fallos) {
+    lineas.push(`  ${fallo.tipo} ${fallo.id} «${fallo.etiqueta}»: ${fallo.mensaje}`);
+  }
   return lineas.join("\n");
 }

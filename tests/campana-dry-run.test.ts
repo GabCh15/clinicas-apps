@@ -57,6 +57,7 @@ describe("payload en seco · campaña", () => {
         buying_type: "AUCTION",
         bid_strategy: "LOWEST_COST_WITHOUT_CAP",
         special_ad_categories: [],
+        is_adset_budget_sharing_enabled: false,
         daily_budget: 4000,
       },
       conjuntos: [
@@ -67,11 +68,12 @@ describe("payload en seco · campaña", () => {
           optimization_goal: "OFFSITE_CONVERSIONS",
           billing_event: "IMPRESSIONS",
           targeting: {
+            targeting_automation: { advantage_audience: 0 },
             publisher_platforms: ["facebook", "instagram", "audience_network"],
             facebook_positions: [
               "feed",
               "right_hand_column",
-              "business_explore",
+              "biz_disco_feed",
               "story",
               "facebook_reels",
             ],
@@ -181,6 +183,7 @@ describe("payload en seco · plan de ejemplo real (kp-moratalaz)", () => {
         age_max: ESTANDAR.conjunto.edad_maxima,
         genders: [1, 2],
         geo_locations: conjunto.targeting.geo_locations,
+        targeting_automation: { advantage_audience: 0 },
       });
       // S3/S4: nada de lo excluido viaja en el payload.
       const serializado = JSON.stringify(conjunto.targeting);
@@ -246,19 +249,21 @@ describe("plan espejo de la campaña viva de GOI", () => {
         objective: "OUTCOME_LEADS",
         status: "PAUSED",
         buying_type: "AUCTION",
-        bid_strategy: "LOWEST_COST_WITHOUT_CAP",
         special_ad_categories: [],
+        is_adset_budget_sharing_enabled: false,
       },
       conjuntos: ["GL_6", "GL_8"].map((clave, i) => ({
         nombre: `GOI | Alineadores | Ciudad Real | ${clave}`,
         status: "PAUSED",
         daily_budget: 1500,
+        bid_strategy: "LOWEST_COST_WITHOUT_CAP",
         destination_type: "UNDEFINED",
         optimization_goal: "OFFSITE_CONVERSIONS",
         billing_event: "IMPRESSIONS",
         targeting: {
+          targeting_automation: { advantage_audience: 0 },
           publisher_platforms: ["facebook", "instagram", "audience_network"],
-          facebook_positions: ["feed", "right_hand_column", "business_explore", "story", "facebook_reels"],
+          facebook_positions: ["feed", "right_hand_column", "biz_disco_feed", "story", "facebook_reels"],
           instagram_positions: ["stream", "explore_home", "story", "reels"],
           audience_network_positions: ["classic", "rewarded_video"],
           age_min: 18,
@@ -288,6 +293,7 @@ describe("plan espejo de la campaña viva de GOI", () => {
             nombre: `GOI | Alineadores | Ciudad Real | ${clave} · ${i === 0 ? "alineadores-invisibles" : "dientes-sin-brackets"}`,
             angulo: i === 0 ? "alineadores-invisibles" : "dientes-sin-brackets",
             video: clave,
+            video_id: PLAN_GOI.conjuntos[i].anuncios[0].video_id,
             sede: "ciudad-real",
             status: "PAUSED",
             creative: {
@@ -326,6 +332,13 @@ describe("plan espejo de la campaña viva de GOI", () => {
     expect(serializado).not.toContain("titulo");
     expect(serializado).not.toContain("texto_principal");
     expect(serializado).not.toContain("message");
+  });
+
+  it("cada anuncio lleva el video_id real del vídeo ya subido (T4)", () => {
+    expect(payload.conjuntos.map((c: any) => c.anuncios[0].video_id)).toEqual([
+      "1687598476101205",
+      "2464465230630194",
+    ]);
   });
 });
 

@@ -110,11 +110,12 @@ export function construirPayload({ plan, estandar, contrato }) {
     objective: OBJETIVO,
     status: campanaEstandar.estado_inicial,
     buying_type: campanaEstandar.compra,
-    bid_strategy: campanaEstandar.pujas,
     special_ad_categories: [...(campanaEstandar.categorias_especiales ?? [])],
+    is_adset_budget_sharing_enabled: campanaEstandar.presupuesto_compartido_conjuntos,
   };
   if (plan.estructura === "CBO") {
     campana.daily_budget = aUnidadesMenores(plan.presupuesto_campana.importe);
+    campana.bid_strategy = campanaEstandar.pujas;
   }
 
   const conjuntos = plan.conjuntos.map((conjunto) => {
@@ -124,6 +125,7 @@ export function construirPayload({ plan, estandar, contrato }) {
     };
     if (plan.estructura === "ABO") {
       adset.daily_budget = aUnidadesMenores(plan.presupuesto_conjunto.importe);
+      adset.bid_strategy = campanaEstandar.pujas;
     }
     adset.destination_type = conjuntoEstandar.destination_type;
     adset.optimization_goal = conjuntoEstandar.optimization_goal;
@@ -137,6 +139,7 @@ export function construirPayload({ plan, estandar, contrato }) {
       age_max: conjuntoEstandar.edad_maxima,
       genders: generosDeApi(estandar),
       geo_locations: geoDeApi(conjunto.geolocalizacion, contrato),
+            targeting_automation: { advantage_audience: conjuntoEstandar.ventaja_publico ? 1 : 0 },
     };
     // S2 · el evento va dentro de promoted_object, no como string suelto. El
     // píxel siempre sale del contrato (el estándar no lo escribe a mano).
@@ -156,6 +159,11 @@ export function construirPayload({ plan, estandar, contrato }) {
         nombre: `${conjunto.nombre} · ${anuncio.angulo}`,
         angulo: anuncio.angulo,
         video: anuncio.video,
+        // T4 · el vídeo: `video_id` cuando ya está en la biblioteca de la
+        // cuenta; `video_archivo` cuando hay que subirlo al ejecutar (en seco
+        // sólo se muestra, pendiente de subir).
+        ...(anuncio.video_id !== undefined ? { video_id: aTexto(anuncio.video_id) } : {}),
+        ...(anuncio.video_archivo !== undefined ? { video_archivo: anuncio.video_archivo } : {}),
         sede,
         status: campanaEstandar.estado_inicial,
         creative: {

@@ -14,6 +14,9 @@ campana:
   estado_inicial: PAUSED
   pujas: LOWEST_COST_WITHOUT_CAP
   compra: AUCTION
+  # Meta exige un valor explícito en ABO. false = cada conjunto gasta lo suyo,
+  # sin prestarse hasta un 20% del presupuesto entre ellos.
+  presupuesto_compartido_conjuntos: false
   categorias_especiales: [] # ninguna: son clínicas, no política ni empleo
 
 conjunto:
@@ -35,6 +38,9 @@ conjunto:
   edad_minima: 18
   edad_maxima: 65
   genero: todos
+  # Meta exige declararlo. 0 = no amplía la audiencia más allá de la
+  # segmentación declarada; la geografía la define el dueño, no el algoritmo.
+  ventaja_publico: false
   # S2 · el píxel sale del contrato de la clínica, nunca se escribe a mano
   pixel: del_contrato
 
@@ -48,7 +54,7 @@ conjunto:
   facebook_positions:
     - feed
     - right_hand_column
-    - business_explore
+    - biz_disco_feed
     - story
     - facebook_reels
 

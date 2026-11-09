@@ -11,6 +11,11 @@
 # desde la transcripción del vídeo y la sede del anuncio (S7/S8).
 #
 #   node scripts/campana.mjs campaigns/planes/goi-alineadores.yaml --dry-run
+#   node scripts/campana.mjs campaigns/planes/goi-alineadores.yaml --execute
+#
+# `video_id` es el id real del vídeo en la cuenta (el nombre GL_6 no sirve para
+# la API). Es opcional en seco y obligatorio con --execute: sin él Meta no puede
+# crear el creativo.
 
 version: 1
 nombre: GOI | ALINEADORES | ABO 15 | Landing | NOV2026
@@ -36,7 +41,8 @@ conjuntos:
       pais: ES
       radio_millas: 19 # Meta devuelve radius 19 con distance_unit "mile"
     anuncios:
-      - video: GL_6 # video_id 1687598476101205
+      - video: GL_6 # nombre del vídeo de arriba
+        video_id: "1687598476101205" # GL_6 · id real en act_895761574683975
         angulo: alineadores-invisibles
 
   - nombre: GOI | Alineadores | Ciudad Real | GL_8
@@ -48,5 +54,6 @@ conjuntos:
       pais: ES
       radio_millas: 19
     anuncios:
-      - video: GL_8 # video_id 2464465230630194
+      - video: GL_8 # nombre del vídeo de arriba
+        video_id: "2464465230630194" # GL_8 · id real en act_895761574683975
         angulo: dientes-sin-brackets
