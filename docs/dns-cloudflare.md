@@ -18,7 +18,6 @@ depende de que la red del visitante alcance ese par, y basta con que una red no
 lo alcance para que la landing quede inaccesible aunque `*.pages.dev` cargue
 perfectamente.
 
-Hosts auditados y su estado esperado (`scripts/dns-expectations.mjs`):
 
 | Host | Proyecto de Pages | Esperado |
 | --- | --- | --- |
@@ -83,10 +82,8 @@ conoce también rompe: el registro y el dominio propio se dan de alta juntos.
 ## Cómo comprobarlo
 
 ```bash
-npm run audit:dns
 ```
 
-El script (`scripts/audit-dns.mjs`) lee DNS por DoH, compara las IPs de cada host
 con las de su `*.pages.dev` y pide la página para contrastar el estado HTTP con
 el `expect` de ese host. No modifica nada.
 
@@ -129,8 +126,6 @@ cuentan como fallo.
    `clinica-<slug>`: Custom domains → `<slug>.publiparadentistas.com`. Sin este
    paso el CNAME existe pero Pages no sirve el host, y la respuesta es 522.
 3. **Correr la auditoría.** Añade el host a `AUDITED_HOSTS` en
-   `scripts/dns-expectations.mjs` con su `expect` real y ejecuta
-   `npm run audit:dns`. La clínica no está terminada hasta que sale `0`.
 
 Si el host nuevo necesita proxy por una razón medida (certificado ajeno, raíz de
 zona), no lo dejes proxied en silencio: añádelo a `PROXIED_EXCEPTIONS` con la
