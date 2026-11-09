@@ -1075,22 +1075,6 @@ describe("S6 · cierre en el /gracias genérico", () => {
   });
 });
 
-describe("S2 · la ruta /impl sólo existe en el despliegue de KP", () => {
-  const page = read("src/pages/impl.astro");
-
-  it("se renderiza en el servidor y corta con 404 en cualquier otra clínica", () => {
-    expect(page).toContain("export const prerender = false;");
-    expect(page).toContain('clinic !== "kp-dental"');
-    expect(page).toContain('return new Response("Not found", { status: 404 })');
-  });
-
-  it("monta el formulario de KP sobre su propio píxel", () => {
-    expect(page).toContain("<FormLeadKp clinic={clinic} />");
-    expect(page).toContain("pixelId={config.pixelId}");
-    expect(page).toContain("getClinicConfig(clinic)");
-  });
-});
-
 describe("S3 · formulario de paciente mínimo", () => {
   const form = read("src/components/FormLeadKp.astro");
 

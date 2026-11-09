@@ -112,7 +112,7 @@ const CLINIC_SLUG_SUBJECT: Record<string, Record<string, { emoji: string }>> = {
 const SLUG_SUBJECT: Record<string, string> = {
   "vuelta-cole": "VC",
   implantes: "IMP",
-  // La landing de KP se sirve en /impl: mismo asunto que su campaña.
+  // Las landings de KP son por sede (/moratalaz, /av-asturias) y llevan su emoji.
   impl: "IMP",
   "jornada-implantes-octubre": "JIO",
   "reclutamiento-tcae": "TCAE",

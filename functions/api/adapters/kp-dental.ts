@@ -53,7 +53,7 @@ import {
 export const KP_DENTAL_SHEET_ID_ENV = "SHEET_ID_KP_DENTAL";
 
 /**
- * Pestaña de campaña de las landings SIN sede propia (`/impl` hoy). Es también
+ * Pestaña por defecto de la clínica. Ya no la usa ninguna landing de KP:
  * el fallback de cualquier slug ausente, desconocido o futuro: un slug
  * inesperado NUNCA deja el lead sin cola.
  */
@@ -88,7 +88,7 @@ const KP_TAB_ENV_BY_SLUG: Readonly<Record<string, string>> = {
  *    — convención del repo `SHEET_TAB_<CLINIC>[_<CAMPAIGN>]`. Un override vacío
  *    no borra la pestaña declarada.
  * 2. El mapa `KP_TAB_BY_SLUG`.
- * 3. `LEADS_IMPLANTES`.
+ * 3. `LEADS_IMPLANTES` (por compatibilidad; ninguna landing de KP la usa ya).
  *
  * El nombre se devuelve LITERAL: no se normaliza ni se compara por parecido, así
  * que un nombre mal escrito no cae en otra pestaña — la lectura falla con
