@@ -25,7 +25,15 @@ const CLAVES_PLAN = [
 ];
 const CLAVES_PRESUPUESTO = ["tipo", "importe", "moneda"];
 const CLAVES_CONJUNTO = ["nombre", "geolocalizacion", "anuncios"];
-const CLAVES_GEO = ["tipo", "sede", "radio_km"];
+const CLAVES_GEO = [
+  "tipo",
+  "sede",
+  "radio_km",
+  "clave",
+  "nombre",
+  "pais",
+  "radio_millas",
+];
 const CLAVES_ANUNCIO = ["video", "angulo", "sede"];
 
 /** Ubicaciones: se deciden en el estándar (S3/S4), nunca en el plan. */
@@ -46,7 +54,11 @@ const CLAVES_UBICACION = [
 const CLAVES_ESTANDAR = [
   "pixel",
   "evento",
-  "ubicacion_conversion",
+  "promoted_object",
+  "destination_type",
+  "optimization_goal",
+  "billing_event",
+  "ubicacion_conversion", // legacy: se renombró a destination_type; sigue prohibido en el plan
   "anuncios_multianunciante",
   "edad_minima",
   "edad_maxima",
@@ -68,7 +80,16 @@ const CLAVES_ESTANDAR = [
 const ESTRUCTURAS = ["CBO", "ABO"];
 
 /** Tipos de geolocalización con traducción definida a la API. */
-const TIPOS_GEO = ["radio"];
+const TIPOS_GEO = ["radio", "ciudad"];
+
+/**
+ * Campos propios de cada tipo de geografía: los de un tipo no aplican al otro
+ * (S14: no se ignoran en silencio, se rechazan).
+ */
+const CAMPOS_GEO = {
+  radio: ["radio_km"],
+  ciudad: ["clave", "nombre", "pais", "radio_millas"],
+};
 
 function revisarClaves(objeto, ruta, permitidas, error) {
   for (const clave of Object.keys(objeto)) {
@@ -147,21 +168,72 @@ function validarGeolocalizacion(geo, ruta, contrato, error) {
       `${ruta}.tipo`,
       `tipo "${geo.tipo}": sólo ${TIPOS_GEO.join("/")} tiene traducción definida a la API`,
     );
+    return;
+  }
+  const tipo = geo.tipo;
+  // Los campos del otro tipo no se ignoran: se rechazan (S14).
+  for (const otro of TIPOS_GEO.filter((t) => t !== tipo)) {
+    for (const clave of CAMPOS_GEO[otro]) {
+      if (geo[clave] !== undefined) {
+        error(
+          "GEOLOCALIZACION_INVALIDA",
+          `${ruta}.${clave}`,
+          `"${clave}" no aplica a la geografía por ${tipo}`,
+        );
+      }
+    }
   }
   if (!noVacio(geo.sede)) {
     error(
       "GEOLOCALIZACION_INVALIDA",
       `${ruta}.sede`,
-      "la geolocalización necesita la sede del contrato de la que salen las coordenadas",
+      "la geolocalización necesita la sede del contrato de la que salen las coordenadas y la landing",
     );
   } else {
-    revisarSede(geo.sede, `${ruta}.sede`, contrato, error, { coordenadas: true });
+    // Las coordenadas sólo hacen falta para el radio: la ciudad las resuelve Meta.
+    revisarSede(geo.sede, `${ruta}.sede`, contrato, error, { coordenadas: tipo === "radio" });
   }
-  if (typeof geo.radio_km !== "number" || !Number.isFinite(geo.radio_km) || geo.radio_km <= 0) {
+  if (tipo === "radio") {
+    if (typeof geo.radio_km !== "number" || !Number.isFinite(geo.radio_km) || geo.radio_km <= 0) {
+      error(
+        "GEOLOCALIZACION_INVALIDA",
+        `${ruta}.radio_km`,
+        `radio_km ${geo.radio_km}: tiene que ser un número mayor que 0`,
+      );
+    }
+    return;
+  }
+  // tipo ciudad · Meta segmenta por clave de ciudad con su propio radio.
+  if (!noVacio(geo.clave)) {
     error(
       "GEOLOCALIZACION_INVALIDA",
-      `${ruta}.radio_km`,
-      `radio_km ${geo.radio_km}: tiene que ser un número mayor que 0`,
+      `${ruta}.clave`,
+      "la geografía por ciudad necesita la clave de ciudad de Meta",
+    );
+  }
+  if (!noVacio(geo.nombre)) {
+    error(
+      "GEOLOCALIZACION_INVALIDA",
+      `${ruta}.nombre`,
+      "la geografía por ciudad necesita el nombre de la ciudad",
+    );
+  }
+  if (typeof geo.pais !== "string" || geo.pais.trim().length !== 2) {
+    error(
+      "GEOLOCALIZACION_INVALIDA",
+      `${ruta}.pais`,
+      `pais ${geo.pais}: el código ISO-3166 de dos letras (ES)`,
+    );
+  }
+  if (
+    typeof geo.radio_millas !== "number" ||
+    !Number.isFinite(geo.radio_millas) ||
+    geo.radio_millas <= 0
+  ) {
+    error(
+      "GEOLOCALIZACION_INVALIDA",
+      `${ruta}.radio_millas`,
+      `radio_millas ${geo.radio_millas}: tiene que ser un número mayor que 0`,
     );
   }
 }

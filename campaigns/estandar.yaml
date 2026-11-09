@@ -17,9 +17,19 @@ campana:
   categorias_especiales: [] # ninguna: son clínicas, no política ni empleo
 
 conjunto:
-  # S2
-  ubicacion_conversion: WEBSITE
-  evento: user_lead
+  # S2 · "Ubicación de la conversión: Sitio Web · Pixel principal · Evento de
+  #      conversión: user_lead". Meta ya no codifica "sitio web" en
+  #      destination_type: para conversiones en el sitio web devuelve UNDEFINED.
+  destination_type: UNDEFINED
+  optimization_goal: OFFSITE_CONVERSIONS
+  billing_event: IMPRESSIONS
+  # S2 · el evento no es un string suelto: Meta lo pide dentro de
+  #      promoted_object, que es lo que la campaña viva devuelve en la API.
+  #      El píxel no va acá: sale del contrato de la clínica.
+  promoted_object:
+    custom_event_type: OTHER # user_lead no tiene tipo propio: va como OTHER
+    custom_event_str: user_lead
+    smart_pse_enabled: false
   anuncios_multianunciante: false # OPT_OUT siempre
   # S9
   edad_minima: 18
@@ -49,8 +59,8 @@ conjunto:
     - reels
 
   audience_network_positions:
-    - native_banner_and_interstitial
-    - rewarded_videos
+    - classic
+    - rewarded_video
 
   excluidas:
     - messenger # Messenger Stories (rojo)

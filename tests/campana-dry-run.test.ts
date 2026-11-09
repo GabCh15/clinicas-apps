@@ -21,6 +21,8 @@ function leerYaml(rel: string): any {
 const ESTANDAR = leerYaml("campaigns/estandar.yaml");
 const CONTRATO = leerYaml("campaigns/clinicas/kp-dental.yaml");
 const PLAN_REAL = leerYaml("campaigns/planes/kp-moratalaz.yaml");
+const CONTRATO_GOI = leerYaml("campaigns/clinicas/goi.yaml");
+const PLAN_GOI = leerYaml("campaigns/planes/goi-alineadores.yaml");
 
 const URL_TAGS_ESTANDAR =
   "utm_source=meta&utm_medium=paid_social&utm_campaign={{campaign.id}}&utm_content={{ad.id}}&utm_term={{adset.id}}";
@@ -61,7 +63,9 @@ describe("payload en seco · campaña", () => {
         {
           nombre: "Moratalaz 5 km",
           status: "PAUSED",
-          destination_type: "WEBSITE",
+          destination_type: "UNDEFINED",
+          optimization_goal: "OFFSITE_CONVERSIONS",
+          billing_event: "IMPRESSIONS",
           targeting: {
             publisher_platforms: ["facebook", "instagram", "audience_network"],
             facebook_positions: [
@@ -72,7 +76,7 @@ describe("payload en seco · campaña", () => {
               "facebook_reels",
             ],
             instagram_positions: ["stream", "explore_home", "story", "reels"],
-            audience_network_positions: ["native_banner_and_interstitial", "rewarded_videos"],
+            audience_network_positions: ["classic", "rewarded_video"],
             age_min: 18,
             age_max: 65,
             genders: [1, 2],
@@ -87,7 +91,12 @@ describe("payload en seco · campaña", () => {
               ],
             },
           },
-          promoted_object: { pixel_id: "1691749648376135", custom_event_type: "user_lead" },
+          promoted_object: {
+            pixel_id: "1691749648376135",
+            custom_event_type: "OTHER",
+            custom_event_str: "user_lead",
+            smart_pse_enabled: false,
+          },
           multi_advertiser_ads_opted_out: true,
           anuncios: [
             {
@@ -178,12 +187,19 @@ describe("payload en seco · plan de ejemplo real (kp-moratalaz)", () => {
       for (const excluida of ESTANDAR.conjunto.excluidas) {
         expect(serializado).not.toContain(excluida);
       }
+      // S2 · el evento va como par dentro de promoted_object, no como string suelto.
       expect(conjunto.promoted_object).toEqual({
         pixel_id: CONTRATO.meta.pixel,
-        custom_event_type: "user_lead",
+        custom_event_type: "OTHER",
+        custom_event_str: "user_lead",
+        smart_pse_enabled: false,
       });
       expect(conjunto.multi_advertiser_ads_opted_out).toBe(true);
-      expect(conjunto.destination_type).toBe("WEBSITE");
+      // Meta devuelve UNDEFINED para conversiones en el sitio web (S2/S14).
+      expect(conjunto.destination_type).toBe("UNDEFINED");
+      expect(conjunto.optimization_goal).toBe("OFFSITE_CONVERSIONS");
+      expect(conjunto.billing_event).toBe("IMPRESSIONS");
+      expect(conjunto.targeting.audience_network_positions).toEqual(["classic", "rewarded_video"]);
     }
   });
 
@@ -214,6 +230,105 @@ describe("payload en seco · plan de ejemplo real (kp-moratalaz)", () => {
   });
 });
 
+describe("plan espejo de la campaña viva de GOI", () => {
+  // Valores leídos de la API para la campaña viva 120250361176390097
+  // ("GOI | ALINEADORES | ABO 15 | Landing | NOV2026"). El plan espejo tiene que
+  // reproducirlos: si esto cambia, cambió el estándar o el plan, no el test.
+  const payload = construirPayload({ plan: PLAN_GOI, estandar: ESTANDAR, contrato: CONTRATO_GOI });
+
+  it("reproduce la campaña viva campo por campo (campaña, conjuntos, anuncios)", () => {
+    expect(payload).toEqual({
+      cuenta: "act_895761574683975",
+      clinica: "goi",
+      estructura: "ABO",
+      campana: {
+        nombre: "GOI | ALINEADORES | ABO 15 | Landing | NOV2026",
+        objective: "OUTCOME_LEADS",
+        status: "PAUSED",
+        buying_type: "AUCTION",
+        bid_strategy: "LOWEST_COST_WITHOUT_CAP",
+        special_ad_categories: [],
+      },
+      conjuntos: ["GL_6", "GL_8"].map((clave, i) => ({
+        nombre: `GOI | Alineadores | Ciudad Real | ${clave}`,
+        status: "PAUSED",
+        daily_budget: 1500,
+        destination_type: "UNDEFINED",
+        optimization_goal: "OFFSITE_CONVERSIONS",
+        billing_event: "IMPRESSIONS",
+        targeting: {
+          publisher_platforms: ["facebook", "instagram", "audience_network"],
+          facebook_positions: ["feed", "right_hand_column", "business_explore", "story", "facebook_reels"],
+          instagram_positions: ["stream", "explore_home", "story", "reels"],
+          audience_network_positions: ["classic", "rewarded_video"],
+          age_min: 18,
+          age_max: 65,
+          genders: [1, 2],
+          geo_locations: {
+            cities: [
+              {
+                key: "680130",
+                name: "Ciudad Real",
+                country: "ES",
+                radius: 19,
+                distance_unit: "mile",
+              },
+            ],
+          },
+        },
+        promoted_object: {
+          pixel_id: "1004549135289397",
+          custom_event_type: "OTHER",
+          custom_event_str: "user_lead",
+          smart_pse_enabled: false,
+        },
+        multi_advertiser_ads_opted_out: true,
+        anuncios: [
+          {
+            nombre: `GOI | Alineadores | Ciudad Real | ${clave} · ${i === 0 ? "alineadores-invisibles" : "dientes-sin-brackets"}`,
+            angulo: i === 0 ? "alineadores-invisibles" : "dientes-sin-brackets",
+            video: clave,
+            sede: "ciudad-real",
+            status: "PAUSED",
+            creative: {
+              page_id: "225598981314319",
+              destination_type: "WEBSITE",
+              call_to_action_type: "LEARN_MORE",
+              link: "https://goi.publiparadentistas.com/alineadores",
+              url_tags: URL_TAGS_ESTANDAR,
+              instant_form: false,
+              browser_add_ons: [],
+            },
+          },
+        ],
+      })),
+    });
+  });
+
+  it("dos conjuntos ABO de 15 €/día con un anuncio cada uno (S1, S13)", () => {
+    expect(payload.campana).not.toHaveProperty("daily_budget");
+    expect(payload.conjuntos.map((c: any) => c.daily_budget)).toEqual([1500, 1500]);
+    expect(payload.conjuntos.flatMap((c: any) => c.anuncios)).toHaveLength(2);
+  });
+
+  it("la geografía sale del plan y no del estándar (S10): Ciudad Real, 19 millas", () => {
+    for (const conjunto of payload.conjuntos) {
+      expect(conjunto.targeting.geo_locations).toEqual({
+        cities: [
+          { key: "680130", name: "Ciudad Real", country: "ES", radius: 19, distance_unit: "mile" },
+        ],
+      });
+    }
+  });
+
+  it("el plan no lleva texto: título y texto principal los genera la IA (S7/S8)", () => {
+    const serializado = JSON.stringify(PLAN_GOI);
+    expect(serializado).not.toContain("titulo");
+    expect(serializado).not.toContain("texto_principal");
+    expect(serializado).not.toContain("message");
+  });
+});
+
 describe("salida legible del dry-run", () => {
   const payload = construirPayload({ plan: PLAN_REAL, estandar: ESTANDAR, contrato: CONTRATO });
   const texto = formatearTexto(payload);
@@ -236,6 +351,34 @@ describe("salida legible del dry-run", () => {
     expect(texto).toContain("LEARN_MORE");
     expect(texto).toContain(URL_TAGS_ESTANDAR);
   });
+
+  it("muestra el destino, el objetivo del conjunto y el evento completo del estándar", () => {
+    expect(texto).toContain("destination_type: UNDEFINED");
+    expect(texto).toContain("optimization_goal: OFFSITE_CONVERSIONS");
+    expect(texto).toContain("billing_event: IMPRESSIONS");
+    expect(texto).toContain("audience_network_positions: classic, rewarded_video");
+    expect(texto).toContain("custom_event_type: OTHER");
+    expect(texto).toContain("custom_event_str: user_lead");
+    expect(texto).toContain("smart_pse_enabled: false");
+  });
+});
+
+describe("salida legible del plan espejo de GOI", () => {
+  const payload = construirPayload({ plan: PLAN_GOI, estandar: ESTANDAR, contrato: CONTRATO_GOI });
+  const texto = formatearTexto(payload);
+
+  it("muestra la geografía por ciudad con su radio en millas (S10)", () => {
+    expect(texto).toContain("ciudad Ciudad Real (680130, ES)");
+    expect(texto).toContain("19 mi");
+  });
+
+  it("muestra los dos conjuntos de 15 €/día y los dos anuncios", () => {
+    expect(texto).toContain("15,00 €/día");
+    expect(texto).toContain("GL_6");
+    expect(texto).toContain("GL_8");
+    expect(texto).toContain("LEARN_MORE");
+    expect(texto).toContain("https://goi.publiparadentistas.com/alineadores");
+  });
 });
 
 describe("CLI scripts/campana.mjs", () => {
@@ -256,6 +399,25 @@ describe("CLI scripts/campana.mjs", () => {
     expect(salida).toContain("Moratalaz");
     expect(salida).toContain("LEARN_MORE");
     expect(() => JSON.parse(salida)).toThrow();
+  });
+
+  it("--dry-run --json del plan espejo de GOI imprime el mismo payload que la librería", () => {
+    const salida = correr("campaigns/planes/goi-alineadores.yaml", "--dry-run", "--json");
+    const payload = construirPayload({ plan: PLAN_GOI, estandar: ESTANDAR, contrato: CONTRATO_GOI });
+    expect(JSON.parse(salida)).toEqual(payload);
+    // Los cuatro valores que Meta devuelve para la campaña viva.
+    const conjunto = JSON.parse(salida).conjuntos[0];
+    expect(conjunto.destination_type).toBe("UNDEFINED");
+    expect(conjunto.optimization_goal).toBe("OFFSITE_CONVERSIONS");
+    expect(conjunto.billing_event).toBe("IMPRESSIONS");
+    expect(conjunto.targeting.audience_network_positions).toEqual(["classic", "rewarded_video"]);
+  });
+
+  it("--dry-run del plan espejo de GOI sale con código 0 y muestra la geografía", () => {
+    const salida = correr("campaigns/planes/goi-alineadores.yaml", "--dry-run");
+    expect(salida).toContain("Ciudad Real");
+    expect(salida).toContain("15,00 €");
+    expect(salida).toContain("UNDEFINED");
   });
 
   it("sin --dry-run no ejecuta nada: T4 no está implementado", () => {

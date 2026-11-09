@@ -1,0 +1,52 @@
+# Plan de campaña · GOI · Alineadores (espejo de la campaña viva)
+#
+# Reproduce en seco la campaña 120250361176390097 "GOI | ALINEADORES | ABO 15 |
+# Landing | NOV2026" de la cuenta act_895761574683975, con los valores que Meta
+# devuelve para ella. Un plan declara SÓLO lo variable (S13): estructura de
+# presupuesto, número de conjuntos, reparto de anuncios, presupuesto, geografía,
+# vídeos y ángulo. Lo demás vive en el estándar (campaigns/estandar.yaml) y el
+# ejecutor no lo reinterpreta (S14).
+#
+# El texto de cada anuncio —título y texto principal— NO va acá: lo genera la IA
+# desde la transcripción del vídeo y la sede del anuncio (S7/S8).
+#
+#   node scripts/campana.mjs campaigns/planes/goi-alineadores.yaml --dry-run
+
+version: 1
+nombre: GOI | ALINEADORES | ABO 15 | Landing | NOV2026
+clinica: goi
+
+# S1 · ABO: el presupuesto va en cada conjunto, no en la campaña.
+estructura: ABO
+presupuesto_conjunto:
+  tipo: diario
+  importe: 15 # €/día por conjunto (Meta: daily_budget 1500)
+  moneda: EUR
+
+conjuntos:
+  - nombre: GOI | Alineadores | Ciudad Real | GL_6
+    # S10 · la geografía no está estandarizada: la define el plan. Acá va la de
+    # la campaña viva, que segmenta por ciudad de Meta (key 680130) y no por
+    # radio sobre las coordenadas de una sede.
+    geolocalizacion:
+      tipo: ciudad
+      sede: ciudad-real
+      clave: "680130" # Ciudad Real · Castilla-La Mancha (region_id 1027)
+      nombre: Ciudad Real
+      pais: ES
+      radio_millas: 19 # Meta devuelve radius 19 con distance_unit "mile"
+    anuncios:
+      - video: GL_6 # video_id 1687598476101205
+        angulo: alineadores-invisibles
+
+  - nombre: GOI | Alineadores | Ciudad Real | GL_8
+    geolocalizacion:
+      tipo: ciudad
+      sede: ciudad-real
+      clave: "680130"
+      nombre: Ciudad Real
+      pais: ES
+      radio_millas: 19
+    anuncios:
+      - video: GL_8 # video_id 2464465230630194
+        angulo: dientes-sin-brackets

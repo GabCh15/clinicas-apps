@@ -37,6 +37,24 @@ conjuntos:
       # sede: av-asturias   # opcional: cambia la landing de ese anuncio
 ```
 
+La geografía admite dos tipos, con los campos de su tipo y no los del otro
+(mezclarlos es `GEOLOCALIZACION_INVALIDA`):
+
+```yaml
+    geolocalizacion: # radio sobre las coordenadas de una sede del contrato
+      tipo: radio
+      sede: moratalaz
+      radio_km: 10
+
+    geolocalizacion: # ciudad de Meta con su radio en millas
+      tipo: ciudad
+      sede: goi # de acá cuelga la landing del anuncio
+      clave: "680130" # clave de ciudad de Meta
+      nombre: Ciudad Real
+      pais: ES
+      radio_millas: 19
+```
+
 El plan **no puede** declarar ubicaciones, edad, género, destino, CTA, url_tags,
 píxel ni estado: eso vive en el estándar y el validador lo rechaza
 (`UBICACION_FUERA_DEL_ESTANDAR`, `FUERA_DEL_ESTANDAR`). Cualquier otra clave

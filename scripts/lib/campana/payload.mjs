@@ -13,8 +13,9 @@ import { aTexto, aUnidadesMenores, esObjeto, noVacio } from "./util.mjs";
 
 /**
  * S2 · "Ubicación de la conversión: Sitio Web · Pixel · Evento user_lead".
- * El estándar no trae el objetivo explícito de la campaña: sitio web + píxel +
- * user_lead es el objetivo de clientes potenciales de Meta.
+ * El estándar no trae el objetivo de la campaña: sitio web + píxel + user_lead es
+ * el objetivo de clientes potenciales de Meta. El objetivo del conjunto
+ * (optimization_goal) y su evento sí van declarados en el estándar tal cual.
  */
 const OBJETIVO = "OUTCOME_LEADS";
 
@@ -45,6 +46,21 @@ function plataformasDeApi(estandar) {
 }
 
 function geoDeApi(geo, contrato) {
+  // S10 · ciudad de Meta: la clave y el radio en millas los declara el plan; acá
+  // sólo se traducen al shape de la API (es lo que devuelve la campaña viva).
+  if (geo.tipo === "ciudad") {
+    return {
+      cities: [
+        {
+          key: aTexto(geo.clave),
+          name: geo.nombre,
+          country: geo.pais,
+          radius: geo.radio_millas,
+          distance_unit: "mile",
+        },
+      ],
+    };
+  }
   const unidad = GEO_API[geo.tipo];
   if (!unidad) throw new Error(`geolocalización "${geo.tipo}" sin traducción a la API`);
   const sede = esObjeto(contrato.sedes) ? contrato.sedes[geo.sede] : undefined;
@@ -109,7 +125,9 @@ export function construirPayload({ plan, estandar, contrato }) {
     if (plan.estructura === "ABO") {
       adset.daily_budget = aUnidadesMenores(plan.presupuesto_conjunto.importe);
     }
-    adset.destination_type = conjuntoEstandar.ubicacion_conversion;
+    adset.destination_type = conjuntoEstandar.destination_type;
+    adset.optimization_goal = conjuntoEstandar.optimization_goal;
+    adset.billing_event = conjuntoEstandar.billing_event;
     adset.targeting = {
       publisher_platforms: plataformasDeApi(estandar),
       facebook_positions: [...conjuntoEstandar.facebook_positions],
@@ -120,9 +138,16 @@ export function construirPayload({ plan, estandar, contrato }) {
       genders: generosDeApi(estandar),
       geo_locations: geoDeApi(conjunto.geolocalizacion, contrato),
     };
+    // S2 · el evento va dentro de promoted_object, no como string suelto. El
+    // píxel siempre sale del contrato (el estándar no lo escribe a mano).
+    const evento = esObjeto(conjuntoEstandar.promoted_object)
+      ? conjuntoEstandar.promoted_object
+      : {};
     adset.promoted_object = {
       pixel_id: aTexto(contrato.meta.pixel),
-      custom_event_type: conjuntoEstandar.evento,
+      custom_event_type: evento.custom_event_type,
+      ...(noVacio(evento.custom_event_str) ? { custom_event_str: evento.custom_event_str } : {}),
+      smart_pse_enabled: evento.smart_pse_enabled === true,
     };
     adset.multi_advertiser_ads_opted_out = !conjuntoEstandar.anuncios_multianunciante;
     adset.anuncios = conjunto.anuncios.map((anuncio) => {

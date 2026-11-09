@@ -20,6 +20,7 @@ function leerYaml(rel: string): any {
 
 const ESTANDAR = leerYaml("campaigns/estandar.yaml");
 const CONTRATO = leerYaml("campaigns/clinicas/kp-dental.yaml");
+const CONTRATO_GOI = leerYaml("campaigns/clinicas/goi.yaml");
 
 /** Plan mínimo válido: ABO, 1 conjunto con geo por radio, 1 anuncio con ángulo. */
 function planValido(): any {
@@ -61,6 +62,11 @@ describe("validador del plan · casos válidos", () => {
   it("acepta el plan de ejemplo real del repo (campaigns/planes/kp-moratalaz.yaml)", () => {
     const plan = leerYaml("campaigns/planes/kp-moratalaz.yaml");
     expect(validar(plan)).toEqual([]);
+  });
+
+  it("acepta el plan espejo de la campaña viva de GOI (campaigns/planes/goi-alineadores.yaml)", () => {
+    const plan = leerYaml("campaigns/planes/goi-alineadores.yaml");
+    expect(validar(plan, CONTRATO_GOI)).toEqual([]);
   });
 
   it("acepta un anuncio con sede propia declarada en el contrato", () => {
@@ -235,6 +241,59 @@ describe("validador del plan · geolocalización (S10)", () => {
     plan.conjuntos[0].geolocalizacion.coordenadas = { lat: 40.4, lon: -3.6 };
     expect(codigos(validar(plan))).toContain("CAMPO_DESCONOCIDO");
   });
+
+  it("acepta geografía por ciudad con su radio en millas (así la campaña viva de GOI)", () => {
+    const plan = planValido();
+    plan.clinica = "goi";
+    plan.conjuntos[0].geolocalizacion = {
+      tipo: "ciudad",
+      sede: "ciudad-real",
+      clave: "680130",
+      nombre: "Ciudad Real",
+      pais: "ES",
+      radio_millas: 19,
+    };
+    expect(validar(plan, CONTRATO_GOI)).toEqual([]);
+  });
+
+  it("rechaza una ciudad sin clave, sin nombre, sin país o con radio no positivo", () => {
+    const conCiudad = (cambios: any) => {
+      const plan = planValido();
+      plan.clinica = "goi";
+      plan.conjuntos[0].geolocalizacion = {
+        tipo: "ciudad",
+        sede: "ciudad-real",
+        clave: "680130",
+        nombre: "Ciudad Real",
+        pais: "ES",
+        radio_millas: 19,
+        ...cambios,
+      };
+      return validar(plan, CONTRATO_GOI);
+    };
+    for (const cambios of [{ clave: undefined }, { nombre: "" }, { pais: null }, { radio_millas: 0 }]) {
+      expect(codigos(conCiudad(cambios))).toContain("GEOLOCALIZACION_INVALIDA");
+    }
+  });
+
+  it("rechaza mezclar los campos de radio y de ciudad en la misma geografía", () => {
+    const conRadioKm = planValido();
+    conRadioKm.clinica = "goi";
+    conRadioKm.conjuntos[0].geolocalizacion = {
+      tipo: "ciudad",
+      sede: "ciudad-real",
+      clave: "680130",
+      nombre: "Ciudad Real",
+      pais: "ES",
+      radio_millas: 19,
+      radio_km: 10,
+    };
+    expect(codigos(validar(conRadioKm, CONTRATO_GOI))).toContain("GEOLOCALIZACION_INVALIDA");
+
+    const conCiudad = planValido();
+    conCiudad.conjuntos[0].geolocalizacion.clave = "680130";
+    expect(codigos(validar(conCiudad))).toContain("GEOLOCALIZACION_INVALIDA");
+  });
 });
 
 describe("validador del plan · nada fuera del estándar (S3, S4, S5, S9, S11, S14)", () => {
@@ -271,6 +330,11 @@ describe("validador del plan · nada fuera del estándar (S3, S4, S5, S9, S11, S
     ["edad_minima", (p) => (p.edad_minima = 25)],
     ["genero", (p) => (p.genero = "hombres")],
     ["destino", (p) => (p.destino = "MESSENGER")],
+    ["destination_type", (p) => (p.destination_type = "MESSENGER")],
+    ["optimization_goal", (p) => (p.optimization_goal = "LINK_CLICKS")],
+    ["billing_event", (p) => (p.billing_event = "LINK_CLICKS")],
+    ["promoted_object", (p) => (p.promoted_object = { custom_event_type: "PURCHASE" })],
+    ["evento", (p) => (p.evento = "user_lead")],
     ["url_tags", (p) => (p.url_tags = "utm_source=otra")],
     ["pixel", (p) => (p.pixel = "123")],
     ["estado_inicial", (p) => (p.estado_inicial = "ACTIVE")],

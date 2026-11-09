@@ -39,6 +39,9 @@ export function formatearTexto(payload, { plan } = {}) {
     lineas.push("");
     lineas.push(`CONJUNTO ${i + 1} «${conjunto.nombre}»`);
     lineas.push(`  status: ${conjunto.status} · destination_type: ${conjunto.destination_type}`);
+    lineas.push(
+      `  optimization_goal: ${conjunto.optimization_goal} · billing_event: ${conjunto.billing_event}`,
+    );
     if (conjunto.daily_budget !== undefined) {
       lineas.push(`  presupuesto: ${euros(conjunto.daily_budget)}/día`);
     }
@@ -50,14 +53,23 @@ export function formatearTexto(payload, { plan } = {}) {
     lineas.push(
       `    edad: ${targeting.age_min}-${targeting.age_max} · genders: ${targeting.genders.join(", ")}`,
     );
-    for (const ubicacion of targeting.geo_locations.custom_locations) {
+    for (const ubicacion of targeting.geo_locations.custom_locations ?? []) {
       lineas.push(
         `    geo_locations: radius: ${ubicacion.radius} km · ${ubicacion.latitude}, ${ubicacion.longitude} (${ubicacion.distance_unit})`,
       );
     }
+    for (const ciudad of targeting.geo_locations.cities ?? []) {
+      lineas.push(
+        `    geo_locations: ciudad ${ciudad.name} (${ciudad.key}, ${ciudad.country}) · radio: ${ciudad.radius} mi (${ciudad.distance_unit})`,
+      );
+    }
     lineas.push(
-      `  promoted_object: pixel ${conjunto.promoted_object.pixel_id} · ${conjunto.promoted_object.custom_event_type}`,
+      `  promoted_object: pixel ${conjunto.promoted_object.pixel_id} · custom_event_type: ${conjunto.promoted_object.custom_event_type}`,
     );
+    if (conjunto.promoted_object.custom_event_str !== undefined) {
+      lineas.push(`  promoted_object: custom_event_str: ${conjunto.promoted_object.custom_event_str}`);
+    }
+    lineas.push(`  promoted_object: smart_pse_enabled: ${conjunto.promoted_object.smart_pse_enabled}`);
     lineas.push(
       `  anuncios multianunciante: ${conjunto.multi_advertiser_ads_opted_out ? "desactivado" : "activado"}`,
     );
