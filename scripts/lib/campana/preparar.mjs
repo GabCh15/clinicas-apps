@@ -52,6 +52,12 @@ export function necesitaSubida(plan) {
  * Ángulo propuesto (S19): slug estable del nombre del vídeo.
  * "GL_6" → "gl-6"; "implantes_moratalaz 01.mp4" → "implantes-moratalaz-01-mp4".
  */
+/** Nombre visible del vídeo a partir de la ruta o el enlace, sin extensión. */
+export function nombreDesdeFuente(fuente) {
+  const limpio = String(fuente ?? "").split(/[?#]/)[0].split(/[\/]/).pop() ?? "";
+  return limpio.replace(/\.[^.]+$/, "").trim();
+}
+
 export function slugDeVideo(nombre) {
   const slug = String(nombre ?? "")
     .normalize("NFD")
@@ -136,7 +142,12 @@ export async function prepararPlan({
       anuncios.push({
         conjunto: i,
         anuncio: j,
-        video: String(anuncio.video),
+        // Sin `video` en el plan, el nombre sale del archivo o del enlace: en
+        // preparación pedirlo a mano es justo el trabajo que esto quita.
+        video:
+          (noVacio(anuncio.video)
+            ? String(anuncio.video)
+            : nombreDesdeFuente(anuncio.video_archivo ?? anuncio.video_url)) || null,
         angulo: noVacio(anuncio.angulo) ? anuncio.angulo : null,
         videoId: anuncio.video_id !== undefined ? String(anuncio.video_id) : null,
         archivo: null,
@@ -275,9 +286,10 @@ export async function prepararPlan({
         const entrada = de(i, j);
         return {
           video: entrada.video,
-          ...(entrada.videoId === null
-            ? { video_archivo: entrada.rutaEnPlan }
-            : { video_id: entrada.videoId }),
+          // La ruta local se conserva aunque el vídeo ya esté subido: sin ella
+          // no habría de dónde transcribir en la siguiente pasada.
+          ...(entrada.rutaEnPlan === null ? {} : { video_archivo: entrada.rutaEnPlan }),
+          ...(entrada.videoId === null ? {} : { video_id: entrada.videoId }),
           angulo: entrada.angulo,
           titulo: noVacio(original.titulo) ? original.titulo : "",
           texto_principal: noVacio(original.texto_principal) ? original.texto_principal : "",

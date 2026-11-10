@@ -551,7 +551,10 @@ export function validarPlan(
         preparar ? [...CLAVES_ANUNCIO, ...CLAVES_ANUNCIO_PREPARAR] : CLAVES_ANUNCIO,
         error,
       );
-      if (!noVacio(anuncio.video)) {
+      // En preparación el nombre del vídeo se deduce del archivo o del enlace:
+      // pedirlo a mano es justo el trabajo que este modo viene a quitar.
+      const tieneFuente = noVacio(anuncio.video_archivo) || noVacio(anuncio.video_url);
+      if (!noVacio(anuncio.video) && !(preparar && tieneFuente)) {
         error("ANUNCIO_SIN_VIDEO", `${rutaAnuncio}.video`, "el anuncio no referencia vídeo");
       }
       // El vídeo: ya está subido (`video_id`), se sube al ejecutar
@@ -561,11 +564,14 @@ export function validarPlan(
       const fuentes = ["video_id", "video_archivo", "video_url"].filter(
         (clave) => anuncio[clave] !== undefined,
       );
-      if (fuentes.length > 1) {
+      // `video_id` manda: si el vídeo ya está subido no se vuelve a subir, y la
+      // ruta local se conserva sólo para poder transcribir después. Lo ambiguo
+      // de verdad son dos orígenes sin id: archivo y enlace a la vez.
+      if (fuentes.length > 1 && anuncio.video_id === undefined) {
         error(
           "VIDEO_AMBIGUO",
           `${rutaAnuncio}.${fuentes[1]}`,
-          `el anuncio declara ${fuentes.join(" y ")}: es una sola forma por anuncio`,
+          `el anuncio declara ${fuentes.join(" y ")}: o archivo local o enlace, no los dos`,
         );
       } else if (anuncio.video_id !== undefined) {
         if (!/^\d+$/.test(String(anuncio.video_id))) {

@@ -1,0 +1,25 @@
+# Contrato de la clínica: lo que el ejecutor nunca debe adivinar.
+#
+# Verificado contra la API de Meta y contra la política de privacidad que sirve
+# la propia clínica. Lo que falta queda en null con su motivo.
+
+version: 1
+slug: fades
+nombre: Clínica Dental Fades
+nombre_corto: FA
+nif: null # motivo: no verificado contra el registro; no se inventa
+
+meta:
+  cuenta: act_874454464986719 # CLINICA FADES · EUR
+  pagina: "1220168921174788" # la que usan sus anuncios vivos
+  pixel: "1527587988288882" # FA_IMP
+  dominio: clinicafades.es
+
+sedes:
+  carmona:
+    nombre: Carmona
+    direccion: "C/ San Juan Grande 39, 41410 Carmona (Sevilla)"
+    telefono: null # motivo: no publicado en la política; los anuncios no lo dan
+    whatsapp: null # motivo: no verificado
+    landing: /carmona
+    coordenadas: null # motivo: no verificadas; se segmenta por ciudad o radio a definir

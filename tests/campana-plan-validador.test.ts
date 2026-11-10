@@ -646,15 +646,19 @@ describe("validador del plan · vídeo del anuncio (T4)", () => {
     expect(validar(plan, CONTRATO, ESTANDAR, { ejecutar: true })).toEqual([]);
   });
 
-  it("rechaza declarar las dos formas a la vez: son excluyentes", () => {
+  it("acepta el archivo local junto al video_id: el id manda y la ruta sirve para transcribir", () => {
     const plan = planValido();
     plan.conjuntos[0].anuncios[0].video_id = "1687598476101205";
     plan.conjuntos[0].anuncios[0].video_archivo = "videos/gl6.mp4";
+    expect(codigos(validar(plan))).not.toContain("VIDEO_AMBIGUO");
+  });
+
+  it("rechaza archivo y enlace a la vez, que sí es ambiguo", () => {
+    const plan = planValido();
+    plan.conjuntos[0].anuncios[0].video_archivo = "videos/gl6.mp4";
+    plan.conjuntos[0].anuncios[0].video_url = "https://example.test/gl6.mp4";
     const errores = validar(plan);
     expect(codigos(errores)).toContain("VIDEO_AMBIGUO");
-    expect(errores.find((e) => e.codigo === "VIDEO_AMBIGUO")!.ruta).toBe(
-      "conjuntos[0].anuncios[0].video_archivo",
-    );
   });
 
   it("rechaza un video_archivo vacío", () => {

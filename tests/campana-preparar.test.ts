@@ -202,13 +202,14 @@ describe("preparar · vídeos locales", () => {
     const anuncio = resultado.documento.conjuntos[0].anuncios[0];
     expect(anuncio).toEqual({
       video: "GL_1",
+      video_archivo: archivo,
       video_id: "1001",
       angulo: "gl-1",
       titulo: "",
       texto_principal: "",
     });
-    // El borrador no arrastra el archivo: ya tiene el id real de la cuenta.
-    expect(anuncio).not.toHaveProperty("video_archivo");
+    // El borrador conserva el archivo local: hace falta para transcribir de
+    // nuevo, aunque el vídeo ya esté subido.
     expect(resultado.subidos).toEqual([{ video: "GL_1", videoId: "1001" }]);
     expect(resultado.rutaPlan).toBe("campaigns/planes/borrador.yaml");
   });
@@ -309,6 +310,7 @@ describe("preparar · enlaces y ángulos", () => {
     expect(falsa.subidas).toEqual([{ archivo: destino, nombre: "URL_1" }]);
     expect(resultado.documento.conjuntos[0].anuncios[0]).toEqual({
       video: "URL_1",
+      video_archivo: expect.any(String),
       video_id: "1001",
       angulo: "url-1",
       titulo: "",
@@ -471,6 +473,7 @@ describe("CLI · --preparar contra una API simulada", () => {
     const plan = parseYaml(readFileSync(ruta, "utf8"));
     expect(plan.conjuntos[0].anuncios[0]).toEqual({
       video: "URL_1",
+      video_archivo: expect.any(String),
       video_id: "1001",
       angulo: "url-1",
       titulo: "",
