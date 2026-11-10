@@ -5,7 +5,20 @@
 
 const euros = (unidadesMenores) => `${(unidadesMenores / 100).toFixed(2).replace(".", ",")} €`;
 
-export function formatearTexto(payload, { plan } = {}) {
+/** De dónde sale cada trozo del nombre derivado (S17). */
+function descripcionDelNombre(derivado) {
+  return [
+    `clínica ${derivado.clinica}`,
+    derivado.conSede
+      ? `sede ${derivado.sede}`
+      : "sin sede en el nombre (la clínica tiene una sola)",
+    `motivo ${derivado.motivo}`,
+    `canal ${derivado.canal}`,
+    `periodo ${derivado.periodo}`,
+  ].join(" · ");
+}
+
+export function formatearTexto(payload, { plan, derivado } = {}) {
   const { campana, conjuntos } = payload;
   const lineas = [];
 
@@ -18,6 +31,7 @@ export function formatearTexto(payload, { plan } = {}) {
   lineas.push(`Sede: ${payload.sede} · de acá salen la geografía, la landing y el cierre del texto`);
   lineas.push("");
   lineas.push(`CAMPAÑA «${campana.nombre}»`);
+  if (derivado) lineas.push(`  nombre derivado (S17): ${descripcionDelNombre(derivado)}`);
   lineas.push(`  objective: ${campana.objective}`);
   lineas.push(
     `  status: ${campana.status} · buying_type: ${campana.buying_type} · bid_strategy: ${campana.bid_strategy}`,
@@ -120,6 +134,79 @@ const LISTA = {
  * Parte de una ejecución real: qué se creó (con sus ids) y dónde quedó el
  * comprobante. Es lo que se imprime cuando la API dijo que sí a todo.
  */
+/**
+ * Salida de `--preparar` (T10, S19): qué se bajó, qué se transcribió, qué quedó
+ * subido y —explícitamente— qué falta. El ejecutor no inventa textos.
+ */
+export function formatearPreparacion({ rutaPlan, resultado }) {
+  const { documento, transcripciones, subidos, faltanTextos } = resultado;
+  const anuncios = documento.conjuntos.flatMap((conjunto) => conjunto.anuncios);
+  const lineas = [];
+
+  lineas.push("Preparación del plan · borrador");
+  lineas.push("");
+  lineas.push(`Plan: ${rutaPlan}`);
+  lineas.push(
+    `Clínica ${documento.clinica} · sede ${documento.sede} · estructura ${documento.estructura}${documento.canal ? ` · canal ${documento.canal}` : ""}`,
+  );
+  lineas.push("");
+  lineas.push(`Vídeos (${anuncios.length})`);
+  for (const anuncio of anuncios) {
+    const id = anuncio.video_id !== undefined ? `video_id ${anuncio.video_id}` : `archivo ${anuncio.video_archivo}`;
+    lineas.push(`  «${anuncio.video}» · ángulo ${anuncio.angulo} · ${id}`);
+  }
+  if (subidos.length > 0) {
+    lineas.push("");
+    lineas.push(`Subidos ahora a la cuenta: ${subidos.map((s) => `${s.video} → ${s.videoId}`).join(" · ")}`);
+  }
+  lineas.push("");
+  lineas.push("Transcripciones");
+  for (const ruta of transcripciones) lineas.push(`  ${ruta}`);
+
+  lineas.push("");
+  const sinTextos = documento.conjuntos
+    .flatMap((conjunto) => conjunto.anuncios)
+    .filter((anuncio) => !String(anuncio.titulo ?? "").trim() || !String(anuncio.texto_principal ?? "").trim());
+  if (sinTextos.length === 0) {
+    lineas.push("Textos: todos los anuncios tienen título y texto principal.");
+  } else {
+    lineas.push(
+      `FALTAN LOS TEXTOS (S7/S8/S16): ${sinTextos.length} de ${anuncios.length} anuncio${
+        anuncios.length === 1 ? "" : "s"
+      } sin título o sin texto principal.`,
+    );
+    lineas.push("Los escribe el modelo leyendo cada transcripción: el ejecutor no los inventa.");
+    for (const ruta of faltanTextos) lineas.push(`  ${ruta}`);
+    lineas.push("El plan queda como borrador y todavía no valida: hasta tener los textos no se crea nada.");
+  }
+  lineas.push("");
+  lineas.push(
+    subidos.length === 0
+      ? "En Meta no se creó nada: no hubo vídeos que subir."
+      : "En Meta sólo se subieron los vídeos: ni campaña, ni conjuntos, ni anuncios.",
+  );
+
+  return lineas.join("\n");
+}
+
+/** Parte de una preparación que falló: el plan no se escribió y qué quedó en Meta. */
+export function formatearFalloPreparacion({ rutaPlan, error }) {
+  const lineas = [];
+  lineas.push(`la preparación falló: ${error?.message ?? error}`);
+  if (rutaPlan) lineas.push(`plan: ${rutaPlan}`);
+  if (error?.paso) lineas.push(`paso: ${error.paso}`);
+  lineas.push("");
+  lineas.push("no se escribió el plan: queda exactamente como estaba.");
+  const subidos = Array.isArray(error?.subidos) ? error.subidos : [];
+  if (subidos.length > 0) {
+    lineas.push("");
+    lineas.push("Vídeos que sí quedaron en la cuenta (no se borran: son la subida):");
+    for (const subido of subidos) lineas.push(`  «${subido.video}» → ${subido.videoId}`);
+    lineas.push("Guardá esos ids: al reintentar, el anuncio con video_id no se vuelve a subir.");
+  }
+  return lineas.join("\n");
+}
+
 export function formatearEjecucion({ resultado, plan, payload, comprobante }) {
   const { creado } = resultado;
   const lineas = [];

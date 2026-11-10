@@ -7,6 +7,9 @@
 version: 1
 slug: goi
 nombre: Clínica Dental Goi
+# S17 · CLÍNICA del nombre derivado de la campaña. Corto porque el nombre de
+# campaña se lee en una lista.
+nombre_corto: GOI
 nif: null # motivo: no verificado contra el registro; no se inventa
 
 meta:
@@ -25,5 +28,4 @@ sedes:
     direccion: "Calle Alamillo Alto 4, local 2, Ciudad Real (España)"
     telefono: "+34 687 559 836"
     whatsapp: null # motivo: no publicado en la política ni en la landing
-    landing: /alineadores # la campaña de alineadores; la clínica tiene además /estetica y /peques
-    coordenadas: null # motivo: no verificadas; la campaña viva segmenta por ciudad (680130), no por radio
+    landing: /alineadores # la campaña de alineadores; la clínica tiene además /estetica y /peques    coordenadas: null # motivo: no verificadas; la campaña viva segmenta por ciudad (680130), no por radio

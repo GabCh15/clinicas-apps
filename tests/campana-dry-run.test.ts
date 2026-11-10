@@ -5,6 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse as parseYaml, stringify as stringifyYaml } from "yaml";
 import { construirPayload } from "../scripts/lib/campana/payload.mjs";
+import { derivarNombres, periodo } from "../scripts/lib/campana/nombre.mjs";
 import { formatearTexto } from "../scripts/lib/campana/texto.mjs";
 
 /**
@@ -30,17 +31,21 @@ const URL_TAGS_ESTANDAR =
 const DIRECCION_MORATALAZ = "Cl. de la Hacienda de Pavones 89, Moratalaz, 28030 Madrid";
 const DIRECCION_CIUDAD_REAL = "Calle Alamillo Alto 4, local 2, Ciudad Real (España)";
 
+/** S17 · mes de noviembre de 2026: el nombre lleva el periodo, no la fecha. */
+const NOVIEMBRE_2026 = new Date(2026, 10, 20, 12, 0);
+
+const NOMBRE_CBO = "KP | MORATALAZ | IMPLANTES | CBO 40 | LANDING | NOV2026";
+const NOMBRE_GOI = "GOI | ALINEADORES | ABO 15 | LANDING | NOV2026";
+
 function planCbo(): any {
   return {
     version: 1,
-    nombre: "Prueba CBO",
     clinica: "kp-dental",
     sede: "moratalaz",
     estructura: "CBO",
     presupuesto_campana: { tipo: "diario", importe: 40, moneda: "EUR" },
     conjuntos: [
       {
-        nombre: "Moratalaz 5 km",
         geolocalizacion: { tipo: "radio", radio_km: 5 },
         anuncios: [
           {
@@ -55,15 +60,18 @@ function planCbo(): any {
   };
 }
 
+const payloadCbo = () =>
+  construirPayload({ plan: planCbo(), estandar: ESTANDAR, contrato: CONTRATO, fecha: NOVIEMBRE_2026 });
+
 describe("payload en seco · campaña", () => {
   it("arma el payload completo de un plan CBO (golden)", () => {
-    expect(construirPayload({ plan: planCbo(), estandar: ESTANDAR, contrato: CONTRATO })).toEqual({
+    expect(payloadCbo()).toEqual({
       cuenta: "act_1731633664661123",
       clinica: "kp-dental",
       sede: "moratalaz",
       estructura: "CBO",
       campana: {
-        nombre: "Prueba CBO",
+        nombre: NOMBRE_CBO,
         objective: "OUTCOME_LEADS",
         status: "PAUSED",
         buying_type: "AUCTION",
@@ -74,7 +82,7 @@ describe("payload en seco · campaña", () => {
       },
       conjuntos: [
         {
-          nombre: "Moratalaz 5 km",
+          nombre: "KP | MORATALAZ | IMPLANTES | 01",
           status: "PAUSED",
           destination_type: "UNDEFINED",
           optimization_goal: "OFFSITE_CONVERSIONS",
@@ -114,7 +122,7 @@ describe("payload en seco · campaña", () => {
           multi_advertiser_ads_opted_out: true,
           anuncios: [
             {
-              nombre: "Moratalaz 5 km · precio",
+              nombre: "KP | MORATALAZ | IMPLANTES | 01 · precio",
               angulo: "precio",
               video: "video-1",
               titulo: "Implantes dentales en Moratalaz",
@@ -138,7 +146,7 @@ describe("payload en seco · campaña", () => {
   });
 
   it("CBO deja el presupuesto en la campaña y no en los conjuntos (S1)", () => {
-    const payload = construirPayload({ plan: planCbo(), estandar: ESTANDAR, contrato: CONTRATO });
+    const payload = payloadCbo();
     expect(payload.campana.daily_budget).toBe(4000);
     for (const conjunto of payload.conjuntos) {
       expect(conjunto).not.toHaveProperty("daily_budget");
@@ -146,7 +154,12 @@ describe("payload en seco · campaña", () => {
   });
 
   it("ABO pone el presupuesto en cada conjunto y no en la campaña (S1)", () => {
-    const payload = construirPayload({ plan: PLAN_REAL, estandar: ESTANDAR, contrato: CONTRATO });
+    const payload = construirPayload({
+      plan: PLAN_REAL,
+      estandar: ESTANDAR,
+      contrato: CONTRATO,
+      fecha: NOVIEMBRE_2026,
+    });
     expect(payload.estructura).toBe("ABO");
     expect(payload.campana).not.toHaveProperty("daily_budget");
     expect(payload.conjuntos.map((c: any) => c.daily_budget)).toEqual([2500, 2500]);
@@ -253,8 +266,14 @@ describe("payload en seco · plan de ejemplo real (kp-moratalaz)", () => {
 describe("plan espejo de la campaña viva de GOI", () => {
   // Valores leídos de la API para la campaña viva 120250361176390097
   // ("GOI | ALINEADORES | ABO 15 | Landing | NOV2026"). El plan espejo tiene que
-  // reproducirlos: si esto cambia, cambió el estándar o el plan, no el test.
-  const payload = construirPayload({ plan: PLAN_GOI, estandar: ESTANDAR, contrato: CONTRATO_GOI });
+  // reproducirlos campo por campo; el nombre, que desde S17 se deriva, coincide
+  // salvo el canal, que el ejecutor compone en mayúsculas (LANDING).
+  const payload = construirPayload({
+    plan: PLAN_GOI,
+    estandar: ESTANDAR,
+    contrato: CONTRATO_GOI,
+    fecha: NOVIEMBRE_2026,
+  });
 
   it("reproduce la campaña viva campo por campo (campaña, conjuntos, anuncios)", () => {
     expect(payload).toEqual({
@@ -263,7 +282,7 @@ describe("plan espejo de la campaña viva de GOI", () => {
       sede: "ciudad-real",
       estructura: "ABO",
       campana: {
-        nombre: "GOI | ALINEADORES | ABO 15 | Landing | NOV2026",
+        nombre: NOMBRE_GOI,
         objective: "OUTCOME_LEADS",
         status: "PAUSED",
         buying_type: "AUCTION",
@@ -271,7 +290,7 @@ describe("plan espejo de la campaña viva de GOI", () => {
         is_adset_budget_sharing_enabled: false,
       },
       conjuntos: ["GL_6", "GL_8"].map((clave, i) => ({
-        nombre: `GOI | Alineadores | Ciudad Real | ${clave}`,
+        nombre: `GOI | ALINEADORES | 0${i + 1}`,
         status: "PAUSED",
         daily_budget: 1500,
         bid_strategy: "LOWEST_COST_WITHOUT_CAP",
@@ -308,7 +327,7 @@ describe("plan espejo de la campaña viva de GOI", () => {
         multi_advertiser_ads_opted_out: true,
         anuncios: [
           {
-            nombre: `GOI | Alineadores | Ciudad Real | ${clave} · ${i === 0 ? "alineadores-invisibles" : "dientes-sin-brackets"}`,
+            nombre: `GOI | ALINEADORES | 0${i + 1} · ${i === 0 ? "alineadores-invisibles" : "dientes-sin-brackets"}`,
             angulo: i === 0 ? "alineadores-invisibles" : "dientes-sin-brackets",
             video: clave,
             video_id: PLAN_GOI.conjuntos[i].anuncios[0].video_id,
@@ -370,7 +389,6 @@ describe("payload en seco · la sede es de la campaña (S15)", () => {
   /** El mismo plan de KP, con la otra sede real de la clínica. */
   const planEnAvAsturias = () => ({
     ...structuredClone(PLAN_REAL),
-    nombre: "KP Dental · Av. de Asturias · Implantes",
     sede: "av-asturias",
   });
 
@@ -379,6 +397,7 @@ describe("payload en seco · la sede es de la campaña (S15)", () => {
       plan: planEnAvAsturias(),
       estandar: ESTANDAR,
       contrato: CONTRATO,
+      fecha: NOVIEMBRE_2026,
     });
     for (const conjunto of payload.conjuntos) {
       expect(conjunto.targeting.geo_locations.custom_locations[0]).toMatchObject({
@@ -398,6 +417,7 @@ describe("payload en seco · la sede es de la campaña (S15)", () => {
       plan: planEnAvAsturias(),
       estandar: ESTANDAR,
       contrato: CONTRATO,
+      fecha: NOVIEMBRE_2026,
     });
     for (const conjunto of payload.conjuntos) {
       for (const anuncio of conjunto.anuncios) {
@@ -408,7 +428,12 @@ describe("payload en seco · la sede es de la campaña (S15)", () => {
   });
 
   it("el payload declara una sola sede, en la campaña: ningún conjunto la repite", () => {
-    const payload = construirPayload({ plan: PLAN_REAL, estandar: ESTANDAR, contrato: CONTRATO });
+    const payload = construirPayload({
+      plan: PLAN_REAL,
+      estandar: ESTANDAR,
+      contrato: CONTRATO,
+      fecha: NOVIEMBRE_2026,
+    });
     expect(payload.sede).toBe("moratalaz");
     for (const conjunto of payload.conjuntos) {
       expect(conjunto).not.toHaveProperty("sede");
@@ -417,9 +442,121 @@ describe("payload en seco · la sede es de la campaña (S15)", () => {
   });
 });
 
+describe("nombre derivado (S17)", () => {
+  const nombres = (plan: any, contrato: any = CONTRATO) =>
+    derivarNombres({ plan, estandar: ESTANDAR, contrato, fecha: NOVIEMBRE_2026 });
+
+  it("el periodo es MES-AAAA en español, en mayúsculas y sin guion", () => {
+    expect(periodo(new Date(2026, 10, 1))).toBe("NOV2026");
+    expect(periodo(new Date(2026, 0, 31))).toBe("ENE2026");
+    expect(periodo(new Date(2026, 11, 31, 23, 59))).toBe("DIC2026");
+    expect(periodo(new Date(2027, 7, 15))).toBe("AGO2027");
+    // Los doce meses, con sus tres letras exactas.
+    expect(
+      Array.from({ length: 12 }, (_, mes) => periodo(new Date(2026, mes, 15))),
+    ).toEqual([
+      "ENE2026",
+      "FEB2026",
+      "MAR2026",
+      "ABR2026",
+      "MAY2026",
+      "JUN2026",
+      "JUL2026",
+      "AGO2026",
+      "SEP2026",
+      "OCT2026",
+      "NOV2026",
+      "DIC2026",
+    ]);
+  });
+
+  it("compone el nombre de la campaña desde el plan y el contrato (GOI, una sede)", () => {
+    const derivado = nombres(PLAN_GOI, CONTRATO_GOI);
+    expect(derivado.campana).toBe(NOMBRE_GOI);
+    expect(derivado.motivo).toBe("ALINEADORES");
+    expect(derivado.periodo).toBe("NOV2026");
+    expect(derivado.canal).toBe("LANDING");
+    // GOI tiene una sola sede en su contrato: la sede no va en el nombre.
+    expect(derivado.conSede).toBe(false);
+  });
+
+  it("con más de una sede en el contrato la sede entra en el nombre: las dos de KP", () => {
+    expect(nombres(PLAN_REAL).campana).toBe("KP | MORATALAZ | IMPLANTES | ABO 25 | LANDING | NOV2026");
+    const avAsturias = nombres({ ...structuredClone(PLAN_REAL), sede: "av-asturias" });
+    expect(avAsturias.campana).toBe(
+      "KP | AV. DE ASTURIAS | IMPLANTES | ABO 25 | LANDING | NOV2026",
+    );
+    expect(avAsturias.conSede).toBe(true);
+  });
+
+  it("el canal sale del plan y por defecto es LANDING", () => {
+    const plan = structuredClone(PLAN_GOI);
+    delete plan.canal;
+    expect(nombres(plan, CONTRATO_GOI).canal).toBe("LANDING");
+    expect(nombres(plan, CONTRATO_GOI).campana).toBe(NOMBRE_GOI);
+    plan.canal = "whatsapp";
+    expect(nombres(plan, CONTRATO_GOI).campana).toBe("GOI | ALINEADORES | ABO 15 | WHATSAPP | NOV2026");
+  });
+
+  it("los conjuntos derivan su nombre con NN a dos dígitos: el vídeo no va en el nombre", () => {
+    expect(nombres(PLAN_GOI, CONTRATO_GOI).conjuntos).toEqual([
+      "GOI | ALINEADORES | 01",
+      "GOI | ALINEADORES | 02",
+    ]);
+    expect(nombres(PLAN_REAL).conjuntos).toEqual([
+      "KP | MORATALAZ | IMPLANTES | 01",
+      "KP | MORATALAZ | IMPLANTES | 02",
+    ]);
+  });
+
+  it("el nombre del conjunto resuelto y el ángulo componen el del anuncio", () => {
+    const payload = construirPayload({
+      plan: PLAN_GOI,
+      estandar: ESTANDAR,
+      contrato: CONTRATO_GOI,
+      fecha: NOVIEMBRE_2026,
+    });
+    expect(payload.conjuntos.map((c: any) => c.anuncios[0].nombre)).toEqual([
+      "GOI | ALINEADORES | 01 · alineadores-invisibles",
+      "GOI | ALINEADORES | 02 · dientes-sin-brackets",
+    ]);
+    // El vídeo vive en el anuncio, no en el nombre de ningún objeto.
+    expect(payload.conjuntos.map((c: any) => c.nombre).join(" ")).not.toContain("GL_");
+  });
+
+  it("el presupuesto del nombre sale de la estructura: campaña en CBO, conjunto en ABO", () => {
+    expect(nombres(planCbo()).campana).toBe(NOMBRE_CBO);
+    const conDecimales = planCbo();
+    conDecimales.presupuesto_campana.importe = 12.5;
+    expect(nombres(conDecimales).campana).toBe(
+      "KP | MORATALAZ | IMPLANTES | CBO 12,5 | LANDING | NOV2026",
+    );
+  });
+});
+
 describe("salida legible del dry-run", () => {
-  const payload = construirPayload({ plan: PLAN_REAL, estandar: ESTANDAR, contrato: CONTRATO });
-  const texto = formatearTexto(payload);
+  const payload = construirPayload({
+    plan: PLAN_REAL,
+    estandar: ESTANDAR,
+    contrato: CONTRATO,
+    fecha: NOVIEMBRE_2026,
+  });
+  const texto = formatearTexto(payload, {
+    derivado: derivarNombres({
+      plan: PLAN_REAL,
+      estandar: ESTANDAR,
+      contrato: CONTRATO,
+      fecha: NOVIEMBRE_2026,
+    }),
+  });
+
+  it("muestra el nombre derivado de la campaña y el de cada conjunto (S17)", () => {
+    expect(texto).toContain("KP | MORATALAZ | IMPLANTES | ABO 25 | LANDING | NOV2026");
+    expect(texto).toContain("KP | MORATALAZ | IMPLANTES | 01");
+    expect(texto).toContain("nombre derivado");
+    expect(texto).toContain("motivo IMPLANTES");
+    expect(texto).toContain("periodo NOV2026");
+  });
 
   it("muestra la estructura, la cuenta y que todo va en PAUSED", () => {
     expect(texto).toContain("ABO");
@@ -461,8 +598,26 @@ describe("salida legible del dry-run", () => {
 });
 
 describe("salida legible del plan espejo de GOI", () => {
-  const payload = construirPayload({ plan: PLAN_GOI, estandar: ESTANDAR, contrato: CONTRATO_GOI });
-  const texto = formatearTexto(payload);
+  const payload = construirPayload({
+    plan: PLAN_GOI,
+    estandar: ESTANDAR,
+    contrato: CONTRATO_GOI,
+    fecha: NOVIEMBRE_2026,
+  });
+  const texto = formatearTexto(payload, {
+    derivado: derivarNombres({
+      plan: PLAN_GOI,
+      estandar: ESTANDAR,
+      contrato: CONTRATO_GOI,
+      fecha: NOVIEMBRE_2026,
+    }),
+  });
+
+  it("no incluye la sede en el nombre: GOI tiene una sola (S17)", () => {
+    expect(texto).toContain("GOI | ALINEADORES | ABO 15 | LANDING | NOV2026");
+    expect(texto).not.toContain("CIUDAD-REAL |");
+    expect(texto).toContain("clínica GOI");
+  });
 
   it("muestra la geografía por ciudad con su radio en millas (S10)", () => {
     expect(texto).toContain("ciudad Ciudad Real (680130, ES)");
@@ -484,28 +639,45 @@ describe("salida legible del plan espejo de GOI", () => {
 });
 
 describe("CLI scripts/campana.mjs", () => {
+  /** S17 · la fecha del periodo se fija para que el nombre sea determinista. */
+  const FECHA = "2026-11-20";
   const correr = (...args: string[]) =>
     execFileSync(process.execPath, ["scripts/campana.mjs", ...args], {
       cwd: RAIZ,
       encoding: "utf8",
+      env: { ...process.env, CAMPANA_FECHA: FECHA },
     });
 
   it("--dry-run --json imprime el mismo payload que la librería", () => {
     const salida = correr("campaigns/planes/kp-moratalaz.yaml", "--dry-run", "--json");
-    const payload = construirPayload({ plan: PLAN_REAL, estandar: ESTANDAR, contrato: CONTRATO });
+    const payload = construirPayload({
+      plan: PLAN_REAL,
+      estandar: ESTANDAR,
+      contrato: CONTRATO,
+      fecha: new Date(2026, 10, 20),
+    });
     expect(JSON.parse(salida)).toEqual(payload);
+    expect(JSON.parse(salida).campana.nombre).toBe(
+      "KP | MORATALAZ | IMPLANTES | ABO 25 | LANDING | NOV2026",
+    );
   });
 
-  it("--dry-run sin --json imprime la salida legible", () => {
+  it("--dry-run sin --json imprime la salida legible con el nombre derivado", () => {
     const salida = correr("campaigns/planes/kp-moratalaz.yaml", "--dry-run");
     expect(salida).toContain("Moratalaz");
     expect(salida).toContain("LEARN_MORE");
+    expect(salida).toContain("KP | MORATALAZ | IMPLANTES | ABO 25 | LANDING | NOV2026");
     expect(() => JSON.parse(salida)).toThrow();
   });
 
   it("--dry-run --json del plan espejo de GOI imprime el mismo payload que la librería", () => {
     const salida = correr("campaigns/planes/goi-alineadores.yaml", "--dry-run", "--json");
-    const payload = construirPayload({ plan: PLAN_GOI, estandar: ESTANDAR, contrato: CONTRATO_GOI });
+    const payload = construirPayload({
+      plan: PLAN_GOI,
+      estandar: ESTANDAR,
+      contrato: CONTRATO_GOI,
+      fecha: new Date(2026, 10, 20),
+    });
     expect(JSON.parse(salida)).toEqual(payload);
     // Los cuatro valores que Meta devuelve para la campaña viva.
     const conjunto = JSON.parse(salida).conjuntos[0];
@@ -513,6 +685,25 @@ describe("CLI scripts/campana.mjs", () => {
     expect(conjunto.optimization_goal).toBe("OFFSITE_CONVERSIONS");
     expect(conjunto.billing_event).toBe("IMPRESSIONS");
     expect(conjunto.targeting.audience_network_positions).toEqual(["classic", "rewarded_video"]);
+  });
+
+  it("un plan que todavía declara nombre no valida: sale con 1 y no imprime payload (S17)", () => {
+    const carpeta = mkdtempSync(join(tmpdir(), "campana-plan-"));
+    const ruta = join(carpeta, "con-nombre.yaml");
+    const plan: any = structuredClone(PLAN_REAL);
+    plan.nombre = "GOI | ALINEADORES | ABO 15 | Landing | NOV2026";
+    writeFileSync(ruta, stringifyYaml(plan), "utf8");
+    let salida: any;
+    try {
+      correr(ruta, "--dry-run", "--json");
+    } catch (error: any) {
+      salida = error;
+    } finally {
+      rmSync(carpeta, { recursive: true, force: true });
+    }
+    expect(salida.status).toBe(1);
+    expect(salida.stderr).toContain("[NOMBRE_EN_PLAN]");
+    expect(salida.stdout).toBe("");
   });
 
   it("--dry-run del plan espejo de GOI sale con código 0 y muestra la geografía", () => {

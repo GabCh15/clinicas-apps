@@ -12,3 +12,6 @@ sheets.json
 
 # Netlify build output
 .netlify/
+
+# vídeos y transcripciones en bruto del modo --preparar
+campaigns/trabajo/

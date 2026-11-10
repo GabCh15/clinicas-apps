@@ -7,6 +7,8 @@
 version: 1
 slug: kp-dental
 nombre: CLINICA DENTAL KP SL
+# S17 · CLÍNICA del nombre derivado de la campaña.
+nombre_corto: KP
 nif: B10975738
 
 meta:

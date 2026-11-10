@@ -103,3 +103,26 @@ generacion:
     estilo: neutral
     variacion: cada anuncio con un angulo distinto
     cierre_obligatorio: direccion_de_la_clinica
+
+nombre:
+  # S17 · el nombre de la campaña y el de cada conjunto se DERIVAN: el plan no
+  # los escribe (un `nombre` en el plan es error). Las plantillas son el
+  # contrato; el ejecutor las resuelve con los datos del plan y del contrato.
+  #
+  # El vídeo no aparece en ningún nombre: vive en el campo video/video_id del
+  # anuncio. La sede sólo aparece si la clínica tiene más de una en su contrato.
+  estructura_nombre: "<CLÍNICA> | [<SEDE> | ]<MOTIVO> | <CBO|ABO> <PRESUPUESTO> | <CANAL> | <PERIODO>"
+  estructura_nombre_conjunto: "<CLÍNICA> | [<SEDE> | ]<MOTIVO> | <NN>"
+  # El resto del nombre del anuncio: "<nombre del conjunto> · <ángulo>".
+  estructura_nombre_anuncio: "<CONJUNTO> · <ÁNGULO>"
+  # CANAL cuando el plan no declara `canal`.
+  canal_por_defecto: LANDING
+  # Diccionario cerrado: la landing de la sede del plan es la única entrada que
+  # se consulta. Si la landing no está acá, es error (el MOTIVO no se inventa).
+  motivos:
+    /alineadores: ALINEADORES # GOI · la campaña de alineadores
+    /estetica: ESTETICA # GOI · estética dental
+    /peques: PEQUES # GOI · odontopediatría
+    /moratalaz: IMPLANTES # KP · la landing de la sede Moratalaz
+    /av-asturias: IMPLANTES # KP · la landing de la sede Av. de Asturias
+

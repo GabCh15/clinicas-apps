@@ -1,12 +1,16 @@
 # Plan de campaña · GOI · Alineadores (espejo de la campaña viva)
 #
-# Reproduce en seco la campaña 120250361176390097 "GOI | ALINEADORES | ABO 15 |
-# Landing | NOV2026" de la cuenta act_895761574683975, con los valores que Meta
-# devuelve para ella. Un plan declara SÓLO lo variable (S13): sede de la campaña,
-# estructura de presupuesto, número de conjuntos, reparto de anuncios,
-# presupuesto, geografía, vídeos, ángulo y los textos de cada anuncio. Lo demás
-# vive en el estándar (campaigns/estandar.yaml) y el ejecutor no lo reinterpreta
-# (S14).
+# Reproduce en seco la campaña 120250361176390097 de la cuenta
+# act_895761574683975, con los valores que Meta devuelve para ella. Un plan
+# declara SÓLO lo variable (S13): sede de la campaña, estructura de presupuesto,
+# número de conjuntos, reparto de anuncios, presupuesto, geografía, vídeos,
+# ángulo y los textos de cada anuncio. Lo demás vive en el estándar
+# (campaigns/estandar.yaml) y el ejecutor no lo reinterpreta (S14).
+#
+# El nombre NO va acá (S17): se deriva del contrato (nombre_corto GOI), la sede
+# (GOI tiene una sola, así que no aparece), el motivo de la landing (ALINEADORES),
+# la estructura y el presupuesto, el canal y el periodo del reloj. Para esta
+# campaña resulta «GOI | ALINEADORES | ABO 15 | LANDING | NOV2026» en noviembre.
 #
 # La sede es de la campaña (S15): manda para todo el plan. El título y el texto
 # principal los escribe el modelo desde la transcripción del vídeo y la sede
@@ -20,9 +24,9 @@
 # crear el creativo.
 
 version: 1
-nombre: GOI | ALINEADORES | ABO 15 | Landing | NOV2026
 clinica: goi
 sede: ciudad-real # S15 · la única sede de GOI
+canal: LANDING # S17 · el CANAL del nombre derivado
 
 # S1 · ABO: el presupuesto va en cada conjunto, no en la campaña.
 estructura: ABO
@@ -32,7 +36,7 @@ presupuesto_conjunto:
   moneda: EUR
 
 conjuntos:
-  - nombre: GOI | Alineadores | Ciudad Real | GL_6
+  - # S17 · el nombre del conjunto se deriva: GOI | ALINEADORES | 01
     # S10 · la geografía no está estandarizada: la define el plan. Acá va la de
     # la campaña viva, que segmenta por ciudad de Meta (key 680130) y no por
     # radio sobre las coordenadas de la sede.
@@ -56,7 +60,7 @@ conjuntos:
 
           Calle Alamillo Alto 4, local 2, Ciudad Real (España)
 
-  - nombre: GOI | Alineadores | Ciudad Real | GL_8
+  - # S17 · el nombre del conjunto se deriva: GOI | ALINEADORES | 02
     geolocalizacion:
       tipo: ciudad
       clave: "680130"

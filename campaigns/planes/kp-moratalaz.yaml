@@ -10,6 +10,10 @@
 # sus coordenadas, el creativo apunta a su landing y el texto principal cierra
 # con su dirección. Un conjunto no puede declarar otra.
 #
+# El nombre de la campaña y el de cada conjunto se derivan (S17): no van en el
+# plan. KP tiene dos sedes en su contrato, así que la sede aparece en el nombre;
+# el motivo sale de la landing de la sede (/moratalaz → IMPLANTES).
+#
 # El título y el texto principal de cada anuncio los escribe el modelo desde la
 # transcripción del vídeo y la sede (S7/S8), pero viajan acá (S16): el ejecutor
 # los coloca en el creativo y sin ellos el anuncio sale mudo, así que son error.
@@ -17,9 +21,9 @@
 #   node scripts/campana.mjs campaigns/planes/kp-moratalaz.yaml --dry-run
 
 version: 1
-nombre: KP Dental · Moratalaz · Implantes
 clinica: kp-dental
 sede: moratalaz # S15 · una campaña por sede; de acá salen geo, landing y texto
+canal: LANDING # S17 · el CANAL del nombre derivado
 
 # S1 · ABO: el presupuesto va en cada conjunto, no en la campaña.
 estructura: ABO
@@ -29,7 +33,7 @@ presupuesto_conjunto:
   moneda: EUR
 
 conjuntos:
-  - nombre: Moratalaz · radio 10 km
+  - # S17 · el nombre del conjunto se deriva: KP | MORATALAZ | IMPLANTES | 01
     # S10 · la geografía no está estandarizada: la define el plan, siempre
     # sobre las coordenadas de la sede de la campaña (nunca a mano).
     geolocalizacion:
@@ -53,7 +57,7 @@ conjuntos:
           juntos en la clínica.
           Cl. de la Hacienda de Pavones 89, Moratalaz, 28030 Madrid
 
-  - nombre: Moratalaz · radio 20 km
+  - # S17 · el nombre del conjunto se deriva: KP | MORATALAZ | IMPLANTES | 02
     geolocalizacion:
       tipo: radio
       radio_km: 20

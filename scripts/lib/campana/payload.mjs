@@ -10,6 +10,7 @@
  */
 
 import { aTexto, aUnidadesMenores, esObjeto, noVacio } from "./util.mjs";
+import { derivarNombres, nombreDeAnuncio } from "./nombre.mjs";
 
 /**
  * S2 · "Ubicación de la conversión: Sitio Web · Pixel · Evento user_lead".
@@ -101,18 +102,22 @@ function generosDeApi(estandar) {
 }
 
 /**
- * @param {{ plan: any, estandar: any, contrato: any }} documentos
- *   Se espera un plan ya validado (validarPlan === []).
+ * @param {{ plan: any, estandar: any, contrato: any, fecha?: Date }} documentos
+ *   Se espera un plan ya validado (validarPlan === []). `fecha` sólo cambia el
+ *   PERIODO del nombre derivado (S17): la ejecución usa el reloj.
  */
-export function construirPayload({ plan, estandar, contrato }) {
+export function construirPayload({ plan, estandar, contrato, fecha = new Date() }) {
   const campanaEstandar = estandar.campana;
   const conjuntoEstandar = estandar.conjunto;
   const anuncioEstandar = estandar.anuncio;
   // S15 · una sola sede manda para todo el plan: geografía, landing y texto.
   const sede = plan.sede;
+  // S17 · el nombre de la campaña y el de cada conjunto se derivan del plan y
+  // del contrato; el plan no los escribe.
+  const nombres = derivarNombres({ plan, estandar, contrato, fecha });
 
   const campana = {
-    nombre: plan.nombre,
+    nombre: nombres.campana,
     objective: OBJETIVO,
     status: campanaEstandar.estado_inicial,
     buying_type: campanaEstandar.compra,
@@ -124,9 +129,10 @@ export function construirPayload({ plan, estandar, contrato }) {
     campana.bid_strategy = campanaEstandar.pujas;
   }
 
-  const conjuntos = plan.conjuntos.map((conjunto) => {
+  const conjuntos = plan.conjuntos.map((conjunto, indice) => {
+    const nombre = nombres.conjuntos[indice];
     const adset = {
-      nombre: conjunto.nombre,
+      nombre,
       status: campanaEstandar.estado_inicial,
     };
     if (plan.estructura === "ABO") {
@@ -161,7 +167,7 @@ export function construirPayload({ plan, estandar, contrato }) {
     adset.multi_advertiser_ads_opted_out = !conjuntoEstandar.anuncios_multianunciante;
     adset.anuncios = conjunto.anuncios.map((anuncio) => {
       return {
-        nombre: `${conjunto.nombre} · ${anuncio.angulo}`,
+        nombre: nombreDeAnuncio(nombre, anuncio.angulo),
         angulo: anuncio.angulo,
         video: anuncio.video,
         // T4 · el vídeo: `video_id` cuando ya está en la biblioteca de la

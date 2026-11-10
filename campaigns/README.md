@@ -4,9 +4,9 @@ Tres documentos, tres dueños distintos:
 
 | Archivo | Qué es | Quién lo decide |
 | --- | --- | --- |
-| `estandar.yaml` | Lo que NO varía: ubicaciones, edad/género, destino, CTA, url_tags, estado inicial. | El dueño. Es la fuente de verdad (S14): el ejecutor no lo reinterpreta ni lo completa. |
-| `clinicas/<slug>.yaml` | El contrato de la clínica: cuenta, página, píxel, dominio, sedes con coordenadas y landing. | La clínica, verificado contra la API. Si falta un valor queda `null` con su motivo. |
-| `planes/<slug>-<sede>.yaml` | Lo variable de UNA campaña: sede, estructura de presupuesto, conjuntos, presupuesto, geografía, vídeos, ángulos y los textos de cada anuncio. | Quien pide la campaña. |
+| `estandar.yaml` | Lo que NO varía: ubicaciones, edad/género, destino, CTA, url_tags, estado inicial. Y el diccionario `nombre.motivos` (landing → MOTIVO) con las plantillas del nombre. | El dueño. Es la fuente de verdad (S14): el ejecutor no lo reinterpreta ni lo completa. |
+| `clinicas/<slug>.yaml` | El contrato de la clínica: cuenta, página, píxel, dominio, `nombre_corto` y sedes con coordenadas y landing. | La clínica, verificado contra la API. Si falta un valor queda `null` con su motivo. |
+| `planes/<slug>-<sede>.yaml` | Lo variable de UNA campaña: sede, canal, estructura de presupuesto, conjuntos, presupuesto, geografía, vídeos, ángulos y los textos de cada anuncio. | Quien pide la campaña. |
 
 La sede es de la campaña (S15): una campaña por sede. Manda para todo el plan —
 la geografía sale de sus coordenadas, el creativo apunta a su landing y el texto
@@ -21,9 +21,9 @@ Sin ellos el anuncio se crea mudo, así que son error también en seco.
 
 ```yaml
 version: 1
-nombre: KP Dental · Moratalaz · Implantes # nombre de la campaña
 clinica: kp-dental # -> campaigns/clinicas/kp-dental.yaml
 sede: moratalaz # S15: de acá salen geo, landing y cierre del texto
+canal: LANDING # S17: el CANAL del nombre (LANDING si se omite)
 
 estructura: ABO # CBO deja el presupuesto en la campaña; ABO, en cada conjunto (S1)
 presupuesto_conjunto: # con ABO: el mismo para cada conjunto
@@ -33,8 +33,7 @@ presupuesto_conjunto: # con ABO: el mismo para cada conjunto
 # con CBO en su lugar va presupuesto_campana, con la misma forma.
 
 conjuntos:
-  - nombre: Moratalaz · radio 10 km
-    geolocalizacion: # S10: no está estandarizada, la define el plan
+  - geolocalizacion: # S10: no está estandarizada, la define el plan
       tipo: radio
       radio_km: 10 # sobre las coordenadas de la sede de la campaña
     anuncios:
@@ -46,11 +45,51 @@ conjuntos:
           Cl. de la Hacienda de Pavones 89, Moratalaz, 28030 Madrid
 ```
 
+Ni la campaña ni el conjunto llevan `nombre`: se derivan (S17, ver abajo) y un
+`nombre` en el plan es `NOMBRE_EN_PLAN` o `NOMBRE_EN_CONJUNTO`.
+
 La sede **no** va en el conjunto ni en el anuncio: se declara una sola vez, al
 mismo nivel que `clinica`, y cualquier `sede` dentro de un conjunto es
-`SEDE_EN_CONJUNTO` (S15). Si el nombre de la campaña menciona otra sede del
-contrato (por ejemplo `MORATALAZ` cuando la sede del plan es `av-asturias`) es
-`NOMBRE_MENCIONA_OTRA_SEDE`.
+`SEDE_EN_CONJUNTO` (S15).
+
+## Nombre derivado (S17)
+
+El nombre no se escribe: se compone de los datos del plan y del contrato, con dos
+plantillas que viven en el estándar (`nombre.estructura_nombre` y
+`nombre.estructura_nombre_conjunto`):
+
+```
+campaña:  <CLÍNICA> | [<SEDE> | ]<MOTIVO> | <CBO|ABO> <PRESUPUESTO> | <CANAL> | <PERIODO>
+conjunto: <CLÍNICA> | [<SEDE> | ]<MOTIVO> | <NN>
+anuncio:  <nombre del conjunto> · <ángulo>
+```
+
+- **CLÍNICA**: `nombre_corto` del contrato en mayúsculas (`GOI`, `KP`). Sin él es
+  `CONTRATO_SIN_NOMBRE_CORTO`.
+- **SEDE**: sólo si la clínica tiene más de una sede en su contrato. GOI (una
+  sede) no la lleva; KP (Moratalaz y Av. de Asturias) sí.
+- **MOTIVO**: diccionario cerrado `nombre.motivos` del estándar, indexado por la
+  landing de la sede (`/moratalaz` → `IMPLANTES`). Si la landing no está, es
+  `MOTIVO_DESCONOCIDO`: el motivo no se inventa.
+- **PRESUPUESTO**: el importe del plan (campaña en CBO, conjunto en ABO).
+- **CANAL**: campo `canal` del plan, en mayúsculas; `LANDING` si se omite.
+- **PERIODO**: `MESAAAA` del reloj, tres letras en español y mayúsculas, sin
+  separador: `NOV2026`.
+- **NN**: número del conjunto, a dos dígitos (`01`, `02`…).
+
+El vídeo no aparece en ningún nombre: vive en `video`/`video_id` del anuncio.
+Ejemplos con el reloj en noviembre de 2026:
+
+```
+GOI | ALINEADORES | ABO 15 | LANDING | NOV2026
+  GOI | ALINEADORES | 01
+    GOI | ALINEADORES | 01 · alineadores-invisibles
+KP | MORATALAZ | IMPLANTES | ABO 25 | LANDING | NOV2026
+  KP | MORATALAZ | IMPLANTES | 01
+```
+
+El nombre resuelto se muestra en seco (con de dónde sale cada trozo), es el que
+se crea en Meta y queda en el comprobante.
 
 Cada anuncio declara su vídeo de una de estas dos formas, excluyentes (T4):
 
@@ -120,7 +159,11 @@ fuera del esquema es `CAMPO_DESCONOCIDO`.
 node scripts/campana.mjs campaigns/planes/kp-moratalaz.yaml --dry-run        # legible
 node scripts/campana.mjs campaigns/planes/kp-moratalaz.yaml --dry-run --json # payload
 node scripts/campana.mjs campaigns/planes/goi-alineadores.yaml --execute     # crea
+node scripts/campana.mjs campaigns/planes/borrador.yaml --preparar           # borrador
 ```
+
+El ejecutor se llama siempre con `node`; no hay script de npm para él (el agente
+es quien lo ejecuta, S18).
 
 En seco: valida el plan contra el estándar y el contrato (incluidos la sede de
 la campaña y los textos de cada anuncio), y arma el payload exacto que se
@@ -143,21 +186,62 @@ cada anuncio (el del plan o el que devolvió la subida), el plan de origen y la
 fecha. Sin secretos.
 
 Códigos de salida: `0` ok · `1` el plan no cumple el estándar · `2` uso, lectura
-o token · `3` la ejecución falló y se deshizo · `4` la ejecución falló y
-quedaron objetos huérfanos (el error lista los ids para limpiarlos a mano).
+o token · `3` la ejecución falló y se deshizo (o la preparación falló y no se
+escribió el plan) · `4` la ejecución falló y quedaron objetos huérfanos (el error
+lista los ids para limpiarlos a mano).
+
+## `--preparar` (S19)
+
+`node scripts/campana.mjs <pedido.yaml> --preparar` deja el plan en borrador y no
+crea nada en Meta salvo la subida de vídeos. El pedido es un plan incompleto: sin
+textos, sin `video_id` y con la lista de vídeos en cada anuncio:
+
+```yaml
+version: 1
+clinica: goi
+sede: ciudad-real
+canal: LANDING
+estructura: ABO
+presupuesto_conjunto: { tipo: diario, importe: 15, moneda: EUR }
+conjuntos:
+  - geolocalizacion: { tipo: ciudad, clave: "680130", nombre: Ciudad Real, pais: ES, radio_millas: 19 }
+    anuncios:
+      - video: GL_6
+        video_archivo: campaigns/trabajo/goi/gl6.mp4 # o video_url: https://…
+```
+
+Pasos, en este orden:
+
+1. baja cada `video_url` a `campaigns/trabajo/<plan>/` (`CAMPANA_TRABAJO` cambia
+   la carpeta); los `video_archivo` locales se usan tal cual,
+2. transcribe cada vídeo con `scripts/transcribir.py` a
+   `campaigns/planes/<plan>.<video>.transcripcion.txt` (si ya está, no se repite),
+3. sube a la cuenta los anuncios sin `video_id` y guarda el id que devuelve Meta,
+4. propone un `angulo` por anuncio —un slug estable del nombre del vídeo—; los
+   definitivos los decide el modelo,
+5. escribe el plan con `sede`, `canal`, `estructura`, presupuesto, geografía,
+   conjuntos y anuncios, y con `titulo` y `texto_principal` **vacíos**.
+
+La salida dice explícitamente `FALTAN LOS TEXTOS` y qué anuncios los necesitan:
+los escribe el modelo leyendo la transcripción, el ejecutor no los inventa. El
+plan se escribe una sola vez y al final, así que un fallo lo deja como estaba; si
+ya se habían subido vídeos, el error lista sus ids para no perderlos (al
+reintentar no se vuelven a subir). Sin vídeos que subir no hace falta token.
 
 Códigos de error que puede devolver el validador: `CLINICA_INEXISTENTE`,
 `CONTRATO_NO_COINCIDE`, `CONTRATO_PIXEL_AUSENTE`, `CONTRATO_PAGINA_AUSENTE`,
-`CONTRATO_DOMINIO_AUSENTE`, `CONTRATO_SEDE_SIN_COORDENADAS`,
-`CONTRATO_SEDE_SIN_LANDING`, `CONTRATO_SEDE_SIN_DIRECCION`, `SEDE_AUSENTE`,
-`SEDE_INEXISTENTE`, `SEDE_EN_CONJUNTO`, `NOMBRE_MENCIONA_OTRA_SEDE`,
+`CONTRATO_DOMINIO_AUSENTE`, `CONTRATO_SIN_NOMBRE_CORTO`,
+`CONTRATO_SEDE_SIN_COORDENADAS`, `CONTRATO_SEDE_SIN_LANDING`,
+`CONTRATO_SEDE_SIN_DIRECCION`, `SEDE_AUSENTE`, `SEDE_INEXISTENTE`,
+`SEDE_EN_CONJUNTO`, `NOMBRE_EN_PLAN`, `NOMBRE_EN_CONJUNTO`,
+`ESTANDAR_SIN_MOTIVOS`, `MOTIVO_DESCONOCIDO`, `CANAL_INVALIDO`,
 `ESTRUCTURA_INVALIDA`, `PRESUPUESTO_AUSENTE`, `PRESUPUESTO_CBO_EN_CONJUNTO`,
 `PRESUPUESTO_ABO_EN_CAMPANA`, `PRESUPUESTO_INVALIDO`,
 `PRESUPUESTO_TIPO_INVALIDO`, `MONEDA_NO_SOPORTADA`, `SIN_CONJUNTOS`,
-`CONJUNTO_SIN_NOMBRE`, `CONJUNTO_SIN_ANUNCIOS`, `ANUNCIO_SIN_VIDEO`,
-`ANUNCIO_SIN_ANGULO`, `ANUNCIO_SIN_TITULO`, `ANUNCIO_SIN_TEXTO`,
-`TITULO_IGUAL_AL_TEXTO`, `TEXTO_SIN_DIRECCION`,
-`TEXTO_CON_PROMESA_PROHIBIDA`, `ANGULO_REPETIDO`, `VIDEO_AMBIGUO`,
-`VIDEO_ID_INVALIDO`, `VIDEO_ARCHIVO_INVALIDO`, `VIDEO_ARCHIVO_INEXISTENTE`,
+`CONJUNTO_SIN_ANUNCIOS`, `ANUNCIO_SIN_VIDEO`, `ANUNCIO_SIN_ANGULO`,
+`ANUNCIO_SIN_TITULO`, `ANUNCIO_SIN_TEXTO`, `TITULO_IGUAL_AL_TEXTO`,
+`TEXTO_SIN_DIRECCION`, `TEXTO_CON_PROMESA_PROHIBIDA`, `ANGULO_REPETIDO`,
+`VIDEO_AMBIGUO`, `VIDEO_ID_INVALIDO`, `VIDEO_ARCHIVO_INVALIDO`,
+`VIDEO_ARCHIVO_INEXISTENTE`, `VIDEO_URL_INVALIDA`, `ANUNCIO_SIN_FUENTE`,
 `ANUNCIO_SIN_VIDEO_ID`, `GEOLOCALIZACION_AUSENTE`, `GEOLOCALIZACION_INVALIDA`,
 `UBICACION_FUERA_DEL_ESTANDAR`, `FUERA_DEL_ESTANDAR`, `CAMPO_DESCONOCIDO`.

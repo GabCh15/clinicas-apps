@@ -11,6 +11,7 @@ import { ejecutarPlan } from "../scripts/lib/campana/ejecutar.mjs";
 import { escribirComprobante, marcaDeFecha } from "../scripts/lib/campana/comprobante.mjs";
 import { construirPayload } from "../scripts/lib/campana/payload.mjs";
 import { formatearTexto } from "../scripts/lib/campana/texto.mjs";
+import { periodo } from "../scripts/lib/campana/nombre.mjs";
 
 /**
  * Ejecución real (T4, S12): el mismo payload del dry-run, ahora creado en Meta.
@@ -183,6 +184,21 @@ describe("ejecución real · orden y estado (S12)", () => {
     });
   });
 
+  it("el nombre derivado es el que se crea en Meta: campaña y conjuntos (S17)", async () => {
+    const { llamadas, resultado } = await ejecutar();
+    expect(resultado.ok).toBe(true);
+    const enLaApi = llamadas.find((l) => l.tipo === "campanas")!.params.name;
+    expect(enLaApi).toBe(`GOI | ALINEADORES | ABO 15 | LANDING | ${periodo()}`);
+    expect(llamadas.filter((l) => l.tipo === "conjuntos").map((l) => l.params.name)).toEqual([
+      "GOI | ALINEADORES | 01",
+      "GOI | ALINEADORES | 02",
+    ]);
+    expect(llamadas.filter((l) => l.tipo === "anuncios").map((l) => l.params.name)).toEqual([
+      "GOI | ALINEADORES | 01 · alineadores-invisibles",
+      "GOI | ALINEADORES | 02 · dientes-sin-brackets",
+    ]);
+  });
+
   it("el creativo lleva el título y el texto principal del plan: el anuncio no sale mudo (S16)", async () => {
     const { llamadas, resultado } = await ejecutar();
     expect(resultado.ok).toBe(true);
@@ -323,14 +339,12 @@ describe("vídeos: la subida entra en la atomicidad (S12)", () => {
   function planConArchivo(ruta: string) {
     const plan = {
       version: 1,
-      nombre: "GOI | Subida | Prueba",
       clinica: "goi",
       sede: "ciudad-real",
       estructura: "ABO",
       presupuesto_conjunto: { tipo: "diario", importe: 15, moneda: "EUR" },
       conjuntos: [
         {
-          nombre: "GOI | Alineadores | Ciudad Real | GL_6",
           geolocalizacion: {
             tipo: "ciudad",
             clave: "680130",
@@ -428,6 +442,9 @@ describe("vídeos: la subida entra en la atomicidad (S12)", () => {
       creativo: "1004",
       anuncio: "1005",
     });
+    // S17 · el comprobante guarda el nombre resuelto, no el del plan.
+    expect(comprobante.campana.nombre).toBe(`GOI | ALINEADORES | ABO 15 | LANDING | ${periodo()}`);
+    expect(comprobante.conjuntos[0].nombre).toBe("GOI | ALINEADORES | 01");
   });
 
   it("en seco el vídeo por archivo no toca la red y se marca pendiente de subir", () => {
@@ -644,14 +661,12 @@ describe("CLI · --execute contra una API simulada", () => {
     writeFileSync(archivo, "no-es-un-video-de-verdad");
     const plan = {
       version: 1,
-      nombre: "GOI | Subida | CLI",
       clinica: "goi",
       sede: "ciudad-real",
       estructura: "ABO",
       presupuesto_conjunto: { tipo: "diario", importe: 15, moneda: "EUR" },
       conjuntos: [
         {
-          nombre: "GOI | Alineadores | Ciudad Real | GL_6",
           geolocalizacion: {
             tipo: "ciudad",
             clave: "680130",
@@ -726,14 +741,12 @@ describe("CLI · --execute contra una API simulada", () => {
     temporales.push(carpetaVideo);
     const plan = {
       version: 1,
-      nombre: "GOI | Subida | Sin archivo",
       clinica: "goi",
       sede: "ciudad-real",
       estructura: "ABO",
       presupuesto_conjunto: { tipo: "diario", importe: 15, moneda: "EUR" },
       conjuntos: [
         {
-          nombre: "GOI | Alineadores | Ciudad Real | GL_6",
           geolocalizacion: {
             tipo: "ciudad",
             clave: "680130",

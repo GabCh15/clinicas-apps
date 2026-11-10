@@ -12,20 +12,21 @@
  */
 
 import { esObjeto, noVacio } from "./util.mjs";
+import { motivoDeLanding } from "./nombre.mjs";
 
 /** Claves que el plan sí puede declarar (todo lo demás es un error). */
 const CLAVES_PLAN = [
   "version",
-  "nombre",
   "clinica",
   "sede",
+  "canal",
   "estructura",
   "presupuesto_campana",
   "presupuesto_conjunto",
   "conjuntos",
 ];
 const CLAVES_PRESUPUESTO = ["tipo", "importe", "moneda"];
-const CLAVES_CONJUNTO = ["nombre", "geolocalizacion", "anuncios"];
+const CLAVES_CONJUNTO = ["geolocalizacion", "anuncios"];
 const CLAVES_GEO = [
   "tipo",
   "radio_km",
@@ -42,6 +43,12 @@ const CLAVES_ANUNCIO = [
   "titulo",
   "texto_principal",
 ];
+
+/**
+ * Claves que sólo existen en un pedido de preparación (`--preparar`, S19): el
+ * enlace del vídeo todavía no descargado. En un plan normal se rechaza.
+ */
+const CLAVES_ANUNCIO_PREPARAR = ["video_url"];
 
 /**
  * S16 · promesas que la landing no sostiene y que el validador no puede
@@ -92,6 +99,12 @@ const CLAVES_ESTANDAR = [
 
 const ESTRUCTURAS = ["CBO", "ABO"];
 
+/** S17 · el nombre de campaña y de conjunto se deriva: no se escribe en el plan. */
+const NOMBRE_EN_PLAN =
+  "el nombre de la campaña se deriva (S17): sacá \"nombre\" del plan, se compone con la clínica, la sede, el motivo, el presupuesto, el canal y el periodo";
+const NOMBRE_EN_CONJUNTO =
+  "el nombre del conjunto se deriva (S17): sacá \"nombre\" del conjunto, se compone con la clínica, la sede, el motivo y el número del conjunto";
+
 /** Tipos de geolocalización con traducción definida a la API. */
 const TIPOS_GEO = ["radio", "ciudad"];
 
@@ -104,7 +117,7 @@ const CAMPOS_GEO = {
   ciudad: ["clave", "nombre", "pais", "radio_millas"],
 };
 
-function revisarClaves(objeto, ruta, permitidas, error) {
+function revisarClaves(objeto, ruta, permitidas, error, mensajeDeNombre) {
   for (const clave of Object.keys(objeto)) {
     if (permitidas.includes(clave)) continue;
     const destino = ruta ? `${ruta}.${clave}` : clave;
@@ -115,6 +128,8 @@ function revisarClaves(objeto, ruta, permitidas, error) {
         destino,
         `"sede" es de la campaña (S15): se declara una sola vez en el plan, al mismo nivel que clinica`,
       );
+    } else if (clave === "nombre" && mensajeDeNombre !== undefined) {
+      error(mensajeDeNombre.codigo, destino, mensajeDeNombre.mensaje);
     } else if (CLAVES_UBICACION.includes(clave)) {
       error(
         "UBICACION_FUERA_DEL_ESTANDAR",
@@ -141,30 +156,50 @@ function sedeDe(contrato, sede) {
 /** Comparación tolerante a espacios y mayúsculas, y a nada más (S8/S16). */
 const normalizar = (valor) => String(valor).replace(/\s+/g, " ").trim().toLowerCase();
 
-/** Palabras sin tildes ni signos, para buscar una sede dentro del nombre. */
-function palabras(valor) {
-  return String(valor)
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, " ")
-    .trim()
-    .split(" ")
-    .filter(Boolean);
-}
-
-/** ¿La secuencia de palabras buscada aparece completa en la lista? */
-function contieneSecuencia(lista, buscada) {
-  if (buscada.length === 0) return false;
-  for (let i = 0; i + buscada.length <= lista.length; i += 1) {
-    if (buscada.every((palabra, j) => lista[i + j] === palabra)) return true;
+/**
+ * S17 · clínica corta, diccionario de motivos y canal: sin esto no hay nombre
+ * derivado, así que se rechaza antes de intentar componerlo.
+ */
+function validarNombreDerivado(plan, estandar, contrato, sedeDeCampana, error) {
+  const delEstandar = esObjeto(estandar.nombre) ? estandar.nombre : undefined;
+  if (!esObjeto(delEstandar) || !esObjeto(delEstandar.motivos)) {
+    error(
+      "ESTANDAR_SIN_MOTIVOS",
+      "estandar.nombre",
+      "el estándar no trae el diccionario nombre.motivos (landing → MOTIVO): sin él no se puede derivar el nombre (S17)",
+    );
+  } else if (esObjeto(sedeDeCampana) && noVacio(sedeDeCampana.landing)) {
+    if (motivoDeLanding(estandar, sedeDeCampana.landing) === undefined) {
+      error(
+        "MOTIVO_DESCONOCIDO",
+        "sede",
+        `la landing "${sedeDeCampana.landing}" de la sede "${plan.sede}" no está en el diccionario nombre.motivos del estándar: el MOTIVO del nombre no se inventa (S17)`,
+      );
+    }
   }
-  return false;
+
+  if (esObjeto(contrato) && !noVacio(contrato.nombre_corto)) {
+    error(
+      "CONTRATO_SIN_NOMBRE_CORTO",
+      "contrato.nombre_corto",
+      `el contrato de "${contrato.slug ?? plan.clinica}" no tiene nombre_corto: sin él no hay CLÍNICA en el nombre (S17)`,
+    );
+  }
+
+  if (plan.canal !== undefined) {
+    const canal = plan.canal;
+    if (!noVacio(canal) || !/^[A-Za-z0-9]+$/.test(String(canal).trim())) {
+      error(
+        "CANAL_INVALIDO",
+        "canal",
+        `canal "${canal}": una sola palabra sin espacios (LANDING, WHATSAPP…); el nombre se compone con ella`,
+      );
+    }
+  }
 }
 
 /**
- * S15 · la sede es de la campaña y manda para todo el plan: de acá salen la
- * geografía (coordenadas), la landing del creativo y el cierre del texto.
+ * S15 · una campaña es de una sede: la sede del plan manda para todo.
  * @returns {any | null} la sede del contrato, o null si el plan no tiene una válida
  */
 function validarSedeDeCampana(plan, contrato, error) {
@@ -197,28 +232,6 @@ function validarSedeDeCampana(plan, contrato, error) {
     );
   }
   return datos;
-}
-
-/**
- * S15 · una campaña es de una sede: si el nombre menciona otra sede del
- * contrato ("KP Dental · MORATALAZ" con la sede av-asturias), es error.
- */
-function revisarNombreDeCampana(plan, contrato, error) {
-  if (!noVacio(plan.nombre) || !noVacio(plan.sede) || !esObjeto(contrato?.sedes)) return;
-  const enNombre = palabras(plan.nombre);
-  for (const [clave, datos] of Object.entries(contrato.sedes)) {
-    if (clave === plan.sede) continue;
-    const candidatos = [clave, esObjeto(datos) ? datos.nombre : undefined].filter(noVacio);
-    const mencionada = candidatos.find((candidato) => contieneSecuencia(enNombre, palabras(candidato)));
-    if (mencionada !== undefined) {
-      error(
-        "NOMBRE_MENCIONA_OTRA_SEDE",
-        "nombre",
-        `el nombre de la campaña menciona "${mencionada}" y la sede del plan es "${plan.sede}": una campaña es de una sede (S15)`,
-      );
-      return;
-    }
-  }
 }
 
 /**
@@ -375,16 +388,26 @@ function validarPresupuesto(presupuesto, ruta, error) {
 
 /**
  * @param {{ plan: any, estandar: any, contrato: any }} documentos
- * @param {{ ejecutar?: boolean, existeArchivo?: (ruta: string) => boolean }} modo
+ * @param {{
+ *   ejecutar?: boolean,
+ *   preparar?: boolean,
+ *   existeArchivo?: (ruta: string) => boolean,
+ * }} modo
  *   `ejecutar` es la ejecución real (--execute): ahí hace falta un vídeo que
  *   Meta pueda usar, ya sea `video_id` (ya subido) o `video_archivo` (se sube
  *   al ejecutar). En seco ambos son opcionales: el plan puede circular antes de
  *   tener el vídeo subido.
+ *   `preparar` es el pedido de `--preparar` (S19): todavía no hay `video_id` ni
+ *   textos, así que `video_url` está permitido y el título y el texto principal
+ *   se piden (no se exigen). Un plan normal los exige, también en seco.
  *   `existeArchivo` lo inyecta quien llama (el validador no toca el disco): sólo
  *   se usa al ejecutar, para no subir un archivo que no está.
  * @returns {Array<{ codigo: string, ruta: string, mensaje: string }>}
  */
-export function validarPlan({ plan, estandar, contrato } = {}, { ejecutar = false, existeArchivo } = {}) {
+export function validarPlan(
+  { plan, estandar, contrato } = {},
+  { ejecutar = false, preparar = false, existeArchivo } = {},
+) {
   const errores = [];
   const error = (codigo, ruta, mensaje) => errores.push({ codigo, ruta, mensaje });
 
@@ -397,13 +420,13 @@ export function validarPlan({ plan, estandar, contrato } = {}, { ejecutar = fals
     return errores;
   }
 
-  revisarClaves(plan, "", CLAVES_PLAN, error);
+  revisarClaves(plan, "", CLAVES_PLAN, error, {
+    codigo: "NOMBRE_EN_PLAN",
+    mensaje: NOMBRE_EN_PLAN,
+  });
 
   if (plan.version !== 1) {
     error("VERSION_NO_SOPORTADA", "version", `version ${plan.version}: el ejecutor entiende la 1`);
-  }
-  if (!noVacio(plan.nombre)) {
-    error("PLAN_SIN_NOMBRE", "nombre", "el plan necesita el nombre de la campaña");
   }
 
   // Clínica y contrato: el píxel, la página y las sedes salen de acá (S2).
@@ -447,7 +470,7 @@ export function validarPlan({ plan, estandar, contrato } = {}, { ejecutar = fals
   // S15 · la sede es de la campaña: de acá salen la geografía, la landing y el
   // cierre del texto de todos los anuncios. El conjunto no puede declarar otra.
   const sedeDeCampana = esObjeto(contrato) ? validarSedeDeCampana(plan, contrato, error) : null;
-  revisarNombreDeCampana(plan, contrato, error);
+  validarNombreDerivado(plan, estandar, contrato, sedeDeCampana, error);
   const direccionDeLaSede = esObjeto(sedeDeCampana) ? sedeDeCampana.direccion : undefined;
 
   // Estructura y presupuesto (S1, S12: no hay híbrido).
@@ -501,10 +524,10 @@ export function validarPlan({ plan, estandar, contrato } = {}, { ejecutar = fals
       error("CONJUNTO_INVALIDO", ruta, "el conjunto no es un objeto");
       return;
     }
-    revisarClaves(conjunto, ruta, CLAVES_CONJUNTO, error);
-    if (!noVacio(conjunto.nombre)) {
-      error("CONJUNTO_SIN_NOMBRE", `${ruta}.nombre`, "el conjunto necesita nombre");
-    }
+    revisarClaves(conjunto, ruta, CLAVES_CONJUNTO, error, {
+      codigo: "NOMBRE_EN_CONJUNTO",
+      mensaje: NOMBRE_EN_CONJUNTO,
+    });
     validarGeolocalizacion(conjunto.geolocalizacion, `${ruta}.geolocalizacion`, sedeDeCampana, error);
 
     const anuncios = conjunto.anuncios;
@@ -522,22 +545,29 @@ export function validarPlan({ plan, estandar, contrato } = {}, { ejecutar = fals
         error("ANUNCIO_INVALIDO", rutaAnuncio, "el anuncio no es un objeto");
         return;
       }
-      revisarClaves(anuncio, rutaAnuncio, CLAVES_ANUNCIO, error);
+      revisarClaves(
+        anuncio,
+        rutaAnuncio,
+        preparar ? [...CLAVES_ANUNCIO, ...CLAVES_ANUNCIO_PREPARAR] : CLAVES_ANUNCIO,
+        error,
+      );
       if (!noVacio(anuncio.video)) {
         error("ANUNCIO_SIN_VIDEO", `${rutaAnuncio}.video`, "el anuncio no referencia vídeo");
       }
-      // El vídeo: o ya está subido (`video_id`) o se sube al ejecutar
-      // (`video_archivo`). Las dos formas son excluyentes y, al ejecutar, una
-      // de las dos es obligatoria: el nombre del vídeo (GL_6) no sirve para la API.
-      const tieneId = anuncio.video_id !== undefined;
-      const tieneArchivo = anuncio.video_archivo !== undefined;
-      if (tieneId && tieneArchivo) {
+      // El vídeo: ya está subido (`video_id`), se sube al ejecutar
+      // (`video_archivo`) o se baja antes de preparar (`video_url`). Son
+      // excluyentes; al ejecutar una de las dos primeras es obligatoria porque el
+      // nombre del vídeo (GL_6) no sirve para la API.
+      const fuentes = ["video_id", "video_archivo", "video_url"].filter(
+        (clave) => anuncio[clave] !== undefined,
+      );
+      if (fuentes.length > 1) {
         error(
           "VIDEO_AMBIGUO",
-          `${rutaAnuncio}.video_archivo`,
-          `el anuncio declara video_id y video_archivo: es uno u otro, no los dos`,
+          `${rutaAnuncio}.${fuentes[1]}`,
+          `el anuncio declara ${fuentes.join(" y ")}: es una sola forma por anuncio`,
         );
-      } else if (tieneId) {
+      } else if (anuncio.video_id !== undefined) {
         if (!/^\d+$/.test(String(anuncio.video_id))) {
           error(
             "VIDEO_ID_INVALIDO",
@@ -545,7 +575,7 @@ export function validarPlan({ plan, estandar, contrato } = {}, { ejecutar = fals
             `video_id "${anuncio.video_id}": tiene que ser el id numérico del vídeo en la cuenta`,
           );
         }
-      } else if (tieneArchivo) {
+      } else if (anuncio.video_archivo !== undefined) {
         if (typeof anuncio.video_archivo !== "string" || anuncio.video_archivo.trim() === "") {
           error(
             "VIDEO_ARCHIVO_INVALIDO",
@@ -559,6 +589,26 @@ export function validarPlan({ plan, estandar, contrato } = {}, { ejecutar = fals
             `no existe el vídeo ${anuncio.video_archivo}: sin archivo no hay nada que subir`,
           );
         }
+      } else if (anuncio.video_url !== undefined) {
+        let url = null;
+        try {
+          url = new URL(String(anuncio.video_url));
+        } catch {
+          url = null;
+        }
+        if (url === null || !["http:", "https:"].includes(url.protocol)) {
+          error(
+            "VIDEO_URL_INVALIDA",
+            `${rutaAnuncio}.video_url`,
+            `video_url "${anuncio.video_url}": tiene que ser un enlace http(s) al vídeo`,
+          );
+        }
+      } else if (preparar) {
+        error(
+          "ANUNCIO_SIN_FUENTE",
+          `${rutaAnuncio}.video_archivo`,
+          "el anuncio no dice de dónde sale el vídeo: video_id (ya subido), video_archivo (local) o video_url (enlace)",
+        );
       } else if (ejecutar) {
         error(
           "ANUNCIO_SIN_VIDEO_ID",
@@ -566,12 +616,16 @@ export function validarPlan({ plan, estandar, contrato } = {}, { ejecutar = fals
           "sin video_id ni video_archivo no hay vídeo que Meta pueda usar (agregá uno antes de --execute)",
         );
       }
+      // S7 · un ángulo por anuncio. En un pedido de preparación todavía no está:
+      // lo propone `--preparar` a partir del nombre del vídeo.
       if (!noVacio(anuncio.angulo)) {
-        error(
-          "ANUNCIO_SIN_ANGULO",
-          `${rutaAnuncio}.angulo`,
-          "el anuncio no dice su ángulo (S7: cada anuncio va con un ángulo)",
-        );
+        if (!preparar) {
+          error(
+            "ANUNCIO_SIN_ANGULO",
+            `${rutaAnuncio}.angulo`,
+            "el anuncio no dice su ángulo (S7: cada anuncio va con un ángulo)",
+          );
+        }
       } else {
         const previo = angulos.get(anuncio.angulo);
         if (previo) {
@@ -585,20 +639,25 @@ export function validarPlan({ plan, estandar, contrato } = {}, { ejecutar = fals
         }
       }
       // S16 · el texto viaja en el plan: sin título ni texto principal el
-      // anuncio se crea mudo, así que es error en seco y al ejecutar.
+      // anuncio se crea mudo, así que es error en seco y al ejecutar. Un pedido
+      // de preparación es la excepción: los textos los escribe el modelo después.
       if (!noVacio(anuncio.titulo)) {
-        error(
-          "ANUNCIO_SIN_TITULO",
-          `${rutaAnuncio}.titulo`,
-          "el anuncio necesita título (S7/S16): lo escribe el modelo desde la transcripción y sin él el creativo sale mudo",
-        );
+        if (!preparar) {
+          error(
+            "ANUNCIO_SIN_TITULO",
+            `${rutaAnuncio}.titulo`,
+            "el anuncio necesita título (S7/S16): lo escribe el modelo desde la transcripción y sin él el creativo sale mudo",
+          );
+        }
       }
       if (!noVacio(anuncio.texto_principal)) {
-        error(
-          "ANUNCIO_SIN_TEXTO",
-          `${rutaAnuncio}.texto_principal`,
-          "el anuncio necesita texto principal (S8/S16): lo escribe el modelo desde la transcripción y sin él el creativo sale mudo",
-        );
+        if (!preparar) {
+          error(
+            "ANUNCIO_SIN_TEXTO",
+            `${rutaAnuncio}.texto_principal`,
+            "el anuncio necesita texto principal (S8/S16): lo escribe el modelo desde la transcripción y sin él el creativo sale mudo",
+          );
+        }
       } else {
         validarTextoPrincipal(
           anuncio.texto_principal,

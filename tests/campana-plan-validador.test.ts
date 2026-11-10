@@ -27,19 +27,18 @@ const DIRECCION_CIUDAD_REAL = "Calle Alamillo Alto 4, local 2, Ciudad Real (Espa
 
 /**
  * Plan mínimo válido: ABO, 1 conjunto con geo por radio, 1 anuncio con ángulo,
- * título y texto. La sede es de la campaña (S15), no del conjunto.
+ * título y texto. La sede es de la campaña (S15), no del conjunto, y el nombre
+ * de la campaña y de los conjuntos se deriva (S17): el plan no los escribe.
  */
 function planValido(): any {
   return {
     version: 1,
-    nombre: "Prueba ABO",
     clinica: "kp-dental",
     sede: "moratalaz",
     estructura: "ABO",
     presupuesto_conjunto: { tipo: "diario", importe: 25, moneda: "EUR" },
     conjuntos: [
       {
-        nombre: "Moratalaz 10 km",
         geolocalizacion: { tipo: "radio", radio_km: 10 },
         anuncios: [
           {
@@ -58,7 +57,11 @@ function validar(
   plan: any,
   contrato: any = CONTRATO,
   estandar: any = ESTANDAR,
-  modo: { ejecutar?: boolean; existeArchivo?: (ruta: string) => boolean } = {},
+  modo: {
+    ejecutar?: boolean;
+    preparar?: boolean;
+    existeArchivo?: (ruta: string) => boolean;
+  } = {},
 ) {
   return validarPlan({ plan, estandar, contrato }, modo);
 }
@@ -91,7 +94,6 @@ describe("validador del plan · casos válidos", () => {
   it("acepta el plan con la sede del contrato declarada en la campaña", () => {
     const plan = planValido();
     plan.sede = "av-asturias";
-    plan.nombre = "KP Dental · Av. de Asturias · Implantes";
     plan.conjuntos[0].anuncios[0].texto_principal =
       "Implantes a medida para tu caso. Avenida de Asturias 57, Tetuán, 28029 Madrid";
     expect(validar(plan)).toEqual([]);
@@ -214,7 +216,6 @@ describe("validador del plan · conjuntos y anuncios (S13, S7)", () => {
   it("rechaza ángulos repetidos entre conjuntos", () => {
     const plan = planValido();
     plan.conjuntos.push({
-      nombre: "Moratalaz 20 km",
       geolocalizacion: { tipo: "radio", sede: "moratalaz", radio_km: 20 },
       anuncios: [{ video: "video-2", angulo: "precio" }],
     });
@@ -225,10 +226,101 @@ describe("validador del plan · conjuntos y anuncios (S13, S7)", () => {
     );
   });
 
-  it("rechaza un conjunto sin nombre", () => {
+});
+
+describe("validador del plan · nombre derivado (S17)", () => {
+  it("rechaza un plan que todavía declara nombre: se deriva, no se escribe", () => {
     const plan = planValido();
-    delete plan.conjuntos[0].nombre;
-    expect(codigos(validar(plan))).toContain("CONJUNTO_SIN_NOMBRE");
+    plan.nombre = "KP Dental · MORATALAZ · Implantes";
+    const errores = validar(plan);
+    expect(codigos(errores)).toContain("NOMBRE_EN_PLAN");
+    const error = errores.find((e) => e.codigo === "NOMBRE_EN_PLAN")!;
+    expect(error.ruta).toBe("nombre");
+    expect(error.mensaje).toContain("se deriva");
+  });
+
+  it("rechaza un conjunto que declara su nombre: también se deriva", () => {
+    const plan = planValido();
+    plan.conjuntos[0].nombre = "Moratalaz 10 km";
+    const errores = validar(plan);
+    expect(codigos(errores)).toContain("NOMBRE_EN_CONJUNTO");
+    expect(errores.find((e) => e.codigo === "NOMBRE_EN_CONJUNTO")!.ruta).toBe(
+      "conjuntos[0].nombre",
+    );
+  });
+
+  it("rechaza un conjunto anidado con nombre", () => {
+    const plan = planValido();
+    plan.conjuntos.push({
+      nombre: "Moratalaz 20 km",
+      geolocalizacion: { tipo: "radio", radio_km: 20 },
+      anuncios: [
+        {
+          video: "video-2",
+          angulo: "financiacion",
+          titulo: "Financia tus implantes",
+          texto_principal: `Págalos a tu ritmo. ${DIRECCION_MORATALAZ}`,
+        },
+      ],
+    });
+    expect(codigos(validar(plan))).toContain("NOMBRE_EN_CONJUNTO");
+  });
+
+  it("rechaza la sede cuyo landing no está en el diccionario de motivos del estándar", () => {
+    const estandar = structuredClone(ESTANDAR);
+    delete estandar.nombre.motivos["/moratalaz"];
+    const errores = validar(planValido(), CONTRATO, estandar);
+    expect(codigos(errores)).toContain("MOTIVO_DESCONOCIDO");
+    const error = errores.find((e) => e.codigo === "MOTIVO_DESCONOCIDO")!;
+    expect(error.ruta).toBe("sede");
+    expect(error.mensaje).toContain("/moratalaz");
+  });
+
+  it("rechaza un estándar sin el diccionario de motivos", () => {
+    const estandar = structuredClone(ESTANDAR);
+    delete estandar.nombre;
+    const errores = validar(planValido(), CONTRATO, estandar);
+    expect(codigos(errores)).toContain("ESTANDAR_SIN_MOTIVOS");
+    expect(errores.find((e) => e.codigo === "ESTANDAR_SIN_MOTIVOS")!.ruta).toBe("estandar.nombre");
+  });
+
+  it("rechaza un contrato sin nombre_corto: sin él no hay CLÍNICA en el nombre", () => {
+    const contrato = structuredClone(CONTRATO);
+    delete contrato.nombre_corto;
+    const errores = validar(planValido(), contrato);
+    expect(codigos(errores)).toContain("CONTRATO_SIN_NOMBRE_CORTO");
+    expect(errores.find((e) => e.codigo === "CONTRATO_SIN_NOMBRE_CORTO")!.ruta).toBe(
+      "contrato.nombre_corto",
+    );
+  });
+
+  it("acepta el canal por defecto (LANDING) y un canal declarado de una palabra", () => {
+    expect(validar(planValido())).toEqual([]);
+    const conCanal = planValido();
+    conCanal.canal = "WHATSAPP";
+    expect(validar(conCanal)).toEqual([]);
+  });
+
+  it("rechaza un canal con espacios o vacío", () => {
+    for (const canal of ["", "   ", "landing de la clínica"]) {
+      const plan = planValido();
+      plan.canal = canal;
+      expect(codigos(validar(plan)), JSON.stringify(canal)).toContain("CANAL_INVALIDO");
+    }
+  });
+
+  it("los dos contratos del repo declaran su nombre_corto y el estándar su diccionario", () => {
+    expect(CONTRATO.nombre_corto).toBe("KP");
+    expect(CONTRATO_GOI.nombre_corto).toBe("GOI");
+    expect(ESTANDAR.nombre.motivos["/moratalaz"]).toBe("IMPLANTES");
+    expect(ESTANDAR.nombre.motivos["/av-asturias"]).toBe("IMPLANTES");
+    expect(ESTANDAR.nombre.motivos["/alineadores"]).toBe("ALINEADORES");
+    expect(ESTANDAR.nombre.estructura_nombre).toContain("<MOTIVO>");
+    expect(ESTANDAR.nombre.estructura_nombre).toContain("<PERIODO>");
+    expect(ESTANDAR.nombre.estructura_nombre_conjunto).toContain("<NN>");
+    // El vídeo no aparece en ningún nombre: vive en el campo del anuncio.
+    expect(JSON.stringify(ESTANDAR.nombre)).not.toContain("VÍDEO>");
+    expect(ESTANDAR.nombre.canal_por_defecto).toBe("LANDING");
   });
 });
 
@@ -430,28 +522,6 @@ describe("validador del plan · la sede es de la campaña (S15)", () => {
     );
   });
 
-  it("rechaza un nombre de campaña que menciona otra sede del contrato", () => {
-    const plan = planValido();
-    plan.sede = "av-asturias";
-    plan.nombre = "KP Dental · MORATALAZ · Implantes";
-    const errores = validar(plan);
-    expect(codigos(errores)).toContain("NOMBRE_MENCIONA_OTRA_SEDE");
-    const error = errores.find((e) => e.codigo === "NOMBRE_MENCIONA_OTRA_SEDE")!;
-    expect(error.ruta).toBe("nombre");
-    expect(error.mensaje).toContain("moratalaz");
-    expect(error.mensaje).toContain("av-asturias");
-  });
-
-  it("acepta el nombre que menciona la sede del plan o que no menciona ninguna", () => {
-    const conSuSede = planValido();
-    conSuSede.nombre = "KP Dental · Moratalaz · Implantes";
-    expect(validar(conSuSede)).toEqual([]);
-
-    const sinSede = planValido();
-    sinSede.nombre = "KP Dental · Implantes";
-    expect(validar(sinSede)).toEqual([]);
-  });
-
   it("rechaza una sede del plan sin landing o sin dirección en el contrato", () => {
     const sinLanding = structuredClone(CONTRATO);
     delete sinLanding.sedes.moratalaz.landing;
@@ -617,6 +687,7 @@ describe("validador del plan · sin red ni entorno", () => {
   it("el validador y sus dependencias no usan red, env ni fs", () => {
     const fuentes = [
       "scripts/lib/campana/util.mjs",
+      "scripts/lib/campana/nombre.mjs",
       "scripts/lib/campana/validar.mjs",
       "scripts/lib/campana/payload.mjs",
       "scripts/lib/campana/texto.mjs",
