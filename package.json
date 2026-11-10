@@ -16,7 +16,8 @@
     "build": "astro build",
     "build:node": "cross-env DEPLOY_TARGET=node astro build",
     "test": "vitest run",
-    "e2e": "playwright test"
+    "e2e": "playwright test",
+    "transcribir": "python scripts/transcribir.py"
   },
   "dependencies": {
     "@astrojs/cloudflare": "^11.0.0",
