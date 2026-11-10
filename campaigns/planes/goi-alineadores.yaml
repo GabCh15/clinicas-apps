@@ -46,11 +46,14 @@ conjuntos:
       - video: GL_6 # nombre del vídeo de arriba
         video_id: "1687598476101205" # GL_6 · id real en act_895761574683975
         angulo: alineadores-invisibles
-        titulo: Alineadores invisibles en Ciudad Real
-        texto_principal: >-
-          Corrige tu sonrisa sin que nadie lo note: los alineadores transparentes se
-          quitan para comer y para cepillarte los dientes. En Clínica Dental Goi
-          estudiamos tu caso y te decimos si son para ti.
+        titulo: Alineadores transparentes en Ciudad Real
+        texto_principal: |-
+          ¿Has oído hablar de los alineadores invisibles y todavía no lo tienes claro?
+
+          Son transparentes, apenas se notan, y te dejan corregir tu sonrisa sin cambiar tu día a día ni tu vida social.
+
+          Déjanos tus datos y te llamamos para contarte cómo sería en tu caso.
+
           Calle Alamillo Alto 4, local 2, Ciudad Real (España)
 
   - nombre: GOI | Alineadores | Ciudad Real | GL_8
@@ -64,9 +67,10 @@ conjuntos:
       - video: GL_8 # nombre del vídeo de arriba
         video_id: "2464465230630194" # GL_8 · id real en act_895761574683975
         angulo: dientes-sin-brackets
-        titulo: Dientes alineados sin brackets
-        texto_principal: >-
-          Si los brackets no son lo tuyo, hay alternativas: alineadores a medida que
-          se cambian cada pocas semanas. Te lo explicamos en una visita en Clínica
-          Dental Goi.
+        titulo: Dientes alineados sin hierros
+        texto_principal: |-
+          Si los brackets metálicos te han frenado siempre, hay otra forma de alinear los dientes: alineadores cómodos, discretos y más higiénicos que los hierros.
+
+          Apúntate y te llamamos.
+
           Calle Alamillo Alto 4, local 2, Ciudad Real (España)
