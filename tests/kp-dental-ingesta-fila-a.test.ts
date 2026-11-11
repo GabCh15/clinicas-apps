@@ -70,6 +70,11 @@ const CAMPAIGN_HEADER = [
 ];
 
 /** Fila esperada: cada valor bajo su NOMBRE, del ancho de la cabecera viva. */
+/** Fila esperada cuando la cabecera VIVA aún conserva la columna del motivo. */
+function expectedRowConMotivo(): string[] {
+  return [...expectedRow(), ""];
+}
+
 function expectedRow(): string[] {
   return [
     FECHA, // FECHA ENTRADA (ISO cruda: la ingesta es la cola técnica)
@@ -84,7 +89,8 @@ function expectedRow(): string[] {
     "", // UTM_CAMPAIGN
     "", // UTM_CONTENT
     "", // UTM_TERM
-    "", // HORARIO: la app no pregunta horario (S20) y no inventa el valor
+    // HORARIO ya no forma parte del contrato de ingesta (S20): el formulario de
+    // KP no pregunta horario ni motivo, así que la columna se puede borrar.
   ];
 }
 
@@ -335,7 +341,7 @@ describe("S4 · la fila de la ingesta `LEADS` empieza en A", () => {
     // Primera fila libre = debajo de la última ocupada (la 7) → A8.
     expect(writes[0].range).toBe("A8:M8");
     const written = leads.rows[6];
-    expect(written.slice(0, LIVE_INGESTA_HEADER.length)).toEqual(expectedRow());
+    expect(written.slice(0, LIVE_INGESTA_HEADER.length)).toEqual(expectedRowConMotivo());
     // Las filas viejas quedan intactas.
     expect(leads.rows[0][1]).toBe("Gabriel Chaves");
     expect(leads.rows[5][12]).toBe("2026-11-08T02:15:07.434Z");
@@ -353,7 +359,7 @@ describe("S4 · la fila de la ingesta `LEADS` empieza en A", () => {
 
     const written = leads.rows[1];
     expect(written).toHaveLength(LIVE_INGESTA_HEADER.length);
-    expect(written).toEqual(expectedRow());
+    expect(written).toEqual(expectedRowConMotivo());
     // Cada valor bajo su NOMBRE, no por posición del append.
     expect(written[0]).toBe(FECHA);
     expect(written[1]).toBe(lead.nombre);
@@ -399,7 +405,7 @@ describe("S4 · la fila de la ingesta `LEADS` empieza en A", () => {
     expect(ingesta.filter((call) => call.kind === "values-append")).toHaveLength(0);
     const writes = ingesta.filter((call) => call.kind === "values-put");
     expect(writes).toHaveLength(1);
-    expect(writes[0].range).toBe(`A1:M2`);
+    expect(writes[0].range).toBe(`A1:L2`);
     expect(leads.header).toEqual(kpIngestaHeader());
     expect(leads.rows[0]).toEqual(expectedRow());
   });
