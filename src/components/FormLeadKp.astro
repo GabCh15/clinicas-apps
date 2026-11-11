@@ -80,9 +80,20 @@ const inputCls =
   <p data-kp-lead-error role="alert" class="hidden text-sm text-red-600"></p>
   <button
     type="submit"
-    class="block w-full rounded-full bg-slate-900 px-6 py-4 text-center text-[0.95rem] font-bold uppercase tracking-wide text-white transition hover:opacity-95"
+    data-kp-lead-submit
+    class="relative block w-full rounded-full bg-slate-900 px-6 py-4 text-center text-[0.95rem] font-bold uppercase tracking-wide text-white transition hover:opacity-95 disabled:cursor-progress disabled:opacity-70"
   >
-    {submitLabel}
+    <span data-kp-lead-label>{submitLabel}</span>
+    <span
+      data-kp-lead-spinner
+      aria-hidden="true"
+      class="pointer-events-none absolute inset-y-0 right-4 hidden items-center"
+    >
+      <svg viewBox="0 0 24 24" fill="none" class="h-5 w-5 animate-spin">
+        <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="2.5" opacity="0.25"></circle>
+        <path d="M21 12a9 9 0 0 0-9-9" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"></path>
+      </svg>
+    </span>
   </button>
 </form>
 
@@ -103,8 +114,24 @@ const inputCls =
       errorEl.classList.remove("hidden");
     }
 
+    const boton = form.querySelector<HTMLButtonElement>("[data-kp-lead-submit]");
+    const etiqueta = form.querySelector<HTMLElement>("[data-kp-lead-label]");
+    const spinner = form.querySelector<HTMLElement>("[data-kp-lead-spinner]");
+    const textoOriginal = etiqueta?.textContent?.trim() ?? "";
+
+    /** Bloquea el botón y muestra que está enviando: evita el doble alta. */
+    function ocupado(activo: boolean) {
+      if (!boton) return;
+      boton.disabled = activo;
+      boton.setAttribute("aria-busy", activo ? "true" : "false");
+      if (etiqueta) etiqueta.textContent = activo ? "Enviando…" : textoOriginal;
+      spinner?.classList.toggle("hidden", !activo);
+      spinner?.classList.toggle("flex", activo);
+    }
+
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
+      if (boton?.disabled) return;
       errorEl?.classList.add("hidden");
       const data = new FormData(form);
       const consent = data.get("consent") === "on";
@@ -133,6 +160,7 @@ const inputCls =
         query: window.location.search,
         cookieHeader: document.cookie,
       });
+      ocupado(true);
       try {
         const res = await fetch("/api/lead", {
           method: "POST",
@@ -146,17 +174,20 @@ const inputCls =
           } catch {
             code = undefined;
           }
+          ocupado(false);
           showError(leadErrorMessage(code));
           return;
         }
         const body = (await res.json()) as { ok: boolean; redirect?: string; error?: string };
         if (!body.ok) {
+          ocupado(false);
           showError(leadErrorMessage(body.error));
           return;
         }
         // El único disparo del píxel vive en /gracias?lead_ok=1 (backend → query).
         window.location.href = body.redirect ?? "/gracias?lead_ok=1";
       } catch {
+        ocupado(false);
         showError("Sin conexión. Inténtalo de nuevo.");
       }
     });

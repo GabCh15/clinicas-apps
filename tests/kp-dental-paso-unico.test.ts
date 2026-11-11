@@ -178,3 +178,20 @@ describe("S20 · las dos landings siguen igual, sin formulario progresivo", () =
     });
   }
 });
+
+describe("S20 · estado de carga del botón", () => {
+  const form = read("src/components/FormLeadKp.astro");
+
+  it("bloquea el botón mientras envía para no duplicar el alta", () => {
+    expect(form).toContain("data-kp-lead-submit");
+    expect(form).toContain("boton.disabled = activo");
+    expect(form).toMatch(/if \(boton\?\.disabled\) return;/);
+  });
+
+  it("avisa de que está enviando y lo devuelve a su texto si algo falla", () => {
+    expect(form).toContain("Enviando…");
+    // Cada salida por error tiene que soltar el botón, o queda muerto.
+    const sueltas = form.match(/ocupado\(false\)/g) ?? [];
+    expect(sueltas.length).toBeGreaterThanOrEqual(3);
+  });
+});
