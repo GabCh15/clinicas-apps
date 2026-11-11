@@ -473,6 +473,7 @@ describe("S10 · vocabulario de la pestaña de campaña", () => {
         "EMAIL",
         "ENLACE WHATSAPP",
         "FECHA",
+        "FECHA DE ENTRADA",
         "FECHA ENTRADA",
         "MÓVIL",
         "NOMBRE",
@@ -862,7 +863,9 @@ describe("S4 · registro de la planilla", () => {
     expect(entry!.sheetId).toBe(SHEET_ID);
     expect(entry!.ingestaTab).toBe("LEADS");
     expect(entry!.queues.map((queue) => queue.tab)).toEqual([KP_DENTAL_TAB]);
-    expect(entry!.queues[0].identity).toEqual({ motivo: true });
+    // S20 · el formulario de KP ya no pregunta horario ni motivo, así que la
+    // columna deja de ser obligatoria y el dueño puede borrarla de la hoja.
+    expect(entry!.queues[0].identity).toEqual({});
   });
 
   it("el adaptador de la clínica es el de KP, no el genérico", () => {
@@ -887,8 +890,14 @@ describe("S9 · dual-write a la ingesta consolidada LEADS", () => {
     expect(entry!.ingestaTab).toBe("LEADS");
     expect(kpIngestaTab()).toBe("LEADS");
     expect(kpIngestaTab()).toBe(entry!.ingestaTab);
-    // Vocabulario declarado: base universal (12) + horario/motivo.
-    expect(kpIngestaHeader()).toEqual(LIVE_INGESTA_HEADER.slice(0, 13));
+    // Vocabulario declarado: base universal (12), sin horario/motivo porque el
+    // formulario ya no lo pregunta (S20). La hoja puede conservar la columna:
+    // se alinea por nombre y, si está, se deja vacía.
+    const declarado = kpIngestaHeader();
+    expect(declarado).not.toContain("HORARIO PARA LLAMAR / MOTIVO DE CONSULTA");
+    expect(declarado).toEqual(
+      LIVE_INGESTA_HEADER.filter((c) => c !== "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA").slice(0, 12),
+    );
     expect(LIVE_INGESTA_HEADER[13]).toBe("NOMBRE Y EDAD DEL NIÑO");
   });
 

@@ -383,7 +383,10 @@ export const CLINIC_SHEETS: readonly ClinicSheet[] = [
     clinic: "kp-dental",
     sheetId: "1rx9kyOhd6Rv8gg_BVhO3S5zvN95HYpCjwMK6C3nOE4U",
     ingestaTab: "LEADS",
-    queues: [{ tab: "LEADS_IMPLANTES", identity: { motivo: true } }],
+    // S20 · el formulario de KP ya no pregunta horario ni motivo, así que esa
+    // columna deja de ser obligatoria: el dueño puede borrarla sin que fallen
+    // las altas.
+    queues: [{ tab: "LEADS_IMPLANTES", identity: {} }],
     note: "la cola de implantes es la fuente de verdad; LEADS queda declarada para que la pestaña se materialice, no se improvisa",
   },
 ] as const;

@@ -5,7 +5,9 @@ import { isSlugAllowed } from "../src/config/clinic";
 import { validateLead } from "../functions/api/_lib/validate";
 import { handleLeadRequest } from "../functions/api/lead";
 import {
+  KP_ENTERED_DATE_COLUMN_NAMES,
   KP_SHEET_TAB_AVASTURIAS,
+  kpCampaignCells,
   KP_SHEET_TAB_MORATALAZ,
   kpDentalAdapter,
   resetKpDentalFetch,
@@ -427,5 +429,18 @@ describe("KP Dental /av-asturias · adaptador", () => {
           JSON.stringify(call.body ?? "").includes(KP_SHEET_TAB_MORATALAZ),
       ),
     ).toBe(true);
+  });
+});
+
+describe("S21 · la fecha no se pierde por el rótulo de la pestaña", () => {
+  it("acepta FECHA ENTRADA y FECHA DE ENTRADA, que es como la rotuló Av. de Asturias", () => {
+    expect(KP_ENTERED_DATE_COLUMN_NAMES).toContain("FECHA ENTRADA");
+    expect(KP_ENTERED_DATE_COLUMN_NAMES).toContain("FECHA DE ENTRADA");
+    const celdas = kpCampaignCells(
+      { nombre: "Ana", telefono: "+34600111222", email: "", consent: true, clinic: "kp-dental", utms: {}, slug: "av-asturias" },
+      "2026-11-11T08:30:00.000Z",
+    );
+    expect(celdas["FECHA ENTRADA"]).toBeTruthy();
+    expect(celdas["FECHA DE ENTRADA"]).toBe(celdas["FECHA ENTRADA"]);
   });
 });

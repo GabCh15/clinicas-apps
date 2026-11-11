@@ -177,7 +177,14 @@ export const KP_PHONE_COLUMN_NAMES = ["MÓVIL", "TELEFONO"] as const;
 export const KP_WHATSAPP_COLUMN_NAMES = ["CONTACTO WHATSAPP", "ENLACE WHATSAPP"] as const;
 
 /** Columnas con la fecha de entrada (la pestaña viva la llama `FECHA ENTRADA`). */
-export const KP_ENTERED_DATE_COLUMN_NAMES = ["FECHA ENTRADA", "FECHA"] as const;
+export const KP_ENTERED_DATE_COLUMN_NAMES = [
+  "FECHA ENTRADA",
+  // Av. de Asturias rotuló su pestaña con "DE": sin este alias la fecha se
+  // perdía en silencio, porque la escritura va por nombre y la columna no
+  // aparecía.
+  "FECHA DE ENTRADA",
+  "FECHA",
+] as const;
 
 /**
  * Columnas con desplegable. En cada una la app aplica la REGLA de validación,
