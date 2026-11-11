@@ -5,29 +5,27 @@ import { join } from "node:path";
 const root = join(__dirname, "..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
 
-describe("KP Dental · gracias alternativo tras el primer paso", () => {
+/**
+ * `/gracias-2` era el cierre del temporizador de 5 s del antiguo formulario de
+ * dos pasos de KP. Con el formulario de un solo paso (S20) NADIE redirige ya
+ * ahí: se conserva la ruta sólo como destino heredado (un navegador con el JS
+ * viejo en caché no debe caer en un 404) y el píxel sigue tratándola como
+ * conversión, con el mismo guard anti duplicado.
+ */
+describe("KP Dental · gracias heredado del antiguo paso 1", () => {
   const form = read("src/components/FormLeadKp.astro");
   const route = read("src/pages/gracias-2.astro");
   const pixel = read("src/components/PixelManager.astro");
 
-  it("inicia la espera sólo después de recibir y guardar el lead_id", () => {
-    const savedLead = form.indexOf("form.dataset.leadId = body.lead_id");
-    const timer = form.indexOf("startIncompleteStepTimer();");
-    expect(savedLead).toBeGreaterThan(-1);
-    expect(timer).toBeGreaterThan(savedLead);
+  it("el formulario ya no usa temporizador ni redirige a /gracias-2", () => {
+    expect(form).not.toContain("KP_INCOMPLETE_STEP");
+    expect(form).not.toContain("setTimeout");
+    expect(form).not.toContain("/gracias-2");
+    // El único cierre del alta es el redirect del backend.
+    expect(form).toContain('window.location.href = body.redirect ?? "/gracias?lead_ok=1"');
   });
 
-  it("comprueba horario y situación y cancela la espera al completar el paso 2", () => {
-    expect(form).toContain("KP_INCOMPLETE_STEP_DELAY_MS");
-    expect(form).toContain("KP_INCOMPLETE_STEP_REDIRECT");
-    expect(form).toContain("shouldRedirectIncompleteKpStep(selectedHorario, currentSituacion)");
-    expect(form).toContain("clearIncompleteStepTimer();");
-    expect(form.indexOf("clearIncompleteStepTimer();", form.indexOf("startIncompleteStepTimer();"))).toBeLessThan(
-      form.indexOf('window.location.href = body.redirect ?? "/gracias?lead_ok=1"'),
-    );
-  });
-
-  it("reutiliza el gracias actual y sólo existe en el despliegue de KP Dental", () => {
+  it("la ruta heredada sigue existiendo y reutiliza el gracias actual", () => {
     expect(route).toContain('import Gracias from "./gracias.astro"');
     expect(route).toContain('clinic !== "kp-dental"');
     expect(route).toContain('return new Response("Not found", { status: 404 })');

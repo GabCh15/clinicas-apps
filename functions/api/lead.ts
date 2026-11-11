@@ -1,6 +1,6 @@
 import type { Env, LeadAdapter, LeadRow } from "./adapters/base";
 import { isDentalaraImplantesSlug } from "./adapters/dentalara";
-import { isFadesCarmonaTwoStep, isKpTwoStepSlug, validateLead, type LeadInput } from "./_lib/validate";
+import { isFadesCarmonaTwoStep, validateLead, type LeadInput } from "./_lib/validate";
 import {
   DEFAULT_NOTIFY_FROM,
   DEFAULT_NOTIFY_TO,
@@ -101,13 +101,11 @@ export async function handleLeadRequest(
     }
     return { status: 500, json: { ok: false, error: "persist_failed" } };
   }
-  // Los formularios progresivos guardan primero el contacto y devuelven su ID
-  // estable. El segundo paso completa horario + situación sobre esa misma fila.
-  if (
-    (isKpTwoStepSlug(body.clinic, row.slug ?? body.slug) ||
-      isFadesCarmonaTwoStep(body.clinic, row.slug ?? body.slug)) &&
-    (row.step ?? 1) === 1
-  ) {
+  // El formulario progresivo que sí queda (Fades Carmona) guarda primero el
+  // contacto y devuelve su ID estable; el segundo paso completa horario y
+  // situación sobre esa misma fila. Las landings de KP ya NO pasan por aquí:
+  // se guardan y se avisan en la misma petición (S20).
+  if (isFadesCarmonaTwoStep(body.clinic, row.slug ?? body.slug) && (row.step ?? 1) === 1) {
     const leadId = persistedId ?? row.lead_id;
     if (!leadId) return { status: 500, json: { ok: false, error: "missing_lead_id" } };
     return { status: 200, json: mocked ? { ok: true, lead_id: leadId, mock: true } : { ok: true, lead_id: leadId } };
@@ -152,6 +150,7 @@ export async function handleLeadRequest(
  * - Email Brevo (si hay BREVO_API_KEY).
  * - Push Expo (si hay EXPO_PUSH_TOKENS con tokens válidos).
  * No cubre: spam, 4xx/5xx, ni paso 1 dentalara (sin redirect).
+ * Las landings de sede de KP sí llegan aquí en su único paso (S20).
  * Ningún aviso rompe la captura: fallos = skip silencioso.
  */
 async function notifyLead(

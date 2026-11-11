@@ -38,7 +38,6 @@ const lead: LeadRow = {
   consent: true,
   clinic: "kp-dental",
   slug: "moratalaz",
-  horario: "manana",
   utms: { utm_source: "meta" },
 };
 
@@ -85,7 +84,7 @@ function expectedRow(): string[] {
     "", // UTM_CAMPAIGN
     "", // UTM_CONTENT
     "", // UTM_TERM
-    "manana", // HORARIO
+    "", // HORARIO: la app no pregunta horario (S20) y no inventa el valor
   ];
 }
 

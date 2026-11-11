@@ -36,8 +36,6 @@ describe("KP Dental /moratalaz", () => {
 
   it("envía los formularios con el slug de la campaña", () => {
     expect(page).toContain("slug,");
-    expect(page).toContain('consentMode: "notice" as const');
-    expect(page).toContain("progressive: true");
     expect(page).toContain('submitLabel: "Quiero que me llaméis"');
     expect(page).toContain('instanceId="moratalaz-hero"');
     expect(page).toContain('instanceId="moratalaz-resultados"');
@@ -160,63 +158,59 @@ describe("KP Dental /moratalaz", () => {
     expect(page).not.toContain('rounded-[26px] border border-[#cfddda]');
   });
 
-  it("permite guardar el primer paso sin horario y exige detalles en el segundo", () => {
-    const first = validateLead({
+  it("acepta el alta sin horario ni situación, en un solo paso", () => {
+    const alta = validateLead({
       clinic: "kp-dental",
       slug: "moratalaz",
-      step: 1,
       nombre: "Ana Pérez",
       telefono: "600111222",
       email: "ana@example.com",
       consent: true,
     });
-    expect(first.ok).toBe(true);
+    expect(alta.ok).toBe(true);
+    if (!alta.ok) return;
+    expect(alta.row.horario).toBeUndefined();
+    expect(alta.row.situacion).toBeUndefined();
 
-    const missingDetails = validateLead({
-      clinic: "kp-dental",
-      slug: "moratalaz",
-      step: 2,
-      lead_id: "kp-test",
-      nombre: "Ana Pérez",
-      telefono: "600111222",
-      email: "ana@example.com",
-      consent: true,
-    });
-    expect(missingDetails).toEqual({ ok: false, error: "invalid_horario" });
-
-    const complete = validateLead({
-      clinic: "kp-dental",
-      slug: "moratalaz",
-      step: 2,
-      lead_id: "kp-test",
-      nombre: "Ana Pérez",
-      telefono: "600111222",
-      email: "ana@example.com",
-      horario: "tarde",
-      situacion: "Tengo dolor y molestias al masticar.",
-      consent: true,
-    });
-    expect(complete.ok).toBe(true);
+    // Un segundo paso ya no existe: nada lo exige ni lo completa.
+    expect(
+      validateLead({
+        clinic: "kp-dental",
+        slug: "moratalaz",
+        step: 2,
+        lead_id: "kp-test",
+        nombre: "Ana Pérez",
+        telefono: "600111222",
+        consent: true,
+      }).ok,
+    ).toBe(true);
   });
 
-  it("el paso 1 responde con lead_id y todavía no redirige", async () => {
+  it("el alta responde con el redirect de gracias y avisa en la misma petición", async () => {
     const adapter: LeadAdapter = {
       async persistLead() {
-        return { id: "kp-moratalaz-test" };
+        return undefined;
       },
     };
+    const brevo: string[] = [];
+    const fetchFn = (async (url: string) => {
+      if (String(url).includes("api.brevo.com")) brevo.push(String(url));
+      return new Response(null, { status: 201 });
+    }) as unknown as typeof fetch;
+
     const response = await handleLeadRequest(
       {
         clinic: "kp-dental",
         slug: "moratalaz",
-        step: 1,
         nombre: "Ana Pérez",
         telefono: "600111222",
         consent: true,
       },
-      {},
+      { BREVO_API_KEY: "brevo-test" } as never,
       adapter,
+      { fetchFn },
     );
-    expect(response).toEqual({ status: 200, json: { ok: true, lead_id: "kp-moratalaz-test" } });
+    expect(response).toEqual({ status: 200, json: { ok: true, redirect: "/gracias?lead_ok=1" } });
+    expect(brevo).toHaveLength(1);
   });
 });

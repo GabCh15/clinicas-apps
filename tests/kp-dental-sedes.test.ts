@@ -431,7 +431,9 @@ describe("S5 · escritura en la pestaña de la sede", () => {
       expect(tabs[caso.tab].rows).toHaveLength(1);
       const row = tabs[caso.tab].rows[0];
       expect(cellAt(row, 0)).toBe(FECHA_MADRID);
-      expect(cellAt(row, 1)).toBe("Tarde");
+      // Columna del dueño: el formulario de KP es de un solo paso (S20) y no
+      // pregunta horario, así que la app no inventa un valor.
+      expect(cellAt(row, 1)).toBe("");
       expect(cellAt(row, 2)).toBe("Ana Pérez");
       expect(cellAt(row, 3)).toBe("+34600111222");
       expect(cellAt(row, 4)).toBe("ana@example.com");
@@ -446,7 +448,9 @@ describe("S5 · escritura en la pestaña de la sede", () => {
       const campaign = campaignRequests(calls);
       expect(campaign.map((call) => call.kind)).toEqual(["grid", "values-update", "batch-update"]);
       expect(campaign[0].tab).toBe(caso.tab);
-      expect(valueWriteTabs(campaign[1].body)).toEqual([caso.tab, caso.tab]);
+      // Tres runs contiguos: fecha (A), nombre (C) y email+enlace (E..F). La
+      // columna del horario (B) queda fuera porque la app no la escribe.
+      expect(valueWriteTabs(campaign[1].body)).toEqual([caso.tab, caso.tab, caso.tab]);
       // Las reglas viajan por gid: el de la pestaña resuelta, no el de implantes.
       const ranges = (campaign[2].body as { requests: Array<Record<string, any>> }).requests.map(
         (request) =>

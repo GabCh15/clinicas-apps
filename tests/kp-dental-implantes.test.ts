@@ -22,7 +22,6 @@ import {
   KP_PHONE_COLUMN_NAMES,
   KP_SHEET_TAB_AVASTURIAS,
   KP_SHEET_TAB_MORATALAZ,
-  formatKpCallSlot,
   formatKpCampaignDate,
   kpCampaignCells,
   kpDentalAdapter,
@@ -30,7 +29,6 @@ import {
   kpIngestaTab,
   resetKpDentalFetch,
   resolveKpCampaign,
-  resolveKpHorarioMotivo,
   resolveKpLeadId,
   setKpDentalFetch,
 } from "../functions/api/adapters/kp-dental";
@@ -460,8 +458,10 @@ describe("S10 · vocabulario de la pestaña de campaña", () => {
     const cells = kpCampaignCells(lead, FECHA);
     expect(cells[KP_NAME_COLUMN_NAME]).toBe("Ana Pérez");
     expect(cells["FECHA ENTRADA"]).toBe(FECHA_MADRID);
-    expect(cells["HORARIO PARA LLAMAR / MOTIVO DE CONSULTA"]).toBe("Tarde");
     expect(cells["EMAIL"]).toBe("ana@example.com");
+    // La columna del dueño NO se escribe: el formulario de KP es de un paso y
+    // no pregunta horario ni situación (S20). La app no inventa el valor.
+    expect(cells["HORARIO PARA LLAMAR / MOTIVO DE CONSULTA"]).toBeUndefined();
     // Alias vivos de la misma hoja: MÓVIL/TELEFONO y CONTACTO/ENLACE WHATSAPP.
     for (const name of KP_PHONE_COLUMN_NAMES) expect(cells[name]).toBe("+34600111222");
     expect(cells["CONTACTO WHATSAPP"]).toBe(WHATSAPP_LINK_FORMULA);
@@ -474,7 +474,6 @@ describe("S10 · vocabulario de la pestaña de campaña", () => {
         "ENLACE WHATSAPP",
         "FECHA",
         "FECHA ENTRADA",
-        "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
         "MÓVIL",
         "NOMBRE",
         "TELEFONO",
@@ -517,38 +516,25 @@ describe("S10 · valores legibles de la pestaña de campaña", () => {
     expect(formatKpCampaignDate("no-es-fecha")).toBe("");
   });
 
-  it("la franja de llamada se escribe legible y sin inventar valores", () => {
-    expect(formatKpCallSlot("manana")).toBe("Mañana");
-    expect(formatKpCallSlot("mediodia")).toBe("Mediodía");
-    expect(formatKpCallSlot("tarde")).toBe("Tarde");
-    expect(formatKpCallSlot(" Mañana ")).toBe("Mañana");
-    expect(formatKpCallSlot("")).toBe("");
-    expect(formatKpCallSlot(undefined)).toBe("");
-    expect(formatKpCallSlot("a convenir")).toBe("a convenir");
-  });
-
-  it("combina la franja y la situación del segundo paso de Moratalaz", () => {
-    expect(resolveKpHorarioMotivo({ ...lead, situacion: "Dolor al masticar" })).toBe(
-      "Tarde · Dolor al masticar",
-    );
-    expect(resolveKpHorarioMotivo(lead)).toBe("Tarde");
-  });
-
-  it("el segundo paso de Moratalaz completa la fila inicial sin duplicarla", async () => {
+  it("un alta de la sede deja VACÍA la columna del dueño", async () => {
+    // S20: el formulario de KP es de un solo paso. Aunque llegara un horario o
+    // una situación heredados, la app no los escribe en esa columna del dueño.
+    freezeClock();
     const sa = await makeSaJson();
     const tabs = campaignTabs();
     fakeSheets(tabs);
-    const first = { ...lead, slug: "moratalaz", step: 1, horario: undefined };
 
-    const result = await kpDentalAdapter.persistLead(first, env(sa));
-    const id = result && "id" in result ? result.id : undefined;
-    await kpDentalAdapter.persistLead(
-      { ...first, step: 2, lead_id: id ?? undefined, horario: "tarde", situacion: "Dolor al masticar" },
+    const result = await kpDentalAdapter.persistLead(
+      { ...lead, slug: "moratalaz", horario: "tarde", situacion: "Dolor al masticar" },
       env(sa),
     );
 
+    // Sin ID de segundo paso: el alta se cierra en esta misma petición.
+    expect(result).toBeUndefined();
     expect(tabs[KP_DENTAL_TAB].rows).toHaveLength(1);
-    expect(cellAt(tabs[KP_DENTAL_TAB].rows[0], 1)).toBe("Tarde · Dolor al masticar");
+    const row = tabs[KP_DENTAL_TAB].rows[0];
+    expect(cellAt(row, 1)).toBe("");
+    expect(cellAt(row, 2)).toBe("Ana Pérez");
   });
 
   it("escribe fecha, franja, nombre, email y la fórmula del enlace en la fila 2", async () => {
@@ -565,7 +551,8 @@ describe("S10 · valores legibles de la pestaña de campaña", () => {
     expect(valuesWrite).toBeDefined();
     expect((valuesWrite!.body as { valueInputOption: string }).valueInputOption).toBe("USER_ENTERED");
     expect(cellAt(row, 0)).toBe(FECHA_MADRID);
-    expect(cellAt(row, 1)).toBe("Tarde");
+    // La franja (B) no se escribe: el formulario no la pregunta.
+    expect(cellAt(row, 1)).toBe("");
     expect(cellAt(row, 2)).toBe("Ana Pérez");
     expect(cellAt(row, 4)).toBe("ana@example.com");
     // CONTACTO WHATSAPP (índice 5): la misma fórmula HYPERLINK de la hoja.
@@ -611,11 +598,13 @@ describe("S10 · valores legibles de la pestaña de campaña", () => {
     const crudo = byName(LIVE_INGESTA_HEADER, ingesta);
     // Crudo y exacto: el instante ISO, sin adornar.
     expect(crudo["FECHA ENTRADA"]).toBe(FECHA);
-    expect(crudo["HORARIO PARA LLAMAR / MOTIVO DE CONSULTA"]).toBe("tarde");
+    // Ninguna landing de KP pregunta horario desde S20: la columna queda vacía
+    // en las dos vistas y la app no inventa el valor.
+    expect(crudo["HORARIO PARA LLAMAR / MOTIVO DE CONSULTA"]).toBe("");
     expect(crudo["ID"]).toBe(resolveKpLeadId(lead));
     // Y la campaña escribe lo legible: un lead, dos vistas.
     expect(cellAt(tabs[KP_DENTAL_TAB].rows[0], 0)).toBe(FECHA_MADRID);
-    expect(cellAt(tabs[KP_DENTAL_TAB].rows[0], 1)).toBe("Tarde");
+    expect(cellAt(tabs[KP_DENTAL_TAB].rows[0], 1)).toBe("");
     expect(calls.filter((call) => call.kind === "values-append")).toHaveLength(0);
     expect(
       calls.filter((call) => call.kind === "values-put" && call.tab === kpIngestaTab()),
@@ -769,8 +758,9 @@ describe("S10 · primera fila libre y presupuesto de peticiones", () => {
     const ranges = (valuesWrite.body as { data: Array<{ range: string }> }).data.map(
       (entry) => entry.range,
     );
-    // Sólo el run de A..C: ni el email (E) ni la fórmula (F) se reescriben.
-    expect(ranges).toEqual([`'${KP_DENTAL_TAB}'!A2:C2`]);
+    // Sólo los runs de A y C (fecha y nombre): ni el email (E) ni la fórmula
+    // (F) se reescriben, y la franja (B) ya no se escribe.
+    expect(ranges).toEqual([`'${KP_DENTAL_TAB}'!A2`, `'${KP_DENTAL_TAB}'!C2`]);
   });
 
   it("gasta exactamente 3 peticiones: lectura, valores y reglas", async () => {
@@ -787,11 +777,16 @@ describe("S10 · primera fila libre y presupuesto de peticiones", () => {
     const grid = campaign[0];
     expect(grid.range).toBe("A1:AN2000");
     expect(grid.url).toContain("includeGridData=true");
-    // Escritura de valores: A..C (fecha, franja, nombre) y E..F (email, enlace).
-    // MÓVIL (D) no está: va como stringValue en la petición de reglas.
+    // Escritura de valores: A (fecha), C (nombre) y E..F (email, enlace).
+    // MÓVIL (D) no está: va como stringValue en la petición de reglas. La
+    // franja (B) tampoco: el formulario de KP no pregunta horario.
     expect(
       (campaign[1].body as { data: Array<{ range: string }> }).data.map((entry) => entry.range),
-    ).toEqual([`'${KP_DENTAL_TAB}'!A2:C2`, `'${KP_DENTAL_TAB}'!E2:F2`]);
+    ).toEqual([
+      `'${KP_DENTAL_TAB}'!A2`,
+      `'${KP_DENTAL_TAB}'!C2`,
+      `'${KP_DENTAL_TAB}'!E2:F2`,
+    ]);
     expect((campaign[2].body as { requests: unknown[] }).requests).toHaveLength(9);
     // Sin append (con la hoja formateada entera se va al fondo) y sin cabecera.
     expect(campaign.some((call) => call.kind === "values-append")).toBe(false);
@@ -938,7 +933,7 @@ describe("S9 · dual-write a la ingesta consolidada LEADS", () => {
     expect(crudo["UTM_CAMPAIGN"]).toBe("implantes-madrid");
     expect(crudo["UTM_CONTENT"]).toBe("ad-1");
     expect(crudo["UTM_TERM"]).toBe("adset-1");
-    expect(crudo["HORARIO PARA LLAMAR / MOTIVO DE CONSULTA"]).toBe("tarde");
+    expect(crudo["HORARIO PARA LLAMAR / MOTIVO DE CONSULTA"]).toBe("");
     expect(crudo["NOMBRE Y EDAD DEL NIÑO"]).toBe("");
     expect(crudo["FECHA ENTRADA"]).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     expect(ingestaRow).toHaveLength(LIVE_INGESTA_HEADER.length);
@@ -1082,8 +1077,10 @@ describe("S3 · formulario de paciente mínimo", () => {
     expect(form).toMatch(/name="nombre"[\s\S]*?required/);
     expect(form).toMatch(/name="telefono"[\s\S]*?required/);
     expect(form).toContain('name="email"');
-    expect(form).toContain('name="consent"');
-    expect(form).toContain("type=\"checkbox\"");
+    // El consentimiento es informativo ("al enviar aceptas la política"), sin
+    // checkbox: viaja como hidden con value="on".
+    expect(form).toContain('<input name="consent" type="hidden" value="on" />');
+    expect(form).not.toContain('type="checkbox"');
   });
 
   it("enlaza la política de privacidad que sirve /privacidad", () => {
@@ -1091,13 +1088,14 @@ describe("S3 · formulario de paciente mínimo", () => {
     expect(form).toContain("href={privacyHref}");
   });
 
-  it("mantiene el formulario de /impl mínimo y reserva situación para el flujo progresivo", () => {
+  it("mantiene el formulario mínimo: sin texto libre y sin segundo paso", () => {
     const names = [...form.matchAll(/name="([^"]+)"/g)].map((m) => m[1]);
-    expect(new Set(names)).toEqual(
-      new Set(["nombre", "telefono", "email", "horario", "situacion", "consent", "hp"]),
-    );
-    expect(form).toContain("{progressive && (");
-    expect(form).toContain("<textarea");
+    expect(new Set(names)).toEqual(new Set(["nombre", "telefono", "email", "consent", "hp"]));
+    // Sin campo de texto libre (Meta/RGPD) ni horario: un solo paso.
+    expect(form).not.toContain("<textarea");
+    expect(form).not.toContain('name="situacion"');
+    expect(form).not.toContain('name="horario"');
+    expect(form).not.toContain("progressive");
     expect(form.toLowerCase()).not.toContain("<select");
   });
 });

@@ -61,8 +61,6 @@ describe("KP Dental /av-asturias", () => {
 
   it("envía los formularios con el slug de la campaña", () => {
     expect(page).toContain("slug,");
-    expect(page).toContain('consentMode: "notice" as const');
-    expect(page).toContain("progressive: true");
     expect(page).toContain('submitLabel: "Quiero que me llaméis"');
     expect(page).toContain('instanceId="av-asturias-hero"');
     expect(page).toContain('instanceId="av-asturias-resultados"');
@@ -202,8 +200,8 @@ describe("KP Dental /av-asturias", () => {
 });
 
 /* -------------------------------------------------------------------------- *
- * Formulario en dos pasos de /av-asturias (S2/S5): contacto primero, horario y
- * motivo después, sobre la misma fila de la pestaña de su sede.
+ * Formulario de UN paso de /av-asturias (S20): el contacto se guarda y se avisa
+ * en la MISMA petición, sin horario ni situación y sin segunda pantalla.
  * ------------------------------------------------------------------------ */
 
 const PACIENTE = {
@@ -215,100 +213,70 @@ const PACIENTE = {
   consent: true,
 };
 
-describe("KP Dental /av-asturias · formulario en dos pasos", () => {
-  it("guarda el primer paso sin horario y exige detalles en el segundo", () => {
-    expect(validateLead({ ...PACIENTE, step: 1 }).ok).toBe(true);
-
-    expect(validateLead({ ...PACIENTE, step: 2, lead_id: "kp-test" })).toEqual({
-      ok: false,
-      error: "invalid_horario",
-    });
-    expect(validateLead({ ...PACIENTE, step: 2, lead_id: "kp-test", horario: "tarde" })).toEqual({
-      ok: false,
-      error: "invalid_situacion",
-    });
-    expect(
-      validateLead({ ...PACIENTE, step: 2, horario: "tarde", situacion: "Dolor al masticar" }),
-    ).toEqual({ ok: false, error: "missing_lead_id" });
-    expect(
-      validateLead({
-        ...PACIENTE,
-        step: 2,
-        lead_id: "kp-test",
-        horario: "tarde",
-        situacion: "Dolor al masticar",
-      }).ok,
-    ).toBe(true);
+describe("KP Dental /av-asturias · formulario de un paso", () => {
+  it("acepta el alta sin horario ni situación", () => {
+    const alta = validateLead({ ...PACIENTE });
+    expect(alta.ok).toBe(true);
+    if (!alta.ok) return;
+    expect(alta.row.horario).toBeUndefined();
+    expect(alta.row.situacion).toBeUndefined();
+    expect(alta.row.step).toBeUndefined();
   });
 
-  it("el paso 1 responde con lead_id y el paso 2 completa con el redirect de gracias", async () => {
+  it("una sola petición: guarda el contacto, redirige y avisa", async () => {
     const rows: LeadRow[] = [];
     const adapter: LeadAdapter = {
       async persistLead(row) {
         rows.push(row);
-        return { id: "kp-av-test" };
+        return undefined;
       },
     };
+    const brevo: string[] = [];
+    const fetchFn = (async (url: string) => {
+      if (String(url).includes("api.brevo.com")) brevo.push(String(url));
+      return new Response(null, { status: 201 });
+    }) as unknown as typeof fetch;
 
-    const first = await handleLeadRequest({ ...PACIENTE, step: 1 }, {}, adapter);
-    expect(first).toEqual({ status: 200, json: { ok: true, lead_id: "kp-av-test" } });
-
-    const second = await handleLeadRequest(
-      { ...PACIENTE, step: 2, lead_id: "kp-av-test", horario: "tarde", situacion: "Dolor al masticar" },
-      {},
+    const res = await handleLeadRequest(
+      { ...PACIENTE },
+      { BREVO_API_KEY: "brevo-test" } as never,
       adapter,
+      { fetchFn },
     );
-    expect(second).toEqual({ status: 200, json: { ok: true, redirect: "/gracias?lead_ok=1" } });
 
-    expect(rows).toHaveLength(2);
-    expect(rows[0]).toMatchObject({ slug: "av-asturias", step: 1 });
-    expect(rows[1]).toMatchObject({ slug: "av-asturias", step: 2, lead_id: "kp-av-test" });
+    expect(res).toEqual({ status: 200, json: { ok: true, redirect: "/gracias?lead_ok=1" } });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ clinic: "kp-dental", slug: "av-asturias", nombre: "Ana Pérez" });
+    expect(rows[0].horario).toBeUndefined();
+    expect(rows[0].situacion).toBeUndefined();
+    expect(brevo).toHaveLength(1);
   });
 
-  it("un slug de KP sin flujo de dos pasos sigue exigiendo horario en el paso 1", () => {
-    expect(validateLead({ ...PACIENTE, slug: "impl", step: 1 })).toEqual({
+  it("un slug de KP sin landing de sede sigue exigiendo horario", () => {
+    expect(validateLead({ ...PACIENTE, slug: "impl" })).toEqual({
       ok: false,
       error: "invalid_horario",
     });
-    // Y su formulario de un paso no gana reglas de segundo paso.
-    expect(
-      validateLead({ ...PACIENTE, slug: "impl", step: 2, lead_id: "kp-test", horario: "tarde" }).ok,
-    ).toBe(true);
+    expect(validateLead({ ...PACIENTE, slug: "impl", horario: "tarde" }).ok).toBe(true);
   });
 
-  it("otra clínica con el mismo slug no hereda el flujo de dos pasos", () => {
-    expect(validateLead({ ...PACIENTE, clinic: "goi", step: 1 })).toEqual({
+  it("otra clínica con el mismo slug no hereda la exención", () => {
+    expect(validateLead({ ...PACIENTE, clinic: "goi" })).toEqual({
       ok: false,
       error: "invalid_horario",
     });
-    // sanchez-arranz mantiene su propia regla (horario opcional) y NO gana las
-    // exigencias del segundo paso de KP.
-    expect(validateLead({ ...PACIENTE, clinic: "sanchez-arranz", step: 1 }).ok).toBe(true);
-    expect(validateLead({ ...PACIENTE, clinic: "sanchez-arranz", step: 2 }).ok).toBe(true);
+    // sanchez-arranz mantiene su propia regla (horario opcional).
+    expect(validateLead({ ...PACIENTE, clinic: "sanchez-arranz" }).ok).toBe(true);
   });
 
-  it("el flujo de /moratalaz no cambia", () => {
-    expect(validateLead({ ...PACIENTE, slug: "moratalaz", step: 1 }).ok).toBe(true);
-    expect(
-      validateLead({
-        ...PACIENTE,
-        slug: "moratalaz",
-        step: 2,
-        lead_id: "kp-test",
-        horario: "tarde",
-        situacion: "Dolor al masticar",
-      }).ok,
-    ).toBe(true);
-    expect(validateLead({ ...PACIENTE, slug: "moratalaz", step: 2, lead_id: "kp-test" })).toEqual({
-      ok: false,
-      error: "invalid_horario",
-    });
+  it("la otra sede de KP se comporta igual", () => {
+    expect(validateLead({ ...PACIENTE, slug: "moratalaz" }).ok).toBe(true);
   });
 });
 
 /* -------------------------------------------------------------------------- *
- * Adaptador: la pestaña de la sede recepciona el paso 1 y el paso 2 completa
- * ESA fila en lugar de crear una segunda.
+ * Adaptador: el alta de la sede escribe su fila en una sola pasada y deja
+ * VACÍA la columna del dueño (`HORARIO PARA LLAMAR / MOTIVO DE CONSULTA`).
  * ------------------------------------------------------------------------ */
 
 const SHEET_ID = "sheet-kp-test";
@@ -408,70 +376,56 @@ describe("KP Dental /av-asturias · adaptador", () => {
     resetKpDentalFetch();
   });
 
-  it("el paso 1 de la sede devuelve el lead_id estable", async () => {
+  it("el alta de la sede escribe su fila en una pasada y sin `lead_id` de paso 1", async () => {
     const env = { GOOGLE_SA_JSON: await makeSaJson(), SHEET_ID_KP_DENTAL: SHEET_ID } as unknown as Env;
     const sheet = fakeSheet(KP_SHEET_TAB_AVASTURIAS, []);
     setKpDentalFetch(sheet.fetchFn);
 
-    const step1 = { ...PACIENTE, horario: "tarde", step: 1 } as unknown as LeadRow;
-    const result = await kpDentalAdapter.persistLead(step1, env);
-    expect(result).toEqual({ id: expect.stringMatching(/^kp-[0-9a-f]{16}$/) });
-    // La fila de la sede se crea en el paso 1.
-    expect(sheet.calls.filter((call) => call.url.includes("/values:batchUpdate"))).toHaveLength(1);
+    const alta = { ...PACIENTE } as unknown as LeadRow;
+    // Sin ID que devolver: el formulario ya no tiene segundo paso.
+    expect(await kpDentalAdapter.persistLead(alta, env)).toBeUndefined();
     expect(sheet.rows).toHaveLength(1);
     expect(sheet.rows[0]).toContain("Ana Pérez");
   });
 
-  it("el paso 2 completa la fila de la sede sin duplicarla", async () => {
+  it("deja VACÍA la columna del dueño: no pregunta horario ni situación", async () => {
     const env = { GOOGLE_SA_JSON: await makeSaJson(), SHEET_ID_KP_DENTAL: SHEET_ID } as unknown as Env;
-    const sheet = fakeSheet(KP_SHEET_TAB_AVASTURIAS, [["06/11/2026 11:20", "", "Ana Pérez", "600111222", "ana@example.com"]]);
+    const sheet = fakeSheet(KP_SHEET_TAB_AVASTURIAS, []);
     setKpDentalFetch(sheet.fetchFn);
 
-    const step2 = {
-      ...PACIENTE,
-      lead_id: "kp-av-test",
-      horario: "tarde",
-      situacion: "Dolor al masticar",
-      step: 2,
-    } as unknown as LeadRow;
-    expect(await kpDentalAdapter.persistLead(step2, env)).toBeUndefined();
+    await kpDentalAdapter.persistLead({ ...PACIENTE } as unknown as LeadRow, env);
 
-    const puts = sheet.calls.filter(
-      (call) => call.method === "PUT" && call.url.includes(KP_SHEET_TAB_AVASTURIAS),
-    );
-    expect(puts).toHaveLength(1);
-    expect(puts[0].url).toContain("!B2:B2");
-    expect(puts[0].body).toEqual({ values: [["Tarde · Dolor al masticar"]] });
-    // Sin alta nueva: no se escribe una segunda fila de campaña.
+    const detailColumn = HEADER.indexOf("HORARIO PARA LLAMAR / MOTIVO DE CONSULTA");
+    expect(sheet.rows[0][detailColumn] ?? "").toBe("");
+    // Ninguna escritura toca esa columna (B en la cabecera viva de la sede).
     expect(
       sheet.calls.some(
-        (call) => call.url.includes("/values:batchUpdate") && call.url.includes(KP_SHEET_TAB_AVASTURIAS),
+        (call) => call.body !== undefined && JSON.stringify(call.body).includes("!B"),
       ),
     ).toBe(false);
+    // Un único alta: no hay un segundo envío que complete la fila.
     expect(sheet.rows).toHaveLength(1);
   });
 
-  it("el paso 2 de /moratalaz sigue completando su propia fila", async () => {
+  it("/moratalaz sigue escribiendo en SU propia pestaña", async () => {
     const env = { GOOGLE_SA_JSON: await makeSaJson(), SHEET_ID_KP_DENTAL: SHEET_ID } as unknown as Env;
-    const sheet = fakeSheet(KP_SHEET_TAB_MORATALAZ, [["06/11/2026 11:20", "", "Ana Pérez", "600111222", "ana@example.com"]]);
+    const sheet = fakeSheet(KP_SHEET_TAB_MORATALAZ, []);
     setKpDentalFetch(sheet.fetchFn);
 
-    const step2 = {
-      ...PACIENTE,
-      slug: "moratalaz",
-      lead_id: "kp-mor-test",
-      horario: "manana",
-      situacion: "Revisión",
-      step: 2,
-    } as unknown as LeadRow;
-    expect(await kpDentalAdapter.persistLead(step2, env)).toBeUndefined();
-
-    const puts = sheet.calls.filter(
-      (call) => call.method === "PUT" && call.url.includes(KP_SHEET_TAB_MORATALAZ),
+    await kpDentalAdapter.persistLead(
+      { ...PACIENTE, slug: "moratalaz" } as unknown as LeadRow,
+      env,
     );
-    expect(puts).toHaveLength(1);
-    expect(puts[0].url).toContain("!B2:B2");
-    expect(puts[0].body).toEqual({ values: [["Mañana · Revisión"]] });
+
     expect(sheet.rows).toHaveLength(1);
+    expect(sheet.rows[0]).toContain("Ana Pérez");
+    // La escritura de valores apunta a la pestaña de la sede, por nombre exacto.
+    expect(
+      sheet.calls.some(
+        (call) =>
+          call.url.includes("/values:batchUpdate") &&
+          JSON.stringify(call.body ?? "").includes(KP_SHEET_TAB_MORATALAZ),
+      ),
+    ).toBe(true);
   });
 });

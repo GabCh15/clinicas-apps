@@ -21,8 +21,6 @@ const formProps = {
   clinic,
   slug,
   submitLabel: "Quiero que me llaméis",
-  consentMode: "notice" as const,
-  progressive: true,
 };
 const marqueeItems = ["Dientes desgastados", "Dientes delanteros ausentes", "Dientes que se mueven", "Dientes con la raíz visible"];
 // Historias de pacientes de KP Dental. Esta sede no tiene fotos de casos
@@ -93,8 +91,12 @@ const reviews = [
           </div>
           <div class="kp-marquee mt-5 overflow-hidden border-y border-[#c7dad7] bg-[#dcebea] py-3" aria-label={marqueeItems.join(", ")}>
             <div class="kp-marquee-track flex w-max items-center whitespace-nowrap text-xs font-semibold uppercase tracking-[0.16em] text-[#064b4a] sm:text-sm">
-              {marqueeItems.map((item) => <><span>{item}</span><i>•</i></>)}
-              {marqueeItems.map((item) => <><span aria-hidden="true">{item}</span><i aria-hidden="true">•</i></>)}
+              <div class="kp-marquee-copy flex items-center">
+                {marqueeItems.map((item) => <><span>{item}</span><i>•</i></>)}
+              </div>
+              <div class="kp-marquee-copy flex items-center" aria-hidden="true">
+                {marqueeItems.map((item) => <><span>{item}</span><i>•</i></>)}
+              </div>
             </div>
           </div>
         </aside>
@@ -458,9 +460,7 @@ const reviews = [
   :global(.kp-av-asturias .kp-lead-form > *) { margin-top: 0 !important; }
   :global(.kp-av-asturias .kp-lead-form input[type="text"]),
   :global(.kp-av-asturias .kp-lead-form input[type="tel"]),
-  :global(.kp-av-asturias .kp-lead-form input[type="email"]),
-  :global(.kp-av-asturias .kp-lead-form textarea),
-  :global(.kp-av-asturias .kp-lead-form fieldset label) {
+  :global(.kp-av-asturias .kp-lead-form input[type="email"]) {
     border-color: #d5ddda !important;
     border-radius: 10px !important;
     background: #fff !important;
@@ -469,25 +469,9 @@ const reviews = [
   :global(.kp-av-asturias .kp-lead-form input[type="text"]),
   :global(.kp-av-asturias .kp-lead-form input[type="tel"]),
   :global(.kp-av-asturias .kp-lead-form input[type="email"]) { padding: 0.58rem 0.9rem; }
-  :global(.kp-av-asturias .kp-lead-form textarea) { padding: 0.72rem 0.9rem; }
-  :global(.kp-av-asturias .kp-lead-form input::placeholder),
-  :global(.kp-av-asturias .kp-lead-form textarea::placeholder) { color: #71807c !important; }
-  :global(.kp-av-asturias .kp-lead-form fieldset) { min-width: 0; margin-top: 0.1rem !important; }
-  :global(.kp-av-asturias .kp-lead-form fieldset > div) { width: 100%; flex-wrap: nowrap; gap: 0.3rem; }
-  :global(.kp-av-asturias .kp-lead-form fieldset > div label) {
-    min-width: 0;
-    flex: 1 1 0;
-    justify-content: center;
-    gap: 0.25rem;
-    padding: 0.48rem 0.25rem;
-    font-size: clamp(0.64rem, 2.8vw, 0.82rem);
-    white-space: nowrap;
-  }
-  :global(.kp-av-asturias .kp-lead-form fieldset legend),
+  :global(.kp-av-asturias .kp-lead-form input::placeholder) { color: #71807c !important; }
   :global(.kp-av-asturias .kp-lead-form p),
   :global(.kp-av-asturias .kp-lead-form a) { color: #425653 !important; }
-  :global(.kp-av-asturias .kp-lead-form input[type="radio"]),
-  :global(.kp-av-asturias .kp-lead-form input[type="checkbox"]) { accent-color: #2e2e4b; }
   :global(.kp-av-asturias .kp-lead-form button[type="submit"]) {
     position: relative;
     overflow: hidden;
@@ -518,7 +502,25 @@ const reviews = [
   }
 
   @media (prefers-reduced-motion: reduce) {
-    .kp-marquee-track,
+    /* Carrusel quieto pero COMPLETO (S21): las frases se envuelven en varias
+       líneas en vez de quedar recortadas por la derecha, y la copia decorativa
+       del bucle no se repite. */
+    .kp-marquee-track {
+      width: 100%;
+      flex-wrap: wrap;
+      justify-content: center;
+      white-space: normal;
+      animation: none;
+    }
+    .kp-marquee-copy {
+      flex-wrap: wrap;
+      justify-content: center;
+      row-gap: 0.15rem;
+      white-space: normal;
+    }
+    .kp-marquee-copy[aria-hidden="true"] {
+      display: none;
+    }
     .kp-lead-drawer[open] .kp-lead-drawer-panel,
     .kp-sticky-cta button,
     .kp-sticky-cta button::after,

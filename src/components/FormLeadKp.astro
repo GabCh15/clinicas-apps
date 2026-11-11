@@ -5,8 +5,6 @@ interface Props {
   instanceId?: string;
   submitLabel?: string;
   consentPurpose?: string;
-  consentMode?: "checkbox" | "notice";
-  progressive?: boolean;
 }
 
 const {
@@ -15,8 +13,6 @@ const {
   instanceId = "default",
   submitLabel = "Quiero que me llamen",
   consentPurpose = "informarme sobre implantes dentales",
-  consentMode = "checkbox",
-  progressive = false,
 } = Astro.props;
 // /privacidad renderiza el responsable del tratamiento de cada CLINIC
 // (src/lib/privacy.ts), así que todos los formularios de pacientes la enlazan.
@@ -32,12 +28,10 @@ const inputCls =
   class="kp-lead-form space-y-3"
   data-clinic={clinic}
   data-slug={slug}
-  data-progressive={progressive ? "true" : undefined}
   method="post"
   action="/api/lead"
   novalidate
 >
-  <div data-kp-step-one class:list={{ contents: progressive }}>
   <div>
     <label for={`${idPrefix}-nombre`} class="sr-only">Tu nombre</label>
     <input
@@ -74,136 +68,34 @@ const inputCls =
       class={inputCls}
     />
   </div>
-  {progressive && consentMode === "notice" && (
-    <div class="kp-consent-notice text-[11px] font-medium leading-snug text-slate-600">
-      <input name="consent" type="hidden" value="on" />
-      Al enviar este formulario aceptas la <a href={privacyHref} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-900">política de privacidad</a>
-      y que te contactemos para {noticeConsentPurpose}.
-    </div>
-  )}
-  {progressive && consentMode === "checkbox" && (
-    <div class="flex items-start gap-2">
-      <input id={`${idPrefix}-consent`} name="consent" type="checkbox" required class="mt-1 h-4 w-4 shrink-0 accent-slate-900" />
-      <label for={`${idPrefix}-consent`} class="text-[11px] font-medium leading-snug text-slate-600">
-        Acepto la <a href={privacyHref} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-900">política de privacidad</a>
-        y quiero que me contacten para {consentPurpose}.
-      </label>
-    </div>
-  )}
-  {progressive && (
-    <button
-      type="submit"
-      class="block w-full rounded-full bg-slate-900 px-6 py-4 text-center text-[0.95rem] font-bold uppercase tracking-wide text-white transition hover:opacity-95"
-    >
-      {submitLabel}
-    </button>
-  )}
+  <div class="kp-consent-notice text-[11px] font-medium leading-snug text-slate-600">
+    <input name="consent" type="hidden" value="on" />
+    Al enviar este formulario aceptas la <a href={privacyHref} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-900">política de privacidad</a>
+    y que te contactemos para {noticeConsentPurpose}.
   </div>
-
-  <div data-kp-step-two class:list={{ hidden: progressive, contents: !progressive }}>
-  <fieldset>
-    <legend class="text-sm font-semibold text-slate-700">¿En qué horario te llamamos?</legend>
-    <div class="mt-2 flex flex-wrap gap-2">
-      <label class="flex cursor-pointer items-center gap-2 rounded-2xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-900">
-        <input type="radio" name="horario" value="manana" required class="h-4 w-4 shrink-0 accent-slate-900" /> Mañana
-      </label>
-      <label class="flex cursor-pointer items-center gap-2 rounded-2xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-900">
-        <input type="radio" name="horario" value="mediodia" required class="h-4 w-4 shrink-0 accent-slate-900" /> Mediodía
-      </label>
-      <label class="flex cursor-pointer items-center gap-2 rounded-2xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-900">
-        <input type="radio" name="horario" value="tarde" required class="h-4 w-4 shrink-0 accent-slate-900" /> Tarde
-      </label>
-    </div>
-  </fieldset>
-  {progressive && (
-    <div>
-      <label for={`${idPrefix}-situacion`} class="mb-2 block text-sm font-semibold text-slate-700">
-        Cuéntanos tu situación
-      </label>
-      <textarea
-        id={`${idPrefix}-situacion`}
-        name="situacion"
-        required
-        maxlength="300"
-        rows="4"
-        placeholder="Cuéntanos tu situación, si tienes dolor, alguna molestia..."
-        class={`${inputCls} min-h-[112px] resize-y`}
-      ></textarea>
-    </div>
-  )}
-  {progressive && (
-    <button
-      type="submit"
-      class="block w-full rounded-full bg-slate-900 px-6 py-4 text-center text-[0.95rem] font-bold uppercase tracking-wide text-white transition hover:opacity-95"
-    >
-      Completar solicitud
-    </button>
-  )}
-  </div>
-
-  {!progressive && consentMode === "notice" ? (
-    <div class="kp-consent-notice text-[11px] font-medium leading-snug text-slate-600">
-      <input name="consent" type="hidden" value="on" />
-      Al enviar este formulario aceptas la <a href={privacyHref} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-900">política de privacidad</a>
-      y que te contactemos para {noticeConsentPurpose}.
-    </div>
-  ) : !progressive ? (
-    <div class="flex items-start gap-2">
-      <input id={`${idPrefix}-consent`} name="consent" type="checkbox" required class="mt-1 h-4 w-4 shrink-0 accent-slate-900" />
-      <label for={`${idPrefix}-consent`} class="text-[11px] font-medium leading-snug text-slate-600">
-        Acepto la <a href={privacyHref} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-900">política de privacidad</a>
-        y quiero que me contacten para {consentPurpose}.
-      </label>
-    </div>
-  ) : null}
   <div class="hidden" aria-hidden="true">
     <label for={`${idPrefix}-hp`}>No rellenar</label>
     <input id={`${idPrefix}-hp`} name="hp" type="text" tabindex="-1" autocomplete="off" />
   </div>
   <p data-kp-lead-error role="alert" class="hidden text-sm text-red-600"></p>
-  {!progressive && <button
+  <button
     type="submit"
     class="block w-full rounded-full bg-slate-900 px-6 py-4 text-center text-[0.95rem] font-bold uppercase tracking-wide text-white transition hover:opacity-95"
   >
     {submitLabel}
-  </button>}
+  </button>
 </form>
 
 <script>
   import { buildLeadPayload, leadErrorMessage } from "../lib/lead";
-  import type { HorarioSlot } from "../lib/lead";
-  import {
-    KP_INCOMPLETE_STEP_DELAY_MS,
-    KP_INCOMPLETE_STEP_REDIRECT,
-    shouldRedirectIncompleteKpStep,
-  } from "../lib/kp-progressive";
 
+  // Formulario de UN paso (S20): nombre, teléfono, email opcional y el texto
+  // informativo de consentimiento. El alta se guarda y se avisa en la misma
+  // petición: no hay segundo paso, ni temporizador, ni campo de texto libre.
   document.querySelectorAll<HTMLFormElement>(".kp-lead-form").forEach((form) => {
     if (form.dataset.bound === "true") return;
     form.dataset.bound = "true";
     const errorEl = form.querySelector<HTMLElement>("[data-kp-lead-error]");
-    const progressive = form.dataset.progressive === "true";
-    const stepOne = form.querySelector<HTMLElement>("[data-kp-step-one]");
-    const stepTwo = form.querySelector<HTMLElement>("[data-kp-step-two]");
-    let incompleteStepTimer: number | undefined;
-
-    function clearIncompleteStepTimer() {
-      if (incompleteStepTimer === undefined) return;
-      window.clearTimeout(incompleteStepTimer);
-      incompleteStepTimer = undefined;
-    }
-
-    function startIncompleteStepTimer() {
-      clearIncompleteStepTimer();
-      incompleteStepTimer = window.setTimeout(() => {
-        incompleteStepTimer = undefined;
-        const selectedHorario = form.querySelector<HTMLInputElement>('input[name="horario"]:checked')?.value;
-        const currentSituacion = form.querySelector<HTMLTextAreaElement>('textarea[name="situacion"]')?.value;
-        if (shouldRedirectIncompleteKpStep(selectedHorario, currentSituacion)) {
-          window.location.href = KP_INCOMPLETE_STEP_REDIRECT;
-        }
-      }, KP_INCOMPLETE_STEP_DELAY_MS);
-    }
 
     function showError(message: string) {
       if (!errorEl) return;
@@ -230,38 +122,17 @@ const inputCls =
         showError(leadErrorMessage("invalid_email"));
         return;
       }
-      const isSecondStep = progressive && Boolean(form.dataset.leadId);
-      const horario = String(data.get("horario") ?? "");
-      const hasValidHorario = horario === "manana" || horario === "mediodia" || horario === "tarde";
-      if ((!progressive || isSecondStep) && !hasValidHorario) {
-        showError(leadErrorMessage("invalid_horario"));
-        return;
-      }
-      const situacion = String(data.get("situacion") ?? "").trim();
-      if (isSecondStep && situacion.length < 2) {
-        showError(leadErrorMessage("invalid_situacion"));
-        return;
-      }
-      const basePayload = buildLeadPayload({
+      const payload = buildLeadPayload({
         clinic: form.dataset.clinic ?? "",
         slug: form.dataset.slug ?? "impl",
         nombre: String(data.get("nombre") ?? ""),
         telefono,
         email,
-        horario: hasValidHorario ? horario as HorarioSlot : undefined,
-        situacion,
         consent,
         hp: String(data.get("hp") ?? ""),
         query: window.location.search,
         cookieHeader: document.cookie,
       });
-      const payload = progressive
-        ? {
-            ...basePayload,
-            step: isSecondStep ? 2 : 1,
-            ...(isSecondStep ? { lead_id: form.dataset.leadId } : {}),
-          }
-        : basePayload;
       try {
         const res = await fetch("/api/lead", {
           method: "POST",
@@ -278,32 +149,16 @@ const inputCls =
           showError(leadErrorMessage(code));
           return;
         }
-        const body = (await res.json()) as { ok: boolean; lead_id?: string; redirect?: string; error?: string };
+        const body = (await res.json()) as { ok: boolean; redirect?: string; error?: string };
         if (!body.ok) {
           showError(leadErrorMessage(body.error));
           return;
         }
-        if (progressive && !isSecondStep) {
-          if (!body.lead_id) {
-            showError(leadErrorMessage("missing_lead_id"));
-            return;
-          }
-          form.dataset.leadId = body.lead_id;
-          stepOne?.classList.add("hidden");
-          stepOne?.classList.remove("contents");
-          stepTwo?.classList.remove("hidden");
-          stepTwo?.classList.add("contents");
-          form.querySelector<HTMLElement>("[data-kp-step-two] input")?.focus();
-          startIncompleteStepTimer();
-          return;
-        }
-        clearIncompleteStepTimer();
         // El único disparo del píxel vive en /gracias?lead_ok=1 (backend → query).
         window.location.href = body.redirect ?? "/gracias?lead_ok=1";
       } catch {
         showError("Sin conexión. Inténtalo de nuevo.");
       }
     });
-    window.addEventListener("pagehide", clearIncompleteStepTimer, { once: true });
   });
 </script>
