@@ -1,0 +1,91 @@
+# Consola de operación del VPS, lanzada a mano.
+#
+# Existe porque el agente necesita operar el servidor sin la clave privada
+# local: la clave vive en los secretos del repositorio y cada orden queda
+# registrada en el historial de ejecuciones de GitHub, con quién la lanzó y qué
+# devolvió. No tiene horario: sólo corre con workflow_dispatch.
+#
+#   gh workflow run ops.yml -f tarea=estado
+#   gh workflow run ops.yml -f tarea=logs -f servicio=clinica-kp-dental
+#
+# Las tareas son una lista cerrada a propósito: nada de shell libre, para que
+# una inyección no pueda convertir esto en un intérprete remoto.
+
+name: Ops VPS
+
+on:
+  workflow_dispatch:
+    inputs:
+      tarea:
+        description: "Qué hacer en el servidor"
+        required: true
+        type: choice
+        options:
+          - estado
+          - logs
+          - env
+          - caddy
+          - disco
+          - reiniciar
+      servicio:
+        description: "Servicio (para logs y reiniciar), por ejemplo clinica-kp-dental"
+        required: false
+        default: clinica-kp-dental
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ops-vps
+  cancel-in-progress: false
+
+jobs:
+  operar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Preparar la clave
+        run: |
+          mkdir -p ~/.ssh
+          printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/vps
+          chmod 600 ~/.ssh/vps
+          ssh-keyscan -H "${{ secrets.VPS_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Validar el servicio pedido
+        env:
+          SERVICIO: ${{ inputs.servicio }}
+        run: |
+          if ! printf '%s' "$SERVICIO" | grep -qE '^[a-z0-9-]{1,64}$'; then
+            echo "nombre de servicio inválido: $SERVICIO"; exit 1
+          fi
+
+      - name: Ejecutar
+        env:
+          TAREA: ${{ inputs.tarea }}
+          SERVICIO: ${{ inputs.servicio }}
+        run: |
+          set -o pipefail
+          SSH="ssh -i ~/.ssh/vps -o BatchMode=yes -o ConnectTimeout=20 ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}"
+          case "$TAREA" in
+            estado)
+              $SSH 'systemctl is-active caddy; for u in clinica-*.service panel-publiparadentistas.service; do printf "%-34s %s\n" "$u" "$(systemctl is-active "$u")"; done'
+              ;;
+            logs)
+              $SSH "sudo journalctl -u $SERVICIO --since '24 hours ago' --no-pager | grep -iE 'lead_notify|error|fail|brevo' | tail -40"
+              ;;
+            env)
+              $SSH "sudo grep -oE '^[A-Z_]+=' /etc/clinicas/kp-dental.env | sort; echo '--- brevo presente:'; sudo grep -c '^BREVO_API_KEY=' /etc/clinicas/kp-dental.env"
+              ;;
+            caddy)
+              $SSH 'sudo caddy validate --config /etc/caddy/Caddyfile 2>&1 | tail -5'
+              ;;
+            disco)
+              $SSH 'df -h / | tail -1; free -m | head -2'
+              ;;
+            reiniciar)
+              $SSH "sudo systemctl restart $SERVICIO && sleep 4 && systemctl is-active $SERVICIO"
+              ;;
+            *)
+              echo "tarea desconocida: $TAREA"; exit 1
+              ;;
+          esac
