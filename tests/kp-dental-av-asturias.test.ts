@@ -6,6 +6,7 @@ import { validateLead } from "../functions/api/_lib/validate";
 import { handleLeadRequest } from "../functions/api/lead";
 import {
   KP_ENTERED_DATE_COLUMN_NAMES,
+  tieneColumnaDeFecha,
   KP_SHEET_TAB_AVASTURIAS,
   kpCampaignCells,
   KP_SHEET_TAB_MORATALAZ,
@@ -442,5 +443,15 @@ describe("S21 · la fecha no se pierde por el rótulo de la pestaña", () => {
     );
     expect(celdas["FECHA ENTRADA"]).toBeTruthy();
     expect(celdas["FECHA DE ENTRADA"]).toBe(celdas["FECHA ENTRADA"]);
+  });
+});
+
+describe("S21 · la columna de la fecha se reconoce por nombre, sin adivinar", () => {
+  it("acepta las dos rotulaciones que han existido y avisa si no hay ninguna", () => {
+    expect(tieneColumnaDeFecha(["FECHA ENTRADA", "NOMBRE"])).toBe(true);
+    expect(tieneColumnaDeFecha(["FECHA DE ENTRADA", "NOMBRE"])).toBe(true);
+    expect(tieneColumnaDeFecha([" Fecha  Entrada ", "NOMBRE"])).toBe(true);
+    // Si un día la renombran a otra cosa, la fecha se perdería: el aviso lo dice.
+    expect(tieneColumnaDeFecha(["DÍA", "NOMBRE"])).toBe(false);
   });
 });

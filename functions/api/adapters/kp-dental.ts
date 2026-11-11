@@ -186,6 +186,14 @@ export const KP_ENTERED_DATE_COLUMN_NAMES = [
   "FECHA",
 ] as const;
 
+/** ¿La cabecera viva declara alguna de las formas conocidas de la fecha? */
+export function tieneColumnaDeFecha(header: readonly string[]): boolean {
+  // Espacios de más y mayúsculas no cuentan: el rótulo es del dueño.
+  const norm = (n: string) => n.replace(/\s+/g, " ").trim().toUpperCase();
+  const conocidas = (KP_ENTERED_DATE_COLUMN_NAMES as readonly string[]).map(norm);
+  return header.some((name) => conocidas.includes(norm(name)));
+}
+
 /**
  * Columnas con desplegable. En cada una la app aplica la REGLA de validación,
  * nunca un valor: las opciones se leen de la fila de referencia (fila 2) del
@@ -762,6 +770,12 @@ async function placeKpCampaignLead(
   tab: string,
 ): Promise<void> {
   const layout = await readKpCampaignLayout(ctx, tab);
+  // La escritura va por NOMBRE: si la pestaña rota la columna de la fecha, el
+  // dato se perdía sin queja (pasó con Av. de Asturias, "FECHA DE ENTRADA").
+  // El lead se guarda igual, pero queda el rastro en el registro.
+  if (!tieneColumnaDeFecha(layout.header)) {
+    console.warn(`kp_campaign_sin_columna_fecha:${tab}`);
+  }
   const runs = kpCampaignValueRuns(layout, kpCampaignCells(row, fechaISO));
   if (runs.length > 0) await writeKpCampaignValues(ctx, layout, runs, tab);
   const requests = kpCampaignRuleRequests(layout, row);
