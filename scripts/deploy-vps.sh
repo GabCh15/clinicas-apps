@@ -37,8 +37,8 @@
 #   VPS_HOST           IP o nombre del servidor            (obligatorio)
 #   VPS_USER           usuario SSH con sudo sin contraseña (por defecto ubuntu)
 #   VPS_SSH_KEY_FILE   ruta de la clave privada            (obligatorio)
-#   VPS_ZONE           zona de los dominios de clínica     (por defecto, la de
-#                      scripts/dns-expectations.mjs)
+#   VPS_ZONE           zona de los dominios de clínica     (por defecto,
+#                      publiparadentistas.com)
 #   DEPLOY_ROOT        raíz en el servidor                 (por defecto /srv/clinicas)
 #   STAGING_ROOT       directorio de staging               (por defecto $DEPLOY_ROOT/.deploy)
 #
@@ -116,15 +116,20 @@ else
   TARGETS=("${CLINICS[@]}")
 fi
 
-# Una sola zona para los ocho dominios: se reutiliza la constante del repo en vez
-# de repetir el literal.
+# Una sola zona para los ocho dominios.
+#
+# El literal vive acá, no en otro script: antes se importaba de
+# `scripts/dns-expectations.mjs`, y al eliminarse ese archivo con los monitores,
+# el despliegue se quedó sin zona y falló en todas las clínicas de golpe.
+# Una dependencia menos es un fallo menos.
+DEFAULT_VPS_ZONE="publiparadentistas.com"
+
 resolve_zone() {
   if [[ -n "$VPS_ZONE" ]]; then
     printf '%s' "$VPS_ZONE"
     return 0
   fi
-  node --input-type=module -e \
-    "import('./scripts/dns-expectations.mjs').then((m) => process.stdout.write(m.ZONE)).catch(() => process.exit(1))" 2>/dev/null
+  printf '%s' "$DEFAULT_VPS_ZONE"
 }
 
 SSH_OPTS=()
