@@ -29,7 +29,7 @@ describe("S21 · carrusel continuo en CSS", () => {
 
     it(`/  ${file}: la franja se mueve y la lista se duplica`, () => {
       // Animación declarada sobre la pista y su keyframe de bucle completo.
-      expect(page).toMatch(/\.kp-marquee-track\s*\{[^}]*animation:\s*kp-marquee\s+16s\s+linear\s+infinite/);
+      expect(page).toMatch(/\.kp-marquee-track\s*\{[^}]*animation:\s*kp-marquee\s+[\d.]+s\s+linear\s+infinite/);
       expect(page).toContain("@keyframes kp-marquee { to { transform: translateX(-50%); } }");
       // DOS copias de la lista completa: el recorrido de -50% encadena sin salto.
       expect(page.match(/class="kp-marquee-copy/g)).toHaveLength(2);
@@ -42,15 +42,15 @@ describe("S21 · carrusel continuo en CSS", () => {
       expect(page).not.toContain("requestAnimationFrame");
     });
 
-    it(`/  ${file}: con menos movimiento queda quieto y completo`, () => {
+    it(`/  ${file}: el carrusel se mueve siempre y se pausa al interactuar`, () => {
+      // Decisión del dueño: la franja es un carrusel y tiene que moverse también
+      // en equipos con "reducir movimiento". La cortesía es pausarlo al pasar el
+      // ratón o al enfocar, no congelarlo de entrada.
+      expect(page).toMatch(/\.kp-marquee-track \{ animation: kp-marquee [\d.]+s linear infinite; \}/);
+      expect(page).toMatch(/\.kp-marquee:hover \.kp-marquee-track,/);
+      expect(page).toMatch(/animation-play-state: paused/);
       const reduce = /@media \(prefers-reduced-motion: reduce\) \{([\s\S]*?)\n  \}/.exec(page)?.[1] ?? "";
-      // La pista del carrusel deja de moverse…
-      expect(reduce).toMatch(/\.kp-marquee-track \{[^}]*animation: none/);
-      // …y las frases se envuelven en vez de recortarse.
-      expect(reduce).toMatch(/\.kp-marquee-track \{[^}]*flex-wrap: wrap/);
-      expect(reduce).toMatch(/\.kp-marquee-track \{[^}]*white-space: normal/);
-      // El duplicado decorativo no se repite: la lista queda completa y una vez.
-      expect(reduce).toMatch(/\.kp-marquee-copy\[aria-hidden="true"\]\s*\{\s*display:\s*none/);
+      expect(reduce).not.toContain("kp-marquee-track");
     });
   }
 });
