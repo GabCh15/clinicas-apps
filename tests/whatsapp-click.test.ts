@@ -1,53 +1,190 @@
 /**
- * S22 · Aviso por correo cuando alguien pulsa un botón de WhatsApp, en todas
- * las clínicas.
+ * S22 · Clic en un botón de WhatsApp: una fila por clic en la pestaña
+ * `WHATSAPP` de la hoja de cada clínica.
  *
- * Reglas del dueño: "requiero agregar notificación de clic en botón WhatsApp a
- * todas las clínicas". El correo va SOLO a los buzones internos, no lleva datos
- * personales (no hay formulario de por medio) y se limita a un aviso por minuto
- * por clínica+landing para que una campaña con muchos clics no inunde el buzón.
+ * Decisión del dueño (2026-11-12): el aviso por correo se rechazó por coste
+ * ("nos llena el rate limit de brevo"), así que el clic se registra en la hoja
+ * de la clínica —igual que los leads— y NO sale ningún correo en este camino.
+ *
+ * Reglas que se comprueban aquí:
+ * - Una fila por clic, en la pestaña que la app crea y mantiene (`WHATSAPP`),
+ *   con las columnas FECHA, LANDING, SLUG y las cinco UTMs.
+ * - FECHA en hora de Madrid (`dd/mm/yyyy HH:mm`, el mismo formato humano de las
+ *   pestañas de campaña).
+ * - Sin datos personales: no hay formulario, nada se inventa.
+ * - Pestaña ausente → se crea con su cabecera; pestaña con otra cabecera → se
+ *   alinea por nombre sin reordenar nada del dueño.
+ * - Un fallo de Sheets (red, permisos) se registra y se responde igual: 200,
+ *   sin lanzar y sin reintentar en bucle.
  */
 import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   WHATSAPP_CLICK_PATH,
-  WHATSAPP_THROTTLE_MS,
-  clearWhatsAppClickThrottle,
+  WHATSAPP_SHEET_HEADER,
+  WHATSAPP_SHEET_TAB,
+  clearWhatsAppClickSheetCache,
   handleWhatsAppClick,
 } from "../functions/api/whatsapp-click";
-import {
-  DEFAULT_NOTIFY_TO,
-  sendWhatsAppClickNotification,
-  whatsappClickSubjectFor,
-} from "../functions/api/_lib/notify";
+import { clearAccessTokenCache } from "../functions/api/adapters/sheets";
 
 const root = join(__dirname, "..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
 
-const ENV = {
-  BREVO_API_KEY: "brevo_test_key",
-  NOTIFY_FROM: "Clinica <leads@tudominio.com>",
-};
+const SHEET_ID = "sheet-test";
 
-const INTERNAL_ONLY = [
-  { email: "gabch15@hotmail.com" },
-  { email: "Seguimiento.leads@creativebrainly.com" },
-];
+/** Instante fijo: 12/11/2026 18:04 en Madrid (17:04 UTC). */
+const CLICK_AT = new Date("2026-11-12T17:04:00Z");
+const CLICK_DATE = "12/11/2026 18:04";
 
-interface SeenCall {
-  url: string;
-  init: RequestInit;
+let ENV: Record<string, string>;
+
+/**
+ * Clave RSA real (el handler firma el JWT con `crypto.subtle`, igual que en
+ * producción) para que el camino de Sheets sea el de verdad.
+ */
+async function makeSaJson(): Promise<string> {
+  const kp = await crypto.subtle.generateKey(
+    {
+      name: "RSASSA-PKCS1-v1_5",
+      modulusLength: 2048,
+      publicExponent: new Uint8Array([1, 0, 1]),
+      hash: "SHA-256",
+    },
+    true,
+    ["sign", "verify"],
+  );
+  const der = await crypto.subtle.exportKey("pkcs8", kp.privateKey);
+  const b64 = Buffer.from(der).toString("base64");
+  const pem = `-----BEGIN PRIVATE KEY-----\n${b64.match(/.{1,64}/g)!.join("\n")}\n-----END PRIVATE KEY-----\n`;
+  return JSON.stringify({ client_email: "test@proj.iam.gserviceaccount.com", private_key: pem });
 }
 
-function mockBrevo(opts: { status?: number } = {}) {
-  const calls: SeenCall[] = [];
-  const fetchFn = vi.fn(async (url: string, init: RequestInit = {}) => {
-    calls.push({ url, init });
-    const status = opts.status ?? 201;
-    return { ok: status >= 200 && status < 300, status } as Response;
-  });
-  return { fetchFn: fetchFn as unknown as typeof fetch, calls };
+/* -------------------------------------------------------------------------- *
+ * Hoja en memoria: token, metadatos del libro, addSheet, fila 1 y append.
+ * Nada de red: cualquier URL inesperada (p. ej. Brevo) se registra y falla.
+ * ------------------------------------------------------------------------ */
+
+interface FakeTab {
+  header: string[];
+  /** Filas desde la fila 2. */
+  rows: string[][];
+}
+
+type CallKind =
+  | "token"
+  | "metadata"
+  | "batch-update"
+  | "header-read"
+  | "header-write"
+  | "append"
+  | "unknown";
+
+interface SheetCall {
+  kind: CallKind;
+  method: string;
+  url: string;
+  tab?: string;
+  range?: string;
+  body?: unknown;
+}
+
+function splitRange(raw: string): { tab: string; range: string } {
+  const match = /^'?(.+?)'?!(.*)$/.exec(raw);
+  if (match) return { tab: match[1], range: match[2] };
+  // Append al tab entero (sin `!`): el nombre puede venir entre comillas.
+  return { tab: raw.replace(/^'|'$/g, ""), range: "" };
+}
+
+function fakeSheets(initial: Record<string, FakeTab> = {}) {
+  const tabs = new Map<string, FakeTab>(
+    Object.entries(initial).map(([title, tab]) => [
+      title,
+      { header: [...tab.header], rows: tab.rows.map((row) => [...row]) },
+    ]),
+  );
+  const calls: SheetCall[] = [];
+
+  const fetchFn = async (input: string, init: RequestInit = {}): Promise<Response> => {
+    const url = String(input);
+    const method = (init.method ?? "GET").toUpperCase();
+    if (url === "https://oauth2.googleapis.com/token") {
+      calls.push({ kind: "token", method, url });
+      return Response.json({ access_token: "tok-test", expires_in: 3600 });
+    }
+    const decoded = decodeURIComponent(url);
+
+    if (decoded.startsWith("https://sheets.googleapis.com/")) {
+      // Metadatos del libro: sólo títulos de pestaña.
+      if (method === "GET" && decoded.includes("?fields=")) {
+        calls.push({ kind: "metadata", method, url: decoded });
+        return Response.json({
+          sheets: [...tabs.keys()].map((title) => ({ properties: { title } })),
+        });
+      }
+      if (method === "POST" && decoded.endsWith(":batchUpdate")) {
+        const body = JSON.parse(String(init.body)) as {
+          requests: Array<{ addSheet?: { properties?: { title?: string } } }>;
+        };
+        calls.push({ kind: "batch-update", method, url: decoded, body });
+        for (const request of body.requests) {
+          const title = request.addSheet?.properties?.title;
+          if (!title) return new Response("bad request", { status: 400 });
+          if (tabs.has(title)) return new Response("already exists", { status: 400 });
+          tabs.set(title, { header: [], rows: [] });
+        }
+        return Response.json({ spreadsheetId: SHEET_ID, replies: [] });
+      }
+      if (decoded.includes("/values/")) {
+        const afterValues = decoded.slice(decoded.indexOf("/values/") + "/values/".length);
+        const isAppend = afterValues.includes(":append");
+        const rawRange = isAppend
+          ? afterValues.slice(0, afterValues.indexOf(":append"))
+          : afterValues.split("?")[0];
+        const { tab, range } = splitRange(rawRange);
+        const sheet = tabs.get(tab);
+        if (isAppend) {
+          const body = JSON.parse(String(init.body)) as { values: string[][] };
+          calls.push({ kind: "append", method, url: decoded, tab, range, body });
+          if (!sheet) return new Response("not found", { status: 404 });
+          sheet.rows.push([...body.values[0]]);
+          return Response.json({
+            updates: { updatedRange: `'${tab}'!A${sheet.rows.length + 1}` },
+          });
+        }
+        if (method === "GET") {
+          calls.push({ kind: "header-read", method, url: decoded, tab, range });
+          if (!sheet) return new Response("not found", { status: 404 });
+          return Response.json(sheet.header.length > 0 ? { values: [sheet.header] } : {});
+        }
+        const body = JSON.parse(String(init.body)) as { values: string[][] };
+        calls.push({ kind: "header-write", method, url: decoded, tab, range, body });
+        if (!sheet) return new Response("not found", { status: 404 });
+        sheet.header = [...body.values[0]];
+        return Response.json({});
+      }
+    }
+
+    calls.push({ kind: "unknown", method, url: decoded });
+    return new Response("unexpected fetch", { status: 400 });
+  };
+
+  return { tabs, calls, fetchFn: fetchFn as unknown as typeof fetch };
+}
+
+/** Sheets caído: token OK y cualquier llamada a la API responde `status`. */
+function failingSheets(status = 500) {
+  const calls: string[] = [];
+  const fetchFn = async (input: string, init: RequestInit = {}) => {
+    const url = String(input);
+    calls.push(url);
+    if (url === "https://oauth2.googleapis.com/token") {
+      return Response.json({ access_token: "tok-test", expires_in: 3600 });
+    }
+    return new Response(`boom ${init.method ?? "GET"}`, { status });
+  };
+  return { calls, fetchFn: fetchFn as unknown as typeof fetch };
 }
 
 function clickRequest(body: unknown, init: RequestInit = {}): Request {
@@ -63,255 +200,298 @@ const sanchezClick = {
   clinic: "sanchez-arranz",
   slug: "implantes",
   landing: "/implantes?utm_source=meta",
-  utms: { utm_source: "meta", utm_medium: "paid_social", utm_campaign: "noviembre" },
-  referrer: "https://l.instagram.com/",
+  utms: {
+    utm_source: "meta",
+    utm_medium: "paid_social",
+    utm_campaign: "noviembre",
+    utm_content: "video-a",
+    utm_term: "implantes-coruna",
+  },
 };
+
+const SANCHEZ_ROW = [
+  CLICK_DATE,
+  "/implantes?utm_source=meta",
+  "implantes",
+  "meta",
+  "paid_social",
+  "noviembre",
+  "video-a",
+  "implantes-coruna",
+];
 
 let warn: ReturnType<typeof vi.spyOn>;
 
+beforeAll(async () => {
+  ENV = {
+    SHEET_ID_SANCHEZ_ARRANZ: SHEET_ID,
+    SHEET_ID_GOI: "sheet-goi",
+    GOOGLE_SA_JSON: await makeSaJson(),
+    // Restos del camino viejo: si algo intentara mandar correo, el fake lo
+    // registra como llamada inesperada y el test falla.
+    BREVO_API_KEY: "brevo_test_key",
+  };
+});
+
 beforeEach(() => {
-  clearWhatsAppClickThrottle();
+  // Cachés de módulo (token de Google y pestañas conocidas): aislamiento total.
+  clearAccessTokenCache();
+  clearWhatsAppClickSheetCache();
   warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 });
 
 afterEach(() => {
   warn.mockRestore();
-  clearWhatsAppClickThrottle();
+  clearAccessTokenCache();
+  clearWhatsAppClickSheetCache();
 });
 
 function warnedWith(fragment: string): boolean {
   return warn.mock.calls.some((call) => call.some((arg) => String(arg).includes(fragment)));
 }
 
-describe("S22 · endpoint de clic en WhatsApp", () => {
-  it("clínica válida: avisa por Brevo y responde 200 { ok: true }", async () => {
-    const { fetchFn, calls } = mockBrevo();
+describe("S22 · una fila por clic en la pestaña WHATSAPP de la clínica", () => {
+  it("crea la pestaña si falta, con su cabecera, y escribe una fila por clic", async () => {
+    const sheet = fakeSheets();
     const res = await handleWhatsAppClick(clickRequest(sanchezClick), ENV, {
-      fetchFn,
-      now: new Date("2026-11-12T17:04:00Z"),
+      fetchFn: sheet.fetchFn,
+      now: CLICK_AT,
     });
 
     expect(res.status).toBe(200);
-    expect(res.json).toEqual({ ok: true, sent: true });
-    expect(calls).toHaveLength(1);
-    expect(calls[0].url).toBe("https://api.brevo.com/v3/smtp/email");
-    expect(calls[0].init.method).toBe("POST");
-    expect((calls[0].init.headers as Record<string, string>)["api-key"]).toBe("brevo_test_key");
+    expect(res.json).toEqual({ ok: true, recorded: true });
+
+    const tab = sheet.tabs.get(WHATSAPP_SHEET_TAB);
+    expect(tab).toBeDefined();
+    expect(tab!.header).toEqual([...WHATSAPP_SHEET_HEADER]);
+    expect(tab!.rows).toEqual([SANCHEZ_ROW]);
+    // La pestaña se crea con addSheet (nunca se toca ninguna pestaña del dueño).
+    const created = sheet.calls.filter((call) => call.kind === "batch-update");
+    expect(created).toHaveLength(1);
+    expect(JSON.stringify(created[0].body)).toContain(WHATSAPP_SHEET_TAB);
+    // Un solo append por clic.
+    expect(sheet.calls.filter((call) => call.kind === "append")).toHaveLength(1);
+    // Nada de correo en este camino.
+    expect(sheet.calls.filter((call) => call.kind === "unknown")).toEqual([]);
+    expect(sheet.calls.some((call) => call.url.includes("brevo"))).toBe(false);
   });
 
-  it("el correo va SÓLO a los buzones internos, nunca al de la clínica", async () => {
-    const { fetchFn, calls } = mockBrevo();
-    await handleWhatsAppClick(clickRequest(sanchezClick), ENV, { fetchFn });
-    const payload = JSON.parse(calls[0].init.body as string);
-
-    // sanchez-arranz declara dos buzones de clínica para los leads: el clic de
-    // WhatsApp NO los usa (decisión del dueño para S22).
-    expect(payload.to).toEqual(INTERNAL_ONLY);
-    expect(payload.to.map((r: { email: string }) => r.email)).not.toContain(
-      "info@clinicasanchezarranz.com",
-    );
-    expect(payload.to.map((r: { email: string }) => r.email).sort()).toEqual(
-      DEFAULT_NOTIFY_TO.split(",")
-        .map((s) => s.trim())
-        .sort(),
-    );
-    expect(payload.sender).toEqual({ email: "Clinica <leads@tudominio.com>" });
-  });
-
-  it("asunto: 📱 WhatsApp · código de la clínica · slug", async () => {
-    const { fetchFn, calls } = mockBrevo();
-    await handleWhatsAppClick(clickRequest(sanchezClick), ENV, { fetchFn });
-    expect(JSON.parse(calls[0].init.body as string).subject).toBe(
-      "📱 WhatsApp · 🔵 SA · implantes",
-    );
-    expect(whatsappClickSubjectFor("goi", "estetica")).toBe("📱 WhatsApp · 🟢 GOI · estetica");
-    // La sede de KP conserva el emoji que ya usa el repo en los leads.
-    expect(whatsappClickSubjectFor("kp-dental", "moratalaz")).toBe(
-      "📱 WhatsApp · 🟩 KP · moratalaz",
-    );
-    // Clínica sin código declarado: conserva el emoji de reserva del repo
-    // (`⚪`, el mismo de los leads) y su nombre tal cual, sin inventar códigos.
-    expect(whatsappClickSubjectFor("clinica-nueva", "landing-x")).toBe(
-      "📱 WhatsApp · ⚪ clinica-nueva · landing-x",
-    );
-    // Sin slug: la landing queda como `general`, nunca un hueco vacío.
-    expect(whatsappClickSubjectFor("goi", "")).toBe("📱 WhatsApp · 🟢 GOI · general");
-  });
-
-  it("cuerpo: fecha de Madrid, clínica, landing, UTMs y referrer, sin PII", async () => {
-    const { fetchFn, calls } = mockBrevo();
-    await handleWhatsAppClick(clickRequest(sanchezClick), ENV, {
-      fetchFn,
-      now: new Date("2026-11-12T17:04:00Z"),
+  it("un segundo clic escribe otra fila (sin freno de un minuto)", async () => {
+    const sheet = fakeSheets();
+    const first = await handleWhatsAppClick(clickRequest(sanchezClick), ENV, {
+      fetchFn: sheet.fetchFn,
+      now: CLICK_AT,
     });
-    const text: string = JSON.parse(calls[0].init.body as string).textContent;
+    const second = await handleWhatsAppClick(clickRequest(sanchezClick), ENV, {
+      fetchFn: sheet.fetchFn,
+      now: new Date(CLICK_AT.getTime() + 5_000),
+    });
 
-    expect(text).toContain("Fecha: 12/11/2026 18:04 (Madrid)");
-    expect(text).toContain("Clínica: sanchez-arranz");
-    expect(text).toContain("Landing: /implantes?utm_source=meta");
-    expect(text).toContain("utm_source=meta");
-    expect(text).toContain("utm_medium=paid_social");
-    expect(text).toContain("utm_campaign=noviembre");
-    expect(text).toContain("Referrer: https://l.instagram.com/");
-    // No hay formulario: el correo no inventa nombre, teléfono ni email.
-    expect(text).not.toContain("Nombre:");
-    expect(text).not.toContain("Teléfono:");
-    expect(text).not.toContain("Email:");
+    expect(first.json).toEqual({ ok: true, recorded: true });
+    expect(second.json).toEqual({ ok: true, recorded: true });
+    const tab = sheet.tabs.get(WHATSAPP_SHEET_TAB)!;
+    expect(tab.rows).toHaveLength(2);
+    expect(tab.rows[0]).toEqual(SANCHEZ_ROW);
+    // Cada clic es su propia escritura: dos append, no uno agrupado.
+    expect(sheet.calls.filter((call) => call.kind === "append")).toHaveLength(2);
   });
 
-  it("el referrer puede llegar por cabecera cuando el cuerpo no lo trae", async () => {
-    const { fetchFn, calls } = mockBrevo();
+  it("si la pestaña ya existe se alinea por NOMBRE y no se reordena la del dueño", async () => {
+    const ownerHeader = [
+      "SLUG",
+      "FECHA",
+      "NOTAS DEL DUEÑO",
+      "LANDING",
+      "UTM_SOURCE",
+      "UTM_MEDIUM",
+      "UTM_CAMPAIGN",
+      "UTM_CONTENT",
+      "UTM_TERM",
+    ];
+    const sheet = fakeSheets({
+      [WHATSAPP_SHEET_TAB]: { header: ownerHeader, rows: [["viejo", "01/01/2026 09:00", "hola"]] },
+    });
+
+    const res = await handleWhatsAppClick(clickRequest(sanchezClick), ENV, {
+      fetchFn: sheet.fetchFn,
+      now: CLICK_AT,
+    });
+
+    expect(res.json).toEqual({ ok: true, recorded: true });
+    const tab = sheet.tabs.get(WHATSAPP_SHEET_TAB)!;
+    // La fila 1 del dueño no se reescribe ni se reordena.
+    expect(sheet.calls.filter((call) => call.kind === "header-write")).toEqual([]);
+    expect(tab.header).toEqual(ownerHeader);
+    // La fila vieja queda intacta y la nueva entra bajo su nombre.
+    expect(tab.rows[0]).toEqual(["viejo", "01/01/2026 09:00", "hola"]);
+    expect(tab.rows[1]).toEqual([
+      "implantes",
+      CLICK_DATE,
+      "",
+      "/implantes?utm_source=meta",
+      "meta",
+      "paid_social",
+      "noviembre",
+      "video-a",
+      "implantes-coruna",
+    ]);
+    // Una sola escritura de datos, y nada de reescribir la fila 1.
+    expect(sheet.calls.filter((call) => call.kind === "append")).toHaveLength(1);
+    expect(sheet.calls.filter((call) => call.kind === "header-write")).toHaveLength(0);
+  });
+
+  it("si la pestaña existe con una cabecera parcial, agrega las columnas que faltan al final", async () => {
+    // Pestaña creada a mano por el dueño con sólo dos columnas: la app no
+    // reordena lo que ya hay, suma sus columnas al final y escribe la fila.
+    const sheet = fakeSheets({
+      [WHATSAPP_SHEET_TAB]: { header: ["FECHA", "LANDING"], rows: [["01/01/2026 09:00", "/vieja"]] },
+    });
+
+    const res = await handleWhatsAppClick(clickRequest(sanchezClick), ENV, {
+      fetchFn: sheet.fetchFn,
+      now: CLICK_AT,
+    });
+
+    expect(res.json).toEqual({ ok: true, recorded: true });
+    const tab = sheet.tabs.get(WHATSAPP_SHEET_TAB)!;
+    // Lo del dueño conserva su orden; lo que faltaba se agrega al final.
+    expect(tab.header).toEqual(["FECHA", "LANDING", "SLUG", "UTM_SOURCE", "UTM_MEDIUM", "UTM_CAMPAIGN", "UTM_CONTENT", "UTM_TERM"]);
+    expect(tab.rows[0]).toEqual(["01/01/2026 09:00", "/vieja"]);
+    expect(tab.rows[1]).toEqual(SANCHEZ_ROW);
+  });
+
+  it("no guarda datos personales: no hay formulario y nada se inventa", async () => {
+    // Un payload con datos personales (que el componente nunca manda) no debe
+    // filtrarlos a la hoja: el contrato son las 8 columnas del clic.
+    const sheet = fakeSheets();
     await handleWhatsAppClick(
-      clickRequest({ clinic: "goi", slug: "peques", landing: "/peques" }, {
-        headers: { "Content-Type": "application/json", Referer: "https://www.google.com/" },
+      clickRequest({
+        ...sanchezClick,
+        nombre: "Lucía Gil",
+        telefono: "612345678",
+        email: "lucia@example.com",
+        ip: "10.9.0.1",
       }),
       ENV,
-      { fetchFn },
+      { fetchFn: sheet.fetchFn, now: CLICK_AT },
     );
-    expect(JSON.parse(calls[0].init.body as string).textContent).toContain(
-      "Referrer: https://www.google.com/",
-    );
+
+    const row = sheet.tabs.get(WHATSAPP_SHEET_TAB)!.rows[0];
+    expect(row).toHaveLength(WHATSAPP_SHEET_HEADER.length);
+    expect(row).toEqual(SANCHEZ_ROW);
+    expect(row.join(" ")).not.toContain("Lucía");
+    expect(row.join(" ")).not.toContain("612345678");
+    expect(row.join(" ")).not.toContain("lucia@example.com");
+    expect(row.join(" ")).not.toContain("10.9.0.1");
   });
 
-  it("clínica desconocida: 200 con { ok: false }, sin correo y con rastro", async () => {
-    const { fetchFn, calls } = mockBrevo();
+  it("clínica desconocida: 200 { ok: false }, sin tocar ninguna hoja y con rastro", async () => {
+    const sheet = fakeSheets();
     const res = await handleWhatsAppClick(
       clickRequest({ clinic: "clinica-inventada", slug: "landing" }),
       ENV,
-      { fetchFn },
+      { fetchFn: sheet.fetchFn },
     );
 
     expect(res.status).toBe(200);
     expect(res.json).toEqual({ ok: false, error: "unknown_clinic" });
-    expect(calls).toHaveLength(0);
+    expect(sheet.calls).toEqual([]);
     expect(warnedWith("whatsapp_click_rejected:unknown_clinic")).toBe(true);
   });
 
-  it("cuerpo inválido o vacío: 200 con { ok: false }, sin correo y con rastro", async () => {
-    const { fetchFn, calls } = mockBrevo();
-    const broken = await handleWhatsAppClick(clickRequest("{esto no es json"), ENV, { fetchFn });
-    const empty = await handleWhatsAppClick(clickRequest(""), ENV, { fetchFn });
+  it("un fallo de Sheets no lanza, responde 200 y deja rastro (sin reintentar)", async () => {
+    const failing = failingSheets(500);
+    const res = await handleWhatsAppClick(clickRequest(sanchezClick), ENV, {
+      fetchFn: failing.fetchFn,
+      now: CLICK_AT,
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual({ ok: true, recorded: false });
+    expect(warnedWith("whatsapp_click_sheet_error:sanchez-arranz:implantes")).toBe(true);
+    // Un fallo de red no entra en bucle: token + UNA llamada a Sheets.
+    expect(failing.calls.filter((url) => !url.includes("oauth2.googleapis.com"))).toHaveLength(1);
+  });
+
+  it("sin SHEET_ID_<CLINICA> no rompe: 200, sin escritura y con rastro", async () => {
+    const sheet = fakeSheets();
+    const res = await handleWhatsAppClick(clickRequest(sanchezClick), {}, {
+      fetchFn: sheet.fetchFn,
+    });
+
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual({ ok: true, recorded: false });
+    expect(sheet.calls).toEqual([]);
+    expect(warnedWith("whatsapp_click_sheet_skipped_missing_sheet_id:sanchez-arranz")).toBe(true);
+  });
+
+  it("SHEETS_MOCK=1 (dev/e2e): no toca Google y lo registra", async () => {
+    const sheet = fakeSheets();
+    const res = await handleWhatsAppClick(clickRequest(sanchezClick), { ...ENV, SHEETS_MOCK: "1" }, {
+      fetchFn: sheet.fetchFn,
+    });
+
+    expect(res.json).toEqual({ ok: true, recorded: false });
+    expect(sheet.calls).toEqual([]);
+    expect(warnedWith("whatsapp_click_sheet_skipped_mock:sanchez-arranz:implantes")).toBe(true);
+  });
+
+  it("resuelve la hoja por SHEET_ID_<CLINICA> de la clínica del clic", async () => {
+    const sheet = fakeSheets();
+    await handleWhatsAppClick(
+      clickRequest({ clinic: "goi", slug: "estetica", landing: "/estetica" }),
+      ENV,
+      { fetchFn: sheet.fetchFn, now: CLICK_AT },
+    );
+
+    expect(sheet.calls[0].url).toContain("oauth2.googleapis.com/token");
+    expect(sheet.tabs.get(WHATSAPP_SHEET_TAB)!.rows).toEqual([
+      [CLICK_DATE, "/estetica", "estetica", "", "", "", "", ""],
+    ]);
+    // Sólo se consulta la hoja de la clínica del clic.
+    expect(sheet.calls.filter((call) => call.kind === "metadata")).toHaveLength(1);
+  });
+
+  it("FECHA va en hora de Madrid, mismo formato humano que las pestañas de campaña", async () => {
+    const sheet = fakeSheets();
+    await handleWhatsAppClick(clickRequest(sanchezClick), ENV, {
+      fetchFn: sheet.fetchFn,
+      // 23:30 UTC = 00:30 del día siguiente en Madrid (verano/invierno aparte).
+      now: new Date("2026-11-12T23:30:00Z"),
+    });
+
+    expect(sheet.tabs.get(WHATSAPP_SHEET_TAB)!.rows[0][0]).toBe("13/11/2026 00:30");
+  });
+});
+
+describe("S22 · endpoint: contrato de entrada", () => {
+  it("cuerpo inválido o vacío: 200 { ok: false }, sin escribir y con rastro", async () => {
+    const sheet = fakeSheets();
+    const broken = await handleWhatsAppClick(clickRequest("{esto no es json"), ENV, {
+      fetchFn: sheet.fetchFn,
+    });
+    const empty = await handleWhatsAppClick(clickRequest(""), ENV, { fetchFn: sheet.fetchFn });
 
     expect(broken.status).toBe(200);
     expect(broken.json).toEqual({ ok: false, error: "invalid_body" });
     expect(empty.status).toBe(200);
     expect(empty.json).toEqual({ ok: false, error: "invalid_body" });
-    expect(calls).toHaveLength(0);
+    expect(sheet.calls).toEqual([]);
     expect(warnedWith("whatsapp_click_rejected:invalid_body")).toBe(true);
   });
 
   it("acepta el POST de un beacon (cuerpo text/plain con JSON)", async () => {
-    const { fetchFn, calls } = mockBrevo();
+    const sheet = fakeSheets();
     const res = await handleWhatsAppClick(
       clickRequest(JSON.stringify({ clinic: "goi", slug: "peques", landing: "/peques" }), {
         headers: { "Content-Type": "text/plain;charset=UTF-8" },
       }),
       ENV,
-      { fetchFn },
+      { fetchFn: sheet.fetchFn, now: CLICK_AT },
     );
 
-    expect(res.json).toEqual({ ok: true, sent: true });
-    expect(calls).toHaveLength(1);
-  });
-
-  it("throttle: un aviso por minuto por clinic+slug, el resto { ok: true, throttled: true }", async () => {
-    const { fetchFn, calls } = mockBrevo();
-    const t0 = new Date("2026-11-12T17:00:00Z");
-    const at = (ms: number) => new Date(t0.getTime() + ms);
-
-    expect(WHATSAPP_THROTTLE_MS).toBe(60_000);
-
-    const first = await handleWhatsAppClick(clickRequest(sanchezClick), ENV, { fetchFn, now: t0 });
-    const second = await handleWhatsAppClick(clickRequest(sanchezClick), ENV, {
-      fetchFn,
-      now: at(30_000),
-    });
-
-    expect(first.json).toEqual({ ok: true, sent: true });
-    expect(second.status).toBe(200);
-    expect(second.json).toEqual({ ok: true, throttled: true });
-    expect(calls).toHaveLength(1);
-
-    // Otra landing de la misma clínica NO está frenada.
-    const otherSlug = await handleWhatsAppClick(
-      clickRequest({ ...sanchezClick, slug: "vuelta-cole" }),
-      ENV,
-      { fetchFn, now: at(30_000) },
-    );
-    expect(otherSlug.json).toEqual({ ok: true, sent: true });
-    expect(calls).toHaveLength(2);
-
-    // La misma landing de otra clínica tampoco.
-    const otherClinic = await handleWhatsAppClick(
-      clickRequest({ ...sanchezClick, clinic: "goi" }),
-      ENV,
-      { fetchFn, now: at(30_000) },
-    );
-    expect(otherClinic.json).toEqual({ ok: true, sent: true });
-    expect(calls).toHaveLength(3);
-
-    // Pasado el minuto, la landing vuelve a avisar.
-    const again = await handleWhatsAppClick(clickRequest(sanchezClick), ENV, {
-      fetchFn,
-      now: at(60_001),
-    });
-    expect(again.json).toEqual({ ok: true, sent: true });
-    expect(calls).toHaveLength(4);
-  });
-
-  it("sin BREVO_API_KEY: no rompe, responde 200 y deja rastro", async () => {
-    const { fetchFn, calls } = mockBrevo();
-    const res = await handleWhatsAppClick(clickRequest(sanchezClick), {}, { fetchFn });
-
-    expect(res.status).toBe(200);
-    expect(res.json).toEqual({ ok: true, sent: false });
-    expect(calls).toHaveLength(0);
-    expect(warnedWith("whatsapp_click_notify_skipped_no_brevo_key:sanchez-arranz:implantes")).toBe(
-      true,
-    );
-  });
-
-  it("SHEETS_MOCK=1 (dev/e2e): no manda correo real y lo registra", async () => {
-    const { fetchFn, calls } = mockBrevo();
-    const res = await handleWhatsAppClick(clickRequest(sanchezClick), { ...ENV, SHEETS_MOCK: "1" }, {
-      fetchFn,
-    });
-
-    expect(res.json).toEqual({ ok: true, sent: false });
-    expect(calls).toHaveLength(0);
-    expect(warnedWith("whatsapp_click_notify_skipped_mock:sanchez-arranz:implantes")).toBe(true);
-  });
-
-  it("un fallo de Brevo no lanza: 200, sin correo y con rastro", async () => {
-    const { fetchFn } = mockBrevo({ status: 500 });
-    const res = await handleWhatsAppClick(clickRequest(sanchezClick), ENV, { fetchFn });
-
-    expect(res.status).toBe(200);
-    expect(res.json).toEqual({ ok: true, sent: false });
-    expect(warnedWith("whatsapp_notify_failed:sanchez-arranz:implantes")).toBe(true);
-  });
-});
-
-describe("S22 · cliente Brevo compartido con los leads", () => {
-  it("sendWhatsAppClickNotification devuelve sent:true cuando Brevo acepta (201)", async () => {
-    const { fetchFn, calls } = mockBrevo();
-    const result = await sendWhatsAppClickNotification({
-      fetchFn,
-      apiKey: "k",
-      from: "lead@example.com",
-      clinic: "goi",
-      slug: "estetica",
-      landing: "/estetica",
-      utms: { utm_source: "meta" },
-      referrer: "",
-      now: new Date("2026-11-12T17:04:00Z"),
-    });
-
-    expect(result).toEqual({ sent: true });
-    const payload = JSON.parse(calls[0].init.body as string);
-    expect(payload.subject).toBe("📱 WhatsApp · 🟢 GOI · estetica");
-    expect(payload.textContent).toContain("Clínica: goi");
-    expect(payload.textContent).not.toContain("Nombre:");
+    expect(res.json).toEqual({ ok: true, recorded: true });
+    expect(sheet.tabs.get(WHATSAPP_SHEET_TAB)!.rows).toHaveLength(1);
   });
 });
 

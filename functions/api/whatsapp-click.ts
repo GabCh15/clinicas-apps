@@ -1,10 +1,12 @@
 import type { Env } from "./adapters/base";
 import { isAllowedClinic } from "../../src/config/clinic";
+import { formatMadridDateTime } from "./_lib/notify";
 import {
-  DEFAULT_NOTIFY_FROM,
-  DEFAULT_NOTIFY_TO,
-  sendWhatsAppClickNotification,
-} from "./_lib/notify";
+  createServiceAccountJwt,
+  ensureHeaderAndAppend,
+  requestAccessTokenCached,
+  type FetchLike,
+} from "./adapters/sheets";
 
 /**
  * S22 · Clic en un botón de WhatsApp.
@@ -15,14 +17,23 @@ import {
  * destino Node (`src/pages/api/whatsapp-click.ts`) lo comparten, igual que
  * `handleLeadRequest` en `lead.ts`.
  *
+ * DESTINO: la hoja de la clínica, no el correo. El primer intento avisaba por
+ * Brevo y el dueño lo rechazó por coste ("nos llena el rate limit de brevo"):
+ * 300 correos/día gratis se agotan con un clic por correo. Ahora cada clic es
+ * UNA fila en la pestaña `WHATSAPP` de la hoja de esa clínica
+ * (`SHEET_ID_<CLINICA>`, la misma que recibe sus leads). Sin freno de un
+ * minuto: el coste lo paga la hoja, no el buzón.
+ *
+ * La pestaña es NUESTRA (no es una pestaña del dueño): se crea con su cabecera
+ * si falta y, si ya existe con otra cabecera, la fila se alinea POR NOMBRE sin
+ * reordenar nada del dueño.
+ *
  * Contrato de respuesta (SIEMPRE 200, nunca lanza):
- * - `{ ok: true, sent: true }`   clic aceptado y correo aceptado por Brevo.
- * - `{ ok: true, throttled: true }` clic aceptado pero dentro del minuto de
- *   freno: NO se manda correo.
- * - `{ ok: true, sent: false }`  clic aceptado, correo no enviado (sin
- *   `BREVO_API_KEY`, `SHEETS_MOCK=1` o fallo de Brevo). El motivo queda en el
- *   registro del proceso.
- * - `{ ok: false, error }`       entrada rechazada (`invalid_body`,
+ * - `{ ok: true, recorded: true }`   clic aceptado y fila escrita.
+ * - `{ ok: true, recorded: false }`  clic aceptado, fila NO escrita (sin
+ *   `SHEET_ID_<CLINICA>`, `SHEETS_MOCK=1` o fallo de Sheets). El motivo queda
+ *   en el registro del proceso.
+ * - `{ ok: false, error }`           entrada rechazada (`invalid_body`,
  *   `unknown_clinic`). También deja rastro.
  *
  * Nunca 4xx/5xx a propósito: el cliente es un `navigator.sendBeacon` que se
@@ -33,43 +44,41 @@ import {
 /** Ruta que consume el componente (`src/components/WhatsAppTracking.astro`). */
 export const WHATSAPP_CLICK_PATH = "/api/whatsapp-click";
 
-/**
- * Freno de volumen: como máximo UN aviso por minuto por `clinic+slug`.
- *
- * IMPORTANTE: el contador vive en un `Map` en la MEMORIA DEL PROCESO. No es
- * global ni compartido entre isolates de Cloudflare ni entre los ocho procesos
- * del VPS: con N procesos en paralelo el peor caso es N avisos por minuto en vez
- * de uno. Es suficiente para que una campaña con muchos clics no inunde el
- * buzón, y no añade estado externo (ni KV, ni Sheet) que este aviso no necesita.
- */
-export const WHATSAPP_THROTTLE_MS = 60_000;
-
-const lastNoticeAt = new Map<string, number>();
-
-/** Clave del freno: misma clínica + misma landing (slug). */
-export function whatsappThrottleKey(clinic: string, slug: string): string {
-  return `${clinic.trim().toLowerCase()}:${slug.trim().toLowerCase() || "general"}`;
-}
+/** Pestaña que escribe este handler. La app la crea y la mantiene. */
+export const WHATSAPP_SHEET_TAB = "WHATSAPP";
 
 /**
- * True cuando toca avisar. Si toca, la marca de tiempo queda registrada en el
- * mismo paso (una sola decisión, sin carreras entre "consulto" y "marco").
+ * Columnas de la pestaña `WHATSAPP`, en este orden. Nada de datos personales:
+ * el clic no pasa por ningún formulario, así que no hay nombre, teléfono ni IP
+ * que guardar (y nada se inventa).
  */
-export function shouldNotifyWhatsAppClick(
-  clinic: string,
-  slug: string,
-  now = Date.now(),
-): boolean {
-  const key = whatsappThrottleKey(clinic, slug);
-  const previous = lastNoticeAt.get(key);
-  if (previous !== undefined && now - previous < WHATSAPP_THROTTLE_MS) return false;
-  lastNoticeAt.set(key, now);
-  return true;
+export const WHATSAPP_SHEET_HEADER = [
+  "FECHA",
+  "LANDING",
+  "SLUG",
+  "UTM_SOURCE",
+  "UTM_MEDIUM",
+  "UTM_CAMPAIGN",
+  "UTM_CONTENT",
+  "UTM_TERM",
+] as const;
+
+const SHEETS_API = "https://sheets.googleapis.com/v4/spreadsheets";
+
+/**
+ * Pestañas ya confirmadas en este isolate. Evita una lectura de metadatos por
+ * clic: el coste del camino caliente queda en token (cacheado) + append.
+ */
+const knownTabs = new Set<string>();
+
+/** Vacía la memoria de pestañas confirmadas (tests y arranque limpio). */
+export function clearWhatsAppClickSheetCache(): void {
+  knownTabs.clear();
 }
 
-/** Vacía el freno en memoria (tests y arranque limpio). */
-export function clearWhatsAppClickThrottle(): void {
-  lastNoticeAt.clear();
+/** Variable de entorno con la hoja de la clínica, igual que la usan los leads. */
+export function whatsappSheetIdEnvName(clinic: string): string {
+  return `SHEET_ID_${clinic.trim().toUpperCase().replace(/-/g, "_")}`;
 }
 
 export interface WhatsAppClickResponse {
@@ -79,20 +88,20 @@ export interface WhatsAppClickResponse {
 
 export interface WhatsAppClickOptions {
   fetchFn?: typeof fetch;
-  /** Reloj inyectable: el freno y la fecha del correo usan el mismo instante. */
+  /** Reloj inyectable: la FECHA de la fila y el JWT usan el mismo instante. */
   now?: Date;
 }
 
-/** Tope de longitud de los campos de texto que viajan al correo. */
+/** Tope de longitud de los campos de texto que viajan a la hoja. */
 const MAX_TEXT_LEN = 300;
 
 /**
- * Recorta y sanea un campo de texto libre que acaba en el cuerpo del correo:
- * sin caracteres de control (nada de inyectar líneas nuevas) y con tope.
+ * Recorta y sanea un campo de texto libre que acaba en la fila: sin caracteres
+ * de control (una celda no lleva saltos de línea) y con tope.
  */
 function cleanText(value: unknown): string {
   if (typeof value !== "string") return "";
-  // Los caracteres de control (incluidos saltos de línea) no viajan al correo.
+  // Los caracteres de control (incluidos saltos de línea) no viajan a la hoja.
   return value.replace(/[\u0000-\u001f\u007f]/g, " ").trim().slice(0, MAX_TEXT_LEN);
 }
 
@@ -104,8 +113,10 @@ function logToken(value: unknown): string {
 }
 
 /**
- * UTMs: sólo pares string→string no vacíos y sanitizados. Un objeto con basura
- * (números, objetos, claves raras) se descarta en vez de propagarse al correo.
+ * UTMs: sólo pares string→string no vacíos y sanitizados, con la clave en
+ * minúsculas (los parámetros de campaña son `utm_*` en minúsculas). Un objeto
+ * con basura (números, objetos, claves raras) se descarta en vez de propagarse
+ * a la fila.
  */
 function cleanUtms(value: unknown): Record<string, string> {
   let raw = value;
@@ -119,7 +130,7 @@ function cleanUtms(value: unknown): Record<string, string> {
   if (typeof raw !== "object" || raw === null) return {};
   const out: Record<string, string> = {};
   for (const [k, v] of Object.entries(raw as Record<string, unknown>)) {
-    const key = k.trim().slice(0, 40);
+    const key = k.trim().toLowerCase().slice(0, 40);
     if (!key) continue;
     const text = cleanText(v);
     if (text.length === 0) continue;
@@ -160,20 +171,91 @@ async function readPayload(request: Request): Promise<Record<string, unknown> | 
   }
 }
 
-/** Referrer: el que manda el cliente (más fiable) o la cabecera `Referer`. */
-function referrerFor(payload: Record<string, unknown>, request: Request): string {
-  const fromBody = cleanText(payload.referrer);
-  if (fromBody.length > 0) return fromBody;
+/** Credenciales de la Service Account, mismo contrato que los adapters de lead. */
+function serviceAccountFrom(env: Env): { clientEmail: string; privateKey: string } {
+  const raw = env.GOOGLE_SA_JSON;
+  if (!raw) throw new Error("missing GOOGLE_SA_JSON");
+  let parsed: { client_email?: unknown; private_key?: unknown };
   try {
-    return cleanText(request.headers.get("referer"));
+    parsed = JSON.parse(raw) as { client_email?: unknown; private_key?: unknown };
   } catch {
-    return "";
+    throw new Error("invalid GOOGLE_SA_JSON");
   }
+  if (typeof parsed.client_email !== "string" || typeof parsed.private_key !== "string") {
+    throw new Error("invalid GOOGLE_SA_JSON");
+  }
+  // Las claves en env suelen traer "\n" literales: se normalizan a saltos PEM.
+  return {
+    clientEmail: parsed.client_email,
+    privateKey: parsed.private_key.replace(/\\n/g, "\n"),
+  };
+}
+
+/**
+ * Fila del clic, en el orden de `WHATSAPP_SHEET_HEADER`. `FECHA` va en hora de
+ * Madrid con el mismo formato humano que las pestañas de campaña
+ * (`dd/mm/yyyy HH:mm`, ver `formatKpCampaignDate`).
+ */
+export function whatsappClickSheetRow(args: {
+  slug: string;
+  landing: string;
+  utms: Record<string, string>;
+  now: Date;
+}): string[] {
+  const utm = (key: string) => args.utms[key] ?? "";
+  return [
+    formatMadridDateTime(args.now),
+    args.landing,
+    args.slug,
+    utm("utm_source"),
+    utm("utm_medium"),
+    utm("utm_campaign"),
+    utm("utm_content"),
+    utm("utm_term"),
+  ];
+}
+
+/**
+ * Garantiza que la pestaña existe: lee los títulos del libro (solo metadatos) y
+ * la crea con `addSheet` si falta. Nunca toca las pestañas del dueño.
+ *
+ * La confirmación se recuerda por isolate: en caliente no suma ninguna llamada.
+ * Lanza `sheets_read_failed`/`sheets_append_failed` con el status HTTP (sin
+ * cuerpo: el body de Google puede traer datos) si la API rechaza la petición.
+ */
+async function ensureWhatsAppSheetTab(args: {
+  fetchFn: FetchLike;
+  accessToken: string;
+  sheetId: string;
+  tab: string;
+}): Promise<void> {
+  const { fetchFn, accessToken, sheetId, tab } = args;
+  const key = `${sheetId}::${tab}`;
+  if (knownTabs.has(key)) return;
+  const auth = { Authorization: `Bearer ${accessToken}` };
+  const fields = encodeURIComponent("sheets.properties.title");
+  const res = await fetchFn(`${SHEETS_API}/${sheetId}?fields=${fields}`, { headers: auth });
+  if (!res.ok) throw new Error(`sheets_read_failed:${res.status}`);
+  const json = (await res.json()) as { sheets?: Array<{ properties?: { title?: unknown } }> };
+  const exists = (json.sheets ?? []).some((entry) => entry?.properties?.title === tab);
+  if (!exists) {
+    const created = await fetchFn(`${SHEETS_API}/${sheetId}:batchUpdate`, {
+      method: "POST",
+      headers: { ...auth, "Content-Type": "application/json" },
+      body: JSON.stringify({ requests: [{ addSheet: { properties: { title: tab } } }] }),
+    });
+    if (!created.ok) throw new Error(`sheets_append_failed:${created.status}`);
+  }
+  knownTabs.add(key);
 }
 
 /**
  * Punto de entrada compartido por los dos destinos. Nunca lanza: como mucho
  * devuelve `{ ok: false }` y escribe el motivo en el registro.
+ *
+ * Una escritura por clic (`values:append`). Si la red deja el clic sin
+ * registrar NO se reintenta en bucle: se anota el error y se responde igual
+ * (el clic ya está hecho en el navegador y nadie lee la respuesta).
  */
 export async function handleWhatsAppClick(
   request: Request,
@@ -190,8 +272,8 @@ export async function handleWhatsAppClick(
   const rawClinic = cleanText(payload.clinic);
   const clinic = rawClinic.toLowerCase();
   if (!isAllowedClinic(clinic)) {
-    // Clínica desconocida: se rechaza (nada de correos de origenes inventados)
-    // y queda rastro con el valor recibido, saneado para el log.
+    // Clínica desconocida: se rechaza (nada de filas en hojas de origenes
+    // inventados) y queda rastro con el valor recibido, saneado para el log.
     console.warn(`whatsapp_click_rejected:unknown_clinic:${logToken(rawClinic)}`);
     return { status: 200, json: { ok: false, error: "unknown_clinic" } };
   }
@@ -199,54 +281,54 @@ export async function handleWhatsAppClick(
   const slug = cleanText(payload.slug) || "general";
   const landing = cleanText(payload.landing);
   const utms = cleanUtms(payload.utms);
-  const referrer = referrerFor(payload, request);
 
   // Corrida local o e2e (`SHEETS_MOCK=1`): mismo criterio que el aviso de lead.
-  // Sin esto, un dev o un e2e con la BREVO_API_KEY real le manda correos de
-  // prueba a los buzones internos cada vez que alguien pulsa un botón.
+  // Sin esto, un dev o un e2e escribiría clics de prueba en la hoja real.
   if (env.SHEETS_MOCK === "1") {
-    console.warn(`whatsapp_click_notify_skipped_mock:${clinic}:${slug}`);
-    return { status: 200, json: { ok: true, sent: false } };
+    console.warn(`whatsapp_click_sheet_skipped_mock:${clinic}:${slug}`);
+    return { status: 200, json: { ok: true, recorded: false } };
   }
 
-  const apiKey = env.BREVO_API_KEY;
-  if (!apiKey) {
-    // Sin clave no hay aviso: que quede en el registro, no en silencio.
-    console.warn(`whatsapp_click_notify_skipped_no_brevo_key:${clinic}:${slug}`);
-    return { status: 200, json: { ok: true, sent: false } };
+  const envName = whatsappSheetIdEnvName(clinic);
+  const sheetId = env[envName]?.trim();
+  if (!sheetId) {
+    // Sin hoja no hay dónde registrar: que quede en el registro, no en silencio.
+    console.warn(`whatsapp_click_sheet_skipped_missing_sheet_id:${clinic}`);
+    return { status: 200, json: { ok: true, recorded: false } };
   }
 
-  // Freno DESPUÉS del chequeo de clave: sin clave no se gasta el minuto.
-  if (!shouldNotifyWhatsAppClick(clinic, slug, now.getTime())) {
-    return { status: 200, json: { ok: true, throttled: true } };
-  }
-
-  const fetchFn = opts.fetchFn ?? (typeof globalThis.fetch === "function" ? globalThis.fetch : undefined);
+  const fetchFn =
+    opts.fetchFn ?? (typeof globalThis.fetch === "function" ? globalThis.fetch : undefined);
   if (!fetchFn) {
-    console.warn(`whatsapp_click_notify_skipped_no_fetch:${clinic}:${slug}`);
-    return { status: 200, json: { ok: true, sent: false } };
+    console.warn(`whatsapp_click_sheet_skipped_no_fetch:${clinic}:${slug}`);
+    return { status: 200, json: { ok: true, recorded: false } };
   }
 
-  const from = env.NOTIFY_FROM?.trim() ? env.NOTIFY_FROM.trim() : DEFAULT_NOTIFY_FROM;
   try {
-    const result = await sendWhatsAppClickNotification({
+    const sa = serviceAccountFrom(env);
+    const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);
+    const accessToken = await requestAccessTokenCached(fetchFn, jwt, sa.clientEmail);
+    await ensureWhatsAppSheetTab({
       fetchFn,
-      apiKey,
-      from,
-      // SIEMPRE los buzones internos: el correo de la clínica es el de
-      // pacientes y el clic no genera ningún lead que atender.
-      to: DEFAULT_NOTIFY_TO,
-      clinic,
-      slug,
-      landing,
-      utms,
-      referrer,
-      now,
+      accessToken,
+      sheetId,
+      tab: WHATSAPP_SHEET_TAB,
     });
-    return { status: 200, json: { ok: true, sent: result.sent } };
+    // Alineación por nombre contra la fila 1 viva: si la pestaña ya existía con
+    // otra cabecera, cada valor entra bajo su columna y la fila 1 del dueño no
+    // se reordena (las columnas que falten se agregan al final, un PUT).
+    await ensureHeaderAndAppend({
+      fetchFn,
+      accessToken,
+      sheetId,
+      tab: WHATSAPP_SHEET_TAB,
+      header: [...WHATSAPP_SHEET_HEADER],
+      row: whatsappClickSheetRow({ slug, landing, utms, now }),
+    });
+    return { status: 200, json: { ok: true, recorded: true } };
   } catch (err) {
-    // El aviso de clic NUNCA rompe nada: ni la navegación, ni el listener.
-    console.warn(`whatsapp_click_notify_error:${clinic}:${slug}`, err);
-    return { status: 200, json: { ok: true, sent: false } };
+    // El registro de un clic NUNCA rompe nada: ni la navegación, ni el listener.
+    console.warn(`whatsapp_click_sheet_error:${clinic}:${slug}`, err);
+    return { status: 200, json: { ok: true, recorded: false } };
   }
 }
