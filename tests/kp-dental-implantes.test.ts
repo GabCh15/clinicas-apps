@@ -1102,6 +1102,8 @@ describe("S3 · formulario de paciente mínimo", () => {
     expect(form).toContain("data-kp-error-screen-header");
     expect(form).toContain('background: #ffdd57 !important');
     expect(form).toContain('background: #44447f !important');
+    expect(form).toContain('gap: 0.75rem !important');
+    expect(form).toContain('margin-top: 1rem !important');
     expect(form).toContain('form.classList.add("kp-error-screen")');
   });
 

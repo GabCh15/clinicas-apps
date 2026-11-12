@@ -49,7 +49,7 @@ const inputCls =
     <p class="mt-4 text-base leading-relaxed sm:text-lg">Rellena tus datos de nuevo</p>
     <p data-kp-lead-error role="alert" class="sr-only"></p>
   </div>
-  <div>
+  <div class="kp-lead-field">
     <label for={`${idPrefix}-nombre`} class="sr-only">Tu nombre</label>
     <input
       id={`${idPrefix}-nombre`}
@@ -61,7 +61,7 @@ const inputCls =
       class={inputCls}
     />
   </div>
-  <div>
+  <div class="kp-lead-field">
     <label for={`${idPrefix}-telefono`} class="sr-only">Tu teléfono</label>
     <input
       id={`${idPrefix}-telefono`}
@@ -74,7 +74,7 @@ const inputCls =
       class={inputCls}
     />
   </div>
-  <div>
+  <div class="kp-lead-field">
     <label for={`${idPrefix}-email`} class="sr-only">Tu email (opcional)</label>
     <input
       id={`${idPrefix}-email`}
@@ -134,6 +134,11 @@ const inputCls =
     padding: 28px max(24px, calc((100vw - 560px) / 2)) 48px !important;
     background: #ffdd57 !important;
     color: #161627 !important;
+    gap: 0.75rem !important;
+  }
+
+  .kp-lead-form.kp-error-screen > .kp-lead-field + .kp-lead-field {
+    margin-top: 1rem !important;
   }
 
   .kp-lead-form.kp-error-screen .kp-error-screen-header {
