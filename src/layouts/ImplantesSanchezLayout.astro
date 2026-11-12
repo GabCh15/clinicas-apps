@@ -1,5 +1,6 @@
 ---
 import FormLeadSanchez from "../components/FormLeadSanchez.astro";
+import WhatsAppTracking from "../components/WhatsAppTracking.astro";
 import LandingLayout from "./LandingLayout.astro";
 import { getClinicConfig } from "../config/clinic";
 import { SANCHEZ_IMPLANTES_COPY, type ImplanteVariant } from "../content/sanchez-implantes";
@@ -47,6 +48,10 @@ const formRepeatCls =
   bleed
   fontsHref="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,500;0,9..144,600;1,9..144,500&family=Inter:wght@400;500;600;700&family=Poppins:wght@400;500;600;700&display=swap"
 >
+  {/* S22: aviso de clic en WhatsApp. `LandingLayout` ya lo monta; éste es el
+      guard `__waClickTracked` del componente (un solo listener y un solo
+      beacon por clic, aunque los dos layouts estén en la misma página). */}
+  <WhatsAppTracking />
   <div class={isAgosto ? "sanchez-implantes font-[Poppins,sans-serif] text-[#173042]" : "sanchez-implantes font-[Inter,sans-serif] text-[#030F27]"}>
     {isAgosto ? (
       <!-- HERO fiel post 495: H1 + sub + form en la misma sección azul, sin topbar ni header -->

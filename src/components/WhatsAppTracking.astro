@@ -1,0 +1,146 @@
+---
+/**
+ * S22 · Aviso de clic en los botones de WhatsApp.
+ *
+ * Este componente es sólo el cliente de `functions/api/whatsapp-click.ts`: no
+ * pinta nada y no cambia ningún enlace. Escucha clics a nivel de DOCUMENTO (fase
+ * de captura) para cubrir los 36 enlaces repartidos en las landings sin tocar
+ * cada uno, incluidos los que se añadan en el futuro.
+ *
+ * Reglas del encargo, literales:
+ * - No bloquea ni cancela la navegación: el enlace a WhatsApp funciona igual que
+ *   antes. Sin efectos sobre el evento, sólo se envía la señal.
+ * - `navigator.sendBeacon` cuando existe (pensado exactamente para esto: enviar
+ *   algo mientras la pestaña se va) y `fetch(..., { keepalive: true })` si no.
+ * - `clinic`/`slug` salen del atributo `data-clinic`/`data-slug` más cercano al
+ *   enlace; si no hay, del documento (`<html data-clinic>` que ya pone el
+ *   layout) y del último segmento de la URL. `landing` es la URL actual.
+ * - UTMs de la propia URL. Sin cookies, sin almacenamiento del navegador y sin
+ *   huella del dispositivo: el aviso no lleva datos personales porque aquí no
+ *   hay formulario.
+ * - `is:inline` a propósito: `LandingLayout` retira los `<script>` sin
+ *   `is:inline` al empaquetar (bundle huérfano, verificado 2026-10-03) y este
+ *   script tiene que viajar en el HTML.
+ * - Guard `__waClickTracked`: con ViewTransitions los scripts inline se vuelven
+ *   a ejecutar al cambiar de página, y el componente también se monta desde
+ *   `ImplantesSanchezLayout` (que envuelve `LandingLayout`). El guard deja UN
+ *   solo listener y UN solo beacon por clic.
+ */
+---
+
+<script is:inline>
+  (function () {
+    if (window.__waClickTracked) return;
+    window.__waClickTracked = true;
+
+    var ENDPOINT = "/api/whatsapp-click";
+    var UTM_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"];
+
+    function isWhatsAppHref(href) {
+      if (!href) return false;
+      return href.indexOf("wa.me") !== -1 || href.indexOf("api.whatsapp.com") !== -1;
+    }
+
+    /** Atributo `data-<name>` propio o del ancestro más cercano (link, wrapper, main). */
+    function nearestAttr(link, name) {
+      var node = link;
+      while (node && node.getAttribute) {
+        var value = node.getAttribute("data-" + name);
+        if (value) return value;
+        node = node.parentElement;
+      }
+      return "";
+    }
+
+    /** Último segmento de la ruta: `/implantes` -> `implantes`. */
+    function pathSlug() {
+      try {
+        var parts = window.location.pathname.split("/").filter(function (p) {
+          return p.length > 0;
+        });
+        return parts.length > 0 ? parts[parts.length - 1] : "";
+      } catch (e) {
+        return "";
+      }
+    }
+
+    function utms() {
+      var out = {};
+      try {
+        var params = new URLSearchParams(window.location.search);
+        for (var i = 0; i < UTM_KEYS.length; i++) {
+          var value = params.get(UTM_KEYS[i]);
+          if (value) out[UTM_KEYS[i]] = value;
+        }
+      } catch (e) {}
+      return out;
+    }
+
+    function currentLanding() {
+      try {
+        return window.location.pathname + window.location.search;
+      } catch (e) {
+        return "";
+      }
+    }
+
+    function currentReferrer() {
+      try {
+        return document.referrer || "";
+      } catch (e) {
+        return "";
+      }
+    }
+
+    function send(payload) {
+      try {
+        var body = JSON.stringify(payload);
+        // Beacon: texto plano a propósito (sin preflight) y el handler acepta
+        // JSON en el cuerpo, sea cual sea el content-type.
+        if (navigator.sendBeacon) {
+          var blob = new Blob([body], { type: "text/plain;charset=UTF-8" });
+          if (navigator.sendBeacon(ENDPOINT, blob)) return;
+        }
+        if (window.fetch) {
+          window.fetch(ENDPOINT, {
+            method: "POST",
+            headers: { "Content-Type": "text/plain;charset=UTF-8" },
+            body: body,
+            keepalive: true,
+            credentials: "omit",
+          }).catch(function () {});
+        }
+      } catch (e) {
+        // Silencio total: medir nunca puede estropear el clic.
+      }
+    }
+
+    document.addEventListener(
+      "click",
+      function (event) {
+        // Camino de composición para eventos sintéticos (teclado/AT): si no,
+        // el target real del clic.
+        var target = event.target;
+        if (!target || !target.closest) return;
+        var link = target.closest("a");
+        if (!link) return;
+        if (!isWhatsAppHref(link.getAttribute("href"))) return;
+
+        var clinic =
+          nearestAttr(link, "clinic") ||
+          (document.documentElement && document.documentElement.getAttribute("data-clinic")) ||
+          "";
+        var slug = nearestAttr(link, "slug") || pathSlug();
+
+        send({
+          clinic: clinic,
+          slug: slug,
+          landing: currentLanding(),
+          referrer: currentReferrer(),
+          utms: utms(),
+        });
+      },
+      true,
+    );
+  })();
+</script>

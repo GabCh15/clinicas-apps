@@ -265,10 +265,24 @@ export async function sendLeadNotification(args: NotifyArgs): Promise<NotifyResu
   return result;
 }
 
-async function deliverLeadNotification(args: NotifyArgs): Promise<NotifyResult> {
-  const { fetchFn, apiKey, from, to, row, clinic, redirect } = args;
-  const subject = subjectFor(row, clinic);
-  const text = textFor(row, clinic, redirect);
+interface BrevoEmailArgs {
+  fetchFn: typeof fetch;
+  apiKey: string;
+  from: string;
+  /** Destinos separados por coma. */
+  to: string;
+  subject: string;
+  text: string;
+}
+
+/**
+ * Cliente Brevo (SMTP API v3) COMPARTIDO: un solo POST por aviso, con el mismo
+ * timeout de dos capas y la misma regla de éxito (sólo 201 cuenta). Lo usan el
+ * aviso de lead y el aviso de clic en WhatsApp, así los dos se comportan igual
+ * ante un 401, un timeout o un breaker de red.
+ */
+async function postBrevoEmail(args: BrevoEmailArgs): Promise<NotifyResult> {
+  const { fetchFn, apiKey, from, to, subject, text } = args;
   // Destinos separados por coma (default: los dos correos de seguimiento).
   const recipients = to.split(",").map((s) => s.trim()).filter((s) => s.length > 0);
   if (recipients.length === 0) return { sent: false, reason: "no_recipients" };
@@ -344,4 +358,120 @@ async function deliverLeadNotification(args: NotifyArgs): Promise<NotifyResult> 
   } finally {
     if (timer !== undefined) clearTimeout(timer);
   }
+}
+
+async function deliverLeadNotification(args: NotifyArgs): Promise<NotifyResult> {
+  const { fetchFn, apiKey, from, to, row, clinic, redirect } = args;
+  return postBrevoEmail({
+    fetchFn,
+    apiKey,
+    from,
+    to,
+    subject: subjectFor(row, clinic),
+    text: textFor(row, clinic, redirect),
+  });
+}
+
+/**
+ * Clic en un botón de WhatsApp (S22).
+ *
+ * `to` NO se resuelve por clínica: el dueño pidió que estos avisos lleguen SÓLO
+ * a los buzones internos, nunca al de la clínica (que es el buzón de pacientes).
+ * Por eso el default es `DEFAULT_NOTIFY_TO` y `resolveNotifyTo` no se usa aquí.
+ */
+export interface WhatsAppClickNotifyArgs {
+  fetchFn: typeof fetch;
+  apiKey: string;
+  from: string;
+  /** Destinos separados por coma. Default: los buzones internos. */
+  to?: string;
+  clinic: string;
+  slug?: string;
+  landing?: string;
+  utms?: Record<string, string>;
+  referrer?: string;
+  now?: Date;
+}
+
+/** Reloj de pared de Madrid, igual criterio que la fecha de la hoja de KP. */
+const MADRID_CLOCK = new Intl.DateTimeFormat("en-GB", {
+  timeZone: "Europe/Madrid",
+  year: "numeric",
+  month: "2-digit",
+  day: "2-digit",
+  hour: "2-digit",
+  minute: "2-digit",
+  hourCycle: "h23",
+});
+
+/** Instante → `dd/mm/aaaa hh:mm` en hora de Madrid (nunca UTC). */
+export function formatMadridDateTime(instant: Date): string {
+  if (Number.isNaN(instant.getTime())) return "";
+  const parts: Record<string, string> = {};
+  for (const part of MADRID_CLOCK.formatToParts(instant)) parts[part.type] = part.value;
+  return `${parts.day}/${parts.month}/${parts.year} ${parts.hour}:${parts.minute}`;
+}
+
+/**
+ * Asunto del aviso de clic: `📱 WhatsApp · <CLÍNICA> · <slug>`.
+ * La parte de la clínica reutiliza el emoji y el código que ya usan los leads
+ * (`subjectFor`), incluido el emoji de sede de KP: el correo se lee igual de un
+ * vistazo que el del lead. El slug viaja tal cual llega (sin traducir).
+ */
+export function whatsappClickSubjectFor(clinic: string, slug?: string): string {
+  const { emoji, code } = clinicSubject(clinic);
+  const icon = subjectEmoji(clinic, slug, emoji);
+  const landing = slug?.trim() ? slug.trim() : "general";
+  return `📱 WhatsApp · ${icon} ${code} · ${landing}`;
+}
+
+/**
+ * Cuerpo del aviso. Sin datos personales A PROPÓSITO: el clic no pasa por
+ * ningún formulario, así que no hay nombre, teléfono ni email que mostrar (y
+ * nada se inventa). Sólo el contexto del clic: cuándo, dónde y con qué UTMs.
+ */
+export function whatsappClickTextFor(args: {
+  clinic: string;
+  slug?: string;
+  landing?: string;
+  utms?: Record<string, string>;
+  referrer?: string;
+  now?: Date;
+}): string {
+  const lines: string[] = ["Clic en un botón de WhatsApp (sin datos de contacto).", ""];
+  lines.push(`Fecha: ${formatMadridDateTime(args.now ?? new Date())} (Madrid)`);
+  lines.push(`Clínica: ${args.clinic}`);
+  // "Landing" es la URL de la página donde estaba el botón; si el cliente no
+  // la mandó, queda el slug del asunto. Nunca una línea vacía.
+  const landing = args.landing?.trim() || args.slug?.trim() || "general";
+  lines.push(`Landing: ${landing}`);
+  for (const [k, v] of Object.entries(args.utms ?? {})) {
+    if (typeof v === "string" && v.length > 0) lines.push(`${k}=${v}`);
+  }
+  const referrer = args.referrer?.trim();
+  lines.push(`Referrer: ${referrer ? referrer : "(directo)"}`);
+  return lines.join("\n");
+}
+
+/**
+ * Envía el aviso de clic en WhatsApp por el MISMO cliente Brevo que los leads.
+ * Nunca lanza: sin destinatarios, timeout, red o un status distinto de 201 se
+ * devuelve `{sent:false, reason}` y se deja rastro en los logs del proceso
+ * (`whatsapp_notify_failed:<clínica>:<slug>:<motivo>`).
+ */
+export async function sendWhatsAppClickNotification(
+  args: WhatsAppClickNotifyArgs,
+): Promise<NotifyResult> {
+  const clinic = args.clinic.trim().toLowerCase() || "desconocida";
+  const slug = args.slug?.trim() || "general";
+  const result = await postBrevoEmail({
+    fetchFn: args.fetchFn,
+    apiKey: args.apiKey,
+    from: args.from,
+    to: args.to ?? DEFAULT_NOTIFY_TO,
+    subject: whatsappClickSubjectFor(clinic, args.slug),
+    text: whatsappClickTextFor({ ...args, clinic: args.clinic }),
+  });
+  if (!result.sent) console.warn(`whatsapp_notify_failed:${clinic}:${slug}:${result.reason}`);
+  return result;
 }
