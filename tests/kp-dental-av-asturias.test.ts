@@ -43,7 +43,7 @@ describe("KP Dental /av-asturias", () => {
   });
 
   it("no arrastra ningún dato de la sede de Moratalaz", () => {
-    for (const dato of ["914397791", "914 39 77 91", "Hacienda de Pavones", "28030", "moratalaz-caso", "moratalaz-clinica"]) {
+    for (const dato of ["914397791", "914 39 77 91", "Hacienda de Pavones", "28030", "moratalaz-caso"]) {
       expect(page).not.toContain(dato);
     }
   });
@@ -75,14 +75,13 @@ describe("KP Dental /av-asturias", () => {
     expect(page).toContain('instanceId="av-asturias-sticky"');
   });
 
-  it("usa la foto propia de la sede y no reutiliza las de Moratalaz", () => {
-    expect(page).toContain('src="/images/kp-dental/av-asturias-clinica.webp"');
-    expect(page).toContain('alt="Fachada de la clínica KP Dental en Avenida de Asturias, 57"');
-    expect(page).toContain('width="1600"');
-    expect(page).toContain('height="1067"');
+  it("reutiliza la foto interior elegida para Moratalaz", () => {
+    expect(page).toContain('src="/images/kp-dental/moratalaz-clinica.png"');
+    expect(page).toContain('alt="Recepción de una de las clínicas KP Dental en Madrid"');
+    expect(page).toContain('width="407"');
+    expect(page).toContain('height="543"');
     expect(page.match(/<img\b/g)).toHaveLength(1);
     expect(page).not.toContain("moratalaz-caso");
-    expect(page).not.toContain("moratalaz-clinica");
     expect(page).not.toContain("Texto del caso pendiente");
   });
 
