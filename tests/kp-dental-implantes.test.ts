@@ -1097,6 +1097,20 @@ describe("S3 · formulario de paciente mínimo", () => {
     expect(form).toContain("href={privacyHref}");
   });
 
+  it("recupera los errores en una pantalla amarilla con aviso accesible y el mismo formulario", () => {
+    expect(form).toContain("Ups, no hemos podido enviar tus datos");
+    expect(form).toContain("data-kp-error-screen-header");
+    expect(form).toContain('background: #ffdd57 !important');
+    expect(form).toContain('background: #44447f !important');
+    expect(form).toContain('form.classList.add("kp-error-screen")');
+  });
+
+  it("usa los placeholders breves en mayúsculas por defecto", () => {
+    expect(form).toContain('namePlaceholder = "TU NOMBRE"');
+    expect(form).toContain('phonePlaceholder = "TELÉFONO"');
+    expect(form).toContain('emailPlaceholder = "EMAIL (opcional)"');
+  });
+
   it("mantiene el formulario mínimo: sin texto libre y sin segundo paso", () => {
     const names = [...form.matchAll(/name="([^"]+)"/g)].map((m) => m[1]);
     expect(new Set(names)).toEqual(new Set(["nombre", "telefono", "email", "consent", "hp"]));

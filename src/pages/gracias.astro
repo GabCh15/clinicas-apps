@@ -348,18 +348,22 @@ const bodyClass = isDentalara
         <div class="h-3 bg-[#2E2E4B]" aria-hidden="true"></div>
         <div class="px-6 py-12 text-center sm:px-12 sm:py-16 md:px-16 md:py-20">
           <h1 class="mx-auto max-w-[610px] text-[2.35rem] font-semibold leading-[1.03] tracking-[-0.045em] text-[#161627] sm:text-5xl md:text-[3.5rem]">
-            Gracias — hemos recibido tu solicitud
+            Hemos recibido tus datos
           </h1>
           <div class="mx-auto my-7 h-px w-16 bg-[#D8D8E5]" aria-hidden="true"></div>
-          <p class="mx-auto max-w-[540px] text-lg leading-relaxed text-[#555568] sm:text-xl">
-            Te llamaremos para confirmar tu visita.
-          </p>
+          <div class="mx-auto max-w-[560px] space-y-4 text-base leading-relaxed text-[#555568] sm:text-lg">
+            <p>Te llamaremos lo antes posible para confirmar vuestra valoración y resolver cualquier duda sobre el pack bodas.</p>
+            <p class="rounded-2xl border border-[#E8C75B] bg-[#FFF8DD] px-4 py-4 font-medium text-[#4A3A14] shadow-sm">
+              Recuerda que haremos tres intentos de llamada, pero no podemos insistir más porque hay más gente esperando.
+            </p>
+            <p>Si quieres asegurar vuestra cita, escríbenos ahora por WhatsApp.</p>
+          </div>
           {config.whatsapp ? (
             <a
               href={`https://wa.me/${config.whatsapp}`}
               target="_blank"
               rel="noopener noreferrer"
-              class="mx-auto mt-9 inline-flex min-h-[60px] w-full max-w-[420px] items-center justify-center rounded-full bg-[#2E2E4B] px-6 py-4 text-[0.92rem] font-bold uppercase tracking-[0.07em] text-white shadow-[0_14px_32px_rgba(46,46,75,0.24)] transition-colors hover:bg-[#161627] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#2E2E4B]"
+              class="mx-auto mt-9 inline-flex min-h-[60px] w-full max-w-[420px] items-center justify-center rounded-full bg-[#25D366] px-6 py-4 text-[0.92rem] font-bold uppercase tracking-[0.07em] text-white shadow-[0_14px_32px_rgba(37,211,102,0.28)] transition-colors hover:bg-[#1EBE5D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#25D366]"
             >
               Escribir por WhatsApp
             </a>

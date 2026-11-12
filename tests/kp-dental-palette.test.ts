@@ -22,7 +22,12 @@ describe("KP Dental · identidad visual", () => {
   it("da a KP Dental un gracias propio sin alterar su contenido", () => {
     expect(thanks).toContain('const isKpDental = clinic === "kp-dental"');
     expect(thanks).toContain('data-testid="thanks-kp-dental"');
-    expect(thanks).toContain("Gracias — hemos recibido tu solicitud");
+    expect(thanks).toContain("Hemos recibido tus datos");
+    expect(thanks).toContain("confirmar vuestra valoración y resolver cualquier duda sobre el pack bodas");
+    expect(thanks).toContain("haremos tres intentos de llamada");
+    expect(thanks).toContain("bg-[#FFF8DD]");
+    expect(thanks).toContain("escríbenos ahora por WhatsApp");
+    expect(thanks).toContain("bg-[#25D366]");
     expect(thanks).toContain("Te llamaremos para confirmar tu visita.");
     expect(thanks).toContain("Escribir por WhatsApp");
   });

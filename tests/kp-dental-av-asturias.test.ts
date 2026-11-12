@@ -64,7 +64,11 @@ describe("KP Dental /av-asturias", () => {
 
   it("envía los formularios con el slug de la campaña", () => {
     expect(page).toContain("slug,");
-    expect(page).toContain('submitLabel: "Quiero que me llaméis"');
+    expect(page).toContain('submitLabel: "Enviar"');
+    expect(page).toContain('submitIcon: "send" as const');
+    expect(page).toContain('namePlaceholder: "TU NOMBRE"');
+    expect(page).toContain('phonePlaceholder: "TELÉFONO"');
+    expect(page).toContain('emailPlaceholder: "EMAIL (opcional)"');
     expect(page).toContain('instanceId="av-asturias-hero"');
     expect(page).toContain('instanceId="av-asturias-resultados"');
     expect(page).toContain('instanceId="av-asturias-opiniones"');
@@ -114,10 +118,23 @@ describe("KP Dental /av-asturias", () => {
 
   it("coloca el titular debajo del formulario y no repite su encabezado", () => {
     const formIndex = page.indexOf('instanceId="av-asturias-hero"');
+    const clinicLabelIndex = page.indexOf("KP Dental · Avenida de Asturias");
     const titleIndex = page.indexOf("No queremos que sigas sufriendo por tu boca");
     expect(formIndex).toBeGreaterThan(-1);
+    expect(clinicLabelIndex).toBeGreaterThan(formIndex);
     expect(titleIndex).toBeGreaterThan(formIndex);
     expect(page).not.toContain('sm:text-3xl">Ven a conocernos</h2>');
+  });
+
+  it("convierte el formulario superior en una sección oscura a ancho completo", () => {
+    expect(page).toContain('id="contacto" class="kp-form-card kp-hero-form-card min-w-0 border-y border-[#404090]');
+    expect(page).not.toContain('kp-hero-form-card mx-auto min-w-0 max-w-[760px] rounded-[30px]');
+  });
+
+  it("separa el contenido de presentación y deja la marquesina a ancho completo", () => {
+    expect(page).toContain('<main class="relative bg-white">');
+    expect(page).toContain('max-w-[860px] px-5 pb-8 pt-8');
+    expect(page).toContain('class="kp-marquee w-full overflow-hidden');
   });
 
   it("muestra la cita de la doctora y la dirección bajo el titular", () => {
@@ -137,8 +154,9 @@ describe("KP Dental /av-asturias", () => {
     expect(page).toContain("Llevamos 38 años cuidando la salud bucodental de nuestros pacientes");
   });
 
-  it("reduce el padding móvil del bloque principal", () => {
-    expect(page).toContain('px-5 py-[11px] sm:px-8 sm:py-12');
+  it("quita el padding del main y lo conserva dentro del contenedor", () => {
+    expect(page).toContain('<main class="relative bg-white">');
+    expect(page).toContain('max-w-[860px] px-5 pb-8 pt-8');
     expect(page).toContain('mb-[30px] mt-5');
     expect(page).toContain('sm:mb-0');
   });

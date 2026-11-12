@@ -17,7 +17,11 @@ const config = getClinicConfig(clinic);
 const formProps = {
   clinic,
   slug,
-  submitLabel: "Quiero que me llaméis",
+  submitLabel: "Enviar",
+  submitIcon: "send" as const,
+  namePlaceholder: "TU NOMBRE",
+  phonePlaceholder: "TELÉFONO",
+  emailPlaceholder: "EMAIL (opcional)",
 };
 const marqueeItems = ["Dientes desgastados", "Dientes delanteros ausentes", "Dientes que se mueven", "Dientes con la raíz visible"];
 const resultCards = [
@@ -86,29 +90,19 @@ const reviews = [
   fontsHref="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap"
 >
   <div class="kp-moratalaz min-h-screen overflow-hidden bg-[#f3f6f5] font-[Bricolage_Grotesque,sans-serif] text-[#142321]">
+    <aside id="contacto" class="kp-form-card kp-hero-form-card min-w-0 border-y border-[#404090] bg-[#44447F] px-[47px] py-6 sm:px-16 sm:py-10">
+      <div class="mx-auto max-w-[760px]">
+        <FormLeadKp {...formProps} instanceId="moratalaz-hero" />
+      </div>
+    </aside>
+
     <div class="border-y border-[#dce5e2] bg-white px-4 py-1 text-center text-[0.68rem] font-bold uppercase tracking-[0.24em] text-[#064b4a] sm:text-xs">
       KP Dental · Moratalaz
     </div>
 
-    <main class="relative bg-white px-5 py-[11px] sm:px-8 sm:py-12 lg:py-14">
-      <div class="relative mx-auto max-w-[860px]">
-        <aside id="contacto" class="kp-form-card mx-auto min-w-0 max-w-[760px] rounded-[30px] border border-[#d8dfdc] bg-[#f7f2e8] px-0 py-5 shadow-[0_20px_60px_rgba(22,53,51,0.1)] sm:p-7">
-          <div class="px-5 sm:px-0">
-            <FormLeadKp {...formProps} instanceId="moratalaz-hero" />
-          </div>
-          <div class="kp-marquee mt-5 overflow-hidden border-y border-[#c7dad7] bg-[#dcebea] py-3" aria-label={marqueeItems.join(", ")}>
-            <div class="kp-marquee-track flex w-max items-center whitespace-nowrap text-xs font-semibold uppercase tracking-[0.16em] text-[#064b4a] sm:text-sm">
-              <div class="kp-marquee-copy flex items-center">
-                {marqueeItems.map((item) => <><span>{item}</span><i>•</i></>)}
-              </div>
-              <div class="kp-marquee-copy flex items-center" aria-hidden="true">
-                {marqueeItems.map((item) => <><span>{item}</span><i>•</i></>)}
-              </div>
-            </div>
-          </div>
-        </aside>
-
-        <section class="mt-10 min-w-0 sm:mt-14">
+    <main class="relative bg-white">
+      <section class="min-w-0">
+        <div class="relative mx-auto max-w-[860px] px-5 pb-8 pt-8 sm:px-8 sm:pb-10 sm:pt-10">
           <h1 class="mx-auto max-w-[820px] text-center text-[32.6px] font-medium leading-[1.02] tracking-[-0.055em] sm:text-[clamp(2.35rem,6.2vw,5.4rem)]">
             No queremos que sigas sufriendo por tu boca <span class="block text-[#064b4a]">Ven a conocernos</span>
           </h1>
@@ -128,8 +122,18 @@ const reviews = [
             <div class="rounded-2xl border border-[#d9e1de] bg-[#f7f2e8] p-3 text-center text-xs font-bold text-[#064b4a] sm:p-4 sm:text-sm">Escucha</div>
             <div class="rounded-2xl border border-[#d9e1de] bg-[#f7f2e8] p-3 text-center text-xs font-bold text-[#064b4a] sm:p-4 sm:text-sm">Criterio</div>
           </div>
-        </section>
-      </div>
+        </div>
+        <div class="kp-marquee w-full overflow-hidden border-y border-[#c7dad7] bg-[#dcebea] py-3" aria-label={marqueeItems.join(", ")}>
+          <div class="kp-marquee-track flex w-max items-center whitespace-nowrap text-xs font-semibold uppercase tracking-[0.16em] text-[#064b4a] sm:text-sm">
+            <div class="kp-marquee-copy flex items-center">
+              {marqueeItems.map((item) => <><span>{item}</span><i>•</i></>)}
+            </div>
+            <div class="kp-marquee-copy flex items-center" aria-hidden="true">
+              {marqueeItems.map((item) => <><span>{item}</span><i>•</i></>)}
+            </div>
+          </div>
+        </div>
+      </section>
     </main>
 
     <section class="border-y border-[#c7dad7] bg-[#dcebea] px-5 py-14 sm:px-8 sm:py-20" aria-labelledby="historia-moratalaz">

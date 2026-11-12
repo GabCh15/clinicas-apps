@@ -15,6 +15,34 @@
   box-shadow: 0 20px 60px rgba(46, 46, 75, 0.12) !important;
 }
 
+:where(.kp-moratalaz, .kp-av-asturias) .kp-hero-form-card {
+  border-color: #404090 !important;
+  border-radius: 0 !important;
+  background: #44447f !important;
+  box-shadow: none !important;
+}
+
+:where(.kp-moratalaz, .kp-av-asturias) #contacto.kp-hero-form-card .kp-consent-notice,
+:where(.kp-moratalaz, .kp-av-asturias) #contacto.kp-hero-form-card .kp-consent-notice a {
+  color: #f7f7fb !important;
+}
+
+:where(.kp-moratalaz, .kp-av-asturias) #contacto.kp-hero-form-card .kp-lead-form button[type="submit"] {
+  background: #ffdd57 !important;
+  color: #2e2e4b !important;
+  box-shadow: 0 14px 30px rgba(0, 0, 0, 0.28) !important;
+}
+
+:where(.kp-moratalaz, .kp-av-asturias) #contacto.kp-hero-form-card .kp-lead-form.kp-error-screen button[type="submit"] {
+  background: #44447f !important;
+  color: #fff !important;
+}
+
+:where(.kp-moratalaz, .kp-av-asturias) #contacto.kp-hero-form-card .kp-lead-form.kp-error-screen .kp-consent-notice,
+:where(.kp-moratalaz, .kp-av-asturias) #contacto.kp-hero-form-card .kp-lead-form.kp-error-screen .kp-consent-notice a {
+  color: #161627 !important;
+}
+
 :where(.kp-moratalaz, .kp-av-asturias) .kp-marquee {
   border-color: #d2d2e1 !important;
   background: #e3e3ee !important;
