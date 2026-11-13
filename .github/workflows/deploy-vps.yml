@@ -161,7 +161,10 @@ jobs:
           install -o otros -g otros -m 644 /tmp/panel-pkg/package-lock.json package-lock.json
           mv dist dist.old
           mv dist.new dist
-          sudo -u otros env HOME=/srv/otros/panel-publiparadentistas npm ci --no-audit --no-fund
+          rm -rf node_modules
+          chown otros:otros "$DESTINO"
+          mkdir -p /tmp/panel-home && chown otros:otros /tmp/panel-home
+          sudo -u otros env HOME=/tmp/panel-home npm ci --no-audit --no-fund
           systemctl restart panel-publiparadentistas.service
           REMOTO
 
