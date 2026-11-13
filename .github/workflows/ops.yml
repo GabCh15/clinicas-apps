@@ -29,6 +29,7 @@ on:
           - caddy-panel
           - panel-key
           - panel-deploy-user
+          - panel-env
           - disco
           - reiniciar
       servicio:
@@ -149,6 +150,10 @@ jobs:
                 sudo grep -vF "panel-deploy-vps" "$HOME/.ssh/authorized_keys" | sudo tee "$HOME/.ssh/authorized_keys.nuevo" >/dev/null
                 sudo mv "$HOME/.ssh/authorized_keys.nuevo" "$HOME/.ssh/authorized_keys"
                 echo "llave del panel retirada de ubuntu (quedan $(sudo grep -c ^ssh "$HOME/.ssh/authorized_keys") llaves)"'
+              ;;
+            panel-env)
+              # Sólo los NOMBRES de las variables del panel: nunca los valores.
+              $SSH 'sudo cut -d= -f1 /etc/otros/panel-publiparadentistas.env | grep -E "^[A-Z_]+$" | sort'
               ;;
             disco)
               $SSH 'df -h / | tail -1; free -m | head -2'
