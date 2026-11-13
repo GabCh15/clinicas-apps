@@ -90,7 +90,7 @@ jobs:
               # anterior y Caddy no se recarga.
               $SSH 'set -e
                 ARCHIVO=/etc/caddy/Caddyfile
-                if sudo grep -q "panel.publiparadentistas.com" "$ARCHIVO"; then
+                if sudo grep -qE '^panel\.publiparadentistas\.com' "$ARCHIVO"; then
                   echo "panel.publiparadentistas.com ya está en Caddy"
                 else
                   RESPALDO="$ARCHIVO.bak.$(date +%s)"
