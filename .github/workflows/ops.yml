@@ -25,6 +25,8 @@ on:
           - logs
           - env
           - caddy
+          - caddyfile
+          - caddy-panel
           - disco
           - reiniciar
       servicio:
@@ -78,6 +80,32 @@ jobs:
               ;;
             caddy)
               $SSH 'sudo caddy validate --config /etc/caddy/Caddyfile 2>&1 | tail -5'
+              ;;
+            caddyfile)
+              $SSH 'sudo cat /etc/caddy/Caddyfile'
+              ;;
+            caddy-panel)
+              # Publica el panel del VPS en su dominio real. Idempotente y con
+              # reversión: si la configuración nueva no valida, se restaura la
+              # anterior y Caddy no se recarga.
+              $SSH 'set -e
+                ARCHIVO=/etc/caddy/Caddyfile
+                if sudo grep -q "panel.publiparadentistas.com" "$ARCHIVO"; then
+                  echo "panel.publiparadentistas.com ya está en Caddy"
+                else
+                  RESPALDO="$ARCHIVO.bak.$(date +%s)"
+                  sudo cp "$ARCHIVO" "$RESPALDO"
+                  printf "\npanel.publiparadentistas.com {\n\treverse_proxy 127.0.0.1:3010\n}\n" | sudo tee -a "$ARCHIVO" >/dev/null
+                  if sudo caddy validate --config "$ARCHIVO" >/dev/null 2>&1; then
+                    echo "bloque agregado (respaldo en $RESPALDO)"
+                  else
+                    sudo cp "$RESPALDO" "$ARCHIVO"
+                    echo "la configuración nueva no valida: restaurada"
+                    exit 1
+                  fi
+                fi
+                sudo systemctl reload caddy
+                echo "caddy recargado"'
               ;;
             disco)
               $SSH 'df -h / | tail -1; free -m | head -2'
