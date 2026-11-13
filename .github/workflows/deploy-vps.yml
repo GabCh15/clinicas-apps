@@ -151,7 +151,7 @@ jobs:
           rsync -az --delete -e "$SSH" "$RUNNER_TEMP/panel/dist/" "$VPS_USER@$VPS_HOST:/tmp/panel-dist/"
           rsync -az -e "$SSH" "$RUNNER_TEMP/panel/package.json" "$RUNNER_TEMP/panel/package-lock.json" "$VPS_USER@$VPS_HOST:/tmp/panel-pkg/"
           $SSH "$VPS_USER@$VPS_HOST" 'sudo bash -s' <<'REMOTO'
-          set -euo pipefail
+          set -euxo pipefail
           DESTINO=/srv/otros/panel-publiparadentistas
           cd "$DESTINO"
           rm -rf dist.new dist.old
@@ -161,7 +161,7 @@ jobs:
           install -o otros -g otros -m 644 /tmp/panel-pkg/package-lock.json package-lock.json
           mv dist dist.old
           mv dist.new dist
-          sudo -u otros npm ci --no-audit --no-fund >/dev/null 2>&1
+          sudo -u otros env HOME=/srv/otros/panel-publiparadentistas npm ci --no-audit --no-fund
           systemctl restart panel-publiparadentistas.service
           REMOTO
 
