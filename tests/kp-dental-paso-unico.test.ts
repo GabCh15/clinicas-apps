@@ -172,8 +172,13 @@ describe("S20 · las dos landings siguen igual, sin formulario progresivo", () =
       const page = read(file);
       expect(page).not.toContain("progressive");
       expect(page).not.toContain("consentMode");
-      // El diseño y las instancias del formulario no cambian.
-      expect(page).toContain('submitLabel: "Quiero que me llaméis"');
+      // El CTA aprobado es «Enviar» con flecha, y los campos usan las etiquetas
+      // cortas en mayúsculas en todas las instancias compartidas.
+      expect(page).toContain('submitLabel: "Enviar"');
+      expect(page).toContain('submitIcon: "send"');
+      expect(page).toContain('namePlaceholder: "TU NOMBRE"');
+      expect(page).toContain('phonePlaceholder: "TELÉFONO"');
+      expect(page).toContain('emailPlaceholder: "EMAIL (opcional)"');
       expect(page.match(/<FormLeadKp\b/g)).toHaveLength(4);
     });
   }
