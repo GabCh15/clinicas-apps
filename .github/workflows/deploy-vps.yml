@@ -146,7 +146,7 @@ jobs:
           VPS_USER: ${{ secrets.VPS_USER }}
         run: |
           set -euo pipefail
-          SSH="ssh -i $VPS_SSH_KEY_FILE -o BatchMode=yes -o ConnectTimeout=20"
+          SSH="ssh -i $VPS_SSH_KEY_FILE -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20"
           $SSH "$VPS_USER@$VPS_HOST" 'rm -rf /tmp/panel-dist /tmp/panel-pkg && mkdir -p /tmp/panel-dist /tmp/panel-pkg'
           rsync -az --delete -e "$SSH" "$RUNNER_TEMP/panel/dist/" "$VPS_USER@$VPS_HOST:/tmp/panel-dist/"
           rsync -az -e "$SSH" "$RUNNER_TEMP/panel/package.json" "$RUNNER_TEMP/panel/package-lock.json" "$VPS_USER@$VPS_HOST:/tmp/panel-pkg/"
@@ -171,7 +171,7 @@ jobs:
           VPS_USER: ${{ secrets.VPS_USER }}
         run: |
           set -euo pipefail
-          SSH="ssh -i $VPS_SSH_KEY_FILE -o BatchMode=yes -o ConnectTimeout=20"
+          SSH="ssh -i $VPS_SSH_KEY_FILE -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20"
           for intento in $(seq 1 20); do
             codigo=$(curl -s -o /dev/null -w '%{http_code}' -m 10 https://panel.publiparadentistas.com/login || true)
             if [ "$codigo" = "200" ]; then echo "panel responde 200"; exit 0; fi
