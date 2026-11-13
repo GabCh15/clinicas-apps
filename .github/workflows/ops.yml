@@ -30,6 +30,7 @@ on:
           - panel-key
           - panel-deploy-user
           - panel-env
+          - panel-service-role
           - disco
           - reiniciar
       servicio:
@@ -68,6 +69,7 @@ jobs:
         env:
           TAREA: ${{ inputs.tarea }}
           SERVICIO: ${{ inputs.servicio }}
+          SERVICE_ROLE: ${{ secrets.PANEL_SERVICE_ROLE_KEY }}
         run: |
           set -o pipefail
           SSH="ssh -i ~/.ssh/vps -o BatchMode=yes -o ConnectTimeout=20 ${{ secrets.VPS_USER }}@${{ secrets.VPS_HOST }}"
@@ -154,6 +156,20 @@ jobs:
             panel-env)
               # Sólo los NOMBRES de las variables del panel: nunca los valores.
               $SSH 'sudo cut -d= -f1 /etc/otros/panel-publiparadentistas.env | grep -E "^[A-Z_]+$" | sort'
+              ;;
+            panel-service-role)
+              # Escribe la service_role del panel en su EnvironmentFile si falta.
+              # El valor viaja por stdin, nunca como argumento ni en un log.
+              if [ -z "${SERVICE_ROLE:-}" ]; then
+                echo "falta el secreto PANEL_SERVICE_ROLE_KEY"; exit 1
+              fi
+              if $SSH 'sudo grep -q "^SUPABASE_SERVICE_ROLE_KEY=" /etc/otros/panel-publiparadentistas.env'; then
+                echo "la clave ya estaba configurada"
+              else
+                printf 'SUPABASE_SERVICE_ROLE_KEY=%s\n' "$SERVICE_ROLE" | $SSH 'sudo tee -a /etc/otros/panel-publiparadentistas.env >/dev/null && sudo chown root:root /etc/otros/panel-publiparadentistas.env && sudo chmod 600 /etc/otros/panel-publiparadentistas.env'
+                echo "clave escrita (${#SERVICE_ROLE} caracteres)"
+              fi
+              $SSH 'sudo systemctl restart panel-publiparadentistas.service && sleep 4 && systemctl is-active panel-publiparadentistas.service'
               ;;
             disco)
               $SSH 'df -h / | tail -1; free -m | head -2'
