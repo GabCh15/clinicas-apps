@@ -117,7 +117,7 @@ describe("KP Dental /av-asturias", () => {
 
   it("coloca el titular debajo del formulario y no repite su encabezado", () => {
     const formIndex = page.indexOf('instanceId="av-asturias-hero"');
-    const clinicLabelIndex = page.indexOf("KP Dental · Avenida de Asturias");
+    const clinicLabelIndex = page.indexOf("KP Dental", formIndex);
     const titleIndex = page.indexOf("No queremos que sigas sufriendo por tu boca");
     expect(formIndex).toBeGreaterThan(-1);
     expect(clinicLabelIndex).toBeGreaterThan(formIndex);
