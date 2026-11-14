@@ -65,7 +65,7 @@ export const PRIVACY_CONTROLLERS: Record<string, PrivacyController> = {
   "barbara-lizaur": {
     // NAP publicado en el sitio de la clínica.
     name: "Clínica Dental Bárbara Lizaur",
-    address: "C. de los Hermanos García Noblejas 194, 28037 Madrid",
+    address: "C. de los Hermanos García Noblejas, 194, Ciudad Lineal, 28037 Madrid",
     email: "recepcion@clinicadentalbarbaralizaur.com",
     phone: "667 25 79 44",
   },

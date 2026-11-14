@@ -76,7 +76,7 @@ describe("privacidad por clínica: solo datos verificados, nada inventado", () =
   it("carga el NAP verificado de Bárbara Lizaur", () => {
     expect(PRIVACY_CONTROLLERS["barbara-lizaur"]).toEqual({
       name: "Clínica Dental Bárbara Lizaur",
-      address: "C. de los Hermanos García Noblejas 194, 28037 Madrid",
+      address: "C. de los Hermanos García Noblejas, 194, Ciudad Lineal, 28037 Madrid",
       phone: "667 25 79 44",
       email: "recepcion@clinicadentalbarbaralizaur.com",
     });

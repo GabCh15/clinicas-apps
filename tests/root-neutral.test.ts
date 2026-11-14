@@ -236,7 +236,7 @@ describe("root contact lines match the verified NAP per clinic", () => {
 
     expect(lines.map((line) => line.kind)).toEqual(["address", "email", "phone"]);
     expect(lines.map((line) => line.value)).toEqual([
-      "C. de los Hermanos García Noblejas 194, 28037 Madrid",
+      "C. de los Hermanos García Noblejas, 194, Ciudad Lineal, 28037 Madrid",
       "recepcion@clinicadentalbarbaralizaur.com",
       "667 25 79 44",
     ]);

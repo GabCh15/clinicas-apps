@@ -133,6 +133,7 @@ const PIXEL_IDS: Record<AllowedClinic, string> = {
 const WHATSAPP_NUMBERS: Partial<Record<AllowedClinic, string>> = {
   dentalara: "34613722037",
   "doctor-touron": "34672562638",
+  "barbara-lizaur": "34667257944",
   // Widget de WhatsApp publicado en kpdental.es para su centro de Avenida de
   // Asturias, que es la dirección del responsable del tratamiento.
   "kp-dental": "34609528059",
@@ -259,9 +260,15 @@ export function rootContactFor(clinic: string): RootContactLine[] {
     });
   }
   const whatsapp = getClinicConfig(clinic).whatsapp ?? "";
-  // dentalara's WhatsApp is the same line as its verified phone: printing both
-  // would repeat the number on a page meant to be minimal.
-  if (whatsapp && !lines.some((line) => digitsOf(line.value).includes(digitsOf(whatsapp)))) {
+  // Si el teléfono verificado es el mismo número en formato nacional y el
+  // WhatsApp lleva prefijo internacional, no lo repetimos en la página raíz.
+  const whatsappDigits = digitsOf(whatsapp);
+  const hasSamePhone = lines.some((line) => {
+    const lineDigits = digitsOf(line.value);
+    return line.kind === "phone" &&
+      (lineDigits.endsWith(whatsappDigits) || whatsappDigits.endsWith(lineDigits));
+  });
+  if (whatsapp && !hasSamePhone) {
     lines.push({
       kind: "whatsapp",
       label: "WhatsApp",

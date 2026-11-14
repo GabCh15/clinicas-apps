@@ -15,11 +15,12 @@ const config = getClinicConfig(clinic);
 const isSanchez = clinic === "sanchez-arranz";
 const isDentalara = clinic === "dentalara";
 const isKpDental = clinic === "kp-dental";
+const isBarbaraLizaur = clinic === "barbara-lizaur";
 // La tarjeta serif (Fraunces) la comparten la tarjeta de Sánchez y la de dentalara.
 const isSerifCard = isSanchez || isDentalara;
 // Rama genérica neutra (sin marca goi) para clínicas nuevas sin diseño
 // propio de gracias. isSanchez intacto; resto sigue estilo goi como hoy.
-const isGeneric = ["fades", "doctor-touron", "barbara-lizaur", "trinidad-fonolla", "template"].includes(clinic);
+const isGeneric = ["fades", "doctor-touron", "trinidad-fonolla", "template"].includes(clinic);
 
 // Mismo número que la landing (implantes.astro WA_LINK): 34687559836.
 const WA_LINK_GOI =
@@ -33,6 +34,9 @@ const WA_LINK_SANCHEZ =
 // con un mensaje breve para asegurar la cita tras enviar el formulario.
 const WA_LINK_DENTALARA =
   `https://wa.me/34613722037?text=${encodeURIComponent("He dejado mis datos y quiero asegurar mi cita")}`;
+
+const WA_LINK_BARBARA_LIZAUR =
+  `https://wa.me/34667257944?text=${encodeURIComponent("Acabo de dejar mis datos y quiero confirmar mi visita en la Clínica Dental Bárbara Lizaur")}`;
 
 const DENTALARA_SEDES = [
   "/images/dentalara/sede-1.png?v=20261025",
@@ -102,6 +106,8 @@ const title = isDentalara
   ? "Confirmación de Valoración · Dentalara Implantes A Coruña"
   : isSanchez
     ? "Tu valoración aún no ha sido reservada — Clínica Dental Sánchez Arranz"
+    : isBarbaraLizaur
+      ? "Gracias · Clínica Dental Bárbara Lizaur"
     : isKpDental || isGeneric
       ? "Gracias — hemos recibido tu solicitud"
       : "Gracias — te llamamos enseguida";
@@ -109,11 +115,15 @@ const description = isDentalara
   ? "Hemos recibido tus datos correctamente. Te llamaremos para confirmar tu cita de implantes en A Coruña."
   : isSanchez
     ? "Te falta un último paso: te llamaremos para confirmar el día y la hora. Escríbenos por WhatsApp para asegurar tu cita."
+    : isBarbaraLizaur
+      ? "Hemos recibido tus datos. Te llamaremos para confirmar tu visita a la Clínica Dental Bárbara Lizaur."
     : isKpDental || isGeneric
       ? "Hemos recibido tu solicitud. Te llamaremos para confirmar tu visita."
       : "Hemos recibido tu solicitud. Te contactaremos hoy mismo.";
 const bodyClass = isDentalara
   ? "min-h-screen bg-brand-lino font-sans text-brand-slate antialiased"
+  : isBarbaraLizaur
+    ? "min-h-screen bg-[#EEF9FF] font-[Poppins,sans-serif] text-[#0F5966] antialiased"
   : isKpDental
     ? "min-h-screen bg-[#EEEEF6] font-[Bricolage_Grotesque,sans-serif] text-[#161627] antialiased"
   : isSerifCard
@@ -130,7 +140,9 @@ const bodyClass = isDentalara
   fontsHref={
     isDentalara
       ? DENTALARA_FONTS
-      : isKpDental
+       : isBarbaraLizaur
+         ? "https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap"
+       : isKpDental
         ? "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800&display=swap"
       : isSerifCard
         ? "https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700;9..144,900&display=swap"
@@ -334,6 +346,45 @@ const bodyClass = isDentalara
           Clínica Dental Sánchez Arranz · C/ Progreso, 10 – Burgos 09002<br />
           947 200 375 / 683 26 50 08 · info@clinicasanchezarranz.com
         </p>
+      </div>
+    </section>
+  ) : isBarbaraLizaur ? (
+    <section
+      class="flex min-h-screen items-center justify-center bg-[#EEF9FF] px-5 py-10 text-[#0F5966] sm:px-8 sm:py-16"
+      style="min-height:100vh;min-height:100svh;min-height:100dvh"
+    >
+      <div
+        data-testid="thanks-barbara-lizaur"
+        class="w-full max-w-[720px] overflow-hidden rounded-[32px] border border-[#B9DDE4] bg-white shadow-[0_24px_70px_rgba(24,123,140,0.16)]"
+      >
+        <div class="h-3 bg-[#187B8C]" aria-hidden="true"></div>
+        <div class="px-6 py-12 text-center sm:px-12 sm:py-16 md:px-16 md:py-20">
+          <p class="text-[0.72rem] font-bold uppercase tracking-[0.22em] text-[#187B8C]">Clínica Dental Bárbara Lizaur</p>
+          <h1 class="mx-auto mt-4 max-w-[610px] text-[2.35rem] font-semibold leading-[1.03] tracking-[-0.045em] text-[#0F5966] sm:text-5xl md:text-[3.5rem]">
+            Hemos recibido tus datos
+          </h1>
+          <div class="mx-auto my-7 h-px w-16 bg-[#B9DDE4]" aria-hidden="true"></div>
+          <div class="mx-auto max-w-[560px] space-y-4 text-base leading-relaxed text-[#40656C] sm:text-lg">
+            <p>Te llamaremos lo antes posible para conocer tu caso, resolver tus dudas y confirmar una visita que te venga bien.</p>
+            <p class="rounded-2xl border border-[#E8C75B] bg-[#FFF8DD] px-4 py-4 font-medium text-[#4A3A14] shadow-sm">
+              Recuerda que haremos tres intentos de llamada. Si prefieres adelantarte, puedes escribirnos ahora mismo.
+            </p>
+            <p>Estamos de lunes a viernes, de 10:00 a 14:00 y de 16:00 a 20:00.</p>
+          </div>
+          <a
+            href={WA_LINK_BARBARA_LIZAUR}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="mx-auto mt-9 inline-flex min-h-[60px] w-full max-w-[420px] items-center justify-center rounded-full bg-[#25D366] px-6 py-4 text-[0.92rem] font-bold uppercase tracking-[0.07em] text-white shadow-[0_14px_32px_rgba(37,211,102,0.28)] transition-colors hover:bg-[#1EBE5D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#25D366]"
+          >
+            Confirmar por WhatsApp
+          </a>
+          <div class="mx-auto mt-8 max-w-[560px] border-t border-[#D7E8EB] pt-6 text-sm leading-relaxed text-[#5F7E84]">
+            <p class="font-semibold text-[#0F5966]">Clínica Dental Bárbara Lizaur</p>
+            <p class="mt-1">C. de los Hermanos García Noblejas, 194 · Ciudad Lineal · 28037 Madrid</p>
+            <p class="mt-1">667 25 79 44 · recepcion@clinicadentalbarbaralizaur.com</p>
+          </div>
+        </div>
       </div>
     </section>
   ) : isKpDental ? (

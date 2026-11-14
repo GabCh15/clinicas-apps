@@ -125,6 +125,10 @@ export function validateLead(input: LeadInput): ValidateResult {
   // exentas de `horario` (y de `situacion`) porque el alta se cierra en una
   // sola petición.
   const isKpSedeLanding = isKpSede(input.clinic, slugEarly);
+  // La landing de implantes de Bárbara Lizaur replica el formulario de un
+  // solo paso de KP: nombre, teléfono y email opcional. Su pestaña admite la
+  // columna HORARIO vacía, por lo que no se inventa una franja al usuario.
+  const isBarbaraLizaurImplantes = input.clinic === "barbara-lizaur" && slugEarly === "implantes";
   const isFadesTwoStep = isFadesCarmonaTwoStep(input.clinic, slugEarly);
   const isPatientTwoStep = isFadesTwoStep;
   const nombre = (input.nombre ?? "").trim();
@@ -153,7 +157,13 @@ export function validateLead(input: LeadInput): ValidateResult {
     if (!(HORARIOS as readonly string[]).includes(input.horario)) {
       return { ok: false, error: "invalid_horario" };
     }
-  } else if (!isSanchez && !isGoiPeques && !isKpSedeLanding && !(isPatientTwoStep && step === 1)) {
+  } else if (
+    !isSanchez &&
+    !isGoiPeques &&
+    !isKpSedeLanding &&
+    !isBarbaraLizaurImplantes &&
+    !(isPatientTwoStep && step === 1)
+  ) {
     return { ok: false, error: "invalid_horario" };
   }
   const hijo = typeof input.hijo === "string" ? input.hijo.trim() : "";

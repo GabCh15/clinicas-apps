@@ -9,6 +9,8 @@ interface Props {
   phonePlaceholder?: string;
   emailPlaceholder?: string;
   consentPurpose?: string;
+  /** Si los tres campos están vacíos, el submit abre este WhatsApp. */
+  emptySubmitWhatsapp?: string;
 }
 
 const {
@@ -21,6 +23,7 @@ const {
   phonePlaceholder = "TELÉFONO",
   emailPlaceholder = "EMAIL (opcional)",
   consentPurpose = "informarme sobre implantes dentales",
+  emptySubmitWhatsapp,
 } = Astro.props;
 // /privacidad renderiza el responsable del tratamiento de cada CLINIC
 // (src/lib/privacy.ts), así que todos los formularios de pacientes la enlazan.
@@ -36,6 +39,7 @@ const inputCls =
   class="kp-lead-form space-y-3"
   data-clinic={clinic}
   data-slug={slug}
+  data-empty-submit-whatsapp={emptySubmitWhatsapp}
   method="post"
   action="/api/lead"
   novalidate
@@ -252,6 +256,14 @@ const inputCls =
       if (boton?.disabled) return;
       errorEl?.classList.add("hidden");
       const data = new FormData(form);
+      const emptySubmitWhatsapp = form.dataset.emptySubmitWhatsapp?.trim();
+      const allContactFieldsEmpty = ["nombre", "telefono", "email"].every(
+        (field) => String(data.get(field) ?? "").trim().length === 0,
+      );
+      if (emptySubmitWhatsapp && allContactFieldsEmpty) {
+        window.location.href = emptySubmitWhatsapp;
+        return;
+      }
       const consent = data.get("consent") === "on";
       if (!consent) {
         showError("Necesitamos tu consentimiento para contactarte.", "consent");
