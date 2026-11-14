@@ -154,8 +154,18 @@ jobs:
                 echo "llave del panel retirada de ubuntu (quedan $(sudo grep -c ^ssh "$HOME/.ssh/authorized_keys") llaves)"'
               ;;
             panel-env)
-              # Sólo los NOMBRES de las variables del panel: nunca los valores.
-              $SSH 'sudo cut -d= -f1 /etc/otros/panel-publiparadentistas.env | grep -E "^[A-Z_]+$" | sort'
+              # Qué archivo lee el servicio y qué variables tiene cada uno, con su
+              # longitud. Nunca imprime valores.
+              $SSH 'echo "-- archivo que lee el servicio:"; sudo systemctl show -p EnvironmentFiles panel-publiparadentistas.service
+                for f in /etc/otros/panel-publiparadentistas.env /etc/clinicas/panel-publiparadentistas.env; do
+                  echo "-- $f"
+                  if sudo test -f "$f"; then
+                    sudo cut -d= -f1 "$f" | grep -E "^[A-Z_]+" | sort | tr "\n" " "
+                    echo
+                  else
+                    echo "   (no existe)"
+                  fi
+                done'
               ;;
             panel-service-role)
               # Escribe la service_role del panel en su EnvironmentFile si falta.
