@@ -28,6 +28,7 @@ describe("Bárbara Lizaur /implantes", () => {
     expect(page).toContain('phoneHref: "+34667257944"');
     expect(page).toContain('phoneLabel: "667 25 79 44"');
     expect(page).toContain("https://wa.me/34667257944");
+    expect(page).toContain("?text=hola%2C%20os%20he%20visto%20en%20un%20video");
     expect(page).toContain("C. de los Hermanos García Noblejas, 194");
     expect(page).toContain("Ciudad Lineal, 28037 Madrid");
     expect(page).toContain("San Blas · Las Rosas · Canillejas · Pueblo Nuevo · Moratalaz");
@@ -111,6 +112,7 @@ describe("Bárbara Lizaur /implantes", () => {
     expect(thanks).toContain('const isBarbaraLizaur = clinic === "barbara-lizaur"');
     expect(thanks).toContain('data-testid="thanks-barbara-lizaur"');
     expect(thanks).toContain("WA_LINK_BARBARA_LIZAUR");
+    expect(thanks).toContain('encodeURIComponent("hola, os he visto en un video")');
     expect(thanks).toContain("34667257944");
     expect(thanks).toContain("C. de los Hermanos García Noblejas, 194");
     expect(thanks).toContain("recepcion@clinicadentalbarbaralizaur.com");
