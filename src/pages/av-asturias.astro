@@ -72,6 +72,24 @@ const reviews = [
     text: "Llegué recomendado y, después de dos implantes y año y medio, sigo muy contento. El trato ha sido excelente.",
   },
 ];
+const clinicLocations = [
+  {
+    name: "Avenida de Asturias",
+    address: ["Avenida de Asturias, 57", "Tetuán, 28029 Madrid"],
+    phoneHref: "+34913863735",
+    phoneLabel: "913 86 37 35",
+    whatsapp: "https://wa.me/34609528059?text=Hola%2C%20me%20gustar%C3%ADa%20pedir%20informaci%C3%B3n%20para%20visitar%20KP%20Dental%20Avenida%20de%20Asturias",
+    maps: "https://www.google.com/maps?cid=3385295227882844154",
+  },
+  {
+    name: "Moratalaz",
+    address: ["Cl. de la Hacienda de Pavones, 89", "Moratalaz, 28030 Madrid"],
+    phoneHref: "+34914397791",
+    phoneLabel: "914 39 77 91",
+    whatsapp: "https://wa.me/34914397791?text=Hola%2C%20me%20gustar%C3%ADa%20pedir%20informaci%C3%B3n%20para%20visitar%20KP%20Dental%20Moratalaz",
+    maps: "https://www.google.com/maps?cid=2452506559951540552",
+  },
+];
 ---
 
 <LandingLayout
@@ -257,45 +275,48 @@ const reviews = [
     </section>
 
     <section class="bg-[#dcebea] px-5 py-14 text-[#063c3b] sm:px-8 sm:py-20" aria-labelledby="contacto-clinica-av-asturias">
-      <div class="mx-auto max-w-[980px]">
+      <div class="mx-auto max-w-[1120px]">
         <p class="text-center text-[0.68rem] font-bold uppercase tracking-[0.25em] text-[#4d7470] sm:text-xs">Estamos cerca de ti</p>
         <h2 id="contacto-clinica-av-asturias" class="mx-auto mt-3 max-w-[720px] text-center text-[2rem] font-medium leading-[1.05] tracking-[-0.04em] sm:text-5xl">
-          Ven a vernos a Avenida de Asturias
+          Ven a vernos en cualquiera de nuestras clínicas
         </h2>
 
-        <div class="mt-9 grid overflow-hidden rounded-[30px] border border-[#b8ceca] bg-white sm:mt-12 md:grid-cols-[1.15fr_0.85fr]">
-          <div class="p-6 sm:p-9">
-            <address class="not-italic">
-              <p class="text-lg font-bold text-[#142321]">KP Dental Avenida de Asturias</p>
-              <p class="mt-3 max-w-[520px] text-base leading-relaxed text-[#4f6764]">Avenida de Asturias, 57<br />Tetuán, 28029 Madrid</p>
-            </address>
+        <div class="mt-9 grid gap-5 sm:mt-12 lg:grid-cols-2">
+          {clinicLocations.map((location) => (
+            <article class="flex h-full flex-col overflow-hidden rounded-[30px] border border-[#b8ceca] bg-white shadow-[0_18px_50px_rgba(22,53,51,0.1)]">
+              <div class="flex-1 p-6 sm:p-8">
+                <address class="not-italic">
+                  <p class="text-xl font-bold text-[#142321]">KP Dental · {location.name}</p>
+                  <p class="mt-3 text-base leading-relaxed text-[#4f6764]">{location.address[0]}<br />{location.address[1]}</p>
+                </address>
 
-            <dl class="mt-7 grid gap-5 border-t border-[#d9e4e1] pt-7 sm:grid-cols-2">
-              <div>
-                <dt class="text-xs font-bold uppercase tracking-[0.16em] text-[#66817e]">Teléfono</dt>
-                <dd class="mt-1"><a href="tel:+34913863735" class="text-lg font-bold text-[#063c3b] underline decoration-[#9ab6b2] underline-offset-4">913 86 37 35</a></dd>
+                <dl class="mt-7 grid gap-5 border-t border-[#d9e4e1] pt-7 sm:grid-cols-2">
+                  <div>
+                    <dt class="text-xs font-bold uppercase tracking-[0.16em] text-[#66817e]">Teléfono</dt>
+                    <dd class="mt-1"><a href={`tel:${location.phoneHref}`} class="text-lg font-bold text-[#063c3b] underline decoration-[#9ab6b2] underline-offset-4">{location.phoneLabel}</a></dd>
+                  </div>
+                  <div>
+                    <dt class="text-xs font-bold uppercase tracking-[0.16em] text-[#66817e]">Email</dt>
+                    <dd class="mt-1"><a href="mailto:info@kpdental.es" class="font-semibold text-[#063c3b] underline decoration-[#9ab6b2] underline-offset-4">info@kpdental.es</a></dd>
+                  </div>
+                  <div class="sm:col-span-2">
+                    <dt class="text-xs font-bold uppercase tracking-[0.16em] text-[#66817e]">Horario</dt>
+                    <dd class="mt-1 leading-relaxed text-[#4f6764]">Lunes a jueves de 10:00 a 20:00 · Viernes de 9:30 a 15:00</dd>
+                  </div>
+                </dl>
               </div>
-              <div>
-                <dt class="text-xs font-bold uppercase tracking-[0.16em] text-[#66817e]">Email</dt>
-                <dd class="mt-1"><a href="mailto:info@kpdental.es" class="font-semibold text-[#063c3b] underline decoration-[#9ab6b2] underline-offset-4">info@kpdental.es</a></dd>
-              </div>
-              <div class="sm:col-span-2">
-                <dt class="text-xs font-bold uppercase tracking-[0.16em] text-[#66817e]">Horario</dt>
-                <dd class="mt-1 leading-relaxed text-[#4f6764]">Lunes a jueves de 10:00 a 20:00 · Viernes de 9:30 a 15:00</dd>
-              </div>
-            </dl>
-          </div>
 
-          <div class="flex flex-col justify-center gap-3 border-t border-[#d9e4e1] bg-[#f7f2e8] p-6 sm:p-9 md:border-l md:border-t-0">
-            <a href="https://wa.me/34609528059?text=Hola%2C%20me%20gustar%C3%ADa%20pedir%20informaci%C3%B3n%20para%20visitar%20KP%20Dental%20Avenida%20de%20Asturias" target="_blank" rel="noopener noreferrer" class="kp-whatsapp-button flex min-h-14 items-center justify-center gap-3 rounded-full bg-[#168b61] px-5 text-center font-bold uppercase tracking-[0.04em] text-white shadow-[0_14px_34px_rgba(22,139,97,0.24)] transition hover:bg-[#11744f] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#168b61]">
-              <svg aria-hidden="true" viewBox="0 0 24 24" class="h-6 w-6 fill-current"><path d="M12.04 2a9.84 9.84 0 0 0-8.52 14.77L2 22l5.37-1.48A9.98 9.98 0 0 0 12.04 22 9.96 9.96 0 0 0 22 12.06 9.96 9.96 0 0 0 12.04 2Zm0 18.32a8.25 8.25 0 0 1-4.2-1.15l-.3-.18-3.19.88.85-3.1-.2-.32a8.18 8.18 0 1 1 7.04 3.87Zm4.5-6.14c-.25-.12-1.46-.72-1.69-.8-.23-.09-.4-.13-.57.12-.16.25-.64.8-.79.97-.14.16-.29.18-.54.06-.24-.13-1.04-.38-1.98-1.22a7.45 7.45 0 0 1-1.37-1.7c-.14-.25-.01-.38.11-.5.11-.11.25-.29.37-.43.12-.15.16-.25.25-.41.08-.17.04-.31-.02-.44-.06-.12-.56-1.35-.77-1.85-.2-.48-.41-.42-.56-.43h-.48c-.17 0-.44.06-.67.31-.23.25-.87.85-.87 2.08 0 1.23.89 2.41 1.02 2.58.12.16 1.76 2.68 4.26 3.76.6.25 1.06.41 1.42.53.6.19 1.14.16 1.57.1.48-.07 1.46-.6 1.67-1.17.2-.58.2-1.07.14-1.17-.06-.1-.23-.17-.47-.29Z" /></svg>
-              Escríbenos por WhatsApp
-            </a>
-            <a href="https://www.google.com/maps?cid=3385295227882844154" target="_blank" rel="noopener noreferrer" class="flex min-h-14 items-center justify-center rounded-full border border-[#8caaa6] bg-white px-5 text-center font-bold uppercase tracking-[0.04em] text-[#063c3b] transition hover:bg-[#edf5f3] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#063c3b]">
-              Cómo llegar
-            </a>
-            <p class="mt-2 text-center text-sm leading-relaxed text-[#66817e]">Si lo prefieres, también puedes llamarnos directamente.</p>
-          </div>
+              <div class="grid gap-3 border-t border-[#d9e4e1] bg-[#f7f2e8] p-6 sm:grid-cols-2 sm:p-8">
+                <a href={location.whatsapp} target="_blank" rel="noopener noreferrer" class="kp-whatsapp-button flex min-h-14 items-center justify-center gap-2 rounded-full bg-[#168b61] px-4 text-center text-sm font-bold uppercase tracking-[0.04em] text-white shadow-[0_14px_34px_rgba(22,139,97,0.24)] transition hover:bg-[#11744f] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#168b61]">
+                  <svg aria-hidden="true" viewBox="0 0 24 24" class="h-5 w-5 shrink-0 fill-current"><path d="M12.04 2a9.84 9.84 0 0 0-8.52 14.77L2 22l5.37-1.48A9.98 9.98 0 0 0 12.04 22 9.96 9.96 0 0 0 22 12.06 9.96 9.96 0 0 0 12.04 2Zm0 18.32a8.25 8.25 0 0 1-4.2-1.15l-.3-.18-3.19.88.85-3.1-.2-.32a8.18 8.18 0 1 1 7.04 3.87Zm4.5-6.14c-.25-.12-1.46-.72-1.69-.8-.23-.09-.4-.13-.57.12-.16.25-.64.8-.79.97-.14.16-.29.18-.54.06-.24-.13-1.04-.38-1.98-1.22a7.45 7.45 0 0 1-1.37-1.7c-.14-.25-.01-.38.11-.5.11-.11.25-.29.37-.43.12-.15.16-.25.25-.41.08-.17.04-.31-.02-.44-.06-.12-.56-1.35-.77-1.85-.2-.48-.41-.42-.56-.43h-.48c-.17 0-.44.06-.67.31-.23.25-.87.85-.87 2.08 0 1.23.89 2.41 1.02 2.58.12.16 1.76 2.68 4.26 3.76.6.25 1.06.41 1.42.53.6.19 1.14.16 1.57.1.48-.07 1.46-.6 1.67-1.17.2-.58.2-1.07.14-1.17-.06-.1-.23-.17-.47-.29Z" /></svg>
+                  WhatsApp
+                </a>
+                <a href={location.maps} target="_blank" rel="noopener noreferrer" class="flex min-h-14 items-center justify-center rounded-full border border-[#8caaa6] bg-white px-4 text-center text-sm font-bold uppercase tracking-[0.04em] text-[#063c3b] transition hover:bg-[#edf5f3] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#063c3b]">
+                  Cómo llegar
+                </a>
+              </div>
+            </article>
+          ))}
         </div>
       </div>
     </section>

@@ -29,23 +29,21 @@ describe("KP Dental /av-asturias", () => {
     );
   });
 
-  it("muestra los datos de contacto de Avenida de Asturias antes del pie", () => {
+  it("muestra los datos de contacto de las dos sedes antes del pie", () => {
     expect(page).toContain('id="contacto-clinica-av-asturias"');
-    expect(page).toContain('href="tel:+34913863735"');
+    expect(page).toContain('phoneHref: "+34913863735"');
     expect(page).toContain("913 86 37 35");
     expect(page).toContain('href="mailto:info@kpdental.es"');
     // WhatsApp publicado por la clínica para esta sede.
-    expect(page).toContain('href="https://wa.me/34609528059?text=');
-    expect(page).toContain('href="https://www.google.com/maps?cid=3385295227882844154"');
-    expect(page).toContain("Avenida de Asturias, 57<br />Tetuán, 28029 Madrid");
+    expect(page).toContain('whatsapp: "https://wa.me/34609528059?text=');
+    expect(page).toContain('maps: "https://www.google.com/maps?cid=3385295227882844154"');
+    expect(page).toContain('["Avenida de Asturias, 57", "Tetuán, 28029 Madrid"]');
+    expect(page).toContain('phoneHref: "+34914397791"');
+    expect(page).toContain('phoneLabel: "914 39 77 91"');
+    expect(page).toContain('["Cl. de la Hacienda de Pavones, 89", "Moratalaz, 28030 Madrid"]');
+    expect(page).toContain('maps: "https://www.google.com/maps?cid=2452506559951540552"');
     expect(page).toContain("Lunes a jueves de 10:00 a 20:00 · Viernes de 9:30 a 15:00");
     expect(page.indexOf('id="contacto-clinica-av-asturias"')).toBeLessThan(page.indexOf('id="kp-site-footer"'));
-  });
-
-  it("no arrastra ningún dato de la sede de Moratalaz", () => {
-    for (const dato of ["914397791", "914 39 77 91", "Hacienda de Pavones", "28030", "moratalaz-caso"]) {
-      expect(page).not.toContain(dato);
-    }
   });
 
   it("sólo existe en el despliegue de KP Dental", () => {

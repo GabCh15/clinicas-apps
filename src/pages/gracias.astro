@@ -403,24 +403,78 @@ const bodyClass = isDentalara
           </h1>
           <div class="mx-auto my-7 h-px w-16 bg-[#D8D8E5]" aria-hidden="true"></div>
           <div class="mx-auto max-w-[560px] space-y-4 text-base leading-relaxed text-[#555568] sm:text-lg">
-            <p>Te llamaremos lo antes posible para confirmar vuestra valoración y resolver cualquier duda sobre el pack bodas.</p>
+            <p>Te llamaremos lo antes posible para confirmar vuestra valoración y resolver cualquier duda sobre tu valoración.</p>
             <p class="rounded-2xl border border-[#E8C75B] bg-[#FFF8DD] px-4 py-4 font-medium text-[#4A3A14] shadow-sm">
               Recuerda que haremos tres intentos de llamada, pero no podemos insistir más porque hay más gente esperando.
             </p>
             <p>Si quieres asegurar vuestra cita, escríbenos ahora por WhatsApp.</p>
           </div>
           {config.whatsapp ? (
-            <a
-              href={`https://wa.me/${config.whatsapp}`}
-              target="_blank"
-              rel="noopener noreferrer"
+            <button
+              type="button"
+              data-kp-whatsapp-selector-open
+              aria-haspopup="dialog"
+              aria-controls="kp-whatsapp-selector"
               class="mx-auto mt-9 inline-flex min-h-[60px] w-full max-w-[420px] items-center justify-center rounded-full bg-[#25D366] px-6 py-4 text-[0.92rem] font-bold uppercase tracking-[0.07em] text-white shadow-[0_14px_32px_rgba(37,211,102,0.28)] transition-colors hover:bg-[#1EBE5D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#25D366]"
             >
               Escribir por WhatsApp
-            </a>
+            </button>
           ) : null}
         </div>
       </div>
+
+      {config.whatsapp ? (
+        <dialog
+          id="kp-whatsapp-selector"
+          data-kp-whatsapp-selector
+          aria-labelledby="kp-whatsapp-selector-title"
+          class="fixed inset-0 m-0 h-[100dvh] max-h-none w-screen max-w-none border-0 bg-[#161627]/50 p-0 text-white backdrop-blur-2xl backdrop:bg-transparent"
+        >
+          <div class="relative flex min-h-full items-center justify-center px-6 py-12 text-center sm:px-10">
+            <button
+              type="button"
+              data-kp-whatsapp-selector-close
+              aria-label="Cerrar"
+              class="absolute right-5 top-5 grid h-11 w-11 place-items-center rounded-full border border-white/60 text-2xl font-medium leading-none text-white transition hover:bg-white hover:text-[#161627] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white sm:right-8 sm:top-8"
+            >
+              ×
+            </button>
+
+            <div class="w-full max-w-[520px]">
+              <div class="mb-2 grid h-16 place-items-center" role="status" aria-label="Cargando">
+                <span class="kp-whatsapp-loader">Cargando</span>
+              </div>
+              <p class="mx-auto mt-5 max-w-[460px] text-xs font-bold uppercase leading-relaxed tracking-[0.18em] text-white/75 sm:text-sm">
+                Te estamos redirigiendo a WhatsApp
+              </p>
+              <h2 id="kp-whatsapp-selector-title" class="mx-auto mt-4 max-w-[470px] text-[2rem] font-semibold leading-[1.06] tracking-[-0.04em] text-white sm:text-4xl">
+                Tenemos dos sedes, ¿cuál te queda más cerca?
+              </h2>
+
+              <div class="mt-8 grid gap-3 sm:grid-cols-2">
+                <a
+                  href="https://wa.me/34618534177"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-kp-whatsapp-location="moratalaz"
+                  class="inline-flex min-h-[60px] items-center justify-center rounded-full border border-white/70 bg-white/10 px-5 py-4 text-[21px] font-bold uppercase tracking-[0.06em] text-white shadow-[0_12px_32px_rgba(0,0,0,0.18)] backdrop-blur-sm transition hover:bg-white hover:text-[#161627] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+                >
+                  Moratalaz
+                </a>
+                <a
+                  href="https://wa.me/34609528059"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  data-kp-whatsapp-location="chamartin"
+                  class="inline-flex min-h-[60px] items-center justify-center rounded-full border border-white/70 bg-white/10 px-5 py-4 text-[21px] font-bold uppercase tracking-[0.06em] text-white shadow-[0_12px_32px_rgba(0,0,0,0.18)] backdrop-blur-sm transition hover:bg-white hover:text-[#161627] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white"
+                >
+                  Chamartín
+                </a>
+              </div>
+            </div>
+          </div>
+        </dialog>
+      ) : null}
     </section>
   ) : isGeneric ? (
     <section class="flex min-h-screen items-center justify-center bg-[#1f516f] px-5 py-10 text-white" style="min-height:100vh;min-height:100svh;min-height:100dvh">
@@ -486,6 +540,123 @@ const bodyClass = isDentalara
   )}
 </LandingLayout>
 
+<style is:global>
+  .kp-whatsapp-loader {
+    --color-1: #ffffff;
+    --color-2: rgba(255, 255, 255, 0.2);
+    --color-3: rgba(255, 255, 255, 0.5);
+    --color-4: rgba(255, 255, 255, 0.7);
+    --size: 1.2px;
+    width: 1em;
+    height: 1em;
+    border-radius: 50%;
+    position: relative;
+    color: transparent;
+    font-size: calc(10 * var(--size));
+    line-height: 1;
+    animation: kpWhatsappLoaderSpin 1.1s infinite ease;
+    transform: translateZ(0);
+  }
+
+  @keyframes kpWhatsappLoaderSpin {
+    0%,
+    100% {
+      box-shadow:
+        0em -2.6em 0em 0em var(--color-1),
+        1.8em -1.8em 0 0em var(--color-2),
+        2.5em 0em 0 0em var(--color-2),
+        1.75em 1.75em 0 0em var(--color-2),
+        0em 2.5em 0 0em var(--color-2),
+        -1.8em 1.8em 0 0em var(--color-2),
+        -2.6em 0em 0 0em var(--color-3),
+        -1.8em -1.8em 0 0em var(--color-4);
+    }
+    12.5% {
+      box-shadow:
+        0em -2.6em 0em 0em var(--color-4),
+        1.8em -1.8em 0 0em var(--color-1),
+        2.5em 0em 0 0em var(--color-2),
+        1.75em 1.75em 0 0em var(--color-2),
+        0em 2.5em 0 0em var(--color-2),
+        -1.8em 1.8em 0 0em var(--color-2),
+        -2.6em 0em 0 0em var(--color-2),
+        -1.8em -1.8em 0 0em var(--color-3);
+    }
+    25% {
+      box-shadow:
+        0em -2.6em 0em 0em var(--color-3),
+        1.8em -1.8em 0 0em var(--color-4),
+        2.5em 0em 0 0em var(--color-1),
+        1.75em 1.75em 0 0em var(--color-2),
+        0em 2.5em 0 0em var(--color-2),
+        -1.8em 1.8em 0 0em var(--color-2),
+        -2.6em 0em 0 0em var(--color-2),
+        -1.8em -1.8em 0 0em var(--color-2);
+    }
+    37.5% {
+      box-shadow:
+        0em -2.6em 0em 0em var(--color-2),
+        1.8em -1.8em 0 0em var(--color-3),
+        2.5em 0em 0 0em var(--color-4),
+        1.75em 1.75em 0 0em var(--color-1),
+        0em 2.5em 0 0em var(--color-2),
+        -1.8em 1.8em 0 0em var(--color-2),
+        -2.6em 0em 0 0em var(--color-2),
+        -1.8em -1.8em 0 0em var(--color-2);
+    }
+    50% {
+      box-shadow:
+        0em -2.6em 0em 0em var(--color-2),
+        1.8em -1.8em 0 0em var(--color-2),
+        2.5em 0em 0 0em var(--color-3),
+        1.75em 1.75em 0 0em var(--color-4),
+        0em 2.5em 0 0em var(--color-1),
+        -1.8em 1.8em 0 0em var(--color-2),
+        -2.6em 0em 0 0em var(--color-2),
+        -1.8em -1.8em 0 0em var(--color-2);
+    }
+    62.5% {
+      box-shadow:
+        0em -2.6em 0em 0em var(--color-2),
+        1.8em -1.8em 0 0em var(--color-2),
+        2.5em 0em 0 0em var(--color-2),
+        1.75em 1.75em 0 0em var(--color-3),
+        0em 2.5em 0 0em var(--color-4),
+        -1.8em 1.8em 0 0em var(--color-1),
+        -2.6em 0em 0 0em var(--color-2),
+        -1.8em -1.8em 0 0em var(--color-2);
+    }
+    75% {
+      box-shadow:
+        0em -2.6em 0em 0em var(--color-2),
+        1.8em -1.8em 0 0em var(--color-2),
+        2.5em 0em 0 0em var(--color-2),
+        1.75em 1.75em 0 0em var(--color-2),
+        0em 2.5em 0 0em var(--color-3),
+        -1.8em 1.8em 0 0em var(--color-4),
+        -2.6em 0em 0 0em var(--color-1),
+        -1.8em -1.8em 0 0em var(--color-2);
+    }
+    87.5% {
+      box-shadow:
+        0em -2.6em 0em 0em var(--color-2),
+        1.8em -1.8em 0 0em var(--color-2),
+        2.5em 0em 0 0em var(--color-2),
+        1.75em 1.75em 0 0em var(--color-2),
+        0em 2.5em 0 0em var(--color-2),
+        -1.8em 1.8em 0 0em var(--color-3),
+        -2.6em 0em 0 0em var(--color-4),
+        -1.8em -1.8em 0 0em var(--color-1);
+    }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .kp-whatsapp-loader {
+      animation-duration: 2.2s;
+    }
+  }
+</style>
+
 <script>
   function initDentalaraCarousels() {
     document.querySelectorAll<HTMLElement>("[data-venue-carousel]").forEach((carousel) => {
@@ -535,6 +706,49 @@ const bodyClass = isDentalara
     });
   }
 
+  function initKpWhatsappSelector() {
+    const dialog = document.querySelector<HTMLDialogElement>("[data-kp-whatsapp-selector]");
+    if (!dialog || dialog.dataset.bound === "1") return;
+    dialog.dataset.bound = "1";
+
+    let fallbackTimer: number | undefined;
+    const cancelFallback = () => {
+      if (fallbackTimer === undefined) return;
+      window.clearTimeout(fallbackTimer);
+      fallbackTimer = undefined;
+    };
+    const startFallback = () => {
+      cancelFallback();
+      fallbackTimer = window.setTimeout(() => {
+        fallbackTimer = undefined;
+        const chamartin = dialog.querySelector<HTMLAnchorElement>('[data-kp-whatsapp-location="chamartin"]');
+        if (!dialog.open || !chamartin) return;
+        chamartin.target = "_self";
+        chamartin.click();
+      }, 6000);
+    };
+
+    document.querySelectorAll<HTMLButtonElement>("[data-kp-whatsapp-selector-open]").forEach((button) => {
+      button.addEventListener("click", () => {
+        dialog.showModal();
+        startFallback();
+      });
+    });
+    dialog.querySelector<HTMLButtonElement>("[data-kp-whatsapp-selector-close]")?.addEventListener("click", () => dialog.close());
+    dialog.querySelectorAll<HTMLAnchorElement>("[data-kp-whatsapp-location]").forEach((link) => {
+      link.addEventListener("click", () => {
+        cancelFallback();
+        dialog.close();
+      });
+    });
+    dialog.addEventListener("click", (event) => {
+      if (event.target === dialog) dialog.close();
+    });
+    dialog.addEventListener("close", cancelFallback);
+  }
+
   initDentalaraCarousels();
+  initKpWhatsappSelector();
   document.addEventListener("astro:page-load", initDentalaraCarousels);
+  document.addEventListener("astro:page-load", initKpWhatsappSelector);
 </script>
