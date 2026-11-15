@@ -17,6 +17,8 @@ describe("Bárbara Lizaur /implantes", () => {
     expect(page).toContain('instanceId="barbara-lizaur-resultados"');
     expect(page).toContain('instanceId="barbara-lizaur-conocernos"');
     expect(page).toContain('instanceId="barbara-lizaur-sticky"');
+    expect(page).not.toContain("Primera valoración");
+    expect(page).not.toContain("Cuéntanos qué te preocupa");
     expect(page).toContain("family=Poppins:wght@400;500;600;700;800");
     expect(page).toContain('font-family: "Poppins", sans-serif !important');
     expect(page.indexOf('id="historia-barbara-lizaur"')).toBeLessThan(
