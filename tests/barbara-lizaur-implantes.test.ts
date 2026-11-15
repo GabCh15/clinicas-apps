@@ -19,6 +19,9 @@ describe("Bárbara Lizaur /implantes", () => {
     expect(page).toContain('instanceId="barbara-lizaur-sticky"');
     expect(page).not.toContain("Primera valoración");
     expect(page).not.toContain("Cuéntanos qué te preocupa");
+    expect(page).toContain('px-[28px] py-[22px] sm:px-16 sm:py-10');
+    expect(page).toContain("margin-right: 15px !important");
+    expect(page).toContain("margin-left: 15px !important");
     expect(page).toContain("family=Poppins:wght@400;500;600;700;800");
     expect(page).toContain('font-family: "Poppins", sans-serif !important');
     expect(page.indexOf('id="historia-barbara-lizaur"')).toBeLessThan(
@@ -40,16 +43,32 @@ describe("Bárbara Lizaur /implantes", () => {
     expect(page).toContain("Lunes a viernes de 10:00 a 14:00 y de 16:00 a 20:00");
     expect(page).toContain("0x7cf409ea16c15299");
     expect(page).toContain("20 años acompañando a nuestros pacientes");
+    expect(page).toContain("nuestros pacientes en Moratalaz y el barrio de Las Rosas");
+    expect(page).not.toContain("Un trato cercano y un plan adaptado");
     expect(page).toContain("4S3A9527-scaled.jpg");
+    expect(page).toContain("bl-story-photo");
     expect(page).toContain("— Dra. Bárbara Lizaur");
     expect(page).toContain('background: #050505 !important');
     expect(page).toContain("bl-benefit-grid");
     expect(page).toContain("bl-process-grid");
     expect(page).toContain("bl-concerns-grid");
+    expect(page).toContain("bl-concern-image aspect-[16/10]");
+    expect(page).toContain("/images/barbara-lizaur/dientes-desgastados.png");
+    expect(page).toContain("/images/barbara-lizaur/dientes-delanteros-ausentes.png");
+    expect(page).toContain("/images/barbara-lizaur/dientes-que-se-mueven.png");
+    expect(page).toContain("/images/barbara-lizaur/raiz-visible.png");
+    expect(page.indexOf('label: "Dientes que se mueven"')).toBeLessThan(
+      page.indexOf('label: "Dientes desgastados"'),
+    );
+    expect(page.indexOf('label: "Dientes desgastados"')).toBeLessThan(
+      page.indexOf('label: "Dientes delanteros ausentes"'),
+    );
     expect(page).toContain("background: #eef9ff !important");
     expect(page).toContain("background: #ffdd57 !important");
     expect(page).toContain("border-radius: 5px !important");
     expect(page).toContain("border-radius: 999px !important");
+    expect(page).toContain("bl-dark-form");
+    expect(page).toContain("text-sm sm:break-normal sm:text-base");
     expect(page).toContain("https://clinicadentalbarbaralizaur.com/aviso-legal/");
     expect(page).toContain("https://clinicadentalbarbaralizaur.com/politica-de-cookies/");
     expect(page).toContain("https://clinicadentalbarbaralizaur.com/politica-de-privacidad/");

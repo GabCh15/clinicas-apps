@@ -19,7 +19,28 @@ const formProps = {
   phonePlaceholder: "TELÉFONO",
   emailPlaceholder: "EMAIL (opcional)",
 };
-const marqueeItems = ["Dientes desgastados", "Dientes delanteros ausentes", "Dientes que se mueven", "Dientes con la raíz visible"];
+const concernItems = [
+  {
+    label: "Dientes que se mueven",
+    image: "/images/barbara-lizaur/dientes-que-se-mueven.png",
+    alt: "Ejemplo de movilidad dental",
+  },
+  {
+    label: "Dientes desgastados",
+    image: "/images/barbara-lizaur/dientes-desgastados.png",
+    alt: "Ejemplo de dientes con desgaste severo",
+  },
+  {
+    label: "Dientes delanteros ausentes",
+    image: "/images/barbara-lizaur/dientes-delanteros-ausentes.png",
+    alt: "Ejemplo de ausencia de dientes delanteros",
+  },
+  {
+    label: "Dientes con la raíz visible",
+    image: "/images/barbara-lizaur/raiz-visible.png",
+    alt: "Ejemplo de dientes con retracción y raíz visible",
+  },
+];
 // Beneficios redactados sin atribuir a la clínica historias o testimonios de
 // pacientes que pertenecen a la landing original de KP Dental.
 const resultCards = [
@@ -86,7 +107,7 @@ const patientStories = [
   fontsHref="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap"
 >
   <div class="kp-av-asturias barbara-lizaur-implantes min-h-screen overflow-hidden bg-[#00a3ff1c] font-[Poppins,sans-serif] text-[#142321]">
-    <aside id="contacto" class="kp-form-card kp-hero-form-card min-w-0 border-y border-[#187b8c] bg-[#187b8c] px-[47px] py-6 sm:px-16 sm:py-10">
+    <aside id="contacto" class="kp-form-card kp-hero-form-card min-w-0 border-y border-[#187b8c] bg-[#187b8c] px-[28px] py-[22px] sm:px-16 sm:py-10">
       <div class="mx-auto max-w-[760px]">
         <div class="mb-6 text-center text-white sm:mb-8">
           <p class="mx-auto max-w-[560px] text-sm leading-relaxed text-white/80 sm:text-base">Déjanos tus datos y te llamaremos para escuchar tu caso y buscar una cita que te venga bien.</p>
@@ -108,14 +129,11 @@ const patientStories = [
           </h2>
           <div class="mt-6 space-y-5 text-[1.02rem] leading-relaxed text-[#294744] sm:text-lg">
             <p>
-              Llevamos 20 años cuidando la salud bucodental de nuestros pacientes, explicando cada paso y resolviendo sus dudas con calma desde la primera visita.
-            </p>
-            <p class="font-semibold text-[#187b8c]">
-              Un trato cercano y un plan adaptado a tus necesidades en Ciudad Lineal, cerca de Las Rosas, Canillejas, Pueblo Nuevo y Moratalaz.
+              Llevamos 20 años cuidando la salud bucodental de nuestros pacientes en Moratalaz y el barrio de Las Rosas, explicando cada paso y resolviendo sus dudas con calma desde la primera visita.
             </p>
           </div>
         </div>
-        <figure class="overflow-hidden border-y border-[#9fc5cb] bg-[#00a3ff1c]">
+        <figure class="bl-story-photo overflow-hidden border-y border-[#9fc5cb] bg-[#00a3ff1c]">
           <img
             src="https://clinicadentalbarbaralizaur.com/wp-content/uploads/2026/01/4S3A9527-scaled.jpg"
             alt="Equipo de Clínica Dental Bárbara Lizaur"
@@ -123,7 +141,7 @@ const patientStories = [
             height="1067"
             loading="lazy"
             decoding="async"
-            class="block h-auto w-full"
+            class="block h-full w-full object-cover"
           />
         </figure>
       </div>
@@ -153,11 +171,16 @@ const patientStories = [
             <div class="p-3 text-center text-xs font-bold uppercase tracking-[0.12em] text-white sm:text-sm">Criterio</div>
           </div>
         </div>
-        <div class="bl-concerns border-y border-[#9fc5cb] bg-[#dcebea]" aria-label={marqueeItems.join(", ")}>
+        <div class="bl-concerns border-y border-[#9fc5cb] bg-[#dcebea]" aria-label={concernItems.map((item) => item.label).join(", ")}>
           <div class="bl-concerns-grid mx-auto grid max-w-[1120px] grid-cols-2 md:grid-cols-4">
-            {marqueeItems.map((item) => (
-              <div class="bl-concern px-4 py-5 text-center text-xs font-semibold uppercase tracking-[0.12em] text-[#0f5966] sm:text-sm">
-                {item}
+            {concernItems.map((item) => (
+              <div class="bl-concern flex min-w-0 flex-col">
+                <figure class="bl-concern-image aspect-[16/10] w-full overflow-hidden bg-[#c3d8d8]">
+                  <img src={item.image} alt={item.alt} width="800" height="500" loading="lazy" decoding="async" class="h-full w-full object-cover" />
+                </figure>
+                <p class="flex min-h-[72px] items-center justify-center px-3 py-3 text-center text-xs font-semibold uppercase tracking-[0.12em] text-[#0f5966] sm:min-h-[80px] sm:text-sm">
+                  {item.label}
+                </p>
               </div>
             ))}
           </div>
@@ -167,6 +190,13 @@ const patientStories = [
 
     <section class="bl-results bg-[#eef9ff] px-5 py-14 sm:px-8 sm:py-20" aria-labelledby="resultados-barbara-lizaur">
       <div class="mx-auto max-w-[1120px]">
+        <aside class="kp-form-card mx-auto mb-12 max-w-[760px] border-y border-[#9fc5cb] bg-[#00a3ff1c] px-0 py-7 sm:p-8">
+          <h3 class="mb-5 px-5 text-2xl font-bold leading-tight tracking-tight sm:px-0 sm:text-3xl">Ven a conocernos</h3>
+          <div class="px-5 sm:px-0">
+            <FormLeadKp {...formProps} instanceId="barbara-lizaur-resultados" />
+          </div>
+        </aside>
+
         <h2 id="resultados-barbara-lizaur" class="mx-auto max-w-[820px] text-center text-[2rem] font-medium leading-[1.04] tracking-[-0.04em] sm:text-5xl">
           Queremos que vuelvas a disfrutar de tu boca
         </h2>
@@ -192,13 +222,6 @@ const patientStories = [
             </article>
           ))}
         </div>
-
-        <aside class="kp-form-card mx-auto mt-12 max-w-[760px] border-y border-[#9fc5cb] bg-[#00a3ff1c] px-0 py-7 sm:p-8">
-          <h3 class="mb-5 px-5 text-2xl font-bold leading-tight tracking-tight sm:px-0 sm:text-3xl">Ven a conocernos</h3>
-          <div class="px-5 sm:px-0">
-            <FormLeadKp {...formProps} instanceId="barbara-lizaur-resultados" />
-          </div>
-        </aside>
       </div>
     </section>
 
@@ -256,7 +279,7 @@ const patientStories = [
           Déjanos tus datos y te llamaremos para escuchar tu caso y buscar el momento que mejor te venga.
         </p>
 
-        <aside class="kp-form-card mx-auto mt-10 max-w-[760px] border-y border-white/40 bg-white px-0 py-7 text-[#142321] sm:p-8">
+        <aside class="bl-dark-form kp-form-card mx-auto mt-10 max-w-[760px] border-y border-white/40 bg-[#0f5966] px-0 py-7 text-white sm:p-8">
           <h3 class="mb-5 px-5 text-2xl font-bold leading-tight tracking-tight sm:px-0 sm:text-3xl">Ven a conocernos</h3>
           <div class="px-5 sm:px-0">
             <FormLeadKp {...formProps} instanceId="barbara-lizaur-conocernos" />
@@ -288,7 +311,7 @@ const patientStories = [
                   </div>
                   <div>
                     <dt class="text-xs font-bold uppercase tracking-[0.16em] text-[#66817e]">Email</dt>
-                    <dd class="mt-1 break-all sm:break-normal"><a href="mailto:recepcion@clinicadentalbarbaralizaur.com" class="font-semibold text-[#063c3b] underline decoration-[#9ab6b2] underline-offset-4">recepcion@clinicadentalbarbaralizaur.com</a></dd>
+                    <dd class="mt-1 break-all text-sm sm:break-normal sm:text-base"><a href="mailto:recepcion@clinicadentalbarbaralizaur.com" class="font-semibold text-[#063c3b] underline decoration-[#9ab6b2] underline-offset-4">recepcion@clinicadentalbarbaralizaur.com</a></dd>
                   </div>
                   <div class="sm:col-span-2">
                     <dt class="text-xs font-bold uppercase tracking-[0.16em] text-[#66817e]">Horario</dt>
@@ -456,6 +479,14 @@ const patientStories = [
   :global(.barbara-lizaur-implantes .bl-story) {
     background: #f7fbfd !important;
   }
+  .bl-story-photo {
+    aspect-ratio: 4 / 3;
+  }
+  .bl-story-photo img {
+    object-position: center 58%;
+    transform: scale(1.18);
+    transform-origin: center;
+  }
   :global(.barbara-lizaur-implantes .bl-results) {
     background: #eef9ff !important;
   }
@@ -494,6 +525,9 @@ const patientStories = [
   .bl-concern {
     border-bottom: 1px solid #9fc5cb;
   }
+  .bl-concern-image img {
+    object-position: center;
+  }
   .bl-concern:nth-child(odd) {
     border-right: 1px solid #9fc5cb;
   }
@@ -518,14 +552,39 @@ const patientStories = [
       border-bottom: 0;
     }
   }
-  :global(.barbara-lizaur-implantes section[aria-labelledby="conocernos-barbara-lizaur"] .kp-form-card) {
-    background: #f7fbfd !important;
+  :global(.barbara-lizaur-implantes .bl-dark-form.kp-form-card:not(#contacto)) {
+    background: #0f5966 !important;
+  }
+  :global(.barbara-lizaur-implantes .bl-dark-form h3),
+  :global(.barbara-lizaur-implantes .bl-dark-form .kp-consent-notice),
+  :global(.barbara-lizaur-implantes .bl-dark-form .kp-consent-notice a) {
+    color: #fff !important;
+  }
+  :global(.barbara-lizaur-implantes .bl-dark-form .kp-lead-form button[type="submit"]) {
+    border: 2px solid #ffdd57 !important;
+    background: #ffdd57 !important;
+    color: #161627 !important;
+  }
+  @media (min-width: 1024px) {
+    .bl-story-photo {
+      aspect-ratio: 16 / 10;
+    }
   }
   :global(.barbara-lizaur-implantes #contacto .kp-lead-form button[type="submit"]) {
     border: 2px solid #ffdd57 !important;
     background: #ffdd57 !important;
     color: #161627 !important;
     box-shadow: 0 10px 24px rgba(0, 0, 0, 0.16) !important;
+  }
+  :global(.barbara-lizaur-implantes #contacto .kp-lead-form) {
+    margin-right: 15px !important;
+    margin-left: 15px !important;
+  }
+  @media (min-width: 640px) {
+    :global(.barbara-lizaur-implantes #contacto .kp-lead-form) {
+      margin-right: 0 !important;
+      margin-left: 0 !important;
+    }
   }
   :global(.barbara-lizaur-implantes #kp-site-footer) {
     background: #050505 !important;
