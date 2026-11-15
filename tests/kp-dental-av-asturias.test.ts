@@ -143,12 +143,12 @@ describe("KP Dental /av-asturias", () => {
     expect(page).toContain("Dra. Clara Fernández");
   });
 
-  it("coloca la historia de los 38 años antes de los casos", () => {
-    const historyIndex = page.indexOf("38 años cuidando sonrisas en Madrid");
+  it("coloca la historia de los 40 años antes de los casos", () => {
+    const historyIndex = page.indexOf("40 años cuidando sonrisas en Madrid");
     const casesIndex = page.indexOf('id="resultados-av-asturias"');
     expect(historyIndex).toBeGreaterThan(-1);
     expect(casesIndex).toBeGreaterThan(historyIndex);
-    expect(page).toContain("Llevamos 38 años cuidando la salud bucodental de nuestros pacientes");
+    expect(page).toContain("Llevamos 40 años cuidando la salud bucodental de nuestros pacientes");
   });
 
   it("quita el padding del main y lo conserva dentro del contenedor", () => {
