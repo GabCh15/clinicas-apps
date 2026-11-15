@@ -75,12 +75,12 @@ describe("GOI no longer publishes the implants landing (/impl)", () => {
     expect(peques).toContain("404");
   });
 
-  it("the old /implantes route renders no landing at all: it only redirects", () => {
+  it("the old /implantes route no longer exists: it answers 404", () => {
     // Ninguna clínica (GOI incluida) puede volver a publicar aquí su landing.
     expect(legacy).not.toMatch(/clinics\//);
     expect(legacy).not.toMatch(/Implantes/);
     expect(legacy).not.toContain('{clinic ===');
-    expect(legacy).toContain("status: 301");
-    expect(legacy).toContain("Location: `/impl${query}`");
+    expect(legacy).toContain("status: 404");
+    expect(legacy).not.toContain("Location");
   });
 });

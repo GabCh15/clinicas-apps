@@ -1,15 +1,8 @@
 ---
 export const prerender = false;
 
-// `/implantes` is retired: the implants landing now lives on `/impl`. Live ads
-// in several clinics still point at this URL, so it is not deleted — it answers
-// a permanent (301) redirect to `/impl`, clinic-independent, and keeps the full
-// query string (utm_source, utm_campaign, fbclid, …) untouched so the campaign
-// attribution of those ads survives the redirect.
-const query = new URL(Astro.request.url).search;
-
-return new Response(null, {
-  status: 301,
-  headers: { Location: `/impl${query}` },
-});
+// `/implantes` no existe. La landing de implantes vive en `/impl`, y esta ruta
+// se retiró a propósito: nada de redirecciones, para que no queden dos URLs
+// públicas sirviendo lo mismo.
+return new Response("Not found", { status: 404 });
 ---

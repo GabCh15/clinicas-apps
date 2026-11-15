@@ -95,38 +95,19 @@ describe("/impl es la landing de implantes (ruta real)", () => {
   });
 });
 
-describe("/implantes redirige a /impl (el anuncio no cambia de dominio)", () => {
-  it("responde 301, no 200 ni 404", () => {
-    const response = hitLegacy("/implantes");
-    expect(response.status).toBe(301);
+describe("/implantes ya no existe (404, sin redireccion)", () => {
+  it("responde 404, no 200 ni 301", () => {
+    expect(hitLegacy("/implantes").status).toBe(404);
   });
 
-  it("el anuncio de Meta aterriza en /impl con sus parámetros intactos", () => {
+  it("no manda Location: no hay redireccion", () => {
     const response = hitLegacy("/implantes?utm_source=meta&utm_campaign=123");
-    expect(response.status).toBe(301);
-    expect(response.headers.get("Location")).toBe("/impl?utm_source=meta&utm_campaign=123");
+    expect(response.status).toBe(404);
+    expect(response.headers.get("Location")).toBeNull();
   });
 
-  it("conserva la query completa: fbclid, medium, content, term y valores codificados", () => {
-    const query =
-      "?utm_source=meta&utm_medium=cpc&utm_campaign=implantes%20madrid&utm_content=video-a&fbclid=IwAR123&utm_term=cl%C3%ADnica";
-    const response = hitLegacy(`/implantes${query}`);
-    expect(response.headers.get("Location")).toBe(`/impl${query}`);
-  });
-
-  it("sin query string va a /impl a secas", () => {
-    expect(hitLegacy("/implantes").headers.get("Location")).toBe("/impl");
-  });
-
-  it("la redirección no depende de la clínica: cualquiera cae en su /impl", () => {
+  it("no depende de la clinica ni importa landings", () => {
     expect(legacy).not.toMatch(/CLINIC/);
-    expect(legacy).not.toMatch(/import\.meta\.env/);
     expect(legacy).not.toMatch(/clinics\//);
-  });
-
-  it("deja de renderizar la landing (sin import de parciales ni plantilla)", () => {
-    expect(legacy).not.toMatch(/<[A-Z]\w*Implantes/);
-    expect(legacy).not.toContain("FormLead");
-    expect(legacy).not.toContain("LandingLayout");
   });
 });
