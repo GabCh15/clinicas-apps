@@ -542,12 +542,24 @@ export interface UpdateRangeArgs {
   sheetId: string;
   range: string;
   values: string[][];
+  /**
+   * Modo de entrada de los valores.
+   *
+   * - `USER_ENTERED` (default, comportamiento histórico): Google interpreta
+   *   cada celda como si la tecleara el usuario (fecha real, `+34…` como
+   *   fórmula, etc.).
+   * - `RAW`: el string se guarda tal cual. Es lo que necesita una pestaña
+   *   técnica que guarda datos crudos (ISO y teléfono con su `+`) sin que la
+   *   hoja los reinterprete.
+   */
+  valueInputOption?: "USER_ENTERED" | "RAW";
 }
 
 export async function updateRangeValues(args: UpdateRangeArgs): Promise<void> {
   const { fetchFn, accessToken, sheetId, range, values } = args;
+  const valueInputOption = args.valueInputOption ?? "USER_ENTERED";
   const base = `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}/values`;
-  const res = await fetchFn(`${base}/${encodeURIComponent(range)}?valueInputOption=USER_ENTERED`, {
+  const res = await fetchFn(`${base}/${encodeURIComponent(range)}?valueInputOption=${valueInputOption}`, {
     method: "PUT",
     headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
     body: JSON.stringify({ values }),

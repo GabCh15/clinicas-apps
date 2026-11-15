@@ -358,7 +358,11 @@ export const CLINIC_SHEETS: readonly ClinicSheet[] = [
       { tab: "Leads_Implantes", identity: { motivo: true } },
       { tab: "Vuelta_Cole", identity: { nino: true } },
     ],
-    note: "el API de Sheets resuelve el nombre de pestaña sin distinguir mayúsculas",
+    // La consolidada `LEADS` no existía en esta hoja (leerla devolvía 400): el
+    // adaptador la crea con la cabecera canónica en la primera alta. La cola de
+    // implantes es del dueño desde `CONTACTO WHATSAPP` y la app no le añade
+    // columnas; la atribución (UTM_CAMPAIGN incluida) vive en `LEADS`.
+    note: "LEADS se crea por código en la primera alta (dual-write best-effort); la pestaña de implantes es del dueño y no se le añaden columnas",
   },
   {
     clinic: "trinidad-fonolla",

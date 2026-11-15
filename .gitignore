@@ -15,3 +15,6 @@ sheets.json
 
 # vídeos y transcripciones en bruto del modo --preparar
 campaigns/trabajo/
+
+# Scratch local: notas y scripts de diagnóstico, nunca se versionan.
+.tmp/
