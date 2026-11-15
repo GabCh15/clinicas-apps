@@ -414,9 +414,9 @@ describe("dentalara implantes · allowlist y copy (S1, S4)", () => {
   });
 });
 
-describe("dentalara implantes · landing /implantes (S1, S4, S6)", () => {
+describe("dentalara implantes · landing /impl (S1, S4, S6)", () => {
   const partial = "src/clinics/dentalara/implantes.astro";
-  const router = "src/pages/implantes.astro";
+  const router = "src/pages/impl.astro";
 
   it("existe el parcial de dentalara y el router lo cablea por CLINIC", () => {
     expect(existsSync(join(root, partial))).toBe(true);

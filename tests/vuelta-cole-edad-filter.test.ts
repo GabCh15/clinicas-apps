@@ -257,7 +257,7 @@ describe("vuelta-cole-edad-filter: form con props opt-in", () => {
       expect(vc).toMatch(new RegExp(`instanceId="${id}"[\\s\\S]*?consentMode="notice"`));
       expect(vc).toMatch(new RegExp(`instanceId="${id}"[\\s\\S]*?hijo: false`));
     }
-    expect(read("src/pages/implantes.astro")).not.toContain("showEdadRadio");
+    expect(read("src/pages/impl.astro")).not.toContain("showEdadRadio");
   });
 });
 

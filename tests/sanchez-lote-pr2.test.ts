@@ -22,8 +22,8 @@ describe("PR2 familia implantes: riesgo heredado _clinics fuera de pages/", () =
     expect(existsSync(join(root, "src/clinics/sanchez-arranz/implantes.astro"))).toBe(true);
   });
 
-  it("el router implantes.astro importa desde src/clinics, no desde pages/_clinics", () => {
-    const router = read("src/pages/implantes.astro");
+  it("el router impl.astro importa desde src/clinics, no desde pages/_clinics", () => {
+    const router = read("src/pages/impl.astro");
     expect(router).toMatch(/src\/clinics|..\/clinics/);
     expect(router).not.toMatch(/_clinics/);
   });

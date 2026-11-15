@@ -5,7 +5,8 @@ import { join } from "node:path";
 const root = join(__dirname, "..");
 const read = (p: string) => readFileSync(join(root, p), "utf8");
 
-const page = read("src/pages/implantes.astro");
+const page = read("src/pages/impl.astro");
+const legacy = read("src/pages/implantes.astro");
 
 /** Clinic -> component the router must wire to that clinic's own landing. */
 const CLINIC_LANDINGS: Record<string, string> = {
@@ -27,7 +28,7 @@ function routerAllowlist(): string[] {
   return (block.match(/"([a-z-]+)"/g) ?? []).map((entry) => entry.replace(/"/g, ""));
 }
 
-describe("GOI no longer publishes /implantes", () => {
+describe("GOI no longer publishes the implants landing (/impl)", () => {
   it("the route answers 404 for the goi clinic", () => {
     expect(page).toContain('if (clinic === "goi") return new Response("Not found", { status: 404 });');
   });
@@ -72,5 +73,14 @@ describe("GOI no longer publishes /implantes", () => {
     const peques = read("src/pages/peques.astro");
     expect(peques).toContain("goi");
     expect(peques).toContain("404");
+  });
+
+  it("the old /implantes route renders no landing at all: it only redirects", () => {
+    // Ninguna clínica (GOI incluida) puede volver a publicar aquí su landing.
+    expect(legacy).not.toMatch(/clinics\//);
+    expect(legacy).not.toMatch(/Implantes/);
+    expect(legacy).not.toContain('{clinic ===');
+    expect(legacy).toContain("status: 301");
+    expect(legacy).toContain("Location: `/impl${query}`");
   });
 });

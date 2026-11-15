@@ -186,8 +186,8 @@ describe("page-resolution por CLINIC (contrato archivo)", () => {
   const root = join(__dirname, "..");
   const read = (p: string) => readFileSync(join(root, p), "utf8");
 
-  it("implantes.astro delega a src/clinics según CLINIC sin copy propio", () => {
-    const router = read("src/pages/implantes.astro");
+  it("impl.astro delega a src/clinics según CLINIC sin copy propio", () => {
+    const router = read("src/pages/impl.astro");
     expect(router).toMatch(/clinics\/sanchez-arranz\/implantes/);
     expect(router).toMatch(/sanchez-arranz/);
     expect(router).not.toMatch(/_clinics/);
