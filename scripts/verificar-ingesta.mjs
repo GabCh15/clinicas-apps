@@ -82,11 +82,19 @@ async function token() {
 }
 
 const sheets = async (ruta, accessToken, init) => {
-  const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${ruta}`, {
-    ...init,
-    headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json", ...(init?.headers ?? {}) },
-  });
-  return { ok: r.ok, estado: r.status, cuerpo: await r.json().catch(() => ({})) };
+  // Google limita lecturas por minuto. Sin reintento, un 429 se leeria como
+  // "la hoja no tiene nada" y dejaria una fila sin borrar: eso paso.
+  for (let intento = 0; intento < 3; intento += 1) {
+    const r = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${ruta}`, {
+      ...init,
+      headers: { authorization: `Bearer ${accessToken}`, "content-type": "application/json", ...(init?.headers ?? {}) },
+    });
+    const cuerpo = await r.json().catch(() => ({}));
+    const cuota = r.status === 429 || r.status >= 500;
+    if (!cuota || intento === 2) return { ok: r.ok, estado: r.status, cuerpo };
+    await new Promise((espera) => setTimeout(espera, 15000));
+  }
+  throw new Error("inalcanzable");
 };
 
 async function comprobar(clinica, accessToken, marca) {
@@ -141,7 +149,10 @@ async function comprobar(clinica, accessToken, marca) {
       `${clinica.hoja}/values/${encodeURIComponent(p.title)}!A1:AF400`,
       accessToken,
     );
-    if (!lectura.ok) continue;
+    if (!lectura.ok) {
+      resultado.problema = `no se pudo leer la pestaña ${p.title} (${lectura.estado}); la fila puede haber quedado escrita`;
+      continue;
+    }
     const filas = lectura.cuerpo.values ?? [];
     const indice = filas.findIndex((f) => f.some((c) => String(c).includes(marca)));
     if (indice < 0) continue;
