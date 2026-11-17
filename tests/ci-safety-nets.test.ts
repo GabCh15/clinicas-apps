@@ -104,27 +104,26 @@ describe("gate de deploy: solo verde a main llega a Cloudflare", () => {
     expect(String(deploy?.if ?? "")).toMatch(/refs\/heads\/main/);
   });
 
-  it("despliega las 7 clínicas en pasos secuenciales explícitos; template queda fuera del deploy", () => {
+  it("despliega una vez por clínica, en paralelo; template queda fuera del deploy", () => {
     const text = deployText();
+    // Un trabajo por clínica: la lista del matrix es la fuente de verdad.
+    expect(text).toMatch(/"matrix"/);
     for (const clinic of CLINICS) {
-      expect(text).toMatch(new RegExp(`CLINIC[^\\n]*${clinic}`));
+      expect(text, clinic).toContain(`"${clinic}"`);
     }
     // template es molde sin proyecto Pages: no se compila ni se despliega.
     for (const clinic of NOT_DEPLOYED) {
-      expect(text).not.toMatch(new RegExp(`CLINIC[^\\n]*${clinic}`));
+      expect(text, clinic).not.toContain(`"${clinic}"`);
     }
-    // Sin matrix dinámica: el despliegue es explícito por clínica.
-    expect(text).not.toMatch(/matrix/);
+    // Se compila con el CLINIC de la matriz, no con uno escrito a mano.
+    expect(text).toMatch(/CLINIC=\$\{\{ matrix\.clinic \}\}/);
   });
 
   it("deriva el proyecto Pages como clinica-<clinic> (sin vars CLOUDFLARE_PROJECT_*)", () => {
     const text = deployText();
-    for (const clinic of CLINICS) {
-      expect(text).toMatch(new RegExp(`clinica-${clinic}`));
-    }
-    for (const clinic of NOT_DEPLOYED) {
-      expect(text).not.toMatch(new RegExp(`clinica-${clinic}`));
-    }
+    // El proyecto sale del CLINIC de la matriz: un solo sitio que mantiene el par.
+    expect(text).toContain("clinica-${{ matrix.clinic }}");
+    expect(text).toMatch(/CLINIC=\$\{\{ matrix\.clinic \}\}/);
     expect(text).not.toMatch(/vars\.CLOUDFLARE_PROJECT_/);
   });
 

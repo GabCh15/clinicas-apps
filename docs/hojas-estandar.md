@@ -56,10 +56,26 @@ se hace es caer en la columna vecina.
 
 ## Qué escribe en la pestaña consolidada `LEADS`
 
-Fecha ISO en `FECHA ENTRADA`, `manana`/`mediodia`/`tarde` sin adornar, y los
-campos técnicos: `ID`, `CATEGORIA`, `SLUG`, `UTM_SOURCE`, `UTM_MEDIUM`,
-`UTM_CAMPAIGN`, `UTM_CONTENT`, `UTM_TERM`. Ambas pestañas llevan el **mismo ID**
-para poder cruzarlas.
+La consolidada tiene una forma única, la misma en las ocho hojas, y la manda el
+dueño — no este documento:
+
+| # | Columna | Valor |
+| --- | --- | --- |
+| A | `ID` | identificador del lead, el mismo que en su pestaña de campaña |
+| B | `FECHA ENTRADA` | fecha **ISO cruda** (la consolidada es la cola técnica) |
+| C | `NOMBRE` | tal cual |
+| D | `MÓVIL` | tal cual, como texto |
+| E | `EMAIL` | tal cual, o vacío |
+| F | `SLUG` | la landing de origen |
+| G–K | `UTM_SOURCE`, `UTM_MEDIUM`, `UTM_CAMPAIGN`, `UTM_CONTENT`, `UTM_TERM` | el dato crudo de la campaña |
+
+**No hay `CATEGORIA`.** Esa columna la inventó el contrato y nunca la llenó nadie;
+el dueño decidió quitarla el 2026-11-17. Tampoco viajan los campos de landing
+(`motivo`, `niño`): esos son la vista de trabajo de la clínica y se quedan en su
+pestaña de campaña. Ambas pestañas llevan el **mismo ID** para poder cruzarlas.
+
+Regla de la casa: **toda landing tiene su pestaña de campaña y toda landing
+escribe también en `LEADS`**.
 
 La escritura a `LEADS` es best-effort: si falla, se registra
 (`kp_dental_leads_ingesta_error`) y el lead se conserva en su pestaña de campaña.

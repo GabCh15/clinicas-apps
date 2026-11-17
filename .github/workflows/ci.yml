@@ -42,10 +42,25 @@ jobs:
       - run: npm ci
       - run: npm test
 
+  # Un trabajo por clínica, en paralelo: cada una compila con su CLINIC y sube su
+  # propio paquete. En serie tardaba 2 min 15 s; en paralelo baja a lo que tarda
+  # una sola clínica. Son proyectos independientes de Pages, sin estado común.
   deploy:
     needs: test
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        clinic:
+          - goi
+          - dentalara
+          - sanchez-arranz
+          - fades
+          - doctor-touron
+          - barbara-lizaur
+          - trinidad-fonolla
+          - kp-dental
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -54,74 +69,12 @@ jobs:
           cache: npm
       - run: npm ci
 
-      - name: Build goi
-        run: CLINIC=goi npm run build
-      - name: Deploy goi a Pages
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist --project-name clinica-goi
+      - name: Build ${{ matrix.clinic }}
+        run: CLINIC=${{ matrix.clinic }} npm run build
 
-      - name: Build dentalara
-        run: CLINIC=dentalara npm run build
-      - name: Deploy dentalara a Pages
+      - name: Deploy ${{ matrix.clinic }} a Pages
         uses: cloudflare/wrangler-action@v3
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist --project-name clinica-dentalara
-
-      - name: Build sanchez-arranz
-        run: CLINIC=sanchez-arranz npm run build
-      - name: Deploy sanchez-arranz a Pages
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist --project-name clinica-sanchez-arranz
-
-      - name: Build fades
-        run: CLINIC=fades npm run build
-      - name: Deploy fades a Pages
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist --project-name clinica-fades
-
-      - name: Build doctor-touron
-        run: CLINIC=doctor-touron npm run build
-      - name: Deploy doctor-touron a Pages
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist --project-name clinica-doctor-touron
-
-      - name: Build barbara-lizaur
-        run: CLINIC=barbara-lizaur npm run build
-      - name: Deploy barbara-lizaur a Pages
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist --project-name clinica-barbara-lizaur
-
-      - name: Build trinidad-fonolla
-        run: CLINIC=trinidad-fonolla npm run build
-      - name: Deploy trinidad-fonolla a Pages
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist --project-name clinica-trinidad-fonolla
-
-      - name: Build kp-dental
-        run: CLINIC=kp-dental npm run build
-      - name: Deploy kp-dental a Pages
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist --project-name clinica-kp-dental
+          command: pages deploy dist --project-name clinica-${{ matrix.clinic }}
