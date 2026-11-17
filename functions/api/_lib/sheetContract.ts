@@ -355,7 +355,7 @@ export const CLINIC_SHEETS: readonly ClinicSheet[] = [
     sheetId: "1tRX9rQcv_PAuEDti8ulGhbRnqq0JSPW1qVld-7KXqF0",
     ingestaTab: "LEADS",
     queues: [
-      { tab: "Leads_Implantes", identity: { motivo: true } },
+      { tab: "LEADS_IMPLANTES", identity: { motivo: true } },
       { tab: "Vuelta_Cole", identity: { nino: true } },
     ],
     // La consolidada `LEADS` no existía en esta hoja (leerla devolvía 400): el

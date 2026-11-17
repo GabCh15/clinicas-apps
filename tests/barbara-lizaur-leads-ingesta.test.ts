@@ -4,7 +4,7 @@
  *
  * Medido en vivo (hoja `1tRX9rQcv_PAuEDti8ulGhbRnqq0JSPW1qVld-7KXqF0`) antes de
  * este cambio: el adaptador declaraba `FECHA | … | CAMPAÑA` mientras la fila 1
- * viva de `Leads_Implantes` dice `FECHA ENTRADA | HORARIO… | NOMBRE | MÓVIL |
+ * viva de `LEADS_IMPLANTES` dice `FECHA ENTRADA | HORARIO… | NOMBRE | MÓVIL |
  * EMAIL | CONTACTO WHATSAPP | INTENTO CONTACTO #1 | INTENTO CONTACTO #2`.
  * `ensureHeaderAndAppend` AMPLIABA la fila 1 del dueño con dos columnas
  * inventadas y la fecha caía en la columna nueva: `FECHA ENTRADA` quedaba vacía.
@@ -17,7 +17,7 @@
  *   con el ID del lead (mismo ID con el que se cruzan las dos pestañas: la
  *   pestaña del dueño no tiene columna `ID` y no se le añade).
  * - La escritura de `LEADS` es best-effort: si falla, se registra
- *   `barbara_lizaur_leads_ingesta_error` y el lead queda en `Leads_Implantes`.
+ *   `barbara_lizaur_leads_ingesta_error` y el lead queda en `LEADS_IMPLANTES`.
  *
  * El fetch está simulado: ninguna prueba toca una hoja real.
  */
@@ -33,7 +33,7 @@ import { updateRangeValues, type FetchLike } from "../functions/api/adapters/she
 import type { Env, LeadRow } from "../functions/api/adapters/base";
 
 const SHEET_ID = "1tRX9rQcv_PAuEDti8ulGhbRnqq0JSPW1qVld-7KXqF0";
-const CAMPAIGN_TAB = "Leads_Implantes";
+const CAMPAIGN_TAB = "LEADS_IMPLANTES";
 const INGESTA_TAB = "LEADS";
 const VUELTA_COLE_TAB = "Vuelta_Cole";
 
@@ -41,7 +41,7 @@ const VUELTA_COLE_TAB = "Vuelta_Cole";
 const FECHA = "2026-11-06T10:20:30.400Z";
 const FECHA_LEGIBLE = "06/11/2026 11:20";
 
-/** Fila 1 VIVA de `Leads_Implantes` (8 columnas: 5 de la app + 3 del dueño). */
+/** Fila 1 VIVA de `LEADS_IMPLANTES` (8 columnas: 5 de la app + 3 del dueño). */
 const LIVE_CAMPAIGN_HEADER = [
   "FECHA ENTRADA",
   "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
@@ -115,7 +115,7 @@ function fakeSheets(tabs: Record<string, FakeTab>) {
   /**
    * Google resuelve el nombre de pestaña de un rango SIN distinguir mayúsculas:
    * el fake hace lo mismo para no bendecir un nombre mal escrito en el código
-   * (la aserción de que la pestaña viva es `Leads_Implantes` va aparte).
+   * (la aserción de que la pestaña viva es `LEADS_IMPLANTES` va aparte).
    */
   const resolveTab = (name: string): FakeTab | undefined => {
     const key = Object.keys(tabs).find((title) => title.toLowerCase() === name.toLowerCase());

@@ -33,7 +33,7 @@ const realTitles: Record<string, string[]> = {
   ],
   "doctor-touron": ["LEADS_IMPLANTES", "LEADS_VUELTA COLE", "LEADS_BODAS", "LEADS_ESTETICA DENTAL", "MÉTRICAS"],
   fades: ["LEADS SD KIDS", "LEADS_IMPLANTES", "LEADS_VUELTA AL COLE", "LEADS_CLASE GRATIS", "MÉTRICAS"],
-  "barbara-lizaur": ["Leads_Implantes", "Vuelta_Cole", "MÉTRICAS"],
+  "barbara-lizaur": ["LEADS_IMPLANTES", "Vuelta_Cole", "MÉTRICAS"],
   "trinidad-fonolla": [
     "LEADS_VUELTA AL COLE",
     "LECTURA MÉTRICAS META",
@@ -153,9 +153,9 @@ describe("sheet materialization · declaración", () => {
   it("absorbe el BOM y las mayúsculas del nombre de pestaña (la API es case-insensitive)", () => {
     const barbara = clinicSheet("barbara-lizaur")!;
     const plan = planClinicMaterialization(barbara, realTitles["barbara-lizaur"], {
-      Leads_Implantes: ["\ufeffFECHA ENTRADA", "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA", "NOMBRE", "MÓVIL", "EMAIL"],
+      LEADS_IMPLANTES: ["\ufeffFECHA ENTRADA", "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA", "NOMBRE", "MÓVIL", "EMAIL"],
     });
-    const implantes = plan.tabs.find((tab) => tab.title === "Leads_Implantes")!;
+    const implantes = plan.tabs.find((tab) => tab.title === "LEADS_IMPLANTES")!;
     expect(implantes.state).toBe("presente");
     expect(implantes.additions).toEqual([]);
   });

@@ -19,11 +19,11 @@ import {
 } from "./sheets";
 
 /**
- * Bárbara Lizaur: una pestaña de campaña del dueño (`Leads_Implantes`) y la
+ * Bárbara Lizaur: una pestaña de campaña del dueño (`LEADS_IMPLANTES`) y la
  * consolidada `LEADS`, que la app crea y mantiene.
  *
  * Medido en vivo (hoja `1tRX9rQcv_PAuEDti8ulGhbRnqq0JSPW1qVld-7KXqF0`): la
- * fila 1 de `Leads_Implantes` dice `FECHA ENTRADA | HORARIO PARA LLAMAR / MOTIVO
+ * fila 1 de `LEADS_IMPLANTES` dice `FECHA ENTRADA | HORARIO PARA LLAMAR / MOTIVO
  * DE CONSULTA | NOMBRE | MÓVIL | EMAIL | CONTACTO WHATSAPP | INTENTO CONTACTO
  * #1 | INTENTO CONTACTO #2`. La app declara SÓLO ese prefijo de cinco columnas y
  * nunca lo amplía: declarar `FECHA` o `CAMPAÑA`, que no existen, hacía que
@@ -56,7 +56,7 @@ export function resolveBarbaraLizaurCampaign(row: LeadRow): string {
 
 /**
  * Prefijo de identidad que la app escribe en la pestaña de campaña
- * `Leads_Implantes`: EXACTAMENTE las columnas que existen en la fila 1 viva.
+ * `LEADS_IMPLANTES`: EXACTAMENTE las columnas que existen en la fila 1 viva.
  *
  * Desde `CONTACTO WHATSAPP` la pestaña es del dueño (intentos, enlace de
  * WhatsApp): la app no escribe, no lee y no añade nada ahí. Tampoco hay columna
@@ -73,7 +73,7 @@ export const BARBARA_LIZAUR_SHEET_HEADER = [
 export const BARBARA_LIZAUR_SHEET_ID_DEFAULT = "1tRX9rQcv_PAuEDti8ulGhbRnqq0JSPW1qVld-7KXqF0";
 
 /** Nombre LITERAL de la pestaña de campaña medida en vivo. */
-export const SHEET_TAB_BARBARA_LIZAUR = "Leads_Implantes";
+export const SHEET_TAB_BARBARA_LIZAUR = "LEADS_IMPLANTES";
 
 /**
  * Fecha de entrada de la pestaña de campaña: `dd/mm/aaaa hh:mm` en hora de
