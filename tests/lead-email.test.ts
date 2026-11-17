@@ -9,7 +9,6 @@ import {
   nombreClinica,
   renderLeadEmail,
   telHref,
-  whatsappHref,
   escaparHtml,
   legibleSlug,
 } from "../functions/api/_lib/leadEmail";
@@ -49,10 +48,13 @@ describe("correo de aviso de lead", () => {
     expect(nombreClinica("kp-dental")).toBe("Clínica Dental KP");
   });
 
-  it("da botones para llamar y para escribir por WhatsApp al móvil del lead", () => {
+  it("da un solo botón: llamar al móvil del lead", () => {
     const { html } = renderLeadEmail({ clinic: "barbara-lizaur", row: lead });
     expect(html).toContain('href="tel:+34612345678"');
-    expect(html).toContain('href="https://wa.me/34612345678"');
+    expect(html).toContain("Llamar ahora");
+    // Sin botón de WhatsApp: el aviso es para que alguien coja el teléfono.
+    expect(html).not.toContain("wa.me");
+    expect(html).not.toContain("WhatsApp");
   });
 
   it("incluye el horario y la campaña cuando el lead los trae", () => {
@@ -99,8 +101,7 @@ describe("correo de aviso de lead", () => {
   it("los enlaces toleran móviles con espacios, guiones o prefijo internacional", () => {
     expect(telHref("612 34 56 78")).toBe("tel:+34612345678");
     expect(telHref("+34 612-345-678")).toBe("tel:+34612345678");
-    expect(whatsappHref("+34 612 345 678")).toBe("https://wa.me/34612345678");
-    expect(whatsappHref("0034612345678")).toBe("https://wa.me/34612345678");
+    expect(telHref("0034612345678")).toBe("tel:+34612345678");
   });
 
   it("un slug raro no rompe el título ni se inventa un servicio", () => {

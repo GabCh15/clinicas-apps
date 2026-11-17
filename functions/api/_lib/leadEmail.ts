@@ -86,14 +86,6 @@ export function telHref(telefono: string): string {
   return `tel:+${numero}`;
 }
 
-/** `wa.me` quiere el número sin `+`, sin espacios y sin ceros iniciales. */
-export function whatsappHref(telefono: string): string {
-  const limpio = String(telefono ?? "").replace(/[^\d]/g, "").replace(/^00/, "");
-  // wa.me quiere el número completo con país; un fijo de 9 cifras es español.
-  const numero = limpio.length === 9 ? `34${limpio}` : limpio;
-  return `https://wa.me/${numero}`;
-}
-
 export interface LeadEmailInput {
   clinic: string;
   row: LeadRow;
@@ -151,16 +143,10 @@ export function renderLeadEmail(input: LeadEmailInput): LeadEmail {
     .filter(Boolean)
     .join("\n");
 
-  const botones = [
-    telefono
-      ? `<a href="${escaparHtml(telHref(telefono))}" style="display:inline-block;background:${BRAND.verde};color:#ffffff;text-decoration:none;font:600 15px/1 ${FUENTE};padding:14px 22px;border-radius:10px">Llamar ahora</a>`
-      : "",
-    telefono
-      ? `<a href="${escaparHtml(whatsappHref(telefono))}" style="display:inline-block;background:${BRAND.lima};color:${BRAND.tinta};text-decoration:none;font:600 15px/1 ${FUENTE};padding:14px 22px;border-radius:10px">Escribir por WhatsApp</a>`
-      : "",
-  ]
-    .filter(Boolean)
-    .join("&nbsp;&nbsp;");
+  // Un solo botón: llamar. El aviso es para que alguien coja el teléfono.
+  const botones = telefono
+    ? `<a href="${escaparHtml(telHref(telefono))}" style="display:inline-block;background:${BRAND.verde};color:#ffffff;text-decoration:none;font:600 15px/1 ${FUENTE};padding:14px 22px;border-radius:10px">Llamar ahora</a>`
+    : "";
 
   const avisoPrueba = esPrueba
     ? `<tr><td style="padding:0 32px 8px">
@@ -208,7 +194,7 @@ export function renderLeadEmail(input: LeadEmailInput): LeadEmail {
       ${botones ? `<tr><td style="padding:24px 32px 8px">${botones}</td></tr>` : ""}
 
       <tr><td style="padding:20px 32px 28px">
-        <p style="margin:0;font:400 12px/1.6 ${FUENTE};color:${BRAND.muted}">Este aviso se genera solo cuando alguien rellena un formulario en la web de ${escaparHtml(clinica)}. Si respondes a este correo, no le escribes al paciente: escríbele al móvil o por WhatsApp.</p>
+        <p style="margin:0;font:400 12px/1.6 ${FUENTE};color:${BRAND.muted}">Este aviso se genera solo cuando alguien rellena un formulario en la web de ${escaparHtml(clinica)}. Si respondes a este correo, no le escribes al paciente: llámale al móvil.</p>
       </td></tr>
 
       <tr><td style="background:${BRAND.crema};border-top:1px solid ${BRAND.linea};padding:16px 32px">
