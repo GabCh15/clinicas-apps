@@ -61,10 +61,16 @@ describe("correo de aviso de lead", () => {
     expect(nombreClinica("kp-dental")).toBe("Clínica Dental KP");
   });
 
-  it("da un solo botón: llamar al móvil del lead", () => {
+  it("da un solo botón, pegado al nombre, para llamar al móvil del lead", () => {
     const { html } = renderLeadEmail({ clinic: "barbara-lizaur", row: lead });
+    const posNombre = html.indexOf("Lucía Gil");
+    const posBoton = html.indexOf("Llamar ahora");
+    const posDatos = html.indexOf("Móvil");
+    // El botón va después del nombre y antes de la tabla de datos.
+    expect(posNombre).toBeGreaterThan(-1);
+    expect(posBoton).toBeGreaterThan(posNombre);
+    expect(posDatos).toBeGreaterThan(posBoton);
     expect(html).toContain('href="tel:+34612345678"');
-    expect(html).toContain("Llamar ahora");
     // Sin botón de WhatsApp: el aviso es para que alguien coja el teléfono.
     expect(html).not.toContain("wa.me");
     expect(html).not.toContain("WhatsApp");

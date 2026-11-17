@@ -188,7 +188,12 @@ export function renderLeadEmail(input: LeadEmailInput): LeadEmail {
       <tr><td style="padding:22px 24px 6px">
         <div style="font:600 12px/1.2 ${FUENTE};color:${BRAND.muted};letter-spacing:.08em;text-transform:uppercase">${escaparHtml(clinica)}</div>
         <h1 style="margin:8px 0 0;font:700 26px/1.2 ${FUENTE};color:${BRAND.tinta}">${escaparHtml(nombre || "Nuevo contacto")}</h1>
-        <p style="margin:8px 0 0;font:400 15px/1.5 ${FUENTE};color:${BRAND.muted}">Ha pedido información sobre <strong style="color:${BRAND.tinta};font-weight:600">${escaparHtml(servicio.toLowerCase())}</strong> en la web. Llámalo cuanto antes: los leads que se enfrían se pierden.</p>
+      </td></tr>
+
+      ${botones ? `<tr><td style="padding:18px 24px 0">${botones}</td></tr>` : ""}
+
+      <tr><td style="padding:14px 24px 0">
+        <p style="margin:0;font:400 15px/1.5 ${FUENTE};color:${BRAND.muted}">Llámalo cuanto antes.</p>
       </td></tr>
 
       ${avisoPrueba}
@@ -196,8 +201,6 @@ export function renderLeadEmail(input: LeadEmailInput): LeadEmail {
       <tr><td style="padding:14px 24px 0">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${filas}</table>
       </td></tr>
-
-      ${botones ? `<tr><td style="padding:20px 24px 8px">${botones}</td></tr>` : ""}
 
       <tr><td style="padding:16px 24px 24px">
         <p style="margin:0;font:400 12px/1.6 ${FUENTE};color:${BRAND.muted}">Este aviso se genera solo cuando alguien rellena un formulario en la web de ${escaparHtml(clinica)}. Si respondes a este correo, no le escribes al paciente: llámale al móvil.</p>
