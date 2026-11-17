@@ -68,12 +68,11 @@ const LIVE_CAMPAIGN_HEADER = [
 
 /** Cabecera viva de la ingesta consolidada `LEADS` (14 columnas, A..N). */
 const LIVE_INGESTA_HEADER = [
+  "ID",
   "FECHA ENTRADA",
   "NOMBRE",
   "MÓVIL",
   "EMAIL",
-  "ID",
-  "CATEGORIA",
   "SLUG",
   "UTM_SOURCE",
   "UTM_MEDIUM",
@@ -468,7 +467,8 @@ describe("S5 · escritura en la pestaña de la sede", () => {
     expect(writes[0].range).toBe(`A2:${toColLetters(LIVE_INGESTA_HEADER.length)}2`);
     const row = (writes[0].body as { values: string[][] }).values[0];
     expect(row[LIVE_INGESTA_HEADER.indexOf("SLUG")]).toBe("av-asturias");
-    expect(row[0]).toBe(row[LIVE_INGESTA_HEADER.indexOf("FECHA ENTRADA")]);
+    expect(row[LIVE_INGESTA_HEADER.indexOf("ID")]).toMatch(/^kp-[0-9a-f]{16}$/);
+    expect(row[LIVE_INGESTA_HEADER.indexOf("FECHA ENTRADA")]).toMatch(/^\d{4}-\d{2}-\d{2}T/);
     expect(calls.filter((call) => call.kind === "values-append")).toHaveLength(0);
     // La fila de campaña de la sede también quedó escrita.
     expect(tabs[KP_SHEET_TAB_AVASTURIAS].rows).toHaveLength(1);

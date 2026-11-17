@@ -51,14 +51,17 @@ export const SHEET_LANDING_FIELD_ORDER: readonly LandingField[] = ["motivo", "ni
  * exists in every clinic, so cross-clinic reporting is a plain union. Landing
  * specific data (kid, motive, document, situation) is NOT part of it: an
  * adult-only clinic has no kid column to maintain.
+ *
+ * Order and columns are the owner's, not ours: `ID` first, and no `CATEGORIA` —
+ * that column was invented by this contract and never filled by anyone. His own
+ * tabs (Dentalara, Doctor Touron) already had this exact shape.
  */
 export const SHEET_INGESTA_BASE: readonly string[] = [
+  "ID",
   "FECHA ENTRADA",
   "NOMBRE",
   "MÓVIL",
   "EMAIL",
-  "ID",
-  "CATEGORIA",
   "SLUG",
   "UTM_SOURCE",
   "UTM_MEDIUM",

@@ -53,14 +53,13 @@ const LIVE_CAMPAIGN_HEADER = [
   "INTENTO CONTACTO #2",
 ];
 
-/** Cabecera consolidada canónica (la de KP, 12 columnas). */
+/** Cabecera consolidada canónica (ID primero, 11 columnas). */
 const INGESTA_HEADER = [
+  "ID",
   "FECHA ENTRADA",
   "NOMBRE",
   "MÓVIL",
   "EMAIL",
-  "ID",
-  "CATEGORIA",
   "SLUG",
   "UTM_SOURCE",
   "UTM_MEDIUM",
@@ -344,25 +343,23 @@ describe("Bárbara Lizaur · pestaña consolidada LEADS", () => {
     expect(creadas).toHaveLength(1);
     expect(JSON.stringify(creadas[0].body)).toContain(`"title":"${INGESTA_TAB}"`);
 
-    // La pestaña nace con la cabecera canónica (12 columnas, la de KP).
+    // La pestaña nace con la cabecera canónica (11 columnas, la del dueño).
     expect(tabs[INGESTA_TAB].header).toEqual(INGESTA_HEADER);
 
     const fila = tabs[INGESTA_TAB].rows[0];
     expect(fila.slice(0, INGESTA_HEADER.length)).toHaveLength(INGESTA_HEADER.length);
-    // Fecha ISO CRUDA en la consolidada…
-    expect(fila[0]).toBe(FECHA);
-    expect(fila[1]).toBe(LEAD.nombre);
-    expect(fila[2]).toBe(LEAD.telefono);
-    expect(fila[3]).toBe(LEAD.email);
-    // …el ID del lead, categoría (la app no inventa taxonomía) y el slug.
-    expect(fila[4]).toMatch(/^bl-[0-9a-f]{16}$/);
-    expect(fila[5]).toBe("");
-    expect(fila[6]).toBe("implantes");
-    expect(fila[7]).toBe("meta");
-    expect(fila[8]).toBe("");
-    expect(fila[9]).toBe("campana-x");
+    // Orden del dueño: el ID manda la fila, y la fecha ISO cruda va después.
+    expect(fila[0]).toMatch(/^bl-[0-9a-f]{16}$/);
+    expect(fila[1]).toBe(FECHA);
+    expect(fila[2]).toBe(LEAD.nombre);
+    expect(fila[3]).toBe(LEAD.telefono);
+    expect(fila[4]).toBe(LEAD.email);
+    expect(fila[5]).toBe("implantes");
+    expect(fila[6]).toBe("meta");
+    expect(fila[7]).toBe("");
+    expect(fila[8]).toBe("campana-x");
+    expect(fila[9]).toBe("");
     expect(fila[10]).toBe("");
-    expect(fila[11]).toBe("");
   });
 
   it("escribe el móvil como TEXTO exacto (el `+` no se pierde)", async () => {
@@ -375,7 +372,7 @@ describe("Bárbara Lizaur · pestaña consolidada LEADS", () => {
     expect(escrituras).toHaveLength(1);
     // RAW: la hoja guarda el string, no reinterpreta `+34…` como número/fórmula.
     expect(escrituras[0].valueInputOption).toBe("RAW");
-    expect(tabs[INGESTA_TAB].rows[0][2]).toBe("+34667257944");
+    expect(tabs[INGESTA_TAB].rows[0][3]).toBe("+34667257944");
   });
 
   it("no recrea `LEADS` si ya existe: escribe la fila debajo de la última", async () => {
@@ -401,10 +398,10 @@ describe("Bárbara Lizaur · pestaña consolidada LEADS", () => {
     expect(tabs[INGESTA_TAB].rows).toHaveLength(2);
     // La fila previa del dueño de la consolidada sigue intacta.
     expect(tabs[INGESTA_TAB].rows[0]).toEqual(filaPrevia);
-    expect(tabs[INGESTA_TAB].rows[1][1]).toBe(LEAD.nombre);
+    expect(tabs[INGESTA_TAB].rows[1][2]).toBe(LEAD.nombre);
     expect(
       calls.find((call) => call.kind === "values-put" && call.tab === INGESTA_TAB)?.range,
-    ).toBe("A3:L3");
+    ).toBe("A3:K3");
   });
 
   it("una fila por lead y en las dos pestañas: el ID del lead es la clave que las cruza", async () => {
@@ -425,7 +422,7 @@ describe("Bárbara Lizaur · pestaña consolidada LEADS", () => {
     // El ID que llega en el lead se respeta tal cual (es EL id del lead).
     const conId = { ...liveTabs() };
     await run({ ...LEAD, lead_id: "L-42" }, conId);
-    expect(conId[INGESTA_TAB].rows[0][4]).toBe("L-42");
+    expect(conId[INGESTA_TAB].rows[0][0]).toBe("L-42");
   });
 
   it("un fallo de `LEADS` no rompe el lead: queda en la pestaña de campaña y se registra", async () => {

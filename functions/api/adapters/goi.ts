@@ -280,7 +280,6 @@ export function leadRowToGoiIngestaValues(row: LeadRow, fechaISO = new Date().to
     NOMBRE: row.nombre,
     "MÓVIL": row.telefono,
     EMAIL: row.email ?? "",
-    CATEGORIA: "",
     SLUG: row.slug ?? "",
     UTM_SOURCE: utms["utm_source"] ?? "",
     UTM_MEDIUM: utms["utm_medium"] ?? "",

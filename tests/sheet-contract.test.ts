@@ -205,9 +205,9 @@ const FIXTURES = {
 } as const;
 
 describe("sheet contract · base canónica", () => {
-  it("la base universal de la ingesta son 12 columnas (identidad + clave + atribución), sin duplicados", () => {
-    expect(SHEET_INGESTA_BASE).toHaveLength(12);
-    expect(new Set(SHEET_INGESTA_BASE).size).toBe(12);
+  it("la base universal de la ingesta son 11 columnas (ID primero, sin CATEGORIA), sin duplicados", () => {
+    expect(SHEET_INGESTA_BASE).toHaveLength(11);
+    expect(new Set(SHEET_INGESTA_BASE).size).toBe(11);
     for (const name of SHEET_QUEUE_CORE) expect(SHEET_INGESTA_BASE).toContain(name);
   });
 
@@ -221,7 +221,7 @@ describe("sheet contract · base canónica", () => {
       SHEET_LANDING_FIELDS.nino,
     ]);
     expect(ingestaExtraFields([])).toEqual([]);
-    expect(requiredIngestaHeader([SHEET_LANDING_FIELDS.motivo, SHEET_LANDING_FIELDS.nino])).toHaveLength(14);
+    expect(requiredIngestaHeader([SHEET_LANDING_FIELDS.motivo, SHEET_LANDING_FIELDS.nino])).toHaveLength(13);
   });
 
   it("el prefijo de cola es el núcleo (4) más los campos de identidad que la landing pida", () => {
@@ -261,7 +261,6 @@ describe("sheet contract · base canónica", () => {
     const attributionOnly = SHEET_INGESTA_BASE.filter((name) => !SHEET_QUEUE_CORE.includes(name));
     expect(attributionOnly).toEqual([
       "ID",
-      "CATEGORIA",
       "SLUG",
       "UTM_SOURCE",
       "UTM_MEDIUM",
@@ -335,7 +334,7 @@ describe("sheet contract · plan medido (2026-10-18)", () => {
     const plan = planIngestaMigration(FIXTURES.sanchezIngesta, [{ identity: { motivo: true, nino: true } }]);
     expect(plan.required).toEqual(requiredIngestaHeader([SHEET_LANDING_FIELDS.motivo, SHEET_LANDING_FIELDS.nino]));
     expect(plan.renames).toEqual([{ from: "CONSULTA", to: "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA" }]);
-    expect(plan.additions).toEqual(["ID", "CATEGORIA", "NOMBRE Y EDAD DEL NIÑO"]);
+    expect(plan.additions).toEqual(["ID", "NOMBRE Y EDAD DEL NIÑO"]);
     expect(plan.extras).toEqual(["DOCUMENTO"]);
     expect(plan.ok).toBe(false);
   });
@@ -344,7 +343,7 @@ describe("sheet contract · plan medido (2026-10-18)", () => {
     const plan = planIngestaMigration(FIXTURES.goiImplantes, [{ identity: { motivo: true, nino: true } }]);
     expect(plan.ok).toBe(false);
     expect(plan.additions).toEqual(
-      expect.arrayContaining(["NOMBRE Y EDAD DEL NIÑO", "CATEGORIA", "SLUG", "UTM_CAMPAIGN", "UTM_CONTENT", "UTM_TERM"]),
+      expect.arrayContaining(["NOMBRE Y EDAD DEL NIÑO", "UTM_TERM"]),
     );
   });
 });

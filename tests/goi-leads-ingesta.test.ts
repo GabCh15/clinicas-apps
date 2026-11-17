@@ -33,7 +33,7 @@ import type { FetchLike } from "../functions/api/adapters/sheets";
 import { handleLeadRequest } from "../functions/api/lead";
 
 const SHEET_ID = "sheet-123";
-const INGESTA_APPEND_WIDTH = 14; // base (12) + motivo + niño, see goiIngestaHeader()
+const INGESTA_APPEND_WIDTH = 13; // base (11) + motivo + niño, see goiIngestaHeader()
 
 function contract(): ClinicSheet {
   const entry = clinicSheet("goi");

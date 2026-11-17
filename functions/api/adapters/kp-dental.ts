@@ -339,7 +339,6 @@ export function kpIngestaCells(
     "MÓVIL": row.telefono,
     EMAIL: row.email ?? "",
     // Ninguna landing de KP declara categoría: la app no se inventa taxonomía.
-    CATEGORIA: "",
     SLUG: row.slug ?? "",
     UTM_SOURCE: utms["utm_source"] ?? "",
     UTM_MEDIUM: utms["utm_medium"] ?? "",

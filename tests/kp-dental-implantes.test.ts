@@ -361,12 +361,11 @@ function referenceRow(header: string[]): Array<Record<string, unknown> | undefin
 
 /** Cabecera VIVA medida de la pestaña `LEADS` de KP (14 columnas, A..N). */
 const LIVE_INGESTA_HEADER = [
+  "ID",
   "FECHA ENTRADA",
   "NOMBRE",
   "MÓVIL",
   "EMAIL",
-  "ID",
-  "CATEGORIA",
   "SLUG",
   "UTM_SOURCE",
   "UTM_MEDIUM",
@@ -893,15 +892,15 @@ describe("S9 · dual-write a la ingesta consolidada LEADS", () => {
     expect(entry!.ingestaTab).toBe("LEADS");
     expect(kpIngestaTab()).toBe("LEADS");
     expect(kpIngestaTab()).toBe(entry!.ingestaTab);
-    // Vocabulario declarado: base universal (12), sin horario/motivo porque el
+    // Vocabulario declarado: base universal (11), sin horario/motivo porque el
     // formulario ya no lo pregunta (S20). La hoja puede conservar la columna:
     // se alinea por nombre y, si está, se deja vacía.
     const declarado = kpIngestaHeader();
     expect(declarado).not.toContain("HORARIO PARA LLAMAR / MOTIVO DE CONSULTA");
     expect(declarado).toEqual(
-      LIVE_INGESTA_HEADER.filter((c) => c !== "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA").slice(0, 12),
+      LIVE_INGESTA_HEADER.filter((c) => c !== "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA").slice(0, 11),
     );
-    expect(LIVE_INGESTA_HEADER[13]).toBe("NOMBRE Y EDAD DEL NIÑO");
+    expect(LIVE_INGESTA_HEADER[12]).toBe("NOMBRE Y EDAD DEL NIÑO");
   });
 
   it("escribe el lead en LEADS_IMPLANTES y en LEADS con el mismo ID y sus UTMs", async () => {
@@ -938,7 +937,6 @@ describe("S9 · dual-write a la ingesta consolidada LEADS", () => {
     expect(crudo["NOMBRE"]).toBe("Ana Pérez");
     expect(crudo["MÓVIL"]).toBe("+34600111222");
     expect(crudo["EMAIL"]).toBe("ana@example.com");
-    expect(crudo["CATEGORIA"]).toBe("");
     expect(crudo["SLUG"]).toBe("impl");
     expect(crudo["UTM_SOURCE"]).toBe("meta");
     expect(crudo["UTM_MEDIUM"]).toBe("cpc");

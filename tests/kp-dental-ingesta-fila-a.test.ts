@@ -43,12 +43,11 @@ const lead: LeadRow = {
 
 /** Cabecera VIVA medida de `LEADS` (13 columnas, A..M). */
 const LIVE_INGESTA_HEADER = [
+  "ID",
   "FECHA ENTRADA",
   "NOMBRE",
   "MÓVIL",
   "EMAIL",
-  "ID",
-  "CATEGORIA",
   "SLUG",
   "UTM_SOURCE",
   "UTM_MEDIUM",
@@ -77,12 +76,11 @@ function expectedRowConMotivo(): string[] {
 
 function expectedRow(): string[] {
   return [
+    resolveKpLeadId(lead), // ID
     FECHA, // FECHA ENTRADA (ISO cruda: la ingesta es la cola técnica)
     lead.nombre, // NOMBRE
     lead.telefono, // MÓVIL
     "", // EMAIL
-    resolveKpLeadId(lead), // ID
-    "", // CATEGORIA
     "moratalaz", // SLUG
     "meta", // UTM_SOURCE
     "", // UTM_MEDIUM
@@ -339,7 +337,7 @@ describe("S4 · la fila de la ingesta `LEADS` empieza en A", () => {
     const writes = ingesta.filter((call) => call.kind === "values-put");
     expect(writes).toHaveLength(1);
     // Primera fila libre = debajo de la última ocupada (la 7) → A8.
-    expect(writes[0].range).toBe("A8:M8");
+    expect(writes[0].range).toBe("A8:L8");
     const written = leads.rows[6];
     expect(written.slice(0, LIVE_INGESTA_HEADER.length)).toEqual(expectedRowConMotivo());
     // Las filas viejas quedan intactas.
@@ -355,17 +353,17 @@ describe("S4 · la fila de la ingesta `LEADS` empieza en A", () => {
     const ingesta = ingestaCalls(calls);
     expect(ingesta.filter((call) => call.kind === "values-append")).toHaveLength(0);
     // La fila vieja ocupa la 2: la nueva va justo debajo, en A3.
-    expect(ingesta.find((call) => call.kind === "values-put")?.range).toBe("A3:M3");
+    expect(ingesta.find((call) => call.kind === "values-put")?.range).toBe("A3:L3");
 
     const written = leads.rows[1];
     expect(written).toHaveLength(LIVE_INGESTA_HEADER.length);
     expect(written).toEqual(expectedRowConMotivo());
     // Cada valor bajo su NOMBRE, no por posición del append.
-    expect(written[0]).toBe(FECHA);
-    expect(written[1]).toBe(lead.nombre);
-    expect(written[2]).toBe(lead.telefono);
-    expect(written[4]).toBe(resolveKpLeadId(lead));
-    expect(written[6]).toBe("moratalaz");
+    expect(written[0]).toBe(resolveKpLeadId(lead));
+    expect(written[1]).toBe(FECHA);
+    expect(written[2]).toBe(lead.nombre);
+    expect(written[3]).toBe(lead.telefono);
+    expect(written[5]).toBe("moratalaz");
     // La fila vieja sigue donde estaba.
     expect(leads.rows[0]).toEqual(FILA_VIEJA_ANGOSTA);
   });
@@ -405,7 +403,7 @@ describe("S4 · la fila de la ingesta `LEADS` empieza en A", () => {
     expect(ingesta.filter((call) => call.kind === "values-append")).toHaveLength(0);
     const writes = ingesta.filter((call) => call.kind === "values-put");
     expect(writes).toHaveLength(1);
-    expect(writes[0].range).toBe(`A1:L2`);
+    expect(writes[0].range).toBe(`A1:K2`);
     expect(leads.header).toEqual(kpIngestaHeader());
     expect(leads.rows[0]).toEqual(expectedRow());
   });
