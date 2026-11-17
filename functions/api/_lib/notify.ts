@@ -1,5 +1,5 @@
 import type { LeadRow } from "../adapters/base";
-import { renderLeadEmail } from "./leadEmail";
+import { MARCAS_CLINICA, renderLeadEmail } from "./leadEmail";
 
 export const BREVO_ENDPOINT = "https://api.brevo.com/v3/smtp/email";
 export const NOTIFY_TIMEOUT_MS = 6000;
@@ -77,16 +77,9 @@ export interface NotifyArgs {
 
 export type NotifyResult = { sent: true } | { sent: false; reason: string };
 
-const CLINIC_SUBJECT: Record<string, { emoji: string; code: string }> = {
-  "sanchez-arranz": { emoji: "🔵", code: "SA" },
-  goi: { emoji: "🟢", code: "GOI" },
-  fades: { emoji: "🟠", code: "FA" },
-  dentalara: { emoji: "🔴", code: "DE" },
-  "doctor-touron": { emoji: "🟣", code: "DT" },
-  "trinidad-fonolla": { emoji: "🟡", code: "TF" },
-  "barbara-lizaur": { emoji: "🟤", code: "BL" },
-  "kp-dental": { emoji: "⚫", code: "KP" },
-};
+// Una sola lista de emoji y código por clínica: vive con el correo, que es
+// quien la usa en el asunto y en la cabecera. Dos listas se desincronizan.
+const CLINIC_SUBJECT = MARCAS_CLINICA;
 
 /**
  * Emoji propio de una SEDE, por clínica y por slug. El emoji es EXACTAMENTE el

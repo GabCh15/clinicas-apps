@@ -47,7 +47,7 @@ const NOMBRES: Record<string, string> = {
 export const MARCAS_CLINICA: Record<string, { emoji: string; code: string }> = {
   goi: { emoji: "🟢", code: "GOI" },
   "sanchez-arranz": { emoji: "🔵", code: "SA" },
-  dentalara: { emoji: "🔴", code: "DA" },
+  dentalara: { emoji: "🔴", code: "DE" },
   fades: { emoji: "🟠", code: "FA" },
   "doctor-touron": { emoji: "🟣", code: "DT" },
   "trinidad-fonolla": { emoji: "🟡", code: "TF" },
