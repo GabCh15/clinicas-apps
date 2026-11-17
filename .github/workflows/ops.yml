@@ -33,6 +33,7 @@ on:
           - panel-service-role
           - panel-env-helper
           - env-all
+          - valores
           - disco
           - reiniciar
       servicio:
@@ -201,6 +202,14 @@ jobs:
                   echo "### $(basename "$f" .env)"
                   sudo cut -d= -f1 "$f" | grep -E "^[A-Z_]+" | sort | tr "\n" " "
                   echo
+                done'
+              ;;
+            valores)
+              # Solo identificadores públicos (píxeles y hojas). Nunca claves.
+              $SSH 'for f in /etc/clinicas/*.env; do
+                  [ -e "$f" ] || continue
+                  echo "### $(basename "$f" .env)"
+                  sudo grep -E "^(PIXEL_ID_|SHEET_ID_)[A-Z_]+=" "$f" | sed "s/^/  /"
                 done'
               ;;
             disco)
