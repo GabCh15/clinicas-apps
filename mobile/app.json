@@ -1,0 +1,25 @@
+{
+  "expo": {
+    "name": "Clinicas Push Test",
+    "slug": "clinicas-push-test",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "primaryColor": "#0ea5e9",
+    "plugins": [
+      [
+        "expo-notifications",
+        {
+          "sounds": [],
+          "enableBackgroundRemoteNotifications": false
+        }
+      ]
+    ],
+    "android": {
+      "package": "com.publiparadentistas.push",
+      "googleServicesFile": "./google-services.json"
+    },
+    "ios": {
+      "bundleIdentifier": "com.publiparadentistas.push"
+    }
+  }
+}
