@@ -32,6 +32,7 @@ on:
           - panel-env
           - panel-service-role
           - panel-env-helper
+          - env-all
           - disco
           - reiniciar
       servicio:
@@ -192,6 +193,15 @@ jobs:
                 sudo chmod 440 /etc/sudoers.d/panel-env
                 sudo visudo -cf /etc/sudoers.d/panel-env >/dev/null
                 echo helper-instalado'
+              ;;
+            env-all)
+              # Nombres de variable de cada clínica en el VPS. Nunca los valores.
+              $SSH 'for f in /etc/clinicas/*.env; do
+                  [ -e "$f" ] || continue
+                  echo "### $(basename "$f" .env)"
+                  sudo cut -d= -f1 "$f" | grep -E "^[A-Z_]+" | sort | tr "\n" " "
+                  echo
+                done'
               ;;
             disco)
               $SSH 'df -h / | tail -1; free -m | head -2'
