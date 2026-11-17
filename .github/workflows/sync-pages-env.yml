@@ -1,0 +1,89 @@
+# Sincroniza las variables de entorno de correo en los proyectos de Pages.
+#
+# Existe porque los proyectos no están configurados igual: `clinica-barbara-lizaur`
+# y `clinica-trinidad-fonolla` solo tenían CLINIC y GOOGLE_SA_JSON, así que sus
+# leads entraban en la hoja sin enviar ningún correo — el código se salta el envío
+# cuando falta BREVO_API_KEY, sin avisar.
+#
+# Los valores salen de secretos del repo y nunca se imprimen: wrangler los recibe
+# por stdin. Después hay que redesplegar el proyecto para que tome efecto, porque
+# las variables de Pages se aplican en el siguiente despliegue.
+name: Sincronizar entorno de Pages
+
+on:
+  workflow_dispatch:
+    inputs:
+      proyecto:
+        description: "Proyecto de Pages (o 'todos' para las ocho clínicas)"
+        required: true
+        default: todos
+        type: choice
+        options:
+          - todos
+          - clinica-barbara-lizaur
+          - clinica-trinidad-fonolla
+          - clinica-goi
+          - clinica-dentalara
+          - clinica-sanchez-arranz
+          - clinica-fades
+          - clinica-doctor-touron
+          - clinica-kp-dental
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sync-pages-env
+  cancel-in-progress: false
+
+jobs:
+  sincronizar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Elegir proyectos
+        env:
+          PEDIDO: ${{ inputs.proyecto }}
+        run: |
+          set -euo pipefail
+          TODOS="clinica-goi clinica-dentalara clinica-sanchez-arranz clinica-fades clinica-doctor-touron clinica-kp-dental clinica-trinidad-fonolla clinica-barbara-lizaur"
+          if [ "$PEDIDO" = "todos" ]; then echo "PROYECTOS=$TODOS" >> "$GITHUB_ENV"; else echo "PROYECTOS=$PEDIDO" >> "$GITHUB_ENV"; fi
+
+      - name: Cargar las variables de correo
+        env:
+          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
+          NOTIFY_FROM: ${{ secrets.NOTIFY_FROM }}
+          NOTIFY_TO: ${{ secrets.NOTIFY_TO }}
+        run: |
+          set -euo pipefail
+          # Comprobación explícita: si un secreto falta, se corta aquí y no se
+          # escribe media configuración en el proyecto.
+          for nombre in BREVO_API_KEY NOTIFY_FROM NOTIFY_TO; do
+            valor="${!nombre:-}"
+            if [ -z "$valor" ]; then echo "::error::falta el secreto $nombre"; exit 1; fi
+            echo "$nombre tiene ${#valor} caracteres"
+          done
+          umask 077
+          printf '%s' "$BREVO_API_KEY" > "$RUNNER_TEMP/brevo.txt"
+          printf '%s' "$NOTIFY_FROM" > "$RUNNER_TEMP/from.txt"
+          printf '%s' "$NOTIFY_TO" > "$RUNNER_TEMP/to.txt"
+
+      - name: Escribir en cada proyecto
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          for p in $PROYECTOS; do
+            echo "== $p"
+            npx --yes wrangler@3 pages secret put BREVO_API_KEY --project-name "$p" < "$RUNNER_TEMP/brevo.txt"
+            npx --yes wrangler@3 pages secret put NOTIFY_FROM --project-name "$p" < "$RUNNER_TEMP/from.txt"
+            npx --yes wrangler@3 pages secret put NOTIFY_TO --project-name "$p" < "$RUNNER_TEMP/to.txt"
+          done
+          rm -f "$RUNNER_TEMP/brevo.txt" "$RUNNER_TEMP/from.txt" "$RUNNER_TEMP/to.txt"
