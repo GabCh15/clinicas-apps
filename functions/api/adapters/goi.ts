@@ -1,5 +1,5 @@
 import type { Env, LeadAdapter, LeadRow } from "./base";
-import { newIngestaHeader } from "../_lib/sheetAdmin";
+import { requiredIngestaHeader } from "../_lib/sheetContract";
 import { clinicSheet } from "../_lib/sheetContract";
 import {
   a1Tab,
@@ -247,11 +247,17 @@ export function goiIngestaTab(): string {
   return declared;
 }
 
-/** Cabecera completa de la ingesta (base universal + campos de landing de GOI). */
+/**
+ * Cabecera de la ingesta: la base canónica, 11 columnas (ID primero).
+ *
+ * Sin campos de landing: `LEADS` es la cola técnica compartida por las ocho
+ * clínicas, y el motivo o el niño son la vista de trabajo de la clínica, que vive
+ * en su pestaña de campaña. Meterlos aquí rompía la escritura en cuanto la
+ * pestaña real no los tenía (`sheets_header_mismatch`).
+ */
 export function goiIngestaHeader(): string[] {
-  const clinic = clinicSheet("goi");
-  if (!clinic) throw new Error("goi_contract_missing");
-  return newIngestaHeader(clinic.queues);
+  if (!clinicSheet("goi")) throw new Error("goi_contract_missing");
+  return requiredIngestaHeader();
 }
 
 /**
@@ -286,8 +292,6 @@ export function leadRowToGoiIngestaValues(row: LeadRow, fechaISO = new Date().to
     UTM_CAMPAIGN: resolveGoiCampaign(row),
     UTM_CONTENT: utms["utm_content"] ?? "",
     UTM_TERM: utms["utm_term"] ?? "",
-    "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA": row.horario ?? "",
-    "NOMBRE Y EDAD DEL NIÑO": row.hijo ?? "",
   };
   return goiIngestaRawHeader().map((name) => cell[name] ?? "");
 }

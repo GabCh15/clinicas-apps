@@ -26,6 +26,7 @@ import {
   resolveGoiTab,
   setGoiFetch,
 } from "../functions/api/adapters/goi";
+import { requiredIngestaHeader } from "../functions/api/_lib/sheetContract";
 import { newIngestaHeader } from "../functions/api/_lib/sheetAdmin";
 import { clinicSheet, type ClinicSheet } from "../functions/api/_lib/sheetContract";
 import type { LeadRow } from "../functions/api/adapters/base";
@@ -33,7 +34,7 @@ import type { FetchLike } from "../functions/api/adapters/sheets";
 import { handleLeadRequest } from "../functions/api/lead";
 
 const SHEET_ID = "sheet-123";
-const INGESTA_APPEND_WIDTH = 13; // base (11) + motivo + niño, see goiIngestaHeader()
+const INGESTA_APPEND_WIDTH = 11; // base canónica: ID primero, sin campos de landing
 
 function contract(): ClinicSheet {
   const entry = clinicSheet("goi");
@@ -161,7 +162,8 @@ describe("GOI ingesta LEADS contract", () => {
   it("takes the tab name and the header from the sheet contract, not from a local literal", () => {
     expect(goiIngestaTab()).toBe("LEADS");
     expect(goiIngestaTab()).toBe(contract().ingestaTab);
-    expect(goiIngestaHeader()).toEqual(newIngestaHeader(contract().queues));
+    // La ingesta es la base canónica: 11 columnas, sin campos de landing.
+    expect(goiIngestaHeader()).toEqual(requiredIngestaHeader());
     // The attribution columns that tell the landings apart must be declared.
     expect(goiIngestaHeader()).toEqual(
       expect.arrayContaining(["SLUG", "UTM_SOURCE", "UTM_MEDIUM", "UTM_CAMPAIGN", "UTM_CONTENT", "UTM_TERM"]),
@@ -252,7 +254,8 @@ describe("GOI dual-write: campaign tab + ingesta LEADS", () => {
     // The campaign/medium/source no longer collapse into "implantes".
     expect(rows.map((row) => row["UTM_CAMPAIGN"])).toEqual(["goi-implantes", "goi-alineadores"]);
     expect(rows[1]["UTM_SOURCE"]).toBe("google");
-    expect(rows[0]["HORARIO PARA LLAMAR / MOTIVO DE CONSULTA"]).toBe("manana");
+    // El motivo y el niño son la vista de la clínica: NO viajan a LEADS.
+    expect(rows[0]["HORARIO PARA LLAMAR / MOTIVO DE CONSULTA"]).toBeUndefined();
     expect(rows[0]["ID"]).not.toBe(rows[1]["ID"]);
   });
 
@@ -327,7 +330,8 @@ describe("GOI dual-write: campaign tab + ingesta LEADS", () => {
 
     expect(rowOf(appends(calls, GOI_SHEET_TAB_DEFAULT)[0])[1]).toBe("Marta, 9 años");
     const ingestaCell = byName(goiIngestaHeader(), rowOf(appends(calls, "LEADS")[0]));
-    expect(ingestaCell["NOMBRE Y EDAD DEL NIÑO"]).toBe("Marta, 9 años");
+    // En LEADS manda el dato técnico: el niño queda en la pestaña de campaña.
+    expect(ingestaCell["NOMBRE Y EDAD DEL NIÑO"]).toBeUndefined();
     expect(ingestaCell["SLUG"]).toBe("peques");
   });
 });
