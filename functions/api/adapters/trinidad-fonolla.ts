@@ -1,3 +1,4 @@
+import { appendIngesta } from "../_lib/ingestaCanonica";
 import type { Env, LeadAdapter, LeadRow } from "./base";
 import {
   createServiceAccountJwt,
@@ -28,21 +29,28 @@ export function resolveTrinidadFonollaCampaign(row: LeadRow): string {
   return trimmed.slice(0, TRINIDAD_FONOLLA_CAMPAIGN_MAX_LENGTH);
 }
 
-/** Exact column order of the LEADS_IMPLANTES sheet tab (user-owned header). */
+/**
+ * Prefijo de identidad de la pestaña de campaña: EXACTAMENTE las columnas que
+ * existen al principio de la fila 1 viva. Desde `CONTACTO WHATSAPP` la pestaña
+ * es del dueño (intentos, envío de WhatsApp): la app no escribe ahí.
+ *
+ * Trinidad Fonolla solo hace ortodoncia, así que su pestaña de campaña es la de
+ * ortodoncia. Antes apuntaba a `LEADS_IMPLANTES`, una pestaña que no existe: la
+ * escritura fallaba con INVALID_ARGUMENT y el lead se perdía.
+ */
 export const TRINIDAD_FONOLLA_SHEET_HEADER = [
-  "FECHA",
+  "FECHA ENTRADA",
   "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
   "NOMBRE",
   "MÓVIL",
   "EMAIL",
-  "CAMPAÑA",
 ];
 
 export const TRINIDAD_FONOLLA_SHEET_ID_DEFAULT = "1gT3nlqZLoDv6EAYUodox14E0g5_2K_yjNIStCtXfc5Y";
 
-export const SHEET_TAB_TRINIDAD_FONOLLA = "LEADS_IMPLANTES";
+export const SHEET_TAB_TRINIDAD_FONOLLA = "LEADS_OR_CP";
 
-/** Row values in TRINIDAD_FONOLLA_SHEET_HEADER order. Campaign never blocks: "" when absent. */
+/** Valores en el orden de TRINIDAD_FONOLLA_SHEET_HEADER. La campaña no va aquí: vive como UTM_CAMPAIGN en `LEADS`. */
 export function leadRowToAppendValues(row: LeadRow, fechaISO = new Date().toISOString()): string[] {
   return [
     fechaISO,
@@ -50,7 +58,6 @@ export function leadRowToAppendValues(row: LeadRow, fechaISO = new Date().toISOS
     row.nombre,
     row.telefono,
     row.email ?? "",
-    resolveTrinidadFonollaCampaign(row),
   ];
 }
 
@@ -95,14 +102,32 @@ export const trinidadFonollaAdapter: LeadAdapter = {
     const fetchFn = resolveSheetsFetch();
     const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);
     const accessToken = await requestAccessToken(fetchFn, jwt);
+    // MISMA fecha en la cola y en la consolidada.
+    const fechaISO = new Date().toISOString();
     await ensureHeaderAndAppend({
       fetchFn,
       accessToken,
       sheetId,
       tab,
       header: [...TRINIDAD_FONOLLA_SHEET_HEADER],
-      row: leadRowToAppendValues(row),
+      row: leadRowToAppendValues(row, fechaISO),
     });
+    // Escritura doble best-effort a la consolidada `LEADS`: la pestaña de la
+    // clínica YA está escrita, así que un fallo aquí se registra y NUNCA pierde
+    // el lead ni devuelve error al paciente.
+    try {
+      await appendIngesta({
+        fetchFn,
+        accessToken,
+        sheetId,
+        tab: "LEADS",
+        row,
+        fechaISO,
+        prefijo: "tf",
+      });
+    } catch (err) {
+      console.warn("trinidad_fonolla_leads_ingesta_error", err);
+    }
     return undefined;
   },
 };

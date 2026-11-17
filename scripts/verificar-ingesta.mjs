@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * Canario de ingesta: comprueba contra la hoja REAL que un lead se escribe, que
+ * Verificación de ingesta: comprueba contra la hoja REAL que un lead se escribe, que
  * la fila aparece donde debe y que las columnas son las que el código espera.
  *
  * Los tests con dobles prueban que sabemos armar la petición. Esto prueba otra
@@ -10,15 +10,15 @@
  * tenía otras columnas y nadie se enteró hasta que un lead real quedó sin fecha.
  *
  * Qué hace, por clínica:
- *   1. manda un lead marcado `CANARIO-<fecha>` al endpoint de producción
+ *   1. manda un lead marcado `VERIFICACION-<fecha>` al endpoint de producción
  *   2. busca esa marca en TODAS las pestañas de la hoja y anota dónde cayó
  *   3. comprueba que la fila lleva nombre, móvil, slug y fecha
  *   4. borra las filas que creó — solo las que llevan su marca
  *
  * Uso:
- *   node scripts/canario.mjs                 # todas las clínicas
- *   node scripts/canario.mjs barbara-lizaur  # una
- *   node scripts/canario.mjs --sin-borrar    # deja las filas (diagnóstico)
+ *   node scripts/verificar-ingesta.mjs                 # todas las clínicas
+ *   node scripts/verificar-ingesta.mjs barbara-lizaur  # una
+ *   node scripts/verificar-ingesta.mjs --sin-borrar    # deja las filas (diagnóstico)
  *
  * Necesita GOOGLE_SA_JSON (lectura y borrado de la hoja). No necesita la clave
  * de Brevo: el aviso por correo lo manda el propio endpoint.
@@ -34,7 +34,7 @@ const CLINICAS = [
   { clínica: "dentalara", host: "dentalara.publiparadentistas.com", slug: "implantes", hoja: "1TaTVk-G-WGbAHD_JEVXnxX68ukNaJeNFxYJN-gm9MxU" },
   { clínica: "sanchez-arranz", host: "sanchez-arranz.publiparadentistas.com", slug: "implantes", hoja: "1ed8OE99TxnyLEQvlZCS_2f344UvcYBUgJkrS01vVLxU" },
   { clínica: "doctor-touron", host: "doctor-touron.publiparadentistas.com", slug: "implantes", hoja: "1IRZj-LwTvS5AFjEdJKo92d1biE69gysuatbtMjmrutE" },
-  { clínica: "trinidad-fonolla", host: "trinidad-fonolla.publiparadentistas.com", slug: "implantes", hoja: "1gT3nlqZLoDv6EAYUodox14E0g5_2K_yjNIStCtXfc5Y" },
+  { clínica: "trinidad-fonolla", host: "trinidad-fonolla.publiparadentistas.com", slug: "ortodoncia", hoja: "1gT3nlqZLoDv6EAYUodox14E0g5_2K_yjNIStCtXfc5Y" },
 ];
 
 // Pestañas que nunca reciben leads: se leen igual, pero no se esperan.
@@ -94,7 +94,7 @@ async function comprobar(clinica, accessToken, marca) {
 
   // 1. El lead entra por el endpoint de producción, igual que un lead real.
   // Google limita lecturas por minuto: si responde 429 se espera y se reintenta,
-  // porque un canario que falla por su propio ritmo enseña a ignorarlo.
+  // porque una verificación que falla por su propio ritmo enseña a ignorarla.
   const enviar = () => fetch(`https://${clinica.host}/api/lead`, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -184,7 +184,7 @@ async function comprobar(clinica, accessToken, marca) {
     }
   }
 
-  // 4. Se borra lo que creó el canario, de abajo hacia arriba para no desordenar
+  // 4. Se borra lo que creó la verificación, de abajo hacia arriba para no desordenar
   // los índices. Solo filas que contienen su marca.
   if (!sinBorrar) {
     resultado.borradas = 0;
@@ -208,7 +208,7 @@ async function comprobar(clinica, accessToken, marca) {
   return resultado;
 }
 
-const marca = `CANARIO-${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}`;
+const marca = `VERIFICACION-${new Date().toISOString().replace(/[:.]/g, "-").slice(0, 19)}`;
 const objetivo = filtro ? CLINICAS.filter((c) => c.clínica === filtro) : CLINICAS;
 if (objetivo.length === 0) {
   console.error(`no existe la clínica "${filtro}". Opciones: ${CLINICAS.map((c) => c.clínica).join(", ")}`);
@@ -216,7 +216,7 @@ if (objetivo.length === 0) {
 }
 
 const accessToken = await token();
-console.log(`canario ${marca} · ${objetivo.length} clínica(s)${sinBorrar ? " · sin borrar" : ""}\n`);
+console.log(`verificación ${marca} · ${objetivo.length} clínica(s)${sinBorrar ? " · sin borrar" : ""}\n`);
 
 let fallos = 0;
 for (const clinica of objetivo) {
@@ -235,5 +235,5 @@ for (const clinica of objetivo) {
 console.log(`\n${objetivo.length - fallos}/${objetivo.length} en verde`);
 // Si alguna fila quedó sin borrar, hay que decirlo: la hoja es del dueño.
 const pendientes = sinBorrar ? objetivo.length : 0;
-if (pendientes) console.log(`AVISO: ${pendientes} fila(s) de canario quedaron en las hojas (--sin-borrar).`);
+if (pendientes) console.log(`AVISO: ${pendientes} fila(s) de la verificación quedaron en las hojas (--sin-borrar).`);
 process.exit(fallos === 0 ? 0 : 1);

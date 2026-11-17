@@ -1,15 +1,15 @@
-# Canario de ingesta contra las hojas reales.
+# Verificación de ingesta contra las hojas reales.
 #
 # Los tests con dobles prueban que sabemos armar la petición. Este comprueba lo
 # otro: que Google la acepta, que la pestaña existe con ese nombre exacto, que la
 # fila 1 tiene las columnas declaradas y que la fila llega con sus datos.
 #
-# Escribe una fila marcada CANARIO-<fecha> en la hoja de cada clínica y la borra
+# Escribe una fila marcada VERIFICACION-<fecha> en la hoja de cada clínica y la borra
 # en la misma corrida. Si algo falla, la deja y lo dice.
 #
 # Cuándo correrlo: a demanda, y después de cualquier cambio que toque
 # functions/api (adaptadores, columnas, pestañas, validación).
-name: Canario de ingesta
+name: Verificación de ingesta
 
 on:
   workflow_dispatch:
@@ -34,7 +34,7 @@ permissions:
   contents: read
 
 jobs:
-  canario:
+  verificar:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -54,7 +54,7 @@ jobs:
             exit 1
           fi
           if [ "${{ inputs.clinica }}" = "todas" ]; then
-            node scripts/canario.mjs
+            node scripts/verificar-ingesta.mjs
           else
-            node scripts/canario.mjs "${{ inputs.clinica }}"
+            node scripts/verificar-ingesta.mjs "${{ inputs.clinica }}"
           fi

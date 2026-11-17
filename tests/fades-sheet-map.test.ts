@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { requiredIngestaHeader } from "../functions/api/_lib/sheetContract";
 import {
   FADES_SHEET_HEADER,
   FADES_SHEET_ID_DEFAULT,
@@ -102,6 +103,9 @@ type SheetRows = Map<number, SparseRow>;
 
 const SHEETS_BASE = "https://sheets.googleapis.com/v4/spreadsheets";
 
+/** Cabecera canónica de la consolidada, la misma que declara el contrato. */
+const REQUIRED_INGESTA_HEADER = requiredIngestaHeader();
+
 /** Sparse cells → a dense cell array trimmed at its last value (like Google). */
 function denseCells(row: SparseRow): string[] {
   const indexes = Object.keys(row).map(Number);
@@ -149,7 +153,14 @@ function mockSheets(input: { tab?: string; header?: string[]; rows?: SheetRows }
     if (url.includes("/values/") && method === "GET") {
       const range = decodeURIComponent(url.split("/values/")[1] ?? "");
       const [tabPart, a1 = ""] = range.split("!");
-      if (tabPart.replace(/^'|'$/g, "") !== tab) return Response.json({ values: [] });
+      const pedida = tabPart.replace(/^'|'$/g, "");
+      // La consolidada LEADS es otra pestaña, con la cabecera canónica de 12
+      // columnas y sin filas: la escritura doble apoya ahí y no toca la fila 1.
+      if (pedida === "LEADS") {
+        if (a1 === "1:1") return Response.json({ values: [REQUIRED_INGESTA_HEADER] });
+        return Response.json({ values: [] });
+      }
+      if (pedida !== tab) return Response.json({ values: [] });
       if (a1 === "1:1") return Response.json({ values: [header] });
       scans.push(a1);
       const m = a1.match(/^A(\d+):([A-Z]+)(\d+)$/);
@@ -173,7 +184,14 @@ function mockSheets(input: { tab?: string; header?: string[]; rows?: SheetRows }
 
 /** Writes to the values endpoint (row PUTs and header PUTs), in order. */
 function valueWrites(calls: Call[]): Call[] {
-  return calls.filter((c) => c.method !== "GET" && c.url.includes("/values/"));
+  // Solo la pestaña de la clínica: la consolidada LEADS es otra escritura y su
+  // recuento se afirma aparte.
+  return calls.filter(
+    (c) =>
+      c.method !== "GET" &&
+      c.url.includes("/values/") &&
+      decodeURIComponent(c.url).includes(SHEET_TAB_FADES),
+  );
 }
 
 /** The single lead-row PUT the adapter must issue. */
@@ -186,7 +204,12 @@ function leadRowPut(calls: Call[]): Call {
 }
 
 function appendPosts(calls: Call[]): Call[] {
-  return calls.filter((c) => c.method === "POST" && c.url.includes(":append"));
+  return calls.filter(
+    (c) =>
+      c.method === "POST" &&
+      c.url.includes(":append") &&
+      decodeURIComponent(c.url).includes(SHEET_TAB_FADES),
+  );
 }
 
 /** Cell rows for a tab whose leads run from row 2 through `lastRow`. */

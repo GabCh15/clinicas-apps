@@ -1,3 +1,4 @@
+import { appendIngesta } from "../_lib/ingestaCanonica";
 import type { Env, LeadAdapter, LeadRow } from "./base";
 import {
   a1Tab,
@@ -196,13 +197,15 @@ export const fadesAdapter: LeadAdapter = {
       }
       return undefined;
     }
+    // MISMA fecha en la cola y en la consolidada (un lead = un instante).
+    const fechaISO = new Date().toISOString();
     await ensureHeaderAndAppend({
       fetchFn,
       accessToken,
       sheetId,
       tab,
       header: [...FADES_SHEET_HEADER],
-      row: leadRowToAppendValues(row),
+      row: leadRowToAppendValues(row, fechaISO),
       // The 26 declared names ARE the live row 1 of LEADS_IMPLANTES. Aligning
       // by name would drift a value to whatever far-right column carries a
       // similar name (the incident wrote the date into Y/AW), and the default
@@ -225,6 +228,22 @@ export const fadesAdapter: LeadAdapter = {
       // row cannot move it.
       anchorColumn: 3,
     });
+    // Escritura doble best-effort a la consolidada `LEADS`: la pestaña de la
+    // clínica YA está escrita, así que un fallo aquí se registra y NUNCA pierde
+    // el lead ni devuelve error al paciente.
+    try {
+      await appendIngesta({
+        fetchFn,
+        accessToken,
+        sheetId,
+        tab: "LEADS",
+        row,
+        fechaISO,
+        prefijo: "fd",
+      });
+    } catch (err) {
+      console.warn("fades_leads_ingesta_error", err);
+    }
     return isCarmonaTwoStep ? { id: leadId } : undefined;
   },
 };
