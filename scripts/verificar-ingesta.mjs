@@ -53,7 +53,20 @@ function leerEnv() {
   return JSON.parse(linea.slice("GOOGLE_SA_JSON=".length).trim().replace(/^"|"$/g, ""));
 }
 
+function leerClaveBrevo() {
+  if (process.env.BREVO_API_KEY) return process.env.BREVO_API_KEY;
+  try {
+    const texto = readFileSync(new URL("../.env", import.meta.url), "utf8");
+    const lineas = texto.split(String.fromCharCode(10));
+    const linea = lineas.find((l) => l.startsWith("BREVO_API_KEY="));
+    return linea ? linea.slice("BREVO_API_KEY=".length).trim().replace(/^"|"$/g, "") : null;
+  } catch {
+    return null;
+  }
+}
+
 const sa = leerEnv();
+const BREVO = leerClaveBrevo();
 const b64 = (s) => Buffer.from(s).toString("base64url");
 
 async function token() {
@@ -136,7 +149,37 @@ async function comprobar(clinica, accessToken, marca) {
   // adaptadores: se le da margen antes de dudar.
   await new Promise((r) => setTimeout(r, 4000));
 
-  // 2. Se busca la marca en todas las pestañas.
+  // 2. El correo: Brevo registra el envío con la marca en el asunto.
+  if (BREVO) {
+    // Brevo tarda entre 15 y 40 s en registrar el evento: se sondea hasta un
+    // minuto en vez de mirar una sola vez.
+    const buscar = async () => {
+      const r = await fetch("https://api.brevo.com/v3/smtp/statistics/events?limit=100&sort=desc", {
+        headers: { "api-key": BREVO, accept: "application/json" },
+      });
+      const j = await r.json().catch(() => ({}));
+      return (j.events ?? []).filter((e) => String(e.subject ?? "").includes(marca));
+    };
+    let eventos = [];
+    for (let intento = 0; intento < 7; intento += 1) {
+      await new Promise((r) => setTimeout(r, 10000));
+      eventos = await buscar();
+      if (eventos.some((e) => e.event === "delivered" || e.event === "hard_bounce")) break;
+    }
+    resultado.correo = {
+      enviado: eventos.length > 0,
+      entregado: eventos.some((e) => e.event === "delivered"),
+      fallido: eventos.some((e) => e.event === "hard_bounce" || e.event === "blocked" || e.event === "invalid"),
+      buzones: [...new Set(eventos.map((e) => e.email))],
+    };
+    if (!resultado.correo.enviado) {
+      resultado.problema = `${resultado.problema ?? ""} el aviso por correo no aparece en Brevo`.trim();
+    } else if (resultado.correo.fallido) {
+      resultado.problema = `${resultado.problema ?? ""} el correo rebotó: ${resultado.correo.buzones.join(", ")}`.trim();
+    }
+  }
+
+  // 3. Se busca la marca en todas las pestañas.
   const meta = await sheets(clinica.hoja, accessToken);
   if (!meta.ok) {
     resultado.problema = `no se pudo leer la hoja (${meta.estado}): ${JSON.stringify(meta.cuerpo).slice(0, 120)}`;
@@ -239,7 +282,10 @@ for (const clinica of objetivo) {
     console.log(`✗ ${r.clínica.padEnd(18)} POST ${r.post} · ${donde}`);
     console.log(`   ${r.problema}`);
   } else {
-    console.log(`✓ ${r.clínica.padEnd(18)} POST ${r.post} · ${donde} · borradas ${r.borradas ?? 0}`);
+    const correo = r.correo
+      ? r.correo.enviado ? `correo ${r.correo.entregado ? "entregado" : "enviado"} a ${r.correo.buzones.length} buzón(es)` : "correo NO enviado"
+      : "correo sin comprobar (falta BREVO_API_KEY)";
+    console.log(`✓ ${r.clínica.padEnd(18)} POST ${r.post} · ${donde} · ${correo} · borradas ${r.borradas ?? 0}`);
   }
 }
 

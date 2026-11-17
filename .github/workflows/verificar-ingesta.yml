@@ -2,7 +2,12 @@
 #
 # Los tests con dobles prueban que sabemos armar la petición. Este comprueba lo
 # otro: que Google la acepta, que la pestaña existe con ese nombre exacto, que la
-# fila 1 tiene las columnas declaradas y que la fila llega con sus datos.
+# fila 1 tiene las columnas declaradas, que la fila llega con sus datos y que el
+# aviso por correo salió y Brevo lo entregó.
+#
+# Los leads de prueba van SOLO a los buzones internos, así que lo que se
+# verifica del correo es el circuito (clave, remitente, plantilla, entrega), no
+# el buzón de la clínica.
 #
 # Escribe una fila marcada VERIFICACION-<fecha> en la hoja de cada clínica y la borra
 # en la misma corrida. Si algo falla, la deja y lo dice.
@@ -47,6 +52,7 @@ jobs:
       - name: Comprobar la ingesta real
         env:
           GOOGLE_SA_JSON: ${{ secrets.GOOGLE_SA_JSON }}
+          BREVO_API_KEY: ${{ secrets.BREVO_API_KEY }}
         run: |
           set -euo pipefail
           if [ -z "${GOOGLE_SA_JSON:-}" ]; then
