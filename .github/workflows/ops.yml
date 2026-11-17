@@ -34,6 +34,7 @@ on:
           - panel-env-helper
           - env-all
           - valores
+          - limpiar-env
           - disco
           - reiniciar
       servicio:
@@ -211,6 +212,19 @@ jobs:
                   echo "### $(basename "$f" .env)"
                   sudo grep -E "^(PIXEL_ID_|SHEET_ID_)[A-Z_]+=" "$f" | sed "s/^/  /"
                 done'
+              ;;
+            limpiar-env)
+              # Quita de los archivos del VPS las claves que el código ya no lee.
+              # Respaldos en /root/env-backup-<fecha> y nunca toca claves reales.
+              $SSH 'fecha=$(date +%Y%m%d%H%M%S); respaldo=/root/env-backup-$fecha
+                sudo mkdir -p "$respaldo"
+                for f in /etc/clinicas/*.env; do
+                  [ -e "$f" ] || continue
+                  sudo cp "$f" "$respaldo/"
+                  sudo sed -i -E "/^(PIXEL_ID_|SHEET_ID_|SHEET_TAB_|NOTIFY_FROM=|NOTIFY_TO=|SHEETS_MOCK=)/d" "$f"
+                  echo "### $(basename "$f" .env) → $(sudo cut -d= -f1 "$f" | grep -cE "^[A-Z_]+") claves"
+                done
+                echo "respaldo: $respaldo"'
               ;;
             disco)
               $SSH 'df -h / | tail -1; free -m | head -2'
