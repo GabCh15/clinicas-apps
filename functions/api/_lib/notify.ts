@@ -1,4 +1,5 @@
 import type { LeadRow } from "../adapters/base";
+import { renderLeadEmail } from "./leadEmail";
 
 export const BREVO_ENDPOINT = "https://api.brevo.com/v3/smtp/email";
 export const NOTIFY_TIMEOUT_MS = 6000;
@@ -272,6 +273,8 @@ interface BrevoEmailArgs {
   to: string;
   subject: string;
   text: string;
+  /** Cuerpo HTML opcional: si falta, el aviso va solo en texto. */
+  html?: string;
 }
 
 /**
@@ -281,11 +284,18 @@ interface BrevoEmailArgs {
  * la clínica porque un correo por clic agotaba el límite diario de Brevo.
  */
 async function postBrevoEmail(args: BrevoEmailArgs): Promise<NotifyResult> {
-  const { fetchFn, apiKey, from, to, subject, text } = args;
+  const { fetchFn, apiKey, from, to, subject, text, html } = args;
   // Destinos separados por coma (default: los dos correos de seguimiento).
   const recipients = to.split(",").map((s) => s.trim()).filter((s) => s.length > 0);
   if (recipients.length === 0) return { sent: false, reason: "no_recipients" };
-  const body = JSON.stringify({ sender: { email: from }, to: recipients.map((email) => ({ email })), subject, textContent: text });
+  const body = JSON.stringify({
+    sender: { email: from },
+    to: recipients.map((email) => ({ email })),
+    subject,
+    textContent: text,
+    // El HTML es la mejora; el texto sigue siendo el mensaje de verdad.
+    ...(html ? { htmlContent: html } : {}),
+  });
 
   // Timeout defensivo en dos capas: AbortController (el fetch real lo
   // respeta) + Promise.race (resuelve igual aunque el seam de tests ignore
@@ -361,6 +371,9 @@ async function postBrevoEmail(args: BrevoEmailArgs): Promise<NotifyResult> {
 
 async function deliverLeadNotification(args: NotifyArgs): Promise<NotifyResult> {
   const { fetchFn, apiKey, from, to, row, clinic, redirect } = args;
+  // Asunto y texto siguen siendo los de siempre (los tests los fijan); el HTML
+  // es la capa de diseño y viaja en el mismo envío.
+  const html = renderLeadEmail({ clinic, row, redirect, esPrueba: row.test === true }).html;
   return postBrevoEmail({
     fetchFn,
     apiKey,
@@ -368,6 +381,7 @@ async function deliverLeadNotification(args: NotifyArgs): Promise<NotifyResult> 
     to,
     subject: subjectFor(row, clinic),
     text: textFor(row, clinic, redirect),
+    html,
   });
 }
 
