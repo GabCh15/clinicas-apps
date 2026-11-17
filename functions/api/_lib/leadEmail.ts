@@ -174,12 +174,12 @@ export function renderLeadEmail(input: LeadEmailInput): LeadEmail {
 
       <tr><td style="padding:22px 24px 14px">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-          <td valign="bottom">
+          <td valign="bottom" style="white-space:nowrap">
             <span style="font:800 24px/1 ${FUENTE};color:${BRAND.verde};letter-spacing:-.02em">Publi<span style="color:${BRAND.rojo}">.</span></span>
-            <span style="font:600 10px/1 ${FUENTE};color:${BRAND.muted};letter-spacing:.14em;text-transform:uppercase;padding-left:6px">para Dentistas</span>
+            <span style="font:600 10px/1 ${FUENTE};color:${BRAND.muted};letter-spacing:.14em;text-transform:uppercase;padding-left:6px;white-space:nowrap">para Dentistas</span>
           </td>
-          <td valign="bottom" align="right">
-            <span style="display:inline-block;background:${BRAND.verde};color:${BRAND.lima};font:700 10px/1 ${FUENTE};letter-spacing:.12em;text-transform:uppercase;padding:7px 10px;border-radius:999px">${esPrueba ? "Ejemplo" : "Nuevo lead"}</span>
+          <td valign="bottom" align="right" width="1" style="white-space:nowrap">
+            <span style="display:inline-block;background:${BRAND.verde};color:${BRAND.lima};font:700 11px/1 ${FUENTE};letter-spacing:.04em;text-transform:uppercase;padding:8px 12px;border-radius:14px;white-space:nowrap">${esPrueba ? "Ejemplo" : "Nuevo lead"}</span>
           </td>
         </tr></table>
       </td></tr>
