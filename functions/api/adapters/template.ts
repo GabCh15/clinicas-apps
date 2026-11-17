@@ -90,7 +90,7 @@ export const templateAdapter: LeadAdapter = {
     const sheetId = sheetIdFor(row.clinic, env);
     if (!sheetId) throw new Error("missing SHEET_ID_TEMPLATE");
     const sa = serviceAccountFrom(env);
-    const tab = env.SHEET_TAB_TEMPLATE || SHEET_TAB_TEMPLATE;
+    const tab = SHEET_TAB_TEMPLATE;
     const fetchFn = resolveSheetsFetch();
     const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);
     const accessToken = await requestAccessToken(fetchFn, jwt);

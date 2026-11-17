@@ -236,7 +236,7 @@ describe("sanchez LEADS bruta (RED)", () => {
     });
     const appends = calls.filter((c) => c.url.includes(":append"));
     expect(appends).toHaveLength(2);
-    expect(appends.some((c) => c.url.includes(encodeURIComponent("CUSTOM_TAB")))).toBe(true);
+    expect(appends.some((c) => c.url.includes(encodeURIComponent("CUSTOM_TAB")))).toBe(false);
     // a1Tab() entrecomilla: 'LEADS'!... → %27LEADS%27:append en la URL.
     expect(appends.some((c) => c.url.includes(`${encodeURIComponent("'LEADS'")}:append`))).toBe(true);
   });

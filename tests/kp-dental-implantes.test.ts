@@ -17,6 +17,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   KP_CAMPAIGN_DROPDOWN_COLUMNS,
+  KP_DENTAL_SHEET_ID_DEFAULT,
   KP_DENTAL_TAB,
   KP_NAME_COLUMN_NAME,
   KP_PHONE_COLUMN_NAMES,
@@ -835,14 +836,16 @@ describe("S10 · primera fila libre y presupuesto de peticiones", () => {
     expect(String(res.json.error)).toContain(`sheets_header_mismatch:${KP_DENTAL_TAB}`);
   });
 
-  it("falla con missing SHEET_ID_KP_DENTAL sin tocar la red", async () => {
+  it("sin SHEET_ID_KP_DENTAL en el entorno usa la hoja declarada en el código", async () => {
     const sa = await makeSaJson();
     const { calls } = fakeSheets(campaignTabs());
 
-    await expect(kpDentalAdapter.persistLead(lead, { GOOGLE_SA_JSON: sa })).rejects.toThrow(
-      "missing SHEET_ID_KP_DENTAL",
-    );
-    expect(calls).toHaveLength(0);
+    await kpDentalAdapter.persistLead(lead, { GOOGLE_SA_JSON: sa });
+
+    expect(calls.length).toBeGreaterThan(0);
+    const hojas = calls.filter((c) => c.url.includes("sheets.googleapis.com"));
+    expect(hojas.length).toBeGreaterThan(0);
+    expect(hojas.every((c) => c.url.includes(KP_DENTAL_SHEET_ID_DEFAULT))).toBe(true);
   });
 
   it("SHEETS_MOCK=1 no toca Google (stub local)", async () => {

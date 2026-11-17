@@ -5,7 +5,10 @@ import {
   requestAccessToken,
   resolveSheetsFetch,
 } from "../../../functions/api/adapters/sheets";
-import { serviceAccountFrom } from "../../../functions/api/adapters/sanchez-arranz";
+import {
+  SANCHEZ_ARRANZ_SHEET_ID_DEFAULT,
+  serviceAccountFrom,
+} from "../../../functions/api/adapters/sanchez-arranz";
 import type { Env } from "../../../functions/api/adapters/base";
 
 export const prerender = false;
@@ -85,10 +88,9 @@ export const POST: APIRoute = async ({ request, locals }) => {
   ];
   try {
     const env = serverEnv(locals, import.meta.env as Record<string, unknown>);
-    const sheetId = env.SHEET_ID_SANCHEZ_ARRANZ;
-    if (!sheetId) {
-      lastSheet = "skip:missing SHEET_ID_SANCHEZ_ARRANZ";
-    } else {
+    // La hoja vive en el código: ya no depende de una variable del despliegue.
+    const sheetId = SANCHEZ_ARRANZ_SHEET_ID_DEFAULT;
+    {
       const sa = serviceAccountFrom(env);
       const fetchFn = resolveSheetsFetch();
       const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);

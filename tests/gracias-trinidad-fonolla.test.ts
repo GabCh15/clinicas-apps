@@ -11,7 +11,7 @@ const page = read("src/pages/gracias-trinidad-fonolla.astro");
 
 describe("píxel de trinidad-fonolla", () => {
   it("declara el píxel 1032305189135226 y ya no es un placeholder", () => {
-    expect(config).toContain('"trinidad-fonolla": process.env.PIXEL_ID_TRINIDAD_FONOLLA ?? "1032305189135226"');
+    expect(config).toContain('"trinidad-fonolla": "1032305189135226"');
     expect(config).not.toContain("PIXEL_TRINIDAD_FONOLLA_PLACEHOLDER");
   });
 

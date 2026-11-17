@@ -298,7 +298,7 @@ export const sanchezArranzAdapter: LeadAdapter = {
         sanchezMockStore.set(SANCHEZ_TAB_EDAD_TEMPRANA, store);
         return { mocked: true, id };
       }
-      const sheetId = env.SHEET_ID_SANCHEZ_ARRANZ ?? SANCHEZ_ARRANZ_SHEET_ID_DEFAULT;
+      const sheetId = SANCHEZ_ARRANZ_SHEET_ID_DEFAULT;
       const sa = serviceAccountFrom(env);
       const fetchFn = resolveSheetsFetch();
       const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);
@@ -317,7 +317,7 @@ export const sanchezArranzAdapter: LeadAdapter = {
     // nunca toca Google. Production Pages projects MUST NOT set this variable.
     // Dual-write también en mock: familia + bruta en LEADS.
     if (env.SHEETS_MOCK === "1") {
-      const tab = env.SHEET_TAB_SANCHEZ_ARRANZ || resolveSanchezTab(row);
+      const tab = resolveSanchezTab(row);
       const store = sanchezMockStore.get(tab) ?? [];
       store.push(structuredClone(row));
       sanchezMockStore.set(tab, store);
@@ -326,9 +326,9 @@ export const sanchezArranzAdapter: LeadAdapter = {
       sanchezMockStore.set(SANCHEZ_RAW_TAB, rawStore);
       return undefined;
     }
-    const sheetId = env.SHEET_ID_SANCHEZ_ARRANZ ?? SANCHEZ_ARRANZ_SHEET_ID_DEFAULT;
+    const sheetId = SANCHEZ_ARRANZ_SHEET_ID_DEFAULT;
     const sa = serviceAccountFrom(env);
-    const tab = env.SHEET_TAB_SANCHEZ_ARRANZ || resolveSanchezTab(row);
+    const tab = resolveSanchezTab(row);
     const useImplantes = tab === SANCHEZ_TAB_IMPLANTES;
     const useVueltaCole = tab === SANCHEZ_TAB_VUELTA_COLE;
     const useEstetica = tab === SANCHEZ_TAB_ESTETICA;

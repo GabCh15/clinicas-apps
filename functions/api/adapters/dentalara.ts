@@ -470,7 +470,7 @@ async function persistDentalaraImplantesLead(
     dentalaraMockStore.set(DENTALARA_RAW_TAB, rawMock);
     return { mocked: true };
   }
-  const sheetId = env.SHEET_ID_DENTALARA ?? DENTALARA_SHEET_ID_DEFAULT;
+  const sheetId = DENTALARA_SHEET_ID_DEFAULT;
   const sa = serviceAccountFrom(env);
   const fetchFn = resolveSheetsFetch();
   const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);
@@ -556,7 +556,7 @@ export const dentalaraAdapter: LeadAdapter = {
       dentalaraMockStore.set(DENTALARA_RAW_TAB, rawMock);
       return { mocked: true };
     }
-    const sheetId = env.SHEET_ID_DENTALARA ?? DENTALARA_SHEET_ID_DEFAULT;
+    const sheetId = DENTALARA_SHEET_ID_DEFAULT;
     const sa = serviceAccountFrom(env);
     const fetchFn = resolveSheetsFetch();
     const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);

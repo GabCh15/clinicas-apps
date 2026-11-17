@@ -4,6 +4,7 @@ import {
   hasSanchezMockId,
   serviceAccountFrom,
   setSanchezMockNacimiento,
+  SANCHEZ_ARRANZ_SHEET_ID_DEFAULT,
 } from "./adapters/sanchez-arranz";
 import {
   a1Tab,
@@ -90,10 +91,8 @@ export async function handlePequeCumpleRequest(
     setSanchezMockNacimiento(leadId, fecha);
     return { status: 200, json: { ok: true } };
   }
-  const sheetId = env.SHEET_ID_SANCHEZ_ARRANZ;
-  if (!sheetId) {
-    return { status: 500, json: { ok: false, error: "missing SHEET_ID_SANCHEZ_ARRANZ" } };
-  }
+  // La hoja vive en el código: sin variable que la pueda redirigir.
+  const sheetId = SANCHEZ_ARRANZ_SHEET_ID_DEFAULT;
   try {
     const sa = serviceAccountFrom(env);
     const fetchFn = resolveSheetsFetch();

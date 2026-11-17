@@ -377,9 +377,9 @@ describe("S5 · nombres exactos de las pestañas de campaña", () => {
 
 describe("S5 · resolución de la pestaña por slug", () => {
   it("manda cada sede a su pestaña y el resto a LEADS_IMPLANTES", () => {
-    expect(resolveKpTab("moratalaz", {})).toBe(KP_SHEET_TAB_MORATALAZ);
-    expect(resolveKpTab("av-asturias", {})).toBe(KP_SHEET_TAB_AVASTURIAS);
-    expect(resolveKpTab("impl", {})).toBe(KP_DENTAL_TAB);
+    expect(resolveKpTab("moratalaz")).toBe(KP_SHEET_TAB_MORATALAZ);
+    expect(resolveKpTab("av-asturias")).toBe(KP_SHEET_TAB_AVASTURIAS);
+    expect(resolveKpTab("impl")).toBe(KP_DENTAL_TAB);
   });
 
   it("un slug desconocido, vacío o ausente cae en LEADS_IMPLANTES", () => {
@@ -387,23 +387,17 @@ describe("S5 · resolución de la pestaña por slug", () => {
       expect(resolveKpTab(slug, {})).toBe(KP_DENTAL_TAB);
     }
     // El slug no se adivina por prefijo ni por parecido.
-    expect(resolveKpTab("AV-ASTURIAS", {})).toBe(KP_DENTAL_TAB);
+    expect(resolveKpTab("AV-ASTURIAS")).toBe(KP_DENTAL_TAB);
   });
 
-  it("el override por env gana para su slug y el global sólo para el resto", () => {
-    expect(resolveKpTab("moratalaz", { SHEET_TAB_KP_MORATALAZ: "OTRA_MORATALAZ" })).toBe(
-      "OTRA_MORATALAZ",
+  it("el código decide la pestaña de cada sede: ninguna variable la redirige", () => {
+    expect(resolveKpTab("moratalaz")).toBe(
+      KP_SHEET_TAB_MORATALAZ,
     );
-    expect(resolveKpTab("av-asturias", { SHEET_TAB_KP_AVASTURIAS: "OTRA_AVASTURIAS" })).toBe(
-      "OTRA_AVASTURIAS",
+    expect(resolveKpTab("av-asturias")).toBe(
+      KP_SHEET_TAB_AVASTURIAS,
     );
-    expect(resolveKpTab("impl", { SHEET_TAB_KP_DENTAL: "OTRA_IMPLANTES" })).toBe("OTRA_IMPLANTES");
-    // El override global no se lleva por delante a las sedes.
-    expect(
-      resolveKpTab("moratalaz", { SHEET_TAB_KP_DENTAL: "OTRA_IMPLANTES" }),
-    ).toBe(KP_SHEET_TAB_MORATALAZ);
-    // Un override vacío no borra la pestaña declarada.
-    expect(resolveKpTab("moratalaz", { SHEET_TAB_KP_MORATALAZ: "" })).toBe(KP_SHEET_TAB_MORATALAZ);
+    expect(resolveKpTab("impl")).toBe(KP_DENTAL_TAB);
   });
 });
 
@@ -481,7 +475,7 @@ describe("S5 · escritura en la pestaña de la sede", () => {
     expect(tabs[KP_DENTAL_TAB].rows).toHaveLength(0);
   });
 
-  it("el override por env cambia el destino sin tocar el código", async () => {
+  it("una variable de pestaña NO cambia el destino: manda el código", async () => {
     const sa = await makeSaJson();
     const tabs = allCampaignTabs();
     const { calls } = fakeSheets(tabs);
@@ -491,9 +485,9 @@ describe("S5 · escritura en la pestaña de la sede", () => {
       env(sa, { SHEET_TAB_KP_MORATALAZ: KP_DENTAL_TAB }),
     );
 
-    expect(tabs[KP_DENTAL_TAB].rows).toHaveLength(1);
-    expect(tabs[KP_SHEET_TAB_MORATALAZ].rows).toHaveLength(0);
-    expect(campaignRequests(calls)[0].tab).toBe(KP_DENTAL_TAB);
+    expect(tabs[KP_SHEET_TAB_MORATALAZ].rows).toHaveLength(1);
+    expect(tabs[KP_DENTAL_TAB].rows).toHaveLength(0);
+    expect(campaignRequests(calls)[0].tab).toBe(KP_SHEET_TAB_MORATALAZ);
   });
 });
 
@@ -519,21 +513,19 @@ describe("S5 · pestaña inexistente", () => {
     expect(tabs[kpIngestaTab()].rows).toHaveLength(0);
   });
 
-  it("un nombre mal escrito de la sede no cae en LEADS_IMPLANTES", async () => {
+  it("una pestaña inexistente falla y no cae en LEADS_IMPLANTES", async () => {
     const sa = await makeSaJson();
+    // La hoja real no tiene la pestaña de la sede (nombre cambiado a mano).
     const tabs = allCampaignTabs();
+    delete tabs[KP_SHEET_TAB_MORATALAZ];
     const { calls } = fakeSheets(tabs);
 
     await expect(
-      kpDentalAdapter.persistLead(
-        { ...lead, slug: "moratalaz" },
-        // Override con un nombre que no existe (sin emoji, p. ej.):
-        env(sa, { SHEET_TAB_KP_MORATALAZ: "LEADS_MORATALAZ" }),
-      ),
+      kpDentalAdapter.persistLead({ ...lead, slug: "moratalaz" }, env(sa, {})),
     ).rejects.toThrow("sheets_read_failed:tab_not_found");
 
     expect(calls.filter((call) => call.kind !== "token" && call.kind !== "grid")).toHaveLength(0);
+    // Ni la pestaña de la sede (no existe) ni LEADS_IMPLANTES reciben nada.
     expect(tabs[KP_DENTAL_TAB].rows).toHaveLength(0);
-    expect(tabs[KP_SHEET_TAB_MORATALAZ].rows).toHaveLength(0);
   });
 });

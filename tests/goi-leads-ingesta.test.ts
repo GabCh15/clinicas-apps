@@ -415,44 +415,23 @@ describe("GOI campaign tab routing by slug", () => {
     expect(appends(calls, "LEADS")).toHaveLength(1);
   });
 
-  it("honours the per-tab env overrides without leaking them to other slugs", () => {
-    expect(resolveGoiTab("estetica", {})).toBe(GOI_SHEET_TAB_ESTETICA);
-    // Alineadores shares the aesthetics queue, so it resolves to the same tab.
-    expect(resolveGoiTab("alineadores", {})).toBe(GOI_SHEET_TAB_ESTETICA);
-    expect(resolveGoiTab("estetica", { SHEET_TAB_GOI_ESTETICA: "LEADS_ESTETICA_DEV" })).toBe("LEADS_ESTETICA_DEV");
-    expect(resolveGoiTab("alineadores", { SHEET_TAB_GOI_ESTETICA: "LEADS_ESTETICA_DEV" })).toBe("LEADS_ESTETICA_DEV");
-    // The legacy aligners override still works as a fallback for that slug only.
-    expect(resolveGoiTab("alineadores", { SHEET_TAB_GOI_ALINEADORES: "LEADS_ALINEADORES_DEV" })).toBe(
-      "LEADS_ALINEADORES_DEV",
-    );
-    expect(resolveGoiTab("estetica", { SHEET_TAB_GOI_ALINEADORES: "LEADS_ALINEADORES_DEV" })).toBe(
-      GOI_SHEET_TAB_ESTETICA,
-    );
-    // The shared aesthetics override wins over the legacy aligners one…
-    expect(
-      resolveGoiTab("alineadores", {
-        SHEET_TAB_GOI_ESTETICA: "LEADS_ESTETICA_DEV",
-        SHEET_TAB_GOI_ALINEADORES: "LEADS_ALINEADORES_DEV",
-      }),
-    ).toBe("LEADS_ESTETICA_DEV");
-    // …the per-tab override wins over the legacy global one for its own slug…
-    expect(resolveGoiTab("estetica", { SHEET_TAB_GOI: "LEADS_OTRO", SHEET_TAB_GOI_ESTETICA: "LEADS_ESTETICA_DEV" })).toBe(
-      "LEADS_ESTETICA_DEV",
-    );
-    // …an empty override falls back to the declared tab…
-    expect(resolveGoiTab("alineadores", { SHEET_TAB_GOI_ALINEADORES: "" })).toBe(GOI_SHEET_TAB_ESTETICA);
-    // …and the legacy global override keeps working for everything else.
-    expect(resolveGoiTab("implantes", { SHEET_TAB_GOI: "LEADS_OTRO" })).toBe("LEADS_OTRO");
-    expect(resolveGoiTab(undefined, { SHEET_TAB_GOI: "LEADS_OTRO" })).toBe("LEADS_OTRO");
+  it("el código decide la pestaña: ninguna variable de entorno puede redirigirla", () => {
+    expect(resolveGoiTab("estetica")).toBe(GOI_SHEET_TAB_ESTETICA);
+    // Alineadores comparte la cola de estética: mismo tab destino.
+    expect(resolveGoiTab("alineadores")).toBe(GOI_SHEET_TAB_ESTETICA);
+    // Cualquier otro slug (o ninguno) cae en la pestaña de implantes, para que
+    // un slug inesperado nunca pierda el lead.
+    expect(resolveGoiTab("implantes")).toBe(GOI_SHEET_TAB_DEFAULT);
+    expect(resolveGoiTab(undefined)).toBe(GOI_SHEET_TAB_DEFAULT);
   });
 
-  it("appends into the per-tab override while the consolidated LEADS keeps receiving the lead", async () => {
+  it("escribe en la pestaña de la campaña y el consolidado LEADS sigue recibiendo el lead", async () => {
     const sa = await makeSaJson();
     const tabs = liveTabs();
-    tabs["LEADS_ESTETICA_DEV"] = { header: [...GOI_SHEET_HEADER], rows: [] };
     const { calls, fetchFn } = fakeSheets(tabs);
     setGoiFetch(fetchFn);
 
+    // Las variables de pestaña apuntan a otro lado a propósito: se ignoran.
     await goiAdapter.persistLead(lead({ slug: "estetica" }), {
       SHEET_ID_GOI: SHEET_ID,
       GOOGLE_SA_JSON: sa,
@@ -460,9 +439,8 @@ describe("GOI campaign tab routing by slug", () => {
       SHEET_TAB_GOI_ESTETICA: "LEADS_ESTETICA_DEV",
     });
 
-    expect(appends(calls, "LEADS_ESTETICA_DEV")).toHaveLength(1);
-    expect(appends(calls, GOI_SHEET_TAB_ESTETICA)).toHaveLength(0);
-    expect(appends(calls, GOI_SHEET_TAB_DEFAULT)).toHaveLength(0);
+    expect(appends(calls, GOI_SHEET_TAB_ESTETICA)).toHaveLength(1);
+    expect(appends(calls, "LEADS_ESTETICA_DEV")).toHaveLength(0);
     expect(appends(calls, "LEADS")).toHaveLength(1);
   });
 });

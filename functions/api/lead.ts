@@ -171,7 +171,7 @@ async function notifyLead(
   try {
     const apiKey = env.BREVO_API_KEY;
     if (apiKey) {
-      const from = env.NOTIFY_FROM?.trim() ? env.NOTIFY_FROM.trim() : DEFAULT_NOTIFY_FROM;
+      const from = DEFAULT_NOTIFY_FROM;
       // Destinatarios: lo declarado por la clínica + el env global (ver notify.ts).
       // Los leads de PRUEBA (test_in_prod) van SOLO a los buzones internos:
       // un test nunca debe llegarle al cliente.
@@ -180,7 +180,7 @@ async function notifyLead(
       const to =
         row.test || isRecruitmentSlug(row.slug)
           ? DEFAULT_NOTIFY_TO
-          : resolveNotifyTo(clinic, env.NOTIFY_TO);
+          : resolveNotifyTo(clinic);
       const sent = await sendLeadNotification({ fetchFn: fn, apiKey, from, to, row, clinic, redirect });
       if (!sent.sent) console.warn(`lead_notify_failed:${clinic}`);
     } else {

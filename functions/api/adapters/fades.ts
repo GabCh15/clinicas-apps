@@ -160,9 +160,9 @@ export const fadesAdapter: LeadAdapter = {
     if (env.SHEETS_MOCK === "1") {
       return isCarmonaTwoStep && step === 1 ? { id: leadId, mocked: true } : undefined;
     }
-    const sheetId = sheetIdFor(row.clinic, env) ?? FADES_SHEET_ID_DEFAULT;
+    const sheetId = FADES_SHEET_ID_DEFAULT;
     const sa = serviceAccountFrom(env);
-    const tab = env.SHEET_TAB_FADES || SHEET_TAB_FADES;
+    const tab = SHEET_TAB_FADES;
     const fetchFn = resolveSheetsFetch();
     const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);
     const accessToken = await requestAccessToken(fetchFn, jwt);

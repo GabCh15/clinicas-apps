@@ -130,9 +130,9 @@ export const doctorTouronAdapter: LeadAdapter = {
     // Explicit local/dev stub: SHEETS_MOCK=1 never touches Google.
     // Production Pages projects MUST NOT set this variable.
     if (env.SHEETS_MOCK === "1") return undefined;
-    const sheetId = sheetIdFor(row.clinic, env) ?? DOCTOR_TOURON_SHEET_ID_DEFAULT;
+    const sheetId = DOCTOR_TOURON_SHEET_ID_DEFAULT;
     const sa = serviceAccountFrom(env);
-    const tab = env.SHEET_TAB_DOCTOR_TOURON || SHEET_TAB_DOCTOR_TOURON;
+    const tab = SHEET_TAB_DOCTOR_TOURON;
     const fetchFn = resolveSheetsFetch();
     const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);
     const accessToken = await requestAccessToken(fetchFn, jwt);

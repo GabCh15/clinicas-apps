@@ -223,7 +223,7 @@ describe("sheets append (RED→GREEN)", () => {
     );
     const append = calls.find((c) => c.url.includes(":append"));
     expect(append).toBeDefined();
-    expect(append!.url).toContain("sheet-123");
+    expect(append!.url).toContain(GOI_SHEET_ID_DEFAULT);
     expect(append!.url).toContain("LEADS_IMPLANTES");
     const values = appendRow(calls);
     expect(values[2]).toBe("María López");

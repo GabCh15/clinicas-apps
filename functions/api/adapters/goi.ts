@@ -159,22 +159,20 @@ export const GOI_SHEET_TAB_ALINEADORES = "LEADS_ALINEADORES";
  * Only the slugs declared here move; every other slug (`implantes`, `peques`,
  * a future landing, a missing slug, a prototype key such as `constructor`)
  * keeps today's behaviour, `SHEET_TAB_GOI` then `LEADS_IMPLANTES`, so an
- * unexpected slug NEVER drops a lead. Env overrides follow the repo convention
- * `SHEET_TAB_<CLINIC>[_<CAMPAIGN>]`: `SHEET_TAB_GOI_ESTETICA` and
- * `SHEET_TAB_GOI_ALINEADORES` win over the global `SHEET_TAB_GOI` for their own
- * slug, and an empty override falls back to the declared tab.
+ * unexpected slug NEVER drops a lead. The tab comes from the code constants:
+ * no environment variable can redirect it.
  */
-export function resolveGoiTab(slug: string | undefined, env: Env): string {
+export function resolveGoiTab(slug: string | undefined): string {
   switch ((slug ?? "").trim().toLowerCase()) {
     // Alineadores es una campaña más de estética para la clínica, así que sus
     // leads comparten el tab con /estetica: una sola cola de trabajo. Comparte
     // el tab destino, no los overrides: cada slug conserva el suyo.
     case "estetica":
-      return env.SHEET_TAB_GOI_ESTETICA || GOI_SHEET_TAB_ESTETICA;
+      return GOI_SHEET_TAB_ESTETICA;
     case "alineadores":
-      return env.SHEET_TAB_GOI_ESTETICA || env.SHEET_TAB_GOI_ALINEADORES || GOI_SHEET_TAB_ESTETICA;
+      return GOI_SHEET_TAB_ESTETICA;
     default:
-      return env.SHEET_TAB_GOI || GOI_SHEET_TAB_DEFAULT;
+      return GOI_SHEET_TAB_DEFAULT;
   }
 }
 
@@ -401,9 +399,9 @@ export const goiAdapter: LeadAdapter = {
     // Explicit local/dev stub: SHEETS_MOCK=1 never touches Google.
     // Production Pages projects MUST NOT set this variable.
     if (env.SHEETS_MOCK === "1") return undefined;
-    const sheetId = sheetIdFor(row.clinic, env) ?? GOI_SHEET_ID_DEFAULT;
+    const sheetId = GOI_SHEET_ID_DEFAULT;
     const sa = serviceAccountFrom(env);
-    const tab = resolveGoiTab(row.slug, env);
+    const tab = resolveGoiTab(row.slug);
     const fetchFn = resolveSheetsFetch();
     const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);
     const accessToken = await requestAccessToken(fetchFn, jwt);

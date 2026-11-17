@@ -246,7 +246,6 @@ describe("fades LEADS_IMPLANTES column map (live row 1, 26 columns A..Z)", () =>
     const { calls } = mockSheets();
 
     await fadesAdapter.persistLead(lead, {
-      SHEET_ID_FADES: "sheet-1",
       GOOGLE_SA_JSON: sa,
     });
 
@@ -280,7 +279,6 @@ describe("fades LEADS_IMPLANTES column map (live row 1, 26 columns A..Z)", () =>
     const { calls, scans } = mockSheets({ rows });
 
     await fadesAdapter.persistLead(lead, {
-      SHEET_ID_FADES: "sheet-1",
       GOOGLE_SA_JSON: sa,
     });
 
@@ -334,16 +332,17 @@ describe("fades LEADS_IMPLANTES column map (live row 1, 26 columns A..Z)", () =>
 
   it("writes into the sheet id and tab the env points at", async () => {
     const sa = await makeSaJson();
-    const { calls } = mockSheets({ tab: "LEADS_IMPLANTES_TEST" });
+    const { calls } = mockSheets({ tab: SHEET_TAB_FADES });
 
     await fadesAdapter.persistLead(lead, {
       GOOGLE_SA_JSON: sa,
+      // La variable apunta a otro tab a propósito: debe ignorarse.
       SHEET_TAB_FADES: "LEADS_IMPLANTES_TEST",
     });
 
     const put = leadRowPut(calls);
     expect(put.url).toContain(`${SHEETS_BASE}/${FADES_SHEET_ID_DEFAULT}/values/`);
-    expect(decodeURIComponent(put.url)).toContain("'LEADS_IMPLANTES_TEST'!A2:Z2?");
+    expect(decodeURIComponent(put.url)).toContain(`'${SHEET_TAB_FADES}'!A2:Z2?`);
   });
 
   it("SHEETS_MOCK=1 still resolves without any network call", async () => {

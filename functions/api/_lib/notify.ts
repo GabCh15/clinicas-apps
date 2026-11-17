@@ -50,13 +50,12 @@ function splitRecipients(raw: string): string[] {
  * incompleto, el resto de la base sigue recibiéndolo). Sin duplicados, con la
  * comparación ignorando mayúsculas y espacios.
  */
-export function resolveNotifyTo(clinic: string, envValue?: string): string {
+export function resolveNotifyTo(clinic: string): string {
   const declared = CLINIC_NOTIFY_TO[clinic.trim().toLowerCase()] ?? [];
   const base = splitRecipients(DEFAULT_NOTIFY_TO);
-  const extra = splitRecipients(envValue?.trim() ? envValue : "");
   const seen = new Set<string>();
   const merged: string[] = [];
-  for (const email of [...declared, ...base, ...extra]) {
+  for (const email of [...declared, ...base]) {
     const key = email.toLowerCase();
     if (seen.has(key)) continue;
     seen.add(key);

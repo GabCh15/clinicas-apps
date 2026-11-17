@@ -50,6 +50,12 @@ import {
 export const KP_DENTAL_SHEET_ID_ENV = "SHEET_ID_KP_DENTAL";
 
 /**
+ * La hoja de KP, como el resto de las clínicas. El identificador no es un
+ * secreto: sin compartir la hoja con la cuenta de servicio no da acceso.
+ */
+export const KP_DENTAL_SHEET_ID_DEFAULT = "1rx9kyOhd6Rv8gg_BVhO3S5zvN95HYpCjwMK6C3nOE4U";
+
+/**
  * Pestaña por defecto de la clínica. Ya no la usa ninguna landing de KP:
  * el fallback de cualquier slug ausente, desconocido o futuro: un slug
  * inesperado NUNCA deja el lead sin cola.
@@ -69,34 +75,25 @@ export const KP_TAB_BY_SLUG: Readonly<Record<string, string>> = {
 };
 
 /** Override por env de cada slug declarado (convención `SHEET_TAB_<CLINIC>_<CAMPAIGN>`). */
-const KP_TAB_ENV_BY_SLUG: Readonly<Record<string, string>> = {
-  moratalaz: "SHEET_TAB_KP_MORATALAZ",
-  "av-asturias": "SHEET_TAB_KP_AVASTURIAS",
-};
-
 /**
  * Pestaña de campaña de un lead, por slug de la landing (S5).
  *
  * El dueño creó una pestaña de campaña por sede en la MISMA hoja. El slug es la
  * única señal fiable: el destino se resuelve así, en este orden:
  *
- * 1. Override por env del slug (`SHEET_TAB_KP_MORATALAZ`,
- *    `SHEET_TAB_KP_AVASTURIAS`) y, para el resto, el global `SHEET_TAB_KP_DENTAL`
- *    — convención del repo `SHEET_TAB_<CLINIC>[_<CAMPAIGN>]`. Un override vacío
- *    no borra la pestaña declarada.
- * 2. El mapa `KP_TAB_BY_SLUG`.
- * 3. `LEADS_IMPLANTES` (por compatibilidad; ninguna landing de KP la usa ya).
+ * 1. El mapa `KP_TAB_BY_SLUG`.
+ * 2. `LEADS_IMPLANTES` (por compatibilidad; ninguna landing de KP la usa ya).
+ *
+ * La pestaña vive en el código: ninguna variable de entorno puede redirigirla.
  *
  * El nombre se devuelve LITERAL: no se normaliza ni se compara por parecido, así
  * que un nombre mal escrito no cae en otra pestaña — la lectura falla con
  * `sheets_read_failed:tab_not_found` antes de escribir nada (ver
  * `readKpCampaignLayout`).
  */
-export function resolveKpTab(slug: string | undefined, env: Env): string {
+export function resolveKpTab(slug: string | undefined): string {
   const key = (slug ?? "").trim();
-  const declared = KP_TAB_BY_SLUG[key];
-  if (declared) return env[KP_TAB_ENV_BY_SLUG[key]] || declared;
-  return env.SHEET_TAB_KP_DENTAL || KP_DENTAL_TAB;
+  return KP_TAB_BY_SLUG[key] ?? KP_DENTAL_TAB;
 }
 
 /** Max length for the UTM_CAMPAIGN column (utm_campaign, sanitized). */
@@ -815,14 +812,13 @@ function serviceAccountFrom(env: Env): { clientEmail: string; privateKey: string
 export const kpDentalAdapter: LeadAdapter = {
   async persistLead(row: LeadRow, env: Env) {
     // Pestaña de campaña de la SEDE del slug (una por landing, misma hoja).
-    const tab = resolveKpTab(row.slug, env);
+    const tab = resolveKpTab(row.slug);
     // Explicit local/dev stub: SHEETS_MOCK=1 never touches Google.
     // Production Pages projects MUST NOT set this variable.
     if (env.SHEETS_MOCK === "1") {
       return undefined;
     }
-    const sheetId = env[KP_DENTAL_SHEET_ID_ENV];
-    if (!sheetId) throw new Error(`missing ${KP_DENTAL_SHEET_ID_ENV}`);
+    const sheetId = KP_DENTAL_SHEET_ID_DEFAULT;
     const sa = serviceAccountFrom(env);
     const fetchFn = resolveSheetsFetch();
     const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);

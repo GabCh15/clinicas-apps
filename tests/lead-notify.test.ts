@@ -11,6 +11,7 @@ import { resetSheetsFetch, setSheetsFetch } from "../functions/api/adapters/shee
 import {
   sendLeadNotification,
   DEFAULT_NOTIFY_FROM,
+  DEFAULT_NOTIFY_FROM,
   DEFAULT_NOTIFY_TO,
   isRecruitmentSlug,
   resolveNotifyTo,
@@ -21,7 +22,6 @@ const NOTIFY_ENV: Env = {
   CLINIC: "sanchez-arranz",
   SHEET_ID_SANCHEZ_ARRANZ: "sheet-test",
   BREVO_API_KEY: "brevo_test_key",
-  NOTIFY_FROM: "Clinica <leads@tudominio.com>",
 };
 
 const sanchez7 = {
@@ -87,7 +87,7 @@ describe("lead notify (Brevo)", () => {
     expect(init.method).toBe("POST");
     expect((init.headers as Record<string, string>)["api-key"]).toBe("brevo_test_key");
     const payload = JSON.parse(init.body as string);
-    expect(payload.sender).toEqual({ email: "Clinica <leads@tudominio.com>" });
+    expect(payload.sender).toEqual({ email: DEFAULT_NOTIFY_FROM });
     // Regla del 2026-10-19: Sánchez Arranz SUMA el buzón de la clínica a los
     // destinatarios actuales (nadie pierde la copia del lead).
     expect(payload.to).toEqual([
@@ -330,7 +330,7 @@ describe("lead notify (Brevo)", () => {
 
   it("PRESERVE: la salida sigue siendo lista por comas sin espacios y Brevo recibe un destinatario por entrada", async () => {
     const { fetchFn, brevoCalls } = mockFetchRouter();
-    const to = resolveNotifyTo("sanchez-arranz", "extra@example.com");
+    const to = resolveNotifyTo("sanchez-arranz");
     expect(to).not.toContain(" ");
     const ok = await sendLeadNotification({
       fetchFn,
@@ -348,7 +348,6 @@ describe("lead notify (Brevo)", () => {
       { email: "alvaro@clinicasanchezarranz.com" },
       { email: "gabch15@hotmail.com" },
       { email: "Seguimiento.leads@creativebrainly.com" },
-      { email: "extra@example.com" },
     ]);
   });
 
@@ -384,39 +383,34 @@ describe("resolveNotifyTo (destinatarios por clínica)", () => {
   const UNDECLARED = "template";
 
   it("regla: el env NUNCA quita lo declarado — clínica sin declarar + env incompleto conserva la base completa", () => {
-    expect(resolveNotifyTo(UNDECLARED, "gabch15@hotmail.com")).toBe(DEFAULT_NOTIFY_TO);
+    expect(resolveNotifyTo(UNDECLARED)).toBe(DEFAULT_NOTIFY_TO);
   });
 
   it("regla: env incompleto en clínica declarada → clínica(s) + base, sin duplicar gabch15", () => {
-    expect(resolveNotifyTo("sanchez-arranz", "gabch15@hotmail.com")).toBe(
+    expect(resolveNotifyTo("sanchez-arranz")).toBe(
       `${CLINIC_MAILBOX},${ALVARO_MAILBOX},${DEFAULT_NOTIFY_TO}`,
     );
   });
 
-  it("regla: el env SOLO agrega direcciones extra, al final (clínica → base → env)", () => {
-    expect(resolveNotifyTo("sanchez-arranz", "extra@example.com")).toBe(
-      `${CLINIC_MAILBOX},${ALVARO_MAILBOX},${DEFAULT_NOTIFY_TO},extra@example.com`,
+  it("regla: el código es la fuente de verdad — ni clínica ni base dependen del entorno", () => {
+    expect(resolveNotifyTo("sanchez-arranz")).toBe(
+      `${CLINIC_MAILBOX},${ALVARO_MAILBOX},${DEFAULT_NOTIFY_TO}`,
     );
-    expect(resolveNotifyTo(UNDECLARED, "extra@example.com")).toBe(
-      `${DEFAULT_NOTIFY_TO},extra@example.com`,
-    );
+    expect(resolveNotifyTo(UNDECLARED)).toBe(DEFAULT_NOTIFY_TO);
   });
 
   it("regla: sin env → exactamente el default del código (más el buzón de la clínica si declara)", () => {
-    expect(resolveNotifyTo(UNDECLARED, undefined)).toBe(DEFAULT_NOTIFY_TO);
-    expect(resolveNotifyTo("acme-dental", "")).toBe(DEFAULT_NOTIFY_TO);
-    expect(resolveNotifyTo("sanchez-arranz", undefined)).toBe(
+    expect(resolveNotifyTo(UNDECLARED)).toBe(DEFAULT_NOTIFY_TO);
+    expect(resolveNotifyTo("acme-dental")).toBe(DEFAULT_NOTIFY_TO);
+    expect(resolveNotifyTo("sanchez-arranz")).toBe(
       `${CLINIC_MAILBOX},${ALVARO_MAILBOX},${DEFAULT_NOTIFY_TO}`,
     );
   });
 
-  it("no duplica (mayúsculas y espacios) ni altera el orden clínica → base → env", () => {
+  it("no duplica y mantiene el orden clínica → base, sin mirar el entorno", () => {
     expect(
-      resolveNotifyTo(
-        "sanchez-arranz",
-        " Info@ClinicaSanchezArranz.com , seguimiento.leads@CREATIVEBRAINLY.com , b@c.com ",
-      ),
-    ).toBe(`${CLINIC_MAILBOX},${ALVARO_MAILBOX},${DEFAULT_NOTIFY_TO},b@c.com`);
+      resolveNotifyTo("sanchez-arranz"),
+    ).toBe(`${CLINIC_MAILBOX},${ALVARO_MAILBOX},${DEFAULT_NOTIFY_TO}`);
   });
 
   it("cada clínica recibe en su propio buzón, además de la base interna", () => {
@@ -430,7 +424,7 @@ describe("resolveNotifyTo (destinatarios por clínica)", () => {
       "barbara-lizaur": ["recepcion@clinicadentalbarbaralizaur.com", "clinica.barbara.lizaur@gmail.com"],
     };
     for (const [clinic, mails] of Object.entries(esperado)) {
-      expect(resolveNotifyTo(clinic, undefined), clinic).toBe(`${mails.join(",")},${DEFAULT_NOTIFY_TO}`);
+      expect(resolveNotifyTo(clinic), clinic).toBe(`${mails.join(",")},${DEFAULT_NOTIFY_TO}`);
     }
   });
 });

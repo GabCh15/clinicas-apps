@@ -111,17 +111,17 @@ export const DENTALARA_ONLY_SLUGS = [
 export const DENTALARA_SHARED_SLUGS = ["implantes"] as const;
 
 const PIXEL_IDS: Record<AllowedClinic, string> = {
-  goi: process.env.PIXEL_ID_GOI ?? "1004549135289397",
-  fades: process.env.PIXEL_ID_FADES ?? "1527587988288882",
-  "sanchez-arranz": process.env.PIXEL_ID_SANCHEZ_ARRANZ ?? "1937574170277776",
-  dentalara: process.env.PIXEL_ID_DENTALARA ?? "2534401920409037",
-  template: process.env.PIXEL_ID_TEMPLATE ?? "PIXEL_TEMPLATE_PLACEHOLDER",
-  "doctor-touron": process.env.PIXEL_ID_DOCTOR_TOURON ?? "3725742400927534",
-  "barbara-lizaur": process.env.PIXEL_ID_BARBARA_LIZAUR ?? "2142007579998227",
-  "trinidad-fonolla": process.env.PIXEL_ID_TRINIDAD_FONOLLA ?? "1032305189135226",
+  goi: "1004549135289397",
+  fades: "1527587988288882",
+  "sanchez-arranz": "1937574170277776",
+  dentalara: "2534401920409037",
+  template: "PIXEL_TEMPLATE_PLACEHOLDER",
+  "doctor-touron": "3725742400927534",
+  "barbara-lizaur": "2142007579998227",
+  "trinidad-fonolla": "1032305189135226",
   // kpdental.es no publica ningún píxel de Meta; este es el que la clínica
   // entregó para su cuenta.
-  "kp-dental": process.env.PIXEL_ID_KP_DENTAL ?? "1691749648376135",
+  "kp-dental": "1691749648376135",
 };
 
 /**
