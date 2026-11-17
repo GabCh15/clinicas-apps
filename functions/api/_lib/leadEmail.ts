@@ -24,6 +24,7 @@ export const BRAND = {
   linea: "#dfe3dc",
   fondo: "#f4f5f1",
   crema: "#fbfcf9",
+  rojo: "#ff3824",
   logo: "https://publiparadentistas.com/LOGO-PPD.png",
 } as const;
 
@@ -127,7 +128,9 @@ export function renderLeadEmail(input: LeadEmailInput): LeadEmail {
   const nombre = String(row.nombre ?? "").trim();
   const telefono = String(row.telefono ?? "").trim();
   const email = String(row.email ?? "").trim();
-  const horario = row.horario ? ETIQUETAS_HORARIO[row.horario] ?? row.horario : "";
+  // El horario quedó depreciado en los formularios: si un lead viejo lo trae,
+  // no se muestra como si el paciente lo hubiera elegido hoy.
+  const horario = "";
   const campana = String(row.utms?.["utm_campaign"] ?? "").trim();
 
   const asunto = `${esPrueba ? "🧪 TEST · " : ""}${marca.emoji} ${marca.code} · ${servicio.slice(0, 12)} — ${nombre || "Lead"}`;
@@ -136,7 +139,6 @@ export function renderLeadEmail(input: LeadEmailInput): LeadEmail {
     fila("Nombre", nombre || "(sin nombre)", { fuerte: true }),
     fila("Móvil", escaparHtml(telefono), { html: true, fuerte: true }),
     email ? fila("Email", escaparHtml(email), { html: true }) : "",
-    horario ? fila("Prefiere que le llamen", horario) : "",
     fila("Le interesa", servicio),
     campana ? fila("Campaña", campana) : "",
   ]
@@ -145,11 +147,11 @@ export function renderLeadEmail(input: LeadEmailInput): LeadEmail {
 
   // Un solo botón: llamar. El aviso es para que alguien coja el teléfono.
   const botones = telefono
-    ? `<a href="${escaparHtml(telHref(telefono))}" style="display:inline-block;background:${BRAND.verde};color:#ffffff;text-decoration:none;font:600 15px/1 ${FUENTE};padding:14px 22px;border-radius:10px">Llamar ahora</a>`
+    ? `<a href="${escaparHtml(telHref(telefono))}" style="display:block;background:${BRAND.verde};color:#ffffff;text-align:center;text-decoration:none;font:600 16px/1 ${FUENTE};padding:16px 22px;border-radius:12px">Llamar ahora</a>`
     : "";
 
   const avisoPrueba = esPrueba
-    ? `<tr><td style="padding:0 32px 8px">
+    ? `<tr><td style="padding:0 24px 8px">
          <div style="background:#fff6d6;border:1px solid #f0d98a;border-radius:10px;padding:12px 14px;font:600 13px/1.4 ${FUENTE};color:#6b5300">
            Lead de prueba. No es un paciente: este aviso solo llega a los buzones internos.
          </div>
@@ -164,22 +166,26 @@ export function renderLeadEmail(input: LeadEmailInput): LeadEmail {
 <meta name="color-scheme" content="light only">
 <title>${escaparHtml(asunto)}</title>
 </head>
-<body style="margin:0;padding:0;background:${BRAND.fondo}">
+<body style="margin:0;padding:0;background:#ffffff">
 <div style="display:none;max-height:0;overflow:hidden;opacity:0">Nuevo lead de ${escaparHtml(clinica)}: ${escaparHtml(nombre)}</div>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${BRAND.fondo};padding:24px 12px">
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#ffffff">
   <tr><td align="center">
-    <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background:#ffffff;border-radius:16px;overflow:hidden;border:1px solid ${BRAND.linea}">
+    <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background:#ffffff">
 
-      <tr><td style="background:${BRAND.verde};padding:22px 32px">
+      <tr><td style="padding:22px 24px 14px">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0"><tr>
-          <td valign="middle">
-            <img src="${BRAND.logo}" width="132" height="24" alt="Publiparadentistas" style="display:block;border:0;outline:none;text-decoration:none;height:auto;max-width:132px;filter:brightness(0) invert(1)">
+          <td valign="bottom">
+            <span style="font:800 24px/1 ${FUENTE};color:${BRAND.verde};letter-spacing:-.02em">Publi<span style="color:${BRAND.rojo}">.</span></span>
+            <span style="font:600 10px/1 ${FUENTE};color:${BRAND.muted};letter-spacing:.14em;text-transform:uppercase;padding-left:6px">para Dentistas</span>
           </td>
-          <td valign="middle" align="right" style="font:600 12px/1.2 ${FUENTE};color:${BRAND.lima};letter-spacing:.08em;text-transform:uppercase">Nuevo lead</td>
+          <td valign="bottom" align="right">
+            <span style="display:inline-block;background:${BRAND.verde};color:${BRAND.lima};font:700 10px/1 ${FUENTE};letter-spacing:.12em;text-transform:uppercase;padding:7px 10px;border-radius:999px">${esPrueba ? "Ejemplo" : "Nuevo lead"}</span>
+          </td>
         </tr></table>
       </td></tr>
+      <tr><td style="padding:0 24px"><div style="height:3px;background:${BRAND.lima};border-radius:2px"></div></td></tr>
 
-      <tr><td style="padding:26px 32px 6px">
+      <tr><td style="padding:22px 24px 6px">
         <div style="font:600 12px/1.2 ${FUENTE};color:${BRAND.muted};letter-spacing:.08em;text-transform:uppercase">${escaparHtml(clinica)}</div>
         <h1 style="margin:8px 0 0;font:700 26px/1.2 ${FUENTE};color:${BRAND.tinta}">${escaparHtml(nombre || "Nuevo contacto")}</h1>
         <p style="margin:8px 0 0;font:400 15px/1.5 ${FUENTE};color:${BRAND.muted}">Ha pedido información sobre <strong style="color:${BRAND.tinta};font-weight:600">${escaparHtml(servicio.toLowerCase())}</strong> en la web. Llámalo cuanto antes: los leads que se enfrían se pierden.</p>
@@ -187,17 +193,17 @@ export function renderLeadEmail(input: LeadEmailInput): LeadEmail {
 
       ${avisoPrueba}
 
-      <tr><td style="padding:16px 32px 0">
+      <tr><td style="padding:14px 24px 0">
         <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">${filas}</table>
       </td></tr>
 
-      ${botones ? `<tr><td style="padding:24px 32px 8px">${botones}</td></tr>` : ""}
+      ${botones ? `<tr><td style="padding:20px 24px 8px">${botones}</td></tr>` : ""}
 
-      <tr><td style="padding:20px 32px 28px">
+      <tr><td style="padding:16px 24px 24px">
         <p style="margin:0;font:400 12px/1.6 ${FUENTE};color:${BRAND.muted}">Este aviso se genera solo cuando alguien rellena un formulario en la web de ${escaparHtml(clinica)}. Si respondes a este correo, no le escribes al paciente: llámale al móvil.</p>
       </td></tr>
 
-      <tr><td style="background:${BRAND.crema};border-top:1px solid ${BRAND.linea};padding:16px 32px">
+      <tr><td style="background:${BRAND.crema};border-top:1px solid ${BRAND.linea};padding:14px 24px">
         <div style="font:400 11px/1.6 ${FUENTE};color:${BRAND.muted}">
           Publiparadentistas · gestión de campañas para clínicas dentales<br>
           ${redirect ? `Origen: ${escaparHtml(redirect)}` : "Origen: formulario de la web"}
@@ -217,7 +223,6 @@ export function renderLeadEmail(input: LeadEmailInput): LeadEmail {
     `Nombre: ${nombre || "(sin nombre)"}`,
     `Móvil: ${telefono}`,
     email ? `Email: ${email}` : "",
-    horario ? `Prefiere que le llamen: ${horario}` : "",
     `Le interesa: ${servicio}`,
     campana ? `Campaña: ${campana}` : "",
     "",

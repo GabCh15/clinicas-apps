@@ -26,17 +26,30 @@ const lead: LeadRow = {
 };
 
 describe("correo de aviso de lead", () => {
-  it("lleva la marca del panel: verde, lima y el logo servido", () => {
+  it("lleva la marca del panel: verde, lima y el rojo del wordmark", () => {
     const { html } = renderLeadEmail({ clinic: "barbara-lizaur", row: lead });
     expect(html).toContain(BRAND.verde);
     expect(html).toContain(BRAND.lima);
-    expect(html).toContain("https://publiparadentistas.com/LOGO-PPD.png");
+    expect(html).toContain(BRAND.rojo);
     expect(html).toContain("Bricolage Grotesque");
   });
 
-  it("se ve con las imágenes bloqueadas: el logo tiene alt y los datos no son imagen", () => {
+  it("la marca es texto, no imagen: no hay que pulsar «mostrar imágenes»", () => {
     const { html } = renderLeadEmail({ clinic: "barbara-lizaur", row: lead });
-    expect(html).toContain('alt="Publiparadentistas"');
+    // Ninguna etiqueta img: los clientes bloquean imágenes remotas por defecto
+    // y ademas no soportan SVG, asi que la marca se escribe.
+    expect(html).not.toContain("<img");
+    expect(html).toContain("para Dentistas");
+  });
+
+  it("ocupa el ancho completo: sin tarjeta flotante ni margenes laterales", () => {
+    const { html } = renderLeadEmail({ clinic: "barbara-lizaur", row: lead });
+    expect(html).not.toContain("border-radius:16px");
+    expect(html).toContain('style="width:100%;max-width:600px');
+  });
+
+  it("los datos del lead son texto seleccionable, no imagen", () => {
+    const { html } = renderLeadEmail({ clinic: "barbara-lizaur", row: lead });
     expect(html).toContain("Lucía Gil");
     expect(html).toContain("612345678");
   });
@@ -57,18 +70,17 @@ describe("correo de aviso de lead", () => {
     expect(html).not.toContain("WhatsApp");
   });
 
-  it("incluye el horario y la campaña cuando el lead los trae", () => {
+  it("incluye la campaña y NO el horario: quedó depreciado en los formularios", () => {
     const { html, text } = renderLeadEmail({ clinic: "barbara-lizaur", row: lead });
-    expect(html).toContain("Tarde");
     expect(html).toContain("bl-implantes-nov2026");
-    expect(text).toContain("Prefiere que le llamen: Tarde");
+    expect(html).not.toContain("Prefiere que le llamen");
+    expect(text).not.toContain("Prefiere que le llamen");
   });
 
   it("no inventa filas vacías: sin email ni horario no quedan huecos", () => {
     const sinExtras: LeadRow = { ...lead, email: undefined, horario: undefined, utms: {} };
     const { html } = renderLeadEmail({ clinic: "barbara-lizaur", row: sinExtras });
     expect(html).not.toContain(">Email<");
-    expect(html).not.toContain("Prefiere que le llamen");
   });
 
   it("escapa lo que escribe el paciente: el correo no inyecta HTML", () => {
