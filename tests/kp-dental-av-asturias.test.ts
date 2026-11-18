@@ -29,6 +29,10 @@ describe("KP Dental /av-asturias", () => {
     );
   });
 
+  it("no muestra las preguntas de financiación exclusivas de Moratalaz", () => {
+    expect(page).not.toContain("financingQuestions");
+  });
+
   it("muestra los datos de contacto de las dos sedes antes del pie", () => {
     expect(page).toContain('id="contacto-clinica-av-asturias"');
     expect(page).toContain('phoneHref: "+34913863735"');

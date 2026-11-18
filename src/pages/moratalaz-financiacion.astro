@@ -1,0 +1,345 @@
+---
+export const prerender = false;
+
+import { getClinicConfig } from "../config/clinic";
+import LandingLayout from "../layouts/LandingLayout.astro";
+import "../styles/kp-dental-palette.css";
+
+const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+if (clinic !== "kp-dental") {
+  return new Response("Not found", { status: 404 });
+}
+const config = getClinicConfig(clinic);
+---
+
+<LandingLayout
+  title="Opciones de tratamiento | KP Dental Moratalaz"
+  description="Cuéntanos cómo podemos ayudarte a recuperar tus dientes."
+  clinic={clinic}
+  pixelId={config.pixelId}
+  bleed
+  fontsHref="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap"
+>
+  <main class="kp-moratalaz-financing min-h-screen bg-black text-white">
+    <section class="mx-auto w-full max-w-xl">
+      <div class="bg-[#ffd000] px-5 py-7 text-black sm:px-8">
+        <h1 class="text-[2rem] font-black leading-[1.08] tracking-[-0.035em] sm:text-[2.5rem]">
+          Queremos ayudarte a recuperar tus dientes
+        </h1>
+      </div>
+
+      <form id="kp-moratalaz-financing-form" novalidate>
+      <div class="space-y-6 bg-white px-6 py-8 text-[#ef1d27] sm:px-8">
+        <p class="text-xl font-black leading-tight">Recuperar tus dientes puede ser una inversión importante.</p>
+        <p class="text-xl font-black leading-tight">Por eso disponemos de pagos fraccionados.</p>
+        <p class="bg-[#ef1d27] px-4 py-4 text-center text-base font-bold leading-snug text-white">
+          Para acceder necesitas tener una nómina o alguien que pueda avalarte (por ejemplo: un familiar o tu pareja).
+        </p>
+        <section data-flow-step="1" class="space-y-4 text-black">
+          <fieldset class="space-y-3">
+            <legend class="-mb-3 pt-[18px] text-2xl font-black">¿Cómo quieres seguir?</legend>
+            <p class="mb-4 text-sm font-semibold text-black/55">Marca la opción que mejor encaje contigo</p>
+            <label class="kp-finance-option kp-primary-choice">
+              <input type="radio" name="objetivo" value="recuperar" required />
+              <span>Quiero recuperar mis dientes</span>
+            </label>
+            <label class="kp-finance-option">
+              <input type="radio" name="objetivo" value="me-quedo" required />
+              <span>Me quedo aquí</span>
+            </label>
+          </fieldset>
+        </section>
+      </div>
+
+        <div class="space-y-8 bg-black px-6 py-8 sm:px-8">
+          <section data-flow-step="2" class="kp-flow-step hidden space-y-4">
+            <fieldset class="space-y-3">
+              <legend class="mb-4 text-2xl font-black">¿Puedes invertir en esto ahora?</legend>
+              <label class="kp-finance-option">
+                <input type="radio" name="forma_pago" value="pago-unico" required />
+                <span>Sí</span>
+              </label>
+              <label class="kp-finance-option">
+                <input type="radio" name="forma_pago" value="mensualidades" required />
+                <span>Sí, pero en pagos fraccionados</span>
+              </label>
+              <label class="kp-finance-option">
+                <input type="radio" name="forma_pago" value="ahora-no" required />
+                <span>No <small class="block font-semibold text-black/65">Igualmente vamos a hacer tu valoración</small></span>
+              </label>
+            </fieldset>
+          </section>
+
+          <section data-flow-step="3" class="kp-flow-step hidden space-y-4">
+            <fieldset class="space-y-3">
+              <legend class="text-2xl font-black">¿Tienes nómina o alguien que pueda avalarte?</legend>
+              <label class="kp-finance-option">
+                <input type="radio" name="nomina" value="si" />
+                <span>Sí</span>
+              </label>
+              <label class="kp-finance-option">
+                <input type="radio" name="nomina" value="no" />
+                <span>No</span>
+              </label>
+            </fieldset>
+          </section>
+
+          <section data-flow-step="4" class="kp-flow-step hidden space-y-4">
+            <fieldset class="space-y-3">
+              <legend class="text-2xl font-black">¿Qué mensualidad podrías asumir?</legend>
+              <label class="kp-finance-option">
+                <input type="radio" name="cuota_mensual" value="menos-150" />
+                <span>Menos de 150 €/mes</span>
+              </label>
+              <label class="kp-finance-option">
+                <input type="radio" name="cuota_mensual" value="150-400" />
+                <span>Entre 150 y 400 €/mes</span>
+              </label>
+              <label class="kp-finance-option">
+                <input type="radio" name="cuota_mensual" value="mas-400" />
+                <span>Más de 400 €/mes</span>
+              </label>
+            </fieldset>
+          </section>
+
+          <p data-form-error role="alert" class="hidden bg-[#ef1d27] px-4 py-3 text-sm font-bold text-white"></p>
+
+          <div data-submit-area class="hidden">
+            <button type="submit" class="flex w-full items-center justify-center gap-3 bg-[#ffd000] px-6 py-4 text-lg font-black uppercase text-black disabled:cursor-wait disabled:opacity-70">
+              <span data-submit-label>Enviar</span>
+              <span aria-hidden="true" class="text-2xl leading-none">→</span>
+            </button>
+          </div>
+          <a href="/moratalaz#contacto" class="block text-center text-sm font-bold text-white underline underline-offset-4">Volver a mis datos</a>
+        </div>
+      </form>
+    </section>
+  </main>
+</LandingLayout>
+
+<style is:global>
+  .kp-moratalaz-financing,
+  .kp-moratalaz-financing * {
+    font-family: "Bricolage Grotesque", sans-serif !important;
+  }
+  .kp-flow-step + .kp-flow-step {
+    border-top: 2px solid rgba(255, 255, 255, 0.55);
+    padding-top: 2rem;
+  }
+  .kp-finance-option {
+    display: flex;
+    min-height: 58px;
+    cursor: pointer;
+    align-items: center;
+    gap: 0.75rem;
+    border: 3px solid transparent;
+    border-radius: 1rem;
+    background: #e6e3e4;
+    padding: 0.85rem 1.1rem;
+    color: #000;
+    font-size: 1.1rem;
+    font-weight: 800;
+  }
+  .kp-finance-option:has(input:checked) {
+    background: #fff;
+    border-color: #20b86a;
+  }
+  .kp-primary-choice {
+    animation: kp-choice-pulse 1.8s ease-in-out infinite;
+  }
+  .kp-primary-choice:has(input:checked) {
+    animation: none;
+  }
+  @keyframes kp-choice-pulse {
+    0%, 100% {
+      transform: scale(1);
+      box-shadow: 0 0 0 0 rgba(32, 184, 106, 0);
+    }
+    50% {
+      transform: scale(1.018);
+      box-shadow: 0 0 0 5px rgba(32, 184, 106, 0.22);
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .kp-primary-choice {
+      animation: none;
+    }
+  }
+  .kp-finance-option input {
+    width: 1.35rem;
+    height: 1.35rem;
+    accent-color: #20b86a;
+  }
+</style>
+
+<script>
+  import { buildLeadPayload, leadErrorMessage } from "../lib/lead";
+
+  const STORAGE_KEY = "kp_moratalaz_contact";
+  const form = document.querySelector<HTMLFormElement>("#kp-moratalaz-financing-form");
+  const step2 = form?.querySelector<HTMLElement>('[data-flow-step="2"]');
+  const step3 = form?.querySelector<HTMLElement>('[data-flow-step="3"]');
+  const step4 = form?.querySelector<HTMLElement>('[data-flow-step="4"]');
+  const submitArea = form?.querySelector<HTMLElement>("[data-submit-area]");
+  const errorEl = form?.querySelector<HTMLElement>("[data-form-error]");
+  const submit = form?.querySelector<HTMLButtonElement>('button[type="submit"]');
+  const submitLabel = form?.querySelector<HTMLElement>("[data-submit-label]");
+
+  type StoredContact = {
+    nombre: string;
+    telefono: string;
+    email?: string;
+    consent: boolean;
+    hp?: string;
+    query?: string;
+  };
+
+  function readContact(): StoredContact | null {
+    try {
+      const parsed = JSON.parse(sessionStorage.getItem(STORAGE_KEY) ?? "null") as StoredContact | null;
+      if (!parsed?.nombre || !parsed.telefono || parsed.consent !== true) return null;
+      return parsed;
+    } catch {
+      return null;
+    }
+  }
+
+  const contact = readContact();
+  if (!contact) {
+    window.location.replace("/moratalaz#contacto");
+  }
+
+  function clearRadios(names: string[]) {
+    if (!form) return;
+    names.forEach((name) => {
+      form.querySelectorAll<HTMLInputElement>(`input[name="${name}"]`).forEach((input) => {
+        input.checked = false;
+        input.required = false;
+      });
+    });
+  }
+
+  function syncFlow() {
+    if (!form) return;
+    const objective = form.querySelector<HTMLInputElement>('input[name="objetivo"]:checked')?.value ?? "";
+    const wantsTreatment = objective === "recuperar";
+    step2?.classList.toggle("hidden", !wantsTreatment);
+    if (!wantsTreatment) {
+      step3?.classList.add("hidden");
+      step4?.classList.add("hidden");
+      clearRadios(["forma_pago", "nomina", "cuota_mensual"]);
+      submitArea?.classList.toggle("hidden", objective !== "me-quedo");
+      return;
+    }
+
+    const formaPago = form.querySelector<HTMLInputElement>('input[name="forma_pago"]:checked')?.value ?? "";
+    const monthly = formaPago === "mensualidades";
+    step3?.classList.toggle("hidden", !monthly);
+    if (!monthly) {
+      step4?.classList.add("hidden");
+      clearRadios(["nomina", "cuota_mensual"]);
+      submitArea?.classList.toggle("hidden", !["pago-unico", "ahora-no"].includes(formaPago));
+      return;
+    }
+
+    form.querySelectorAll<HTMLInputElement>('input[name="nomina"]').forEach((input) => { input.required = true; });
+    const hasPayrollAnswer = Boolean(form.querySelector<HTMLInputElement>('input[name="nomina"]:checked'));
+    step4?.classList.toggle("hidden", !hasPayrollAnswer);
+    if (!hasPayrollAnswer) {
+      clearRadios(["cuota_mensual"]);
+      submitArea?.classList.add("hidden");
+      return;
+    }
+
+    form.querySelectorAll<HTMLInputElement>('input[name="cuota_mensual"]').forEach((input) => { input.required = true; });
+    const hasMonthlyAnswer = Boolean(form.querySelector<HTMLInputElement>('input[name="cuota_mensual"]:checked'));
+    submitArea?.classList.toggle("hidden", !hasMonthlyAnswer);
+  }
+
+  form?.querySelectorAll<HTMLInputElement>('input[name="objetivo"], input[name="forma_pago"], input[name="nomina"], input[name="cuota_mensual"]').forEach((input) => {
+    input.addEventListener("change", syncFlow);
+  });
+  syncFlow();
+
+  form?.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (!contact || !form || submit?.disabled) return;
+    errorEl?.classList.add("hidden");
+    const data = new FormData(form);
+    const objetivo = String(data.get("objetivo") ?? "");
+    if (!["recuperar", "me-quedo"].includes(objetivo)) {
+      if (errorEl) {
+        errorEl.textContent = "Indica cómo quieres seguir.";
+        errorEl.classList.remove("hidden");
+      }
+      return;
+    }
+    const formaPago = String(data.get("forma_pago") ?? "");
+    if (objetivo === "recuperar" && !["pago-unico", "mensualidades", "ahora-no"].includes(formaPago)) {
+      if (errorEl) {
+        errorEl.textContent = "Indica si puedes invertir ahora en recuperar tus dientes.";
+        errorEl.classList.remove("hidden");
+      }
+      return;
+    }
+
+    const cuotaLabels: Record<string, string> = {
+      "menos-150": "Menos de 150 €/mes",
+      "150-400": "Entre 150 y 400 €/mes",
+      "mas-400": "Más de 400 €/mes",
+    };
+    const nomina = String(data.get("nomina") ?? "");
+    const cuota = String(data.get("cuota_mensual") ?? "");
+    if (objetivo === "recuperar" && formaPago === "mensualidades" && (!['si', 'no'].includes(nomina) || !cuotaLabels[cuota])) {
+      if (errorEl) {
+        errorEl.textContent = "Completa las preguntas sobre nómina y mensualidad.";
+        errorEl.classList.remove("hidden");
+      }
+      return;
+    }
+
+    const situacion = objetivo === "me-quedo"
+      ? "Objetivo: Prefiere quedarse aquí · Valoración igualmente solicitada"
+      : formaPago === "pago-unico"
+        ? "Objetivo: Recuperar sus dientes · Disponibilidad: Puede invertir ahora · Forma de pago: Pago único"
+        : formaPago === "ahora-no"
+          ? "Objetivo: Recuperar sus dientes · Disponibilidad: No puede invertir ahora · Valoración igualmente solicitada"
+          : `Objetivo: Recuperar sus dientes · Disponibilidad: Puede invertir con pago fraccionado · Nómina o aval: ${nomina === "si" ? "Sí" : "No"} · Cuota mensual: ${cuotaLabels[cuota]}`;
+
+    const payload = buildLeadPayload({
+      clinic: "kp-dental",
+      slug: "moratalaz",
+      nombre: contact.nombre,
+      telefono: contact.telefono,
+      email: contact.email ?? "",
+      situacion,
+      consent: contact.consent,
+      hp: contact.hp ?? "",
+      query: contact.query ?? "",
+      cookieHeader: document.cookie,
+    });
+
+    if (submit) submit.disabled = true;
+    if (submitLabel) submitLabel.textContent = "Enviando…";
+    try {
+      const response = await fetch("/api/lead", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const body = (await response.json()) as { ok?: boolean; redirect?: string; error?: string };
+      if (!response.ok || !body.ok) throw new Error(leadErrorMessage(body.error));
+      sessionStorage.removeItem(STORAGE_KEY);
+      window.location.href = objetivo === "me-quedo" || formaPago === "ahora-no"
+        ? "/gracias-2?lead_ok=1"
+        : body.redirect ?? "/gracias?lead_ok=1";
+    } catch (error) {
+      if (submit) submit.disabled = false;
+      if (submitLabel) submitLabel.textContent = "Enviar";
+      if (errorEl) {
+        errorEl.textContent = error instanceof Error ? error.message : "No hemos podido enviar tus datos. Inténtalo de nuevo.";
+        errorEl.classList.remove("hidden");
+      }
+    }
+  });
+</script>

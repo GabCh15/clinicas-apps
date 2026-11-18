@@ -6,23 +6,22 @@ const root = join(__dirname, "..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
 
 /**
- * `/gracias-2` era el cierre del temporizador de 5 s del antiguo formulario de
- * dos pasos de KP. Con el formulario de un solo paso (S20) NADIE redirige ya
- * ahí: se conserva la ruta sólo como destino heredado (un navegador con el JS
- * viejo en caché no debe caer en un 404) y el píxel sigue tratándola como
- * conversión, con el mismo guard anti duplicado.
+ * `/gracias-2` es el cierre alternativo de Moratalaz cuando la persona indica
+ * que ahora no puede invertir. Sólo se alcanza tras un POST correcto y conserva
+ * la señal `lead_ok=1` y el guard anti duplicado del píxel.
  */
-describe("KP Dental · gracias heredado del antiguo paso 1", () => {
+describe("KP Dental · gracias alternativo de Moratalaz", () => {
   const form = read("src/components/FormLeadKp.astro");
+  const financing = read("src/pages/moratalaz-financiacion.astro");
   const route = read("src/pages/gracias-2.astro");
   const pixel = read("src/components/PixelManager.astro");
 
-  it("el formulario ya no usa temporizador ni redirige a /gracias-2", () => {
+  it("redirige a /gracias-2 sólo tras el alta de quien ahora no puede invertir", () => {
     expect(form).not.toContain("KP_INCOMPLETE_STEP");
     expect(form).not.toContain("setTimeout");
-    expect(form).not.toContain("/gracias-2");
-    // El único cierre del alta es el redirect del backend.
-    expect(form).toContain('window.location.href = body.redirect ?? "/gracias?lead_ok=1"');
+    expect(financing).toContain('formaPago === "ahora-no"');
+    expect(financing).toContain('"/gracias-2?lead_ok=1"');
+    expect(financing).toContain('body.redirect ?? "/gracias?lead_ok=1"');
   });
 
   it("la ruta heredada sigue existiendo y reutiliza el gracias actual", () => {

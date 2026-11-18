@@ -262,10 +262,10 @@ export function formatKpCampaignDate(instant: string | Date): string {
  * la misma de la hoja): la fila nueva no hereda formato, así que el enlace se
  * escribe solo. El teléfono entra como TEXTO para no perder el `+34`.
  *
- * `HORARIO PARA LLAMAR / MOTIVO DE CONSULTA` es una columna DEL DUEÑO: el
- * formulario de KP es de un solo paso y no pregunta horario ni situación
- * (S20), así que la app no la escribe y la deja vacía. Nunca se inventa un
- * valor.
+ * `HORARIO PARA LLAMAR / MOTIVO DE CONSULTA` sigue vacía para Avenida de
+ * Asturias y para el formulario general. Moratalaz sí recoge una calificación
+ * cerrada de financiación en `situacion`, que se guarda aquí sin inventar ni
+ * transformar respuestas.
  */
 export function kpCampaignCells(
   row: LeadRow,
@@ -279,6 +279,9 @@ export function kpCampaignCells(
   for (const name of KP_ENTERED_DATE_COLUMN_NAMES) cells[name] = fecha;
   for (const name of KP_PHONE_COLUMN_NAMES) cells[name] = row.telefono;
   for (const name of KP_WHATSAPP_COLUMN_NAMES) cells[name] = WHATSAPP_LINK_FORMULA;
+  if (row.slug === "moratalaz" && row.situacion) {
+    cells["HORARIO PARA LLAMAR / MOTIVO DE CONSULTA"] = row.situacion;
+  }
   return cells;
 }
 
@@ -322,10 +325,9 @@ export function kpIngestaHeader(): string[] {
  * `NOMBRE Y EDAD DEL NIÑO`); por eso la fila se alinea por NOMBRE contra la
  * fila 1 viva y ninguna columna se resuelve por posición.
  *
- * La ingesta es la cola técnica: fecha ISO y, cuando la landing lo pregunta,
- * `manana`/`mediodia`/`tarde` SIN adornar. El formulario de las sedes de KP es
- * de un solo paso y no pregunta horario ni situación (S20), así que esa columna
- * se deja VACÍA: la app no se inventa valores.
+ * La ingesta es la cola técnica: fecha ISO y los datos que realmente pregunta
+ * cada landing. Avenida de Asturias deja la columna de detalle vacía; Moratalaz
+ * guarda en ella la respuesta estructurada sobre nómina y cuota mensual.
  */
 export function kpIngestaCells(
   row: LeadRow,
@@ -345,7 +347,8 @@ export function kpIngestaCells(
     UTM_CAMPAIGN: resolveKpCampaign(row),
     UTM_CONTENT: utms["utm_content"] ?? "",
     UTM_TERM: utms["utm_term"] ?? "",
-    "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA": "",
+    "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA":
+      row.slug === "moratalaz" ? row.situacion ?? "" : "",
     "NOMBRE Y EDAD DEL NIÑO": row.hijo ?? "",
   };
 }

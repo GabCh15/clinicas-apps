@@ -41,10 +41,47 @@ describe("KP Dental /moratalaz", () => {
     expect(page).toContain('namePlaceholder: "TU NOMBRE"');
     expect(page).toContain('phonePlaceholder: "TELÉFONO"');
     expect(page).toContain('emailPlaceholder: "EMAIL (opcional)"');
+    expect(page).toContain("financingQuestions: true");
     expect(page).toContain('instanceId="moratalaz-hero"');
     expect(page).toContain('instanceId="moratalaz-resultados"');
     expect(page).toContain('instanceId="moratalaz-opiniones"');
     expect(page).toContain('instanceId="moratalaz-sticky"');
+  });
+
+  it("activa sólo aquí las preguntas cerradas de financiación", () => {
+    const form = read("src/components/FormLeadKp.astro");
+    const financing = read("src/pages/moratalaz-financiacion.astro");
+    expect(page).toContain("financingQuestions: true");
+    expect(form).toContain('window.location.href = "/moratalaz-financiacion"');
+    expect(form).toContain('sessionStorage.setItem("kp_moratalaz_contact"');
+    expect(financing).toContain("Queremos ayudarte a recuperar tus dientes");
+    expect(form).not.toContain("kp-financing-eyebrow");
+    expect(financing).toContain("Recuperar tus dientes puede ser una inversión importante.");
+    expect(financing).toContain("Por eso disponemos de pagos fraccionados.");
+    expect(financing).toContain("Para acceder necesitas tener una nómina o alguien que pueda avalarte (por ejemplo: un familiar o tu pareja).");
+    expect(financing).toContain("¿Cómo quieres seguir?");
+    expect(financing).toContain('class="-mb-3 pt-[18px] text-2xl font-black"');
+    expect(financing).toContain("Marca la opción que mejor encaje contigo");
+    expect(financing).toContain("Quiero recuperar mis dientes");
+    expect(financing).toContain("Me quedo aquí");
+    expect(financing).not.toContain("Por eso debes responder algunas preguntas");
+    expect(financing).toContain("kp-finance-option kp-primary-choice");
+    expect(financing).toContain("@keyframes kp-choice-pulse");
+    expect(financing).toContain('name="objetivo"');
+    expect(financing).toContain("¿Puedes invertir en esto ahora?");
+    expect(financing).toContain("Sí, pero en pagos fraccionados");
+    expect(financing).toContain("Igualmente vamos a hacer tu valoración");
+    expect(financing).toContain('name="nomina"');
+    expect(financing).toContain('name="forma_pago"');
+    expect(financing).toContain('name="cuota_mensual"');
+    for (const option of ["Menos de 150 €/mes", "Entre 150 y 400 €/mes", "Más de 400 €/mes"]) {
+      expect(financing).toContain(option);
+    }
+    for (const step of ["1", "2", "3", "4"]) expect(financing).toContain(`data-flow-step="${step}"`);
+    expect(financing).toContain('font-family: "Bricolage Grotesque", sans-serif !important');
+    expect(financing).toContain('formaPago === "ahora-no"');
+    expect(financing).toContain('"/gracias-2?lead_ok=1"');
+    expect(financing).toContain('sessionStorage.removeItem(STORAGE_KEY)');
   });
 
   it("monta las tres imágenes en fichas con sus historias", () => {

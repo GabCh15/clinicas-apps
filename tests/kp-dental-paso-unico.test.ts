@@ -3,13 +3,15 @@
  *
  * El dueño aprobó simplificar las landings de KP ("Sí, para moratalaz y av
  * asturias de kp, ambas landings"): nombre, teléfono, email opcional y el texto
- * informativo de consentimiento. Se van el campo de texto libre (`situacion`),
- * el horario y el temporizador de 5 s que redirigía a `/gracias-2` mientras la
- * persona escribía el segundo paso.
+ * informativo de consentimiento. Se van el campo de texto libre, el horario y
+ * el temporizador de 5 s que redirigía a `/gracias-2` mientras la persona
+ * escribía el segundo paso clínico. Moratalaz añade ahora un segundo paso
+ * visual con radios cerrados de financiación en el mismo POST; Avenida de
+ * Asturias conserva el formulario mínimo.
  *
  * Lo que se fija aquí es el efecto que importa en producción: el alta de KP se
- * guarda y se avisa en UNA sola petición, sin `situacion` ni `horario`
- * obligatorios, y sin ninguna maquinaria de segundo paso.
+ * guarda y se avisa en UNA sola petición, sin `horario` obligatorio ni una
+ * segunda escritura parcial del lead.
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -115,7 +117,7 @@ describe("S20 · el alta de KP se acepta en un solo paso", () => {
   });
 });
 
-describe("S20 · el formulario de KP no tiene segundo paso", () => {
+describe("S20 · el formulario de KP guarda el lead en una sola petición", () => {
   const form = read("src/components/FormLeadKp.astro");
 
   it("pide nombre, teléfono, email opcional y el consentimiento informativo", () => {
@@ -131,25 +133,33 @@ describe("S20 · el formulario de KP no tiene segundo paso", () => {
     expect(email).not.toContain("required");
   });
 
-  it("no tiene campo de texto libre, ni horario, ni segundo paso", () => {
+  it("no tiene texto libre ni horario; la financiación usa un segundo paso de radios cerrados", () => {
     expect(form).not.toContain("<textarea");
     expect(form).not.toContain('name="situacion"');
     expect(form).not.toContain('name="horario"');
-    expect(form).not.toContain("<fieldset");
-    expect(form).not.toContain("data-kp-step-two");
+    expect(form).toContain('name="nomina"');
+    expect(form).toContain('name="forma_pago"');
+    expect(form).toContain('name="cuota_mensual"');
+    expect(form).toContain("financingQuestions &&");
+    expect(form).toContain("data-kp-financing-step");
+    expect(form).toContain('form.dataset.step !== "financing"');
     expect(form).not.toContain('name="lead_id"');
     expect(form.toLowerCase()).not.toContain("<select");
     // Los nombres que viajan al backend son una lista cerrada.
     const names = [...form.matchAll(/name="([^"]+)"/g)].map((m) => m[1]);
-    expect(new Set(names)).toEqual(new Set(["nombre", "telefono", "email", "consent", "hp"]));
+    expect(new Set(names)).toEqual(
+      new Set(["nombre", "telefono", "email", "nomina", "forma_pago", "cuota_mensual", "consent", "hp"]),
+    );
   });
 
-  it("no queda temporizador ni redirección a /gracias-2", () => {
+  it("no queda temporizador y gracias-2 sólo se usa para quien no puede invertir ahora", () => {
+    const financing = read("src/pages/moratalaz-financiacion.astro");
     expect(form).not.toContain("setTimeout");
     expect(form).not.toContain("clearTimeout");
     expect(form).not.toContain("KP_INCOMPLETE_STEP");
     expect(form).not.toContain("startIncompleteStepTimer");
-    expect(form).not.toContain("/gracias-2");
+    expect(financing).toContain('formaPago === "ahora-no"');
+    expect(financing).toContain('"/gracias-2?lead_ok=1"');
     expect(form).not.toContain('data-progressive');
     expect(form).not.toContain("kp-progressive");
     // El archivo que sostenía la espera, y su test, ya no existen.
@@ -157,9 +167,11 @@ describe("S20 · el formulario de KP no tiene segundo paso", () => {
     expect(existsSync(join(root, "src/lib/kp-progressive.test.ts"))).toBe(false);
   });
 
-  it("envía el alta en un solo POST y cierra en /gracias?lead_ok=1", () => {
-    expect(form).toContain('fetch("/api/lead"');
-    expect(form).toContain('window.location.href = body.redirect ?? "/gracias?lead_ok=1"');
+  it("envía el alta en un solo POST y decide el gracias después del éxito", () => {
+    const financing = read("src/pages/moratalaz-financiacion.astro");
+    expect(financing).toContain('fetch("/api/lead"');
+    expect(financing).toContain('body.redirect ?? "/gracias?lead_ok=1"');
+    expect(form).toContain('window.location.href = "/moratalaz-financiacion"');
     // Sin paso: el payload no lleva `step` ni reenvía el formulario.
     expect(form).not.toContain("step:");
     expect(form).not.toContain("isSecondStep");
@@ -180,6 +192,8 @@ describe("S20 · las dos landings siguen igual, sin formulario progresivo", () =
       expect(page).toContain('phonePlaceholder: "TELÉFONO"');
       expect(page).toContain('emailPlaceholder: "EMAIL (opcional)"');
       expect(page.match(/<FormLeadKp\b/g)).toHaveLength(4);
+      if (file.endsWith("moratalaz.astro")) expect(page).toContain("financingQuestions: true");
+      else expect(page).not.toContain("financingQuestions");
     });
   }
 });

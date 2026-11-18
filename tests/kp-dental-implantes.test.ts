@@ -517,16 +517,21 @@ describe("S10 · valores legibles de la pestaña de campaña", () => {
     expect(formatKpCampaignDate("no-es-fecha")).toBe("");
   });
 
-  it("un alta de la sede deja VACÍA la columna del dueño", async () => {
-    // S20: el formulario de KP es de un solo paso. Aunque llegara un horario o
-    // una situación heredados, la app no los escribe en esa columna del dueño.
+  it("Moratalaz guarda la calificación de financiación en la columna de detalle", async () => {
+    // El horario sigue sin preguntarse, pero la situación cerrada de Moratalaz
+    // sí viaja a la columna existente de motivo/consulta.
     freezeClock();
     const sa = await makeSaJson();
     const tabs = campaignTabs();
     fakeSheets(tabs);
 
     const result = await kpDentalAdapter.persistLead(
-      { ...lead, slug: "moratalaz", horario: "tarde", situacion: "Dolor al masticar" },
+      {
+        ...lead,
+        slug: "moratalaz",
+        horario: "tarde",
+        situacion: "Nómina: Sí · Cuota mensual: Entre 150 y 400 €/mes",
+      },
       env(sa),
     );
 
@@ -534,7 +539,7 @@ describe("S10 · valores legibles de la pestaña de campaña", () => {
     expect(result).toBeUndefined();
     expect(tabs[KP_DENTAL_TAB].rows).toHaveLength(1);
     const row = tabs[KP_DENTAL_TAB].rows[0];
-    expect(cellAt(row, 1)).toBe("");
+    expect(cellAt(row, 1)).toBe("Nómina: Sí · Cuota mensual: Entre 150 y 400 €/mes");
     expect(cellAt(row, 2)).toBe("Ana Pérez");
   });
 
@@ -1114,9 +1119,11 @@ describe("S3 · formulario de paciente mínimo", () => {
     expect(form).toContain('emailPlaceholder = "EMAIL (opcional)"');
   });
 
-  it("mantiene el formulario mínimo: sin texto libre y sin segundo paso", () => {
+  it("mantiene un solo paso y usa radios cerrados en vez de texto libre", () => {
     const names = [...form.matchAll(/name="([^"]+)"/g)].map((m) => m[1]);
-    expect(new Set(names)).toEqual(new Set(["nombre", "telefono", "email", "consent", "hp"]));
+    expect(new Set(names)).toEqual(
+      new Set(["nombre", "telefono", "email", "nomina", "forma_pago", "cuota_mensual", "consent", "hp"]),
+    );
     // Sin campo de texto libre (Meta/RGPD) ni horario: un solo paso.
     expect(form).not.toContain("<textarea");
     expect(form).not.toContain('name="situacion"');
