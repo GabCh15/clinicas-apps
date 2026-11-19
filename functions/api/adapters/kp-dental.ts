@@ -822,7 +822,8 @@ async function updateKpFinancing(ctx: KpWriteCtx, row: LeadRow, tab: string): Pr
   for (const nombre of ["HORARIO PARA LLAMAR / MOTIVO DE CONSULTA", "FORMA DE PAGO", "NÓMINA", "CUOTA MENSUAL"]) {
     const indice = layout.header.findIndex((columna) => columnNameKey(columna) === columnNameKey(nombre));
     if (indice < 0) continue;
-    const letra = toColLetters(indice);
+    // `toColLetters` numera desde 1; el índice del header desde 0.
+    const letra = toColLetters(indice + 1);
     datos.push({ range: `${a1Tab(tab)}!${letra}${fila}:${letra}${fila}`, values: [[celdas[nombre] ?? ""]] });
   }
   if (!datos.length) throw new Error("sheets_read_failed:financing_columns_missing");
