@@ -1,0 +1,9 @@
+# Cabeceras de Cloudflare Pages.
+#
+# El noindex del HTML lo pone el layout, pero un rastreador puede decidir no
+# ejecutar el HTML y quedarse con las cabeceras. Esta es la segunda capa para la
+# única ruta que no debe aparecer nunca en un índice: el paso de financiación de
+# Moratalaz, que no es una landing sino la continuación de un formulario.
+
+/moratalaz-financiacion
+  X-Robots-Tag: noindex, nofollow, noarchive

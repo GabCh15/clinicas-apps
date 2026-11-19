@@ -1,0 +1,20 @@
+# Rastreadores.
+#
+# La ruta de financiación de Moratalaz no es una landing: es el segundo paso de un
+# flujo, al que solo se llega tras enviar el primer formulario. No se enlaza desde
+# ningún sitio y no debe ser destino de ningún anuncio.
+#
+# Esto cierra la puerta que queda abierta: que un rastreador llegue por su cuenta.
+# No es ocultar contenido —la página no cambia para nadie— sino decirle a los
+# robots que ahí no hay nada que indexar.
+#
+# Los tres agentes: el genérico, el de Meta para enlaces compartidos
+# (facebookexternalhit) y el de Meta para su modelo (meta-externalagent).
+User-agent: *
+Disallow: /moratalaz-financiacion
+
+User-agent: facebookexternalhit
+Disallow: /moratalaz-financiacion
+
+User-agent: meta-externalagent
+Disallow: /moratalaz-financiacion
