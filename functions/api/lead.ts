@@ -181,7 +181,15 @@ async function notifyLead(
         row.test || isRecruitmentSlug(row.slug)
           ? DEFAULT_NOTIFY_TO
           : resolveNotifyTo(clinic);
-      const sent = await sendLeadNotification({ fetchFn: fn, apiKey, from, to, row, clinic, redirect });
+      // Paso 2 de Moratalaz = el mismo lead completando la financiación: la
+      // fila se actualiza en la hoja y NO se manda un segundo aviso por el mismo
+      // paciente (decisión del dueño). Otros flujos con paso 2 —reclutamiento—
+      // sí avisan: ahí el segundo paso es un alta nueva, no una ampliación.
+      const esFinanciacionMoratalaz =
+        row.step === 2 && row.clinic === "kp-dental" && row.slug === "moratalaz";
+      const sent = esFinanciacionMoratalaz
+        ? { sent: true as const }
+        : await sendLeadNotification({ fetchFn: fn, apiKey, from, to, row, clinic, redirect });
       if (!sent.sent) console.warn(`lead_notify_failed:${clinic}`);
     } else {
       // Sin clave no hay aviso: que quede en los logs de Pages, no en silencio.

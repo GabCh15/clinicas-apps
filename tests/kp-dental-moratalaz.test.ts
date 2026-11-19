@@ -213,7 +213,21 @@ describe("KP Dental /moratalaz", () => {
     expect(page).not.toContain('rounded-[26px] border border-[#cfddda]');
   });
 
-  it("acepta el alta sin horario ni situación, en un solo paso", () => {
+  it("el paso 1 acepta el contacto sin horario ni situación; el paso 2 exige la financiación", () => {
+    const incompleto = validateLead({
+      clinic: "kp-dental",
+      slug: "moratalaz",
+      nombre: "Ana Pérez",
+      telefono: "600111222",
+      consent: true,
+      step: 2,
+    });
+    expect(incompleto.ok).toBe(false);
+    if (incompleto.ok) return;
+    expect(incompleto.error).toBe("invalid_forma_pago");
+  });
+
+  it("acepta el alta sin horario ni situación", () => {
     const alta = validateLead({
       clinic: "kp-dental",
       slug: "moratalaz",
@@ -227,18 +241,34 @@ describe("KP Dental /moratalaz", () => {
     expect(alta.row.horario).toBeUndefined();
     expect(alta.row.situacion).toBeUndefined();
 
-    // Un segundo paso ya no existe: nada lo exige ni lo completa.
-    expect(
-      validateLead({
-        clinic: "kp-dental",
-        slug: "moratalaz",
-        step: 2,
-        lead_id: "kp-test",
-        nombre: "Ana Pérez",
-        telefono: "600111222",
-        consent: true,
-      }).ok,
-    ).toBe(true);
+    // El paso 2 sí existe ahora, y exige la financiación cerrada: sin ella no
+    // se completa la fila (se responde con el código del campo que falta).
+    const sinFinanciacion = validateLead({
+      clinic: "kp-dental",
+      slug: "moratalaz",
+      step: 2,
+      nombre: "Ana Pérez",
+      telefono: "600111222",
+      consent: true,
+    });
+    expect(sinFinanciacion.ok).toBe(false);
+
+    // Con las respuestas cerradas, el paso 2 se acepta y viaja a la fila.
+    const completo = validateLead({
+      clinic: "kp-dental",
+      slug: "moratalaz",
+      step: 2,
+      nombre: "Ana Pérez",
+      telefono: "600111222",
+      consent: true,
+      forma_pago: "mensualidades",
+      nomina: "si",
+      cuota_mensual: "150-400",
+    });
+    expect(completo.ok).toBe(true);
+    if (!completo.ok) return;
+    expect(completo.row.forma_pago).toBe("mensualidades");
+    expect(completo.row.cuota_mensual).toBe("150-400");
   });
 
   it("el alta responde con el redirect de gracias y avisa en la misma petición", async () => {

@@ -783,6 +783,60 @@ async function writeKpCampaignRules(
  * 3. UNA escritura de reglas (`spreadsheets.batchUpdate`): el móvil como texto
  *    exacto y los desplegables de las ocho columnas con las opciones de la hoja.
  */
+
+/* --------------------------------------------------------------------------
+ * Paso 2 · la financiación completa la fila del paso 1.
+ *
+ * El paso 1 (continuar) ya dejó el contacto en la hoja para poder llamar aunque
+ * la persona abandone. Cuando termina la pantalla de financiación, este segundo
+ * envío NO crea otra fila: busca la del mismo móvil y escribe las tres columnas
+ * cerradas. Si no encuentra la fila (alguien llegó directo a la pantalla), falla
+ * con `lead_not_found` en vez de inventar un alta sin contacto.
+ * ------------------------------------------------------------------------ */
+
+/** Normaliza un móvil para comparar: sólo dígitos, sin prefijo internacional. */
+function digitosTelefono(valor: string): string {
+  const digitos = String(valor ?? "").replace(/\D/g, "");
+  return digitos.replace(/^0034/, "").replace(/^34(?=\d{9}$)/, "");
+}
+
+async function updateKpFinancing(ctx: KpWriteCtx, row: LeadRow, tab: string): Promise<void> {
+  const layout = await readKpCampaignLayout(ctx, tab);
+  const indiceTelefono = layout.header.findIndex((nombre) =>
+    (KP_PHONE_COLUMN_NAMES as readonly string[]).includes(nombre),
+  );
+  if (indiceTelefono < 0) throw new Error("sheets_read_failed:phone_column_missing");
+  const buscado = digitosTelefono(row.telefono);
+  // De abajo arriba: el alta más reciente es la que interesa si el móvil se repite.
+  let fila = -1;
+  for (let i = layout.rows.length - 1; i >= 0; i -= 1) {
+    const celda = layout.rows[i]?.[indiceTelefono];
+    const valor = celda?.userEnteredValue;
+    const texto = String(valor?.stringValue ?? valor?.formulaValue ?? valor?.numberValue ?? "");
+    if (buscado && digitosTelefono(texto) === buscado) { fila = i + 1; break; }
+  }
+  if (fila < 1) throw new Error("lead_not_found");
+
+  const celdas = kpCampaignCells({ ...row, step: 2 }, new Date().toISOString());
+  const datos: Array<{ range: string; values: string[][] }> = [];
+  for (const nombre of ["HORARIO PARA LLAMAR / MOTIVO DE CONSULTA", "FORMA DE PAGO", "NÓMINA", "CUOTA MENSUAL"]) {
+    const indice = layout.header.findIndex((columna) => columnNameKey(columna) === columnNameKey(nombre));
+    if (indice < 0) continue;
+    const letra = toColLetters(indice);
+    datos.push({ range: `${a1Tab(tab)}!${letra}${fila}:${letra}${fila}`, values: [[celdas[nombre] ?? ""]] });
+  }
+  if (!datos.length) throw new Error("sheets_read_failed:financing_columns_missing");
+  const res = await ctx.fetchFn(
+    `https://sheets.googleapis.com/v4/spreadsheets/${ctx.sheetId}/values:batchUpdate`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${ctx.accessToken}`, "content-type": "application/json" },
+      body: JSON.stringify({ valueInputOption: "RAW", data: datos }),
+    },
+  );
+  if (!res.ok) throw new Error(`sheets_append_failed:${res.status}`);
+}
+
 async function placeKpCampaignLead(
   ctx: KpWriteCtx,
   row: LeadRow,
@@ -852,6 +906,11 @@ export const kpDentalAdapter: LeadAdapter = {
     // Pestaña de campaña: primera fila libre, columnas por NOMBRE, 3 peticiones
     // y cero formato (ver `placeKpCampaignLead`). Es la fuente de verdad: si
     // falla, el lead se pierde y la petición responde 502 con el código.
+    if (row.step === 2) {
+      // Completa la financiación de la fila que dejó el paso 1.
+      await updateKpFinancing(ctx, row, tab);
+      return undefined;
+    }
     await placeKpCampaignLead(ctx, row, fechaISO, tab);
     // Dual-write best-effort a la ingesta `LEADS`: la cola de campaña YA está
     // escrita, así que un fallo de la ingesta se registra y NUNCA pierde el

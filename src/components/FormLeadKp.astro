@@ -420,14 +420,53 @@ const inputCls =
         return;
       }
       if (form.dataset.financingQuestions === "true" && form.dataset.step !== "financing") {
-        sessionStorage.setItem("kp_moratalaz_contact", JSON.stringify({
+        // El contacto se guarda YA: quien abandone en la pantalla de
+        // financiación tiene que poder ser llamado igual.
+        const contacto = {
+          clinic: form.dataset.clinic ?? "",
+          slug: form.dataset.slug ?? "impl",
           nombre,
           telefono,
           email,
           consent,
           hp: String(data.get("hp") ?? ""),
           query: window.location.search,
+          step: 1,
+        };
+        sessionStorage.setItem("kp_moratalaz_contact", JSON.stringify({
+          nombre, telefono, email, consent, hp: contacto.hp, query: contacto.query,
         }));
+        ocupado(true);
+        try {
+          const previo = buildLeadPayload({
+            clinic: contacto.clinic,
+            slug: contacto.slug,
+            nombre,
+            telefono,
+            email,
+            consent,
+            hp: contacto.hp,
+            query: contacto.query,
+            cookieHeader: document.cookie,
+            step: 1,
+          });
+          const res = await fetch("/api/lead", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(previo),
+          });
+          if (!res.ok) {
+            let code: string | undefined;
+            try { code = ((await res.json()) as { error?: string }).error; } catch { /* sin cuerpo */ }
+            showLeadError(code);
+            ocupado(false);
+            return;
+          }
+        } catch {
+          showError("No hemos podido guardar tus datos. Revisa tu conexión e inténtalo otra vez.", "nombre");
+          ocupado(false);
+          return;
+        }
         window.location.href = "/moratalaz-financiacion";
         return;
       }
@@ -479,6 +518,7 @@ const inputCls =
         email,
         situacion,
         ...financiacion,
+        step: 2,
         consent,
         hp: String(data.get("hp") ?? ""),
         query: window.location.search,

@@ -54,6 +54,8 @@ export interface LeadFormInput {
   forma_pago?: string;
   nomina?: string;
   cuota_mensual?: string;
+  /** 1 = contacto (ya guardado); 2 = completa la financiación de esa fila. */
+  step?: number;
   documento?: DocumentoTipo;
   /** Tramo de edad (solo infantil con fields.edad; implantes no lo envía). */
   edad?: EdadTramo;
@@ -83,6 +85,8 @@ export interface LeadPayload {
   forma_pago?: string;
   nomina?: string;
   cuota_mensual?: string;
+  /** 1 = contacto ya guardado; 2 = completa la financiación de esa fila. */
+  step?: number;
   documento?: DocumentoTipo;
   edad?: EdadTramo;
   consent: boolean;
@@ -110,6 +114,7 @@ export function buildLeadPayload(input: LeadFormInput): LeadPayload {
   if (input.motivo?.trim()) payload.motivo = input.motivo.trim();
   if (input.consulta?.trim()) payload.consulta = input.consulta.trim();
   if (input.situacion?.trim()) payload.situacion = input.situacion.trim();
+  if (typeof input.step === "number") payload.step = input.step;
   if (input.forma_pago?.trim()) payload.forma_pago = input.forma_pago.trim();
   if (input.nomina?.trim()) payload.nomina = input.nomina.trim();
   if (input.cuota_mensual?.trim()) payload.cuota_mensual = input.cuota_mensual.trim();

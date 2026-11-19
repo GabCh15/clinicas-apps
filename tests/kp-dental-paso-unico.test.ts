@@ -167,14 +167,16 @@ describe("S20 · el formulario de KP guarda el lead en una sola petición", () =
     expect(existsSync(join(root, "src/lib/kp-progressive.test.ts"))).toBe(false);
   });
 
-  it("envía el alta en un solo POST y decide el gracias después del éxito", () => {
+  it("Moratalaz guarda el contacto al continuar y completa la financiación después", () => {
     const financing = read("src/pages/moratalaz-financiacion.astro");
     expect(financing).toContain('fetch("/api/lead"');
     expect(financing).toContain('body.redirect ?? "/gracias?lead_ok=1"');
+    // Paso 1: el contacto se guarda ANTES de navegar, para poder llamar
+    // aunque la persona abandone en la pantalla de financiación.
     expect(form).toContain('window.location.href = "/moratalaz-financiacion"');
-    // Sin paso: el payload no lleva `step` ni reenvía el formulario.
-    expect(form).not.toContain("step:");
-    expect(form).not.toContain("isSecondStep");
+    expect(form).toContain("step: 1");
+    // Paso 2: el envío final actualiza esa fila, no crea otra.
+    expect(form).toContain("step: 2");
   });
 });
 

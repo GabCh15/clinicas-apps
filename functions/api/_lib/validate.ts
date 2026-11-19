@@ -129,6 +129,9 @@ export function validateLead(input: LeadInput): ValidateResult {
   // exentas de `horario` (y de `situacion`) porque el alta se cierra en una
   // sola petición.
   const isKpSedeLanding = isKpSede(input.clinic, slugEarly);
+  // Moratalaz pide la financiación en una pantalla aparte: el paso 1 guarda el
+  // contacto (para poder llamar aunque abandone) y el paso 2 la completa.
+  const isKpMoratalazDosPasos = input.clinic === "kp-dental" && slugEarly === "moratalaz";
   // La landing de implantes de Bárbara Lizaur replica el formulario de un
   // solo paso de KP: nombre, teléfono y email opcional. Su pestaña admite la
   // columna HORARIO vacía, por lo que no se inventa una franja al usuario.
@@ -203,6 +206,11 @@ export function validateLead(input: LeadInput): ValidateResult {
   const cuota = typeof input.cuota_mensual === "string" ? input.cuota_mensual.trim() : "";
   if (cuota && !(CUOTAS as readonly string[]).includes(cuota)) {
     return { ok: false, error: "invalid_cuota_mensual" };
+  }
+  if (isKpMoratalazDosPasos && step === 2) {
+    if (!formaPago) return { ok: false, error: "invalid_forma_pago" };
+    if (formaPago === "mensualidades" && !nomina) return { ok: false, error: "invalid_nomina" };
+    if (formaPago === "mensualidades" && !cuota) return { ok: false, error: "invalid_cuota_mensual" };
   }
   const documento = typeof input.documento === "string" ? input.documento.trim() : "";
   if (documento && !(DOCUMENTOS as readonly string[]).includes(documento)) {
