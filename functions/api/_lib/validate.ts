@@ -45,6 +45,10 @@ export interface LeadInput {
   slug?: string;
   consulta?: string;
   situacion?: string;
+  /** Financiación cerrada (Moratalaz): nunca texto libre. */
+  forma_pago?: string;
+  nomina?: string;
+  cuota_mensual?: string;
   /** Selector cerrado de catálogo comercial (RGPD: sustituye al texto libre). */
   motivo?: string;
   documento?: string;
@@ -184,6 +188,22 @@ export function validateLead(input: LeadInput): ValidateResult {
     const leadId = typeof input.lead_id === "string" ? input.lead_id.trim() : "";
     if (!leadId) return { ok: false, error: "missing_lead_id" };
   }
+  // Financiación de Moratalaz: opcional; si viene, tiene que ser una de las
+  // opciones que el formulario ofrece. Nunca texto libre: es salud y dinero.
+  const FORMAS_PAGO = ["pago-unico", "mensualidades", "ahora-no"] as const;
+  const CUOTAS = ["menos-150", "150-400", "mas-400"] as const;
+  const formaPago = typeof input.forma_pago === "string" ? input.forma_pago.trim() : "";
+  if (formaPago && !(FORMAS_PAGO as readonly string[]).includes(formaPago)) {
+    return { ok: false, error: "invalid_forma_pago" };
+  }
+  const nomina = typeof input.nomina === "string" ? input.nomina.trim() : "";
+  if (nomina && nomina !== "si" && nomina !== "no") {
+    return { ok: false, error: "invalid_nomina" };
+  }
+  const cuota = typeof input.cuota_mensual === "string" ? input.cuota_mensual.trim() : "";
+  if (cuota && !(CUOTAS as readonly string[]).includes(cuota)) {
+    return { ok: false, error: "invalid_cuota_mensual" };
+  }
   const documento = typeof input.documento === "string" ? input.documento.trim() : "";
   if (documento && !(DOCUMENTOS as readonly string[]).includes(documento)) {
     return { ok: false, error: "invalid_documento" };
@@ -227,6 +247,9 @@ export function validateLead(input: LeadInput): ValidateResult {
     row.consulta = motivo;
   } else if (consulta) row.consulta = consulta;
   if (situacion) row.situacion = situacion;
+  if (formaPago) row.forma_pago = formaPago;
+  if (nomina) row.nomina = nomina;
+  if (cuota) row.cuota_mensual = cuota;
   if (documento) row.documento = documento as DocumentoTipo;
   if (typeof input.horario === "string" && (HORARIOS as readonly string[]).includes(input.horario)) {
     row.horario = input.horario as (typeof HORARIOS)[number];

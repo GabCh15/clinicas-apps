@@ -464,6 +464,13 @@ const inputCls =
             ? "Disponibilidad: No puede invertir ahora · Valoración igualmente solicitada"
             : `Disponibilidad: Puede invertir con pago fraccionado · Nómina o aval: ${nomina === "si" ? "Sí" : "No"} · Cuota mensual: ${cuotaLabels[cuota]}`;
       }
+      const financiacion = form.dataset.financingQuestions === "true"
+        ? {
+            forma_pago: String(data.get("forma_pago") ?? "") || undefined,
+            nomina: String(data.get("nomina") ?? "") || undefined,
+            cuota_mensual: String(data.get("cuota_mensual") ?? "") || undefined,
+          }
+        : {};
       const payload = buildLeadPayload({
         clinic: form.dataset.clinic ?? "",
         slug: form.dataset.slug ?? "impl",
@@ -471,6 +478,7 @@ const inputCls =
         telefono,
         email,
         situacion,
+        ...financiacion,
         consent,
         hp: String(data.get("hp") ?? ""),
         query: window.location.search,

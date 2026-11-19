@@ -50,6 +50,10 @@ export interface LeadFormInput {
   motivo?: string;
   consulta?: string;
   situacion?: string;
+  /** Financiación de Moratalaz: respuestas cerradas del formulario. */
+  forma_pago?: string;
+  nomina?: string;
+  cuota_mensual?: string;
   documento?: DocumentoTipo;
   /** Tramo de edad (solo infantil con fields.edad; implantes no lo envía). */
   edad?: EdadTramo;
@@ -75,6 +79,10 @@ export interface LeadPayload {
   motivo?: string;
   consulta?: string;
   situacion?: string;
+  /** Financiación de Moratalaz: respuestas cerradas del formulario. */
+  forma_pago?: string;
+  nomina?: string;
+  cuota_mensual?: string;
   documento?: DocumentoTipo;
   edad?: EdadTramo;
   consent: boolean;
@@ -102,6 +110,9 @@ export function buildLeadPayload(input: LeadFormInput): LeadPayload {
   if (input.motivo?.trim()) payload.motivo = input.motivo.trim();
   if (input.consulta?.trim()) payload.consulta = input.consulta.trim();
   if (input.situacion?.trim()) payload.situacion = input.situacion.trim();
+  if (input.forma_pago?.trim()) payload.forma_pago = input.forma_pago.trim();
+  if (input.nomina?.trim()) payload.nomina = input.nomina.trim();
+  if (input.cuota_mensual?.trim()) payload.cuota_mensual = input.cuota_mensual.trim();
   if (input.documento) payload.documento = input.documento;
   if (input.edad) payload.edad = input.edad;
   // `?test=1` en la URL marca el lead como prueba: el aviso va solo a los

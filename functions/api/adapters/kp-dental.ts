@@ -99,6 +99,19 @@ export function resolveKpTab(slug: string | undefined): string {
 /** Max length for the UTM_CAMPAIGN column (utm_campaign, sanitized). */
 export const KP_CAMPAIGN_MAX_LENGTH = 120;
 
+/** Etiquetas legibles de la financiación de Moratalaz (el formulario manda claves). */
+export const FORMA_PAGO_LABEL: Readonly<Record<string, string>> = {
+  "pago-unico": "Pago único",
+  mensualidades: "Mensualidades",
+  "ahora-no": "No puede invertir ahora",
+};
+
+export const CUOTA_LABEL: Readonly<Record<string, string>> = {
+  "menos-150": "Menos de 150 €/mes",
+  "150-400": "Entre 150 y 400 €/mes",
+  "mas-400": "Más de 400 €/mes",
+};
+
 /**
  * Resuelve la celda UTM_CAMPAIGN desde el lead. Puro: nunca lanza ni bloquea el
  * lead — una campaña ausente o inválida resuelve a "".
@@ -281,6 +294,14 @@ export function kpCampaignCells(
   for (const name of KP_WHATSAPP_COLUMN_NAMES) cells[name] = WHATSAPP_LINK_FORMULA;
   if (row.slug === "moratalaz" && row.situacion) {
     cells["HORARIO PARA LLAMAR / MOTIVO DE CONSULTA"] = row.situacion;
+  }
+  // Financiación de Moratalaz: cada respuesta cerrada en su columna, para poder
+  // contar «cuántos tienen nómina» sin leer una frase. Si la columna no existe
+  // en la fila 1 viva, el escritor la descarta: nunca desplaza otras celdas.
+  if (row.slug === "moratalaz") {
+    if (row.forma_pago) cells["FORMA DE PAGO"] = FORMA_PAGO_LABEL[row.forma_pago] ?? row.forma_pago;
+    if (row.nomina) cells["NÓMINA"] = row.nomina === "si" ? "Sí" : "No";
+    if (row.cuota_mensual) cells["CUOTA MENSUAL"] = CUOTA_LABEL[row.cuota_mensual] ?? row.cuota_mensual;
   }
   return cells;
 }

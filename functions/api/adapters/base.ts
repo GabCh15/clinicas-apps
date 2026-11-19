@@ -14,6 +14,10 @@ export interface LeadRow {
   slug?: string;
   consulta?: string;
   situacion?: string;
+  /** Financiación (Moratalaz): respuestas cerradas, cada una en su columna. */
+  forma_pago?: string;
+  nomina?: string;
+  cuota_mensual?: string;
   documento?: DocumentoTipo;
   consent: true;
   clinic: string;
