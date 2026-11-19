@@ -107,7 +107,7 @@ const SLUG_SUBJECT: Record<string, string> = {
   implantes: "IMP",
   // Las landings de KP son por sede (/moratalaz, /av-asturias) y llevan su emoji.
   impl: "IMP",
-  "jornada-implantes-octubre": "JIO",
+  "jornada-impl-octubre": "JIO",
   "reclutamiento-tcae": "TCAE",
   "reclutamiento-comercial": "COM",
 };

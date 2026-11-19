@@ -203,7 +203,7 @@ export interface RootContactLine {
  * Meta read the shared clinic domains as "Health and wellness" because every root
  * rendered the treatment headline (`<clinic> — implantes`, from `copy.headline`)
  * in its title, meta description and h1. Ads never point at `/` (their
- * destinations are /implantes, /jornada-implantes-octubre and /reclutamiento-*),
+ * destinations are /implantes, /jornada-impl-octubre and /reclutamiento-*),
  * and the client only cares about those landings, so the root is a profile: the
  * clinic identity, one neutral sentence, the contact data we can prove and a
  * link to the privacy policy. It captures no leads — the form lives in the

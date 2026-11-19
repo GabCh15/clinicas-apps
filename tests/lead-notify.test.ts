@@ -466,7 +466,7 @@ describe("leads de prueba: aviso solo a buzones internos", () => {
     const goi = validateLead({ clinic: "goi", nombre: "Ana", telefono: "612345678", horario: "manana", consent: true, test: true });
     expect(goi.ok).toBe(true);
     if (goi.ok) expect(goi.row.test).toBe(true);
-    const dt = validateLead({ clinic: "doctor-touron", slug: "jornada-implantes-octubre", nombre: "Ana", telefono: "612345678", horario: "manana", consent: true, test: true });
+    const dt = validateLead({ clinic: "doctor-touron", slug: "jornada-impl-octubre", nombre: "Ana", telefono: "612345678", horario: "manana", consent: true, test: true });
     expect(dt.ok).toBe(true);
     if (dt.ok) expect(dt.row.test).toBe(true);
     const normal = validateLead({ clinic: "goi", nombre: "Ana", telefono: "612345678", horario: "manana", consent: true });
@@ -613,7 +613,7 @@ describe("reclutamiento: aviso solo a buzones internos", () => {
     expect(isRecruitmentSlug("   ")).toBe(false);
     expect(isRecruitmentSlug("implantes")).toBe(false);
     expect(isRecruitmentSlug("carmona")).toBe(false);
-    expect(isRecruitmentSlug("jornada-implantes-octubre")).toBe(false);
+    expect(isRecruitmentSlug("jornada-impl-octubre")).toBe(false);
     expect(isRecruitmentSlug("otro-slug")).toBe(false);
     expect(isRecruitmentSlug("  Reclutamiento-Comercial ")).toBe(true);
     const { fetchFn, brevoCalls } = mockFetchRouter();
@@ -636,7 +636,7 @@ describe("asunto: cada clínica tiene su emoji y código", () => {
     ["goi", "implantes", "🟢 GOI · IMP — Ana"],
     ["fades", "implantes", "🟠 FA · IMP — Ana"],
     ["dentalara", "implantes", "🔴 DE · IMP — Ana"],
-    ["doctor-touron", "jornada-implantes-octubre", "🟣 DT · JIO — Ana"],
+    ["doctor-touron", "jornada-impl-octubre", "🟣 DT · JIO — Ana"],
     ["trinidad-fonolla", "implantes", "🟡 TF · IMP — Ana"],
     ["barbara-lizaur", "implantes", "🟤 BL · IMP — Ana"],
   ];

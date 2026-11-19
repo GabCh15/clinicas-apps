@@ -95,10 +95,10 @@ async function makeSaJson(): Promise<string> {
   return JSON.stringify({ client_email: "test@proj.iam.gserviceaccount.com", private_key: pem });
 }
 
-describe("doctor touron jornada-implantes-octubre", () => {
-  it("el formulario envía slug fijo jornada-implantes-octubre", () => {
+describe("doctor touron jornada-impl-octubre", () => {
+  it("el formulario envía slug fijo jornada-impl-octubre", () => {
     const src = read("src/components/FormLeadTouron.astro");
-    expect(src).toContain('slug: "jornada-implantes-octubre"');
+    expect(src).toContain('slug: "jornada-impl-octubre"');
   });
 
   it("email opcional en el formulario (sin required, con placeholder)", () => {
@@ -110,7 +110,7 @@ describe("doctor touron jornada-implantes-octubre", () => {
   it("validate acepta el slug y lo guarda en la fila; email opcional", () => {
     const r = validateLead({
       clinic: "doctor-touron",
-      slug: "jornada-implantes-octubre",
+      slug: "jornada-impl-octubre",
       nombre: "Ana",
       telefono: "612345678",
       horario: "manana",
@@ -118,16 +118,16 @@ describe("doctor touron jornada-implantes-octubre", () => {
     });
     expect(r.ok).toBe(true);
     if (r.ok) {
-      expect(r.row.slug).toBe("jornada-implantes-octubre");
+      expect(r.row.slug).toBe("jornada-impl-octubre");
       expect(r.row.email).toBeUndefined();
     }
   });
 
   it("CAMPAÑA usa utm_campaign y si no hay, el slug (sin mezclar orígenes)", () => {
     const base = { nombre: "Ana", telefono: "612345678", consent: true as const, clinic: "doctor-touron", utms: {} };
-    expect(resolveDoctorTouronCampaign({ ...base, slug: "jornada-implantes-octubre" })).toBe("jornada-implantes-octubre");
+    expect(resolveDoctorTouronCampaign({ ...base, slug: "jornada-impl-octubre" })).toBe("jornada-impl-octubre");
     expect(
-      resolveDoctorTouronCampaign({ ...base, slug: "jornada-implantes-octubre", utms: { utm_campaign: "oct-meta" } }),
+      resolveDoctorTouronCampaign({ ...base, slug: "jornada-impl-octubre", utms: { utm_campaign: "oct-meta" } }),
     ).toBe("oct-meta");
     expect(resolveDoctorTouronCampaign({ ...base })).toBe("");
   });
@@ -139,9 +139,9 @@ describe("doctor touron jornada-implantes-octubre", () => {
       consent: true as const,
       clinic: "doctor-touron",
       utms: {},
-      slug: "jornada-implantes-octubre",
+      slug: "jornada-impl-octubre",
     };
-    expect(leadRowToAppendValues(row, "F")[5]).toBe("jornada-implantes-octubre");
+    expect(leadRowToAppendValues(row, "F")[5]).toBe("jornada-impl-octubre");
   });
 
   it("placeAfterLastContentRow: escribe con PUT en A justo debajo del último lead (sin POST append)", async () => {
@@ -176,7 +176,7 @@ describe("doctor touron jornada-implantes-octubre", () => {
       sheetId: "sheet-1",
       tab: "LEADS_IMPLANTES",
       header: [...live],
-      row: ["F", "manana", "Prueba", "600000099", "", "jornada-implantes-octubre"],
+      row: ["F", "manana", "Prueba", "600000099", "", "jornada-impl-octubre"],
       placeAfterLastContentRow: true,
     });
     // La última fila con contenido es la 5 (totales con SUM): PUT en A6:F6.
@@ -185,7 +185,7 @@ describe("doctor touron jornada-implantes-octubre", () => {
     const put = calls.find((c) => c.method === "PUT" && decodeURIComponent(c.url).includes("A6:F6"));
     expect(put).toBeDefined();
     expect(JSON.parse(put!.body!).values).toEqual([
-      ["F", "manana", "Prueba", "600000099", "", "jornada-implantes-octubre"],
+      ["F", "manana", "Prueba", "600000099", "", "jornada-impl-octubre"],
     ]);
   });
 
@@ -228,7 +228,7 @@ describe("doctor touron jornada-implantes-octubre", () => {
       sheetId: "sheet-1",
       tab: "LEADS",
       header: [...live],
-      row: ["id-3", "2026-10-27", "Tres", "600000003", "", "jornada-implantes-octubre"],
+      row: ["id-3", "2026-10-27", "Tres", "600000003", "", "jornada-impl-octubre"],
       placeAfterLastContentRow: true,
     });
 
@@ -248,7 +248,7 @@ describe("doctor touron jornada-implantes-octubre", () => {
     // Fila 214: lead completo (A..E + CAMPAÑA en Y).
     content.set(
       214,
-      familyRow({ 1: "2026-10-01T10:00:00.000Z", 2: "manana", 3: "Luisa Pabon", 4: "600000214", 5: "luisa@example.com", 25: "jornada-implantes-octubre" }),
+      familyRow({ 1: "2026-10-01T10:00:00.000Z", 2: "manana", 3: "Luisa Pabon", 4: "600000214", 5: "luisa@example.com", 25: "jornada-impl-octubre" }),
     );
     // Fila 215: último lead real, SIN nada en A (medido en vivo: Mercedes).
     content.set(
@@ -265,7 +265,7 @@ describe("doctor touron jornada-implantes-octubre", () => {
       sheetId: "sheet-1",
       tab: SHEET_TAB_DOCTOR_TOURON,
       header: [...DOCTOR_TOURON_SHEET_HEADER],
-      row: ["F", "manana", "Prueba", "600000099", "", "jornada-implantes-octubre"],
+      row: ["F", "manana", "Prueba", "600000099", "", "jornada-impl-octubre"],
       placeAfterLastContentRow: true,
       anchorColumn: 3,
     });
@@ -280,7 +280,7 @@ describe("doctor touron jornada-implantes-octubre", () => {
     expect(values).toHaveLength(FAMILY_LIVE_HEADER.length);
     // Nombre bajo NOMBRE (C) y campaña bajo CAMPAÑA (Y).
     expect(values[2]).toBe("Prueba");
-    expect(values[24]).toBe("jornada-implantes-octubre");
+    expect(values[24]).toBe("jornada-impl-octubre");
   });
 
   it("con anchorColumn, un valor suelto en Y no mueve el ancla", async () => {
@@ -289,7 +289,7 @@ describe("doctor touron jornada-implantes-octubre", () => {
     content.set(2, familyRow({ 3: "Uno" }));
     content.set(3, familyRow({ 3: "Dos" }));
     // Resto de nota heredada de la plantilla: solo CAMPAÑA (Y), sin NOMBRE.
-    content.set(300, familyRow({ 25: "jornada-implantes-octubre" }));
+    content.set(300, familyRow({ 25: "jornada-impl-octubre" }));
 
     const where = await ensureHeaderAndAppend({
       fetchFn: fakeSheetApi(content),
@@ -297,7 +297,7 @@ describe("doctor touron jornada-implantes-octubre", () => {
       sheetId: "sheet-1",
       tab: SHEET_TAB_DOCTOR_TOURON,
       header: [...DOCTOR_TOURON_SHEET_HEADER],
-      row: ["F", "manana", "Tres", "600000099", "", "jornada-implantes-octubre"],
+      row: ["F", "manana", "Tres", "600000099", "", "jornada-impl-octubre"],
       placeAfterLastContentRow: true,
       anchorColumn: 3,
     });
@@ -373,7 +373,7 @@ describe("doctor touron jornada-implantes-octubre", () => {
       sheetId: "sheet-1",
       tab: "LEADS",
       header: [...live],
-      row: ["id-3", "2026-10-27", "Tres", "600000003", "", "jornada-implantes-octubre"],
+      row: ["id-3", "2026-10-27", "Tres", "600000003", "", "jornada-impl-octubre"],
       placeAfterLastContentRow: true,
     });
     // El último contenido real está en la fila 402 → se escribe en la 403.
@@ -393,12 +393,12 @@ describe("doctor touron dual-write a LEADS", () => {
       consent: true as const,
       clinic: "doctor-touron",
       utms: { utm_source: "meta", utm_campaign: "oct" },
-      slug: "jornada-implantes-octubre",
+      slug: "jornada-impl-octubre",
     };
     expect(() => leadRowToTouronRawValues(base)).toThrow("missing_lead_id");
     const row = leadRowToTouronRawValues({ ...base, lead_id: "L1" }, "F");
     expect(row).toHaveLength(DOCTOR_TOURON_RAW_HEADER.length);
-    expect(row).toEqual(["L1", "F", "Ana", "612345678", "", "jornada-implantes-octubre", "meta", "", "oct", "", ""]);
+    expect(row).toEqual(["L1", "F", "Ana", "612345678", "", "jornada-impl-octubre", "meta", "", "oct", "", ""]);
   });
 
   it("persist escribe familia en la familia y bruta en LEADS con el mismo lead_id y fecha", async () => {
@@ -437,7 +437,7 @@ describe("doctor touron dual-write a LEADS", () => {
     setDoctorTouronFetch(fetchFn);
     const { handleLeadRequest } = await import("../functions/api/lead");
     const r = await handleLeadRequest(
-      { clinic: "doctor-touron", slug: "jornada-implantes-octubre", nombre: "Ana", telefono: "612345678", horario: "manana", consent: true, utms: { utm_source: "meta" } },
+      { clinic: "doctor-touron", slug: "jornada-impl-octubre", nombre: "Ana", telefono: "612345678", horario: "manana", consent: true, utms: { utm_source: "meta" } },
       { SHEETS_MOCK: undefined, GOOGLE_SA_JSON: await makeSaJson() } as never,
       doctorTouronAdapter,
     );
@@ -450,7 +450,7 @@ describe("doctor touron dual-write a LEADS", () => {
     expect(fam, "familia en la fila 4").toBeDefined();
     const famValues = JSON.parse(fam!.body!).values[0];
     expect(famValues[0]).toMatch(/^\d{4}-\d{2}-\d{2}T/);
-    expect(famValues.slice(1, 6)).toEqual(["manana", "Ana", "612345678", "", "jornada-implantes-octubre"]);
+    expect(famValues.slice(1, 6)).toEqual(["manana", "Ana", "612345678", "", "jornada-impl-octubre"]);
     // LEADS: header creado (tab vacío) + fila bruta en A2 con el mismo timestamp.
     const rawHeader = puts.find((c) => decodeURIComponent(c.url).includes(`'${DOCTOR_TOURON_RAW_TAB}'!A1:`));
     expect(rawHeader, "header LEADS creado").toBeDefined();
@@ -461,7 +461,7 @@ describe("doctor touron dual-write a LEADS", () => {
     expect(rawValues).toHaveLength(DOCTOR_TOURON_RAW_HEADER.length);
     expect(rawValues[0]).toMatch(/^[0-9a-f-]{36}$/);
     expect(rawValues[1]).toBe(famValues[0]);
-    expect(rawValues.slice(2, 6)).toEqual(["Ana", "612345678", "", "jornada-implantes-octubre"]);
+    expect(rawValues.slice(2, 6)).toEqual(["Ana", "612345678", "", "jornada-impl-octubre"]);
     expect(rawValues[6]).toBe("meta");
     resetDoctorTouronFetch();
   });

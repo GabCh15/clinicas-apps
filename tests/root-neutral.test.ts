@@ -10,7 +10,7 @@ import { PRIVACY_CONTROLLERS } from "../src/lib/privacy";
  * Meta read the shared clinic domains as "Health and wellness" because every root
  * rendered the treatment headline (`<clinic> — implantes`) in title, meta
  * description and h1. Ads never point at `/` (their destinations are /implantes,
- * /jornada-implantes-octubre and /reclutamiento-*), so the root only carries the
+ * /jornada-impl-octubre and /reclutamiento-*), so the root only carries the
  * clinic identity, one neutral sentence, the contact data we can prove and a link
  * to the privacy policy. It captures no leads: the form lives in the landings.
  *
@@ -298,8 +298,8 @@ describe("treatment landings keep their copy", () => {
   // GOI no longer publishes /implantes here (its implant traffic lives on
   // lp.clinicadentalgoi.es), so there is no GOI landing copy to keep.
 
-  it("/jornada-implantes-octubre still renders the Doctor Tourón dental review copy", () => {
-    const page = readSrc("pages/jornada-implantes-octubre.astro");
+  it("/jornada-impl-octubre still renders the Doctor Tourón dental review copy", () => {
+    const page = readSrc("pages/jornada-impl-octubre.astro");
 
     expect(page).toContain("Jornada de revisión dental");
     expect(page.toLowerCase()).toContain("dientes");

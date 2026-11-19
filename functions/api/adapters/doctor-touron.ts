@@ -26,7 +26,7 @@ export function resolveDoctorTouronCampaign(row: LeadRow): string {
     return raw.trim().slice(0, DOCTOR_TOURON_CAMPAIGN_MAX_LENGTH);
   }
   // Sin UTM (tráfico directo o QR): el slug identifica la landing
-  // (p. ej. jornada-implantes-octubre) para no mezclar orígenes.
+  // (p. ej. jornada-impl-octubre) para no mezclar orígenes.
   const slug = typeof row.slug === "string" ? row.slug.trim() : "";
   return slug.slice(0, DOCTOR_TOURON_CAMPAIGN_MAX_LENGTH);
 }
