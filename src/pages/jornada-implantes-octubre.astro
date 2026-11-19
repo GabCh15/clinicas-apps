@@ -1,0 +1,9 @@
+---
+export const prerender = false;
+
+// `/jornada-implantes-octubre` no existe desde el 2026-11-19: la jornada vive
+// en `/jornada-impl-octubre`. Se retiró sin redirección a propósito — un 301 se
+// queda en la caché del navegador y seguiría sirviendo la URL con la palabra
+// "implantes", que es justo la que no queremos que un rastreador lea.
+return new Response("Not found", { status: 404 });
+---
