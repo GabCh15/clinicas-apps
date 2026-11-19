@@ -1,39 +1,264 @@
 ---
 export const prerender = false;
 
-import FormLead from "../../components/FormLead.astro";
-import LandingLayout from "../../layouts/LandingLayout.astro";
+import LeadForm from "../../components/FormLeadKp.astro";
 import { getClinicConfig } from "../../config/clinic";
+import LandingLayout from "../../layouts/LandingLayout.astro";
 
 const clinic = "doctor-touron";
+const slug = "impl";
 const config = getClinicConfig(clinic);
+const whatsapp = "https://wa.me/34672562638?text=Hola%2C%20me%20gustar%C3%ADa%20pedir%20informaci%C3%B3n%20para%20visitar%20Dr.%20Tour%C3%B3n";
+const maps = "https://www.google.es/maps/place/Clinica+Dental+Dr.+Touron/@42.5973635,-8.7639778,1132m/data=!3m2!1e3!4b1!4m6!3m5!1s0xd2f153d685d706f:0xb710bc8c1ec4faa9!8m2!3d42.5973635!4d-8.7639778!16s%2Fg%2F11tk085bm6";
 
-// TODO(Codex): replace with the clinic's real WhatsApp number + prefilled text.
-// Keep the wa.me/<number>?text=<encoded> shape; no real number ships in _template.
-const WA_LINK = "https://wa.me/34000000000?text=TODO";
+const formProps = {
+  clinic,
+  slug,
+  submitLabel: "Enviar",
+  submitIcon: "send" as const,
+  namePlaceholder: "TU NOMBRE",
+  phonePlaceholder: "TELÉFONO",
+  emailPlaceholder: "EMAIL (opcional)",
+};
+const benefits = [
+  { title: "Comer con tranquilidad", text: "Buscamos que recuperes comodidad y seguridad al masticar, siempre con una propuesta adaptada a tu situación." },
+  { title: "Sonreír con confianza", text: "Estudiamos tu boca de forma individual para plantearte opciones que tengan sentido para ti y para tu salud." },
+  { title: "Decidir con información", text: "Te explicamos las alternativas, los pasos y los tiempos con claridad para que puedas decidir sin presiones." },
+];
 ---
 
 <LandingLayout
-  title="TODO: Implantes — title tag"
-  description="TODO: Implantes — meta description."
+  title="Dr. Tourón | Vilagarcía de Arousa"
+  description="Dr. Tourón en Vilagarcía de Arousa. Déjanos tus datos y te llamamos para conocer tu caso."
   clinic={clinic}
   pixelId={config.pixelId}
   bleed
+  fontsHref="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap"
 >
-  <div>
-    <!-- TODO(Codex): HERO — headline + subheadline + clinic name/city. -->
-    <section id="formulario">
-      <div>
-        <!-- TODO(Codex): hero copy (no real copy ships in _template). -->
-        {/* NOTE: FormLead real props are only clinic + submitLabel (no slug
-           prop) — it posts nombre/telefono/email/horario/consent. If the
-           clinic needs a slug-attributed lead, extend FormLead first. */}
-        <FormLead clinic={clinic} />
+  <div class="touron-implantes min-h-screen overflow-hidden bg-[#f3f6f5] text-[#142321]">
+    <aside id="contacto" class="touron-form-card touron-hero-form border-y border-[#262626] bg-[#262626] px-5 py-7 sm:px-8 sm:py-10">
+      <div class="mx-auto max-w-[760px]">
+        <div class="mb-5 text-center text-white">
+          <p class="mx-auto max-w-[580px] text-sm leading-relaxed text-white/80 sm:text-base">Déjanos tus datos y te llamaremos para escuchar tu caso y buscar una cita que te venga bien.</p>
+        </div>
+        <LeadForm {...formProps} instanceId="doctor-touron-hero" emptySubmitWhatsapp={whatsapp} />
+      </div>
+    </aside>
+
+    <main class="bg-[#fbfaf7]">
+      <section class="px-5 py-5 sm:px-8 sm:py-24">
+        <div class="mx-auto max-w-[1120px]">
+          <aside class="mx-auto mb-10 max-w-[820px] rounded-[24px] border border-[#e4e0d8] bg-white px-6 py-6 shadow-[0_16px_45px_rgba(48,48,60,0.06)] sm:mb-14 sm:px-9 sm:py-8">
+            <h2 class="mt-[15px] mb-[32px] text-center text-[1.75rem] font-semibold leading-[1.24] tracking-[-0.035em] text-black sm:text-[2.2rem]">Si vives en Vilagarcía o puedes acercarte, estamos hablándote a ti</h2>
+            <div class="mt-6 border-t border-[#ebe8e2] pt-6 text-left">
+              <p class="text-xs font-bold uppercase tracking-[0.2em] text-black">En Vilagarcía</p>
+              <address class="mt-3 not-italic">
+                <p class="text-xl font-bold leading-tight text-[#222226]">Pza. de Ravella, 29 Bajo</p>
+                <p class="mt-2 leading-relaxed text-[#696872]">36600 Vilagarcía de Arousa, Pontevedra</p>
+              </address>
+              <div class="mt-6 grid grid-cols-3 border-t border-[#ebe8e2] pt-5 text-center">
+                <div><strong class="block text-sm text-black">Cercanía</strong></div>
+                <div class="border-x border-[#ebe8e2]"><strong class="block text-sm text-black">Escucha</strong></div>
+                <div><strong class="block text-sm text-black">Criterio</strong></div>
+              </div>
+            </div>
+          </aside>
+          <div class="mx-auto max-w-[900px] text-center">
+            <p class="text-[0.7rem] font-bold uppercase tracking-[0.24em] text-black">Tu salud vuelve a ser protagonista</p>
+            <h1 class="mx-auto mt-4 max-w-[850px] text-[2.55rem] font-semibold leading-[0.98] tracking-[-0.055em] text-[#222226] sm:text-[clamp(3.5rem,7vw,5.8rem)]">
+              No queremos que sigas sufriendo por tu boca
+            </h1>
+            <p class="mx-auto mt-7 max-w-[680px] text-lg leading-relaxed text-[#5c5b63] sm:text-xl">La pérdida dental puede condicionar tu día a día, pero no tiene por qué condicionar tu futuro.</p>
+            <a href="#contacto" class="mt-8 inline-flex min-h-13 items-center justify-center rounded-full bg-[#f0cf67] px-7 py-3 text-sm font-bold uppercase tracking-[0.06em] text-black transition hover:bg-[#e4c25b]">Ven a conocernos</a>
+          </div>
+        </div>
+      </section>
+      <figure class="border-y border-[#e4e0d8] bg-white">
+        <img
+          src="/images/doctor-touron/pablo-touron.png"
+          alt="Pablo Tourón, director de Dr. Tourón"
+          width="630"
+          height="550"
+          loading="lazy"
+          decoding="async"
+          class="mx-auto block h-auto w-full max-w-[1120px] sm:max-h-[640px] sm:object-cover sm:object-center"
+        />
+      </figure>
+    </main>
+
+    <section class="bg-white px-5 py-14 sm:px-8 sm:py-24" aria-labelledby="legado-doctor-touron">
+      <div class="mx-auto grid max-w-[1120px] items-center gap-10 lg:grid-cols-[0.95fr_1.05fr] lg:gap-16">
+        <figure class="order-2 overflow-hidden rounded-[28px] bg-white shadow-[0_24px_70px_rgba(44,44,68,0.12)] lg:order-1">
+          <img src="/images/doctor-touron/dr-manuel-touron.png" alt="Dr. Manuel Tourón en una fotografía histórica" width="590" height="345" loading="lazy" decoding="async" class="block h-auto w-full" />
+          <figcaption class="border-t border-[#ebe8e2] px-5 py-4 text-center text-xs font-semibold uppercase tracking-[0.15em] text-black">Dr. Manuel Tourón</figcaption>
+        </figure>
+        <div class="order-1 lg:order-2">
+          <p class="text-[0.7rem] font-bold uppercase tracking-[0.24em] text-black">Una historia que sigue viva</p>
+          <h2 id="legado-doctor-touron" class="mt-3 text-[2.25rem] font-semibold leading-[1.02] tracking-[-0.045em] text-[#222226] sm:text-5xl">La clínica que honra el legado del Dr. Tourón</h2>
+          <div class="mt-7 space-y-5 text-base leading-relaxed text-[#5c5b63] sm:text-lg">
+            <p>Fundada por Pablo Tourón, nieto del Dr. Manuel Tourón.</p>
+            <p>Un médico recordado en Vilagarcía por su entrega a los pacientes, su humanidad y su dedicación a la profesión.</p>
+            <p>Tan querido por el pueblo que, tras su fallecimiento en 1960, Vilagarcía decidió dar su nombre a una de sus avenidas.</p>
+            <p class="border-l-4 border-[#d1b652] pl-5 font-bold text-black">Hoy, ese compromiso con las personas sigue vivo en cada paciente que entra por nuestra puerta.</p>
+          </div>
+        </div>
       </div>
     </section>
 
-    <!-- TODO(Codex): OFERTA — free review / reason to call now. -->
-    <!-- TODO(Codex): WhatsApp float — point it at WA_LINK above. -->
-    <!-- TODO(Codex): copy sections + photos (no real copy ships in _template). -->
+    <section class="bg-[#fbfaf7] px-5 py-14 sm:px-8 sm:py-24" aria-labelledby="resultados-doctor-touron">
+      <div class="mx-auto max-w-[1120px]">
+        <div class="mx-auto max-w-[820px] text-center">
+          <p class="text-[0.7rem] font-bold uppercase tracking-[0.24em] text-black">Lo importante eres tú</p>
+          <h2 id="resultados-doctor-touron" class="mt-3 text-[2.25rem] font-semibold leading-[1.02] tracking-[-0.04em] text-[#222226] sm:text-5xl">Queremos que vuelvas a disfrutar de tu boca</h2>
+          <p class="mx-auto mt-5 max-w-[680px] text-lg leading-relaxed text-[#5c5b63]">Valoramos tu caso y te explicamos las alternativas que pueden ayudarte a recuperar comodidad, función y confianza.</p>
+        </div>
+        <div class="mt-10 grid gap-4 md:grid-cols-3 sm:mt-14 sm:gap-5">
+          {benefits.map((benefit, index) => (
+            <article class="rounded-[24px] border border-[#e4e0d8] bg-white p-6 shadow-[0_16px_45px_rgba(48,48,60,0.06)] sm:p-7">
+              <span class="text-xs font-bold tracking-[0.18em] text-[#9b8944]">0{index + 1}</span>
+              <h3 class="mt-6 text-2xl font-bold tracking-[-0.025em] text-black">{benefit.title}</h3>
+              <p class="mt-3 leading-relaxed text-[#686771]">{benefit.text}</p>
+            </article>
+          ))}
+        </div>
+        <aside class="touron-form-card mx-auto mt-10 max-w-[760px] rounded-[26px] border border-[#e4e0d8] bg-[#f5f3ed] px-0 py-7 sm:p-8">
+          <h3 class="mb-5 px-5 text-2xl font-bold text-black sm:px-0 sm:text-3xl">Ven a conocernos</h3>
+          <div class="px-5 sm:px-0"><LeadForm {...formProps} instanceId="doctor-touron-resultados" /></div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="bg-white px-5 py-14 sm:px-8 sm:py-24" aria-labelledby="proceso-doctor-touron">
+      <div class="mx-auto max-w-[1040px]">
+        <div class="mx-auto max-w-[760px] text-center">
+          <p class="text-[0.68rem] font-bold uppercase tracking-[0.25em] text-black">Paso a paso</p>
+          <h2 id="proceso-doctor-touron" class="mt-3 text-[2.25rem] font-semibold leading-[1.03] tracking-[-0.04em] text-[#222226] sm:text-5xl">¿Qué pasa después de dejar tus datos?</h2>
+        </div>
+        <div class="mx-auto mt-10 max-w-[860px] sm:mt-14">
+          <article class="touron-process-row">
+            <span class="step-number">01</span>
+            <div><h3>Primero, te llamamos.</h3><p>Una persona de nuestro equipo te preguntará qué te preocupa y buscará contigo un día que te venga bien para la visita.</p></div>
+          </article>
+          <article class="touron-process-row">
+            <span class="step-number">02</span>
+            <div><h3>Cuando vengas, te estaremos esperando.</h3><p>Revisaremos el estado de tu salud dental y dedicaremos el tiempo necesario a entender qué necesitas.</p></div>
+          </article>
+          <article class="touron-process-row">
+            <span class="step-number">03</span>
+            <div><h3>Te explicamos las opciones.</h3><p>Resolveremos tus dudas y te daremos la información necesaria para decidir con calma.</p><strong>Nosotros te orientamos. Tú decides.</strong></div>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="bg-black px-5 py-14 sm:px-8 sm:py-24" aria-labelledby="primera-visita-doctor-touron">
+      <div class="mx-auto grid max-w-[1120px] items-center gap-10 lg:grid-cols-[0.9fr_1.1fr] lg:gap-16">
+        <div class="text-white">
+          <p class="text-[0.68rem] font-bold uppercase tracking-[0.25em] text-white/65">Tu primera visita</p>
+          <h2 id="primera-visita-doctor-touron" class="mt-3 text-[2.25rem] font-semibold leading-[1.03] tracking-[-0.04em] sm:text-5xl">Queremos conocerte y entender qué necesitas</h2>
+          <p class="mt-5 max-w-[560px] text-lg leading-relaxed text-white/78">Déjanos tus datos y te llamaremos para escuchar tu caso y buscar el momento que mejor te venga.</p>
+          <p class="mt-7 border-l-4 border-[#f0cf67] pl-5 text-lg font-bold">Sin compromiso. Con tiempo para escucharte.</p>
+        </div>
+        <aside class="touron-form-card rounded-[28px] bg-white p-6 text-left shadow-[0_24px_70px_rgba(20,20,40,0.2)] sm:p-9">
+          <h3 class="mb-5 text-2xl font-bold text-black sm:text-3xl">Ven a conocernos</h3>
+          <LeadForm {...formProps} instanceId="doctor-touron-visita" />
+        </aside>
+      </div>
+    </section>
+
+    <section class="bg-[#f5f3ed] px-5 py-14 sm:px-8 sm:py-24" aria-labelledby="contacto-doctor-touron">
+      <div class="mx-auto max-w-[1040px]">
+        <div class="text-center">
+          <p class="text-[0.68rem] font-bold uppercase tracking-[0.25em] text-black">Estamos cerca de ti</p>
+          <h2 id="contacto-doctor-touron" class="mx-auto mt-3 max-w-[720px] text-[2.25rem] font-semibold leading-[1.03] tracking-[-0.04em] text-[#222226] sm:text-5xl">Ven a vernos en Vilagarcía de Arousa</h2>
+        </div>
+        <article class="mt-10 grid overflow-hidden rounded-[28px] border border-[#e2ded4] bg-white shadow-[0_20px_55px_rgba(38,38,38,0.07)] lg:grid-cols-[1.15fr_0.85fr]">
+          <div class="p-7 sm:p-10">
+            <address class="not-italic"><p class="text-2xl font-bold text-black">Dr. Tourón</p><p class="mt-3 text-base leading-relaxed text-[#5d5d69]">Pza. de Ravella, 29 Bajo<br />36600 Vilagarcía de Arousa, Pontevedra</p></address>
+            <dl class="mt-8 grid gap-6 border-t border-[#e2ded4] pt-7 sm:grid-cols-2">
+              <div><dt class="text-xs font-bold uppercase tracking-[0.16em] text-[#78767e]">Teléfono móvil</dt><dd class="mt-2"><a href="tel:+34672562638" class="text-xl font-bold text-black underline decoration-[#d3b95f] underline-offset-4">672 56 26 38</a></dd></div>
+              <div><dt class="text-xs font-bold uppercase tracking-[0.16em] text-[#78767e]">Llámanos</dt><dd class="mt-2"><a href="tel:+34886293360" class="text-xl font-bold text-black underline decoration-[#d3b95f] underline-offset-4">886 29 33 60</a></dd></div>
+            </dl>
+          </div>
+          <div class="flex flex-col justify-center gap-3 bg-black p-7 sm:p-10">
+            <p class="mb-3 text-sm leading-relaxed text-white/70">Elige cómo prefieres contactar o abre la ruta directamente en el mapa.</p>
+            <a href={whatsapp} target="_blank" rel="noopener noreferrer" class="flex min-h-14 items-center justify-center rounded-full bg-[#f0cf67] px-4 text-sm font-bold uppercase tracking-[0.04em] text-black transition hover:bg-[#e4c25b]">WhatsApp</a>
+            <a href={maps} target="_blank" rel="noopener noreferrer" class="flex min-h-14 items-center justify-center rounded-full bg-[#f0cf67] px-4 text-sm font-bold uppercase tracking-[0.04em] text-black transition hover:bg-[#e4c25b]">Cómo llegar</a>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <footer id="touron-site-footer" class="bg-[#262626] px-5 py-8 text-sm text-white/75">
+      <div class="mx-auto flex max-w-[1120px] flex-col items-center justify-between gap-4 text-center sm:flex-row sm:text-left">
+        <p class="font-bold text-white">Dr. Tourón · Vilagarcía de Arousa</p>
+        <nav aria-label="Enlaces legales" class="flex flex-wrap justify-center gap-x-5 gap-y-2"><a href="https://clinicadentaldoctortouron.com/aviso-legal" target="_blank" rel="noopener noreferrer">Aviso legal</a><a href="https://clinicadentaldoctortouron.com/politica-de-cookies/" target="_blank" rel="noopener noreferrer">Política de cookies</a><a href="https://clinicadentaldoctortouron.com/politica-de-privacidad/" target="_blank" rel="noopener noreferrer">Política de privacidad</a></nav>
+      </div>
+    </footer>
+
+    <div id="touron-sticky-cta" class="touron-sticky-cta" aria-hidden="true"><button id="touron-sticky-button" type="button" aria-haspopup="dialog" aria-controls="touron-lead-drawer">Quiero visitaros</button></div>
+    <dialog id="touron-lead-drawer" class="touron-lead-drawer" aria-labelledby="touron-lead-drawer-title">
+      <section class="touron-lead-drawer-panel">
+        <header class="mb-5 flex items-start justify-between gap-4"><div><p class="text-xs font-bold uppercase tracking-[0.2em] text-black">Dr. Tourón · Vilagarcía</p><h2 id="touron-lead-drawer-title" class="mt-2 text-3xl font-bold leading-tight text-black">Ven a conocernos</h2></div><button id="touron-lead-drawer-close" type="button" class="grid h-11 w-11 place-items-center rounded-full border border-[#ccd8d4] bg-white text-2xl text-black" aria-label="Cerrar formulario">×</button></header>
+        <p class="mb-5 text-sm leading-relaxed text-[#5d6e6b]">Déjanos tus datos y te llamamos para conocer tu caso.</p>
+        <LeadForm {...formProps} instanceId="doctor-touron-sticky" />
+      </section>
+    </dialog>
   </div>
 </LandingLayout>
+
+<script is:inline>
+  (() => {
+    const sticky = document.getElementById("touron-sticky-cta");
+    const open = document.getElementById("touron-sticky-button");
+    const drawer = document.getElementById("touron-lead-drawer");
+    const close = document.getElementById("touron-lead-drawer-close");
+    const footer = document.getElementById("touron-site-footer");
+    if (!(sticky instanceof HTMLElement) || !(open instanceof HTMLButtonElement) || !(drawer instanceof HTMLDialogElement) || !(close instanceof HTMLButtonElement) || !(footer instanceof HTMLElement)) return;
+    const update = () => {
+      const visible = window.scrollY > 12;
+      sticky.classList.toggle("is-visible", visible);
+      sticky.setAttribute("aria-hidden", String(!visible));
+      open.tabIndex = visible ? 0 : -1;
+      sticky.style.setProperty("--footer-overlap", `${Math.max(0, window.innerHeight - footer.getBoundingClientRect().top)}px`);
+    };
+    open.addEventListener("click", () => drawer.showModal());
+    close.addEventListener("click", () => drawer.close());
+    drawer.addEventListener("click", (event) => { if (event.target === drawer) drawer.close(); });
+    drawer.addEventListener("close", () => open.focus({ preventScroll: true }));
+    window.addEventListener("scroll", update, { passive: true });
+    window.addEventListener("resize", update);
+    update();
+  })();
+</script>
+
+<style>
+  :global(.touron-implantes), :global(.touron-implantes *) { font-family: "DM Sans", sans-serif !important; }
+  .touron-process-row { display: grid; grid-template-columns: 58px 1fr; gap: 1.15rem; padding: 1.75rem 0; border-top: 1px solid #e3dfd7; }
+  .touron-process-row:last-child { border-bottom: 1px solid #e3dfd7; }
+  .touron-process-row h3 { color: #000; font-size: 1.3rem; font-weight: 700; line-height: 1.2; }
+  .touron-process-row p { margin-top: .65rem; color: #686771; line-height: 1.65; }
+  .touron-process-row strong { display: block; margin-top: .8rem; color: #000; font-size: 1.05rem; }
+  .step-number { display: grid; width: 52px; height: 52px; place-items: center; border: 1px solid #e3dfd7; border-radius: 50%; background: #fff; color: #000; font-size: .9rem; font-weight: 800; letter-spacing: .08em; }
+
+  :global(.touron-implantes .kp-lead-form) { display: grid; gap: .3rem; }
+  :global(.touron-implantes .kp-lead-form > *) { margin-top: 0 !important; }
+  :global(.touron-implantes .kp-lead-form input[type="text"]), :global(.touron-implantes .kp-lead-form input[type="tel"]), :global(.touron-implantes .kp-lead-form input[type="email"]) { padding: .7rem .9rem !important; border: 1px solid #d5ddda !important; border-radius: 10px !important; background: #fff !important; color: #142321 !important; }
+  :global(.touron-implantes .kp-lead-form input::placeholder) { color: #71807c !important; }
+  :global(.touron-implantes .kp-lead-form button[type="submit"]) { position: relative; margin-top: .4rem !important; overflow: hidden; border-radius: 999px !important; background: #f0cf67 !important; color: #000 !important; box-shadow: 0 14px 30px rgba(0,0,0,.16) !important; animation: touron-pulse 1.9s ease-in-out infinite; }
+  :global(.touron-implantes .kp-lead-form button[type="submit"]::after), .touron-sticky-cta button::after { position: absolute; inset: -45% auto -45% -30%; width: 20%; content: ""; background: linear-gradient(90deg, transparent, rgba(255,255,255,.72), transparent); transform: skewX(-18deg); animation: touron-shine 2.6s ease-in-out infinite; }
+  :global(.touron-hero-form .kp-consent-notice), :global(.touron-hero-form .kp-consent-notice a), :global(.touron-dark-form .kp-consent-notice), :global(.touron-dark-form .kp-consent-notice a) { color: rgba(255,255,255,.88) !important; }
+  :global(.touron-dark-form .kp-lead-form button[type="submit"]), :global(.touron-hero-form .kp-lead-form button[type="submit"]) { background: #f0cf67 !important; color: #000 !important; }
+
+  .touron-sticky-cta { position: fixed; z-index: 40; right: 0; bottom: var(--footer-overlap, 0px); left: 0; display: flex; justify-content: center; padding: 0 .75rem calc(.75rem + env(safe-area-inset-bottom)); pointer-events: none; visibility: hidden; opacity: 0; transform: translateY(120%); transition: bottom 120ms linear, opacity 180ms ease, transform 240ms ease, visibility 240ms; }
+  .touron-sticky-cta.is-visible { visibility: visible; opacity: 1; transform: translateY(0); }
+  .touron-sticky-cta button { position: relative; width: min(300px, calc(100% - 2rem)); height: 59px; overflow: hidden; border: 1px solid #f0cf67; border-radius: 999px; background: #f0cf67; color: #000; font-size: .92rem; font-weight: 800; letter-spacing: .06em; text-transform: uppercase; box-shadow: 0 14px 38px rgba(0,0,0,.24); pointer-events: auto; animation: touron-pulse 1.9s ease-in-out infinite; }
+  .touron-lead-drawer { position: fixed; inset: auto 0 0; width: 100%; max-width: none; margin: 0; padding: 0; border: 0; background: transparent; color: #142321; overflow: visible; }
+  .touron-lead-drawer::backdrop { background: rgba(17,17,29,.66); backdrop-filter: blur(3px); }
+  .touron-lead-drawer-panel { width: min(100%, 680px); max-height: 90svh; margin: 0 auto; padding: 1.35rem 1.25rem calc(1.5rem + env(safe-area-inset-bottom)); overflow-y: auto; border-radius: 28px 28px 0 0; background: #fff; box-shadow: 0 -24px 70px rgba(0,0,0,.24); }
+  .touron-lead-drawer[open] .touron-lead-drawer-panel { animation: touron-drawer-up 280ms ease-out; }
+  @keyframes touron-pulse { 0%,100% { transform: scale(1); } 50% { transform: scale(1.02); } }
+  @keyframes touron-shine { 0%,38% { left: -30%; opacity: 0; } 48% { opacity: 1; } 68%,100% { left: 112%; opacity: 0; } }
+  @keyframes touron-drawer-up { from { transform: translateY(100%); } to { transform: translateY(0); } }
+  @media (prefers-reduced-motion: reduce) { .touron-sticky-cta button, .touron-sticky-cta button::after, .touron-lead-drawer[open] .touron-lead-drawer-panel, :global(.touron-implantes .kp-lead-form button[type="submit"]), :global(.touron-implantes .kp-lead-form button[type="submit"]::after) { animation: none; } }
+</style>
