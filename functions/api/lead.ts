@@ -142,6 +142,14 @@ export async function handleLeadRequest(
     return { status: 200, json: { ok: true, redirect: finalRedirect } };
   }
   await notifyLead(env, row, body.clinic, redirect, opts.fetchFn);
+  // Moratalaz (KP) en dos pasos: el paso 1 guarda el contacto, avisa como
+  // siempre y devuelve el ID de esa fila; el paso 2 lo reenvía para completarla.
+  const esMoratalazPaso1 =
+    body.clinic === "kp-dental" && (row.slug ?? body.slug) === "moratalaz" && (row.step ?? 1) === 1;
+  if (esMoratalazPaso1) {
+    const leadId = persistedId ?? row.lead_id ?? "";
+    return { status: 200, json: leadId ? { ok: true, redirect, lead_id: leadId } : { ok: true, redirect } };
+  }
   return { status: 200, json: { ok: true, redirect } };
 }
 

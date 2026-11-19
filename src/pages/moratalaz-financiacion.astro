@@ -313,6 +313,13 @@ const config = getClinicConfig(clinic);
       telefono: contact.telefono,
       email: contact.email ?? "",
       situacion,
+      // Financiación cerrada: cada respuesta en su columna.
+      forma_pago: formaPago || undefined,
+      nomina: formaPago === "mensualidades" ? nomina || undefined : undefined,
+      cuota_mensual: formaPago === "mensualidades" ? cuota || undefined : undefined,
+      // Paso 2: completa la fila que dejó el paso 1, identificada por su ID.
+      step: 2,
+      lead_id: typeof contact.lead_id === "string" ? contact.lead_id : undefined,
       consent: contact.consent,
       hp: contact.hp ?? "",
       query: contact.query ?? "",

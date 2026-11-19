@@ -398,14 +398,15 @@ describe("KP Dental /av-asturias · adaptador", () => {
     resetKpDentalFetch();
   });
 
-  it("el alta de la sede escribe su fila en una pasada y sin `lead_id` de paso 1", async () => {
+  it("el alta de la sede escribe su fila en una pasada y devuelve el ID de esa fila", async () => {
     const env = { GOOGLE_SA_JSON: await makeSaJson(), SHEET_ID_KP_DENTAL: SHEET_ID } as unknown as Env;
     const sheet = fakeSheet(KP_SHEET_TAB_AVASTURIAS, []);
     setKpDentalFetch(sheet.fetchFn);
 
     const alta = { ...PACIENTE } as unknown as LeadRow;
-    // Sin ID que devolver: el formulario ya no tiene segundo paso.
-    expect(await kpDentalAdapter.persistLead(alta, env)).toBeUndefined();
+    // Devuelve el ID de la fila: Moratalaz lo usa para completarla en el paso 2.
+    const alta2 = await kpDentalAdapter.persistLead(alta, env);
+    expect(typeof (alta2 as { id?: string } | undefined)?.id).toBe("string");
     expect(sheet.rows).toHaveLength(1);
     expect(sheet.rows[0]).toContain("Ana Pérez");
   });

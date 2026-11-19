@@ -288,6 +288,9 @@ export function kpCampaignCells(
   const cells: Record<string, string> = {
     NOMBRE: row.nombre,
     EMAIL: row.email ?? "",
+    // Clave estable de la fila: el paso 2 la usa para completarla sin
+    // depender del móvil. Si la pestaña no tiene la columna, se descarta.
+    ID: resolveKpLeadId(row),
   };
   for (const name of KP_ENTERED_DATE_COLUMN_NAMES) cells[name] = fecha;
   for (const name of KP_PHONE_COLUMN_NAMES) cells[name] = row.telefono;
@@ -802,6 +805,19 @@ function digitosTelefono(valor: string): string {
 
 async function updateKpFinancing(ctx: KpWriteCtx, row: LeadRow, tab: string): Promise<void> {
   const layout = await readKpCampaignLayout(ctx, tab);
+  // Por ID: estable aunque el móvil se escriba con espacios o cambie de formato.
+  const indiceId = layout.header.findIndex((nombre) => columnNameKey(nombre) === columnNameKey("ID"));
+  const idBuscado = String(row.lead_id ?? "").trim();
+  if (indiceId >= 0 && idBuscado) {
+    for (let i = layout.rows.length - 1; i >= 0; i -= 1) {
+      const valor = layout.rows[i]?.[indiceId]?.userEnteredValue;
+      const texto = String(valor?.stringValue ?? valor?.formulaValue ?? valor?.numberValue ?? "").trim();
+      if (texto === idBuscado) {
+        await escribirFinanciacion(ctx, layout, tab, i + 1, row);
+        return;
+      }
+    }
+  }
   const indiceTelefono = layout.header.findIndex((nombre) =>
     (KP_PHONE_COLUMN_NAMES as readonly string[]).includes(nombre),
   );
@@ -816,7 +832,17 @@ async function updateKpFinancing(ctx: KpWriteCtx, row: LeadRow, tab: string): Pr
     if (buscado && digitosTelefono(texto) === buscado) { fila = i + 1; break; }
   }
   if (fila < 1) throw new Error("lead_not_found");
+  await escribirFinanciacion(ctx, layout, tab, fila, row);
+}
 
+/** Escribe las cuatro celdas de financiación en la fila indicada (1-based). */
+async function escribirFinanciacion(
+  ctx: KpWriteCtx,
+  layout: KpCampaignLayout,
+  tab: string,
+  fila: number,
+  row: LeadRow,
+): Promise<void> {
   const celdas = kpCampaignCells({ ...row, step: 2 }, new Date().toISOString());
   const datos: Array<{ range: string; values: string[][] }> = [];
   for (const nombre of ["HORARIO PARA LLAMAR / MOTIVO DE CONSULTA", "FORMA DE PAGO", "NÓMINA", "CUOTA MENSUAL"]) {
@@ -921,8 +947,8 @@ export const kpDentalAdapter: LeadAdapter = {
     } catch (err) {
       console.warn(KP_INGESTA_LOG_KEY, err);
     }
-    // Un solo paso (S20): el alta responde con `redirect` y `notifyLead` corre
-    // en la misma petición. Ya no hay `lead_id` que devolver al formulario.
-    return undefined;
+    // El ID del alta viaja al formulario: el paso 2 de Moratalaz lo manda de
+    // vuelta para completar ESTA fila, sin buscarla por el móvil.
+    return { id: resolveKpLeadId(row) };
   },
 };

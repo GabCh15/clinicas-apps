@@ -207,6 +207,10 @@ export function validateLead(input: LeadInput): ValidateResult {
   if (cuota && !(CUOTAS as readonly string[]).includes(cuota)) {
     return { ok: false, error: "invalid_cuota_mensual" };
   }
+  const leadIdMoratalaz =
+    isKpMoratalazDosPasos && step === 2 && typeof input.lead_id === "string"
+      ? input.lead_id.trim()
+      : "";
   if (isKpMoratalazDosPasos && step === 2) {
     if (!formaPago) return { ok: false, error: "invalid_forma_pago" };
     if (formaPago === "mensualidades" && !nomina) return { ok: false, error: "invalid_nomina" };
@@ -255,6 +259,7 @@ export function validateLead(input: LeadInput): ValidateResult {
     row.consulta = motivo;
   } else if (consulta) row.consulta = consulta;
   if (situacion) row.situacion = situacion;
+  if (leadIdMoratalaz) row.lead_id = leadIdMoratalaz;
   if (formaPago) row.forma_pago = formaPago;
   if (nomina) row.nomina = nomina;
   if (cuota) row.cuota_mensual = cuota;

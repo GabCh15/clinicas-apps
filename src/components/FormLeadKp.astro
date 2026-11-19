@@ -433,9 +433,10 @@ const inputCls =
           query: window.location.search,
           step: 1,
         };
-        sessionStorage.setItem("kp_moratalaz_contact", JSON.stringify({
-          nombre, telefono, email, consent, hp: contacto.hp, query: contacto.query,
-        }));
+        const guardarContacto = (leadId?: string) =>
+          sessionStorage.setItem("kp_moratalaz_contact", JSON.stringify({
+            nombre, telefono, email, consent, hp: contacto.hp, query: contacto.query, lead_id: leadId,
+          }));
         ocupado(true);
         try {
           const previo = buildLeadPayload({
@@ -462,6 +463,11 @@ const inputCls =
             ocupado(false);
             return;
           }
+          // El ID que devuelve el alta identifica ESA fila: el paso 2 la
+          // completa por ID, sin buscarla por el móvil.
+          let leadId: string | undefined;
+          try { leadId = ((await res.json()) as { lead_id?: string }).lead_id; } catch { /* sin cuerpo */ }
+          guardarContacto(leadId);
         } catch {
           showError("No hemos podido guardar tus datos. Revisa tu conexión e inténtalo otra vez.", "nombre");
           ocupado(false);

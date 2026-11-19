@@ -459,9 +459,11 @@ describe("S10 · vocabulario de la pestaña de campaña", () => {
     expect(cells[KP_NAME_COLUMN_NAME]).toBe("Ana Pérez");
     expect(cells["FECHA ENTRADA"]).toBe(FECHA_MADRID);
     expect(cells["EMAIL"]).toBe("ana@example.com");
-    // La columna del dueño NO se escribe: el formulario de KP es de un paso y
-    // no pregunta horario ni situación (S20). La app no inventa el valor.
+    // La columna del dueño NO se escribe en el alta: el paso 2 es quien deja
+    // ahí la financiación. La app no inventa el valor en el contacto.
     expect(cells["HORARIO PARA LLAMAR / MOTIVO DE CONSULTA"]).toBeUndefined();
+    // El ID viaja con el alta: es la clave con la que el paso 2 completa la fila.
+    expect(cells["ID"]).toMatch(/^kp-[0-9a-f]{16}$/);
     // Alias vivos de la misma hoja: MÓVIL/TELEFONO y CONTACTO/ENLACE WHATSAPP.
     for (const name of KP_PHONE_COLUMN_NAMES) expect(cells[name]).toBe("+34600111222");
     expect(cells["CONTACTO WHATSAPP"]).toBe(WHATSAPP_LINK_FORMULA);
@@ -475,6 +477,7 @@ describe("S10 · vocabulario de la pestaña de campaña", () => {
         "FECHA",
         "FECHA DE ENTRADA",
         "FECHA ENTRADA",
+        "ID",
         "MÓVIL",
         "NOMBRE",
         "TELEFONO",
@@ -535,8 +538,8 @@ describe("S10 · valores legibles de la pestaña de campaña", () => {
       env(sa),
     );
 
-    // Sin ID de segundo paso: el alta se cierra en esta misma petición.
-    expect(result).toBeUndefined();
+    // El alta devuelve el ID de la fila; el paso 2 la completa con él.
+    expect(typeof (result as { id?: string } | undefined)?.id).toBe("string");
     expect(tabs[KP_DENTAL_TAB].rows).toHaveLength(1);
     const row = tabs[KP_DENTAL_TAB].rows[0];
     expect(cellAt(row, 1)).toBe("Nómina: Sí · Cuota mensual: Entre 150 y 400 €/mes");
