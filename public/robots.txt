@@ -4,17 +4,14 @@
 # flujo, al que solo se llega tras enviar el primer formulario. No se enlaza desde
 # ningún sitio y no debe ser destino de ningún anuncio.
 #
-# Esto cierra la puerta que queda abierta: que un rastreador llegue por su cuenta.
-# No es ocultar contenido —la página no cambia para nadie— sino decirle a los
-# robots que ahí no hay nada que indexar.
+# Bloqueo GENÉRICO a propósito: una regla para todos los rastreadores, sin nombrar
+# a ninguno. Nombrar a un rastreador concreto no bloquea más —el que quiera pasar
+# pasa igual— y convierte una regla de cortesía en algo que parece dirigido a una
+# empresa. Un `User-agent: *` es la práctica estándar y dice lo mismo: aquí no hay
+# nada que indexar.
 #
-# Los tres agentes: el genérico, el de Meta para enlaces compartidos
-# (facebookexternalhit) y el de Meta para su modelo (meta-externalagent).
+# Esto es una sugerencia de rastreo, no un candado. Por eso el noindex viaja además
+# en el HTML (meta robots) y en la cabecera X-Robots-Tag, que no dependen de la
+# buena voluntad del rastreador.
 User-agent: *
-Disallow: /moratalaz-financiacion
-
-User-agent: facebookexternalhit
-Disallow: /moratalaz-financiacion
-
-User-agent: meta-externalagent
 Disallow: /moratalaz-financiacion
