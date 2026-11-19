@@ -1,5 +1,6 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
+import { validateLead } from "../functions/api/_lib/validate";
 
 const page = readFileSync("src/clinics/doctor-touron/implantes.astro", "utf8");
 
@@ -27,5 +28,36 @@ describe("Dr. Tourón /impl", () => {
     expect(page).toContain('const clinic = "doctor-touron"');
     expect(page).toContain('const slug = "impl"');
     expect(page.match(/<LeadForm\b/g)).toHaveLength(4);
+  });
+});
+
+describe("Doctor Tourón · /impl guarda el lead sin horario", () => {
+  it("acepta el alta del formulario de un paso (sin horario)", () => {
+    const alta = validateLead({
+      clinic: "doctor-touron",
+      slug: "impl",
+      nombre: "Ana Pérez",
+      telefono: "+34600111222",
+      email: "ana@example.com",
+      consent: true,
+    });
+    expect(alta.ok).toBe(true);
+    if (!alta.ok) return;
+    expect(alta.row.horario).toBeUndefined();
+    expect(alta.row.slug).toBe("impl");
+  });
+
+  it("sigue rechazando un horario inventado si llegara", () => {
+    const alta = validateLead({
+      clinic: "doctor-touron",
+      slug: "impl",
+      nombre: "Ana Pérez",
+      telefono: "+34600111222",
+      consent: true,
+      horario: "madrugada",
+    });
+    expect(alta.ok).toBe(false);
+    if (alta.ok) return;
+    expect(alta.error).toBe("invalid_horario");
   });
 });

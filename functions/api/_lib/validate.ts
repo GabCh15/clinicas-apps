@@ -136,6 +136,10 @@ export function validateLead(input: LeadInput): ValidateResult {
   // solo paso de KP: nombre, teléfono y email opcional. Su pestaña admite la
   // columna HORARIO vacía, por lo que no se inventa una franja al usuario.
   const isBarbaraLizaurImplantes = input.clinic === "barbara-lizaur" && slugEarly === "implantes";
+  // La landing de implantes de Doctor Tourón (`/impl`) replica el formulario de
+  // un solo paso: nombre, teléfono y email. No pregunta horario, así que no se
+  // le puede exigir; su pestaña admite la columna vacía.
+  const isTouronImplantes = input.clinic === "doctor-touron" && slugEarly === "impl";
   const isFadesTwoStep = isFadesCarmonaTwoStep(input.clinic, slugEarly);
   const isPatientTwoStep = isFadesTwoStep;
   const nombre = (input.nombre ?? "").trim();
@@ -169,6 +173,7 @@ export function validateLead(input: LeadInput): ValidateResult {
     !isGoiPeques &&
     !isKpSedeLanding &&
     !isBarbaraLizaurImplantes &&
+    !isTouronImplantes &&
     !(isPatientTwoStep && step === 1)
   ) {
     return { ok: false, error: "invalid_horario" };
