@@ -49,3 +49,20 @@ describe("Moratalaz · página de gracias sin conversión", () => {
     expect(pixelManager).toContain('clean === "/gracias-reclutamiento"');
   });
 });
+
+describe("Moratalaz · el navegador no elige el destino", () => {
+  const formKp = readFileSync("src/components/FormLeadKp.astro", "utf8");
+  const paginaFinanciacion = readFileSync("src/pages/moratalaz-financiacion.astro", "utf8");
+
+  it("el formulario de KP obedece el redirect del servidor", () => {
+    expect(formKp).toContain("window.location.href = body.redirect");
+    // Un salto fijo a /gracias-2 dispararía user_lead aunque el lead no califique.
+    expect(formKp).not.toMatch(/forms?Pago === "ahora-no"\s*\n?\s*\? "\/gracias-2/);
+    expect(formKp).not.toContain('? "/gracias-2?lead_ok=1"');
+  });
+
+  it("la página de financiación también", () => {
+    expect(paginaFinanciacion).toContain("window.location.href = body.redirect");
+    expect(paginaFinanciacion).not.toContain('"/gracias-2?lead_ok=1"');
+  });
+});

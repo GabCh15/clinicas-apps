@@ -152,14 +152,15 @@ describe("S20 · el formulario de KP guarda el lead en una sola petición", () =
     );
   });
 
-  it("no queda temporizador y gracias-2 sólo se usa para quien no puede invertir ahora", () => {
+  it("no queda temporizador y el destino de gracias lo decide el servidor", () => {
     const financing = read("src/pages/moratalaz-financiacion.astro");
     expect(form).not.toContain("setTimeout");
     expect(form).not.toContain("clearTimeout");
     expect(form).not.toContain("KP_INCOMPLETE_STEP");
     expect(form).not.toContain("startIncompleteStepTimer");
-    expect(financing).toContain('formaPago === "ahora-no"');
-    expect(financing).toContain('"/gracias-2?lead_ok=1"');
+    expect(financing).not.toContain('objetivo === "me-quedo" || formaPago === "ahora-no"');
+    expect(financing).not.toContain('"/gracias-2?lead_ok=1"');
+    expect(financing).toContain('window.location.href = body.redirect');
     expect(form).not.toContain('data-progressive');
     expect(form).not.toContain("kp-progressive");
     // El archivo que sostenía la espera, y su test, ya no existen.

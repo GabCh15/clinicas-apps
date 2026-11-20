@@ -337,9 +337,9 @@ const config = getClinicConfig(clinic);
       const body = (await response.json()) as { ok?: boolean; redirect?: string; error?: string };
       if (!response.ok || !body.ok) throw new Error(leadErrorMessage(body.error));
       sessionStorage.removeItem(STORAGE_KEY);
-      window.location.href = objetivo === "me-quedo" || formaPago === "ahora-no"
-        ? "/gracias-2?lead_ok=1"
-        : body.redirect ?? "/gracias?lead_ok=1";
+      // El servidor decide la página de gracias: si el lead no cumple el criterio
+      // económico, manda a la versión sin píxel. Nada de rutas fijas aquí.
+      window.location.href = body.redirect ?? "/gracias?lead_ok=1";
     } catch (error) {
       if (submit) submit.disabled = false;
       if (submitLabel) submitLabel.textContent = "Enviar";

@@ -16,12 +16,13 @@ describe("KP Dental · gracias alternativo de Moratalaz", () => {
   const route = read("src/pages/gracias-2.astro");
   const pixel = read("src/components/PixelManager.astro");
 
-  it("redirige a /gracias-2 sólo tras el alta de quien ahora no puede invertir", () => {
+  it("el destino lo decide el servidor: nada de saltos fijos a /gracias-2", () => {
     expect(form).not.toContain("KP_INCOMPLETE_STEP");
     expect(form).not.toContain("setTimeout");
-    expect(financing).toContain('formaPago === "ahora-no"');
-    expect(financing).toContain('"/gracias-2?lead_ok=1"');
-    expect(financing).toContain('body.redirect ?? "/gracias?lead_ok=1"');
+    // /gracias-2 dispara user_lead, así que quien no puede pagar no puede caer ahí.
+    expect(financing).not.toContain('objetivo === "me-quedo" || formaPago === "ahora-no"');
+    expect(financing).not.toContain('"/gracias-2?lead_ok=1"');
+    expect(financing).toContain('window.location.href = body.redirect');
   });
 
   it("la ruta heredada sigue existiendo y reutiliza el gracias actual", () => {

@@ -555,11 +555,11 @@ const inputCls =
           return;
         }
         hideErrorScreen();
-        // El único disparo del píxel vive en /gracias?lead_ok=1 (backend → query).
-        const formaPago = String(new FormData(form).get("forma_pago") ?? "");
-        window.location.href = formaPago === "ahora-no"
-          ? "/gracias-2?lead_ok=1"
-          : body.redirect ?? "/gracias?lead_ok=1";
+        // El destino lo decide el servidor y solo el servidor: es quien sabe si el
+        // lead califica para Meta. Aquí no se puede elegir otra página por
+        // `forma_pago`, porque "ahora no puedo" y una cuota baja tienen que caer
+        // en la versión sin píxel, y /gracias-2 sí dispara `user_lead`.
+        window.location.href = body.redirect ?? "/gracias?lead_ok=1";
       } catch {
         ocupado(false);
         showError("Sin conexión. Inténtalo de nuevo.");

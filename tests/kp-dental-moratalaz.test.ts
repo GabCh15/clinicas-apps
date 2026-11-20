@@ -79,8 +79,9 @@ describe("KP Dental /moratalaz", () => {
     }
     for (const step of ["1", "2", "3", "4"]) expect(financing).toContain(`data-flow-step="${step}"`);
     expect(financing).toContain('font-family: "Bricolage Grotesque", sans-serif !important');
-    expect(financing).toContain('formaPago === "ahora-no"');
-    expect(financing).toContain('"/gracias-2?lead_ok=1"');
+    // Quien no puede invertir aterriza en la página sin píxel que decide el servidor.
+    expect(financing).not.toContain('objetivo === "me-quedo" || formaPago === "ahora-no"');
+    expect(financing).not.toContain('"/gracias-2?lead_ok=1"');
     expect(financing).toContain('sessionStorage.removeItem(STORAGE_KEY)');
   });
 
