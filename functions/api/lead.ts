@@ -1,3 +1,4 @@
+import { calificaParaMeta } from "./_lib/calificacion";
 import type { Env, LeadAdapter, LeadRow } from "./adapters/base";
 import { isDentalaraImplantesSlug } from "./adapters/dentalara";
 import { isFadesCarmonaTwoStep, validateLead, type LeadInput } from "./_lib/validate";
@@ -30,6 +31,14 @@ export function isRateLimited(key: string, now = Date.now()): boolean {
 export function clearRateLimit(): void {
   hits.clear();
 }
+
+/**
+ * Página de agradecimiento SIN píxel: la visita no dispara `user_lead`.
+ * Se usa cuando el lead no cumple el criterio económico de la clínica. La ruta
+ * existe solo para eso, y `PixelManager` no la tiene entre sus rutas de
+ * conversión, así que Meta no recibe nada.
+ */
+export const GRACIAS_SIN_CONVERSION = "/gracias-financiacion?lead_ok=1";
 
 export function redirectFor(clinic: string, edad?: string, slug?: string, hijo?: string): string {
   // CONVENCIÓN lead_ok (todas las clínicas): todo redirect hacia una ruta de
@@ -131,7 +140,13 @@ export async function handleLeadRequest(
   // adapter no devolvió ID (defensivo: siempre lo devuelve), redirect
   // sin ?id= y el mini-form cae al modo legacy (localStorage + éxito,
   // sin POST).
-  const redirect = redirectFor(body.clinic, body.edad, row.slug ?? body.slug, row.hijo ?? body.hijo);
+  let redirect = redirectFor(body.clinic, body.edad, row.slug ?? body.slug, row.hijo ?? body.hijo);
+  // Moratalaz, paso 2: el lead se guarda siempre, pero `user_lead` solo debe
+  // contar cuando puede pagarlo. Quien no califica aterriza en una página de
+  // agradecimiento que no incluye el píxel, así que Meta no recibe la señal.
+  const esMoratalazPaso2 =
+    body.clinic === "kp-dental" && (row.slug ?? body.slug) === "moratalaz" && row.step === 2;
+  if (esMoratalazPaso2 && !calificaParaMeta(row)) redirect = GRACIAS_SIN_CONVERSION;
   const isPeques =
     body.clinic === "sanchez-arranz" &&
     body.edad === "6-o-menos" &&

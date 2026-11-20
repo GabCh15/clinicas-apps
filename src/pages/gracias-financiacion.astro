@@ -1,0 +1,90 @@
+---
+import { getClinicConfig } from "../config/clinic";
+import { PRIVACY_CONTROLLERS } from "../lib/privacy";
+
+// Página de agradecimiento SIN PÍXEL, a propósito.
+//
+// Moratalaz pidió que el píxel de Meta aprenda solo con quien puede costearse
+// el tratamiento. Quien no llega a 150 €/mes —o dice que ahora no puede— aterriza
+// aquí: el lead se guarda igual y se le llama, pero esta página no incluye
+// `PixelManager` ni ninguna ruta de conversión, así que `user_lead` no se dispara.
+export const prerender = false;
+
+const clinic = Astro.props.clinicOverride ?? import.meta.env.CLINIC ?? process.env.CLINIC ?? "kp-dental";
+const config = getClinicConfig(clinic);
+const telefono = config.whatsapp?.replace(/[^0-9+]/g, "") ?? "";
+const nombre = PRIVACY_CONTROLLERS[clinic as keyof typeof PRIVACY_CONTROLLERS]?.name ?? "la clínica";
+---
+
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Hemos recibido tus datos · {nombre}</title>
+    <style>
+      :root { color-scheme: light; }
+      * { box-sizing: border-box; }
+      body {
+        margin: 0;
+        min-height: 100vh;
+        display: grid;
+        place-items: center;
+        padding: 2rem 1.25rem;
+        background: #f6f6f2;
+        color: #14180f;
+        font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+      }
+      main { width: 100%; max-width: 34rem; }
+      .tarjeta {
+        background: #fff;
+        border: 1px solid #e4e6de;
+        border-radius: 1.25rem;
+        padding: 2.25rem 1.75rem;
+        box-shadow: 0 18px 40px -32px rgba(20, 24, 15, 0.45);
+      }
+      .marca {
+        font-weight: 800;
+        letter-spacing: -0.02em;
+        font-size: 1.05rem;
+        margin: 0 0 1.5rem;
+      }
+      .marca span { color: #ff3824; }
+      h1 { font-size: clamp(1.6rem, 5vw, 2.1rem); line-height: 1.15; margin: 0 0 0.9rem; letter-spacing: -0.02em; }
+      p { margin: 0 0 1rem; line-height: 1.6; color: #3c4438; }
+      a.boton {
+        display: inline-flex;
+        align-items: center;
+        gap: 0.5rem;
+        margin-top: 0.5rem;
+        padding: 0.95rem 1.4rem;
+        border-radius: 999px;
+        background: #14180f;
+        color: #fff;
+        font-weight: 700;
+        text-decoration: none;
+      }
+      a.boton:hover { background: #2b3226; }
+      .nota { font-size: 0.85rem; color: #6b7365; margin-top: 1.5rem; }
+    </style>
+  </head>
+  <body>
+    <main>
+      <div class="tarjeta">
+        <p class="marca">Publi<span>.</span></p>
+        <h1>Hemos recibido tus datos</h1>
+        <p>
+          Gracias por escribirnos. Te llamamos en breve para hablar con calma de tu caso y de las
+          opciones que mejor te encajan.
+        </p>
+        {telefono && (
+          <a class="boton" href={`tel:${telefono}`}>Llamar ahora</a>
+        )}
+        <p class="nota">
+          {nombre} · Si prefieres, puedes responder a nuestra llamada o escribirnos cuando te venga bien.
+        </p>
+      </div>
+    </main>
+  </body>
+</html>

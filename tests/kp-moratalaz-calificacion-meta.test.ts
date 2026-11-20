@@ -1,0 +1,51 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { calificaParaMeta } from "../functions/api/_lib/calificacion";
+import { GRACIAS_SIN_CONVERSION } from "../functions/api/lead";
+
+const pixelManager = readFileSync("src/components/PixelManager.astro", "utf8");
+const paginaSinConversion = readFileSync("src/pages/gracias-financiacion.astro", "utf8");
+
+describe("Moratalaz · qué lead merece llegar a Meta", () => {
+  it("pago al contado siempre califica", () => {
+    expect(calificaParaMeta({ forma_pago: "pago-unico" })).toBe(true);
+  });
+
+  it("a plazos califica desde 150 €/mes en adelante", () => {
+    expect(calificaParaMeta({ forma_pago: "mensualidades", cuota_mensual: "150-400" })).toBe(true);
+    expect(calificaParaMeta({ forma_pago: "mensualidades", cuota_mensual: "mas-400" })).toBe(true);
+  });
+
+  it("a plazos por debajo de 150 €/mes no califica", () => {
+    expect(calificaParaMeta({ forma_pago: "mensualidades", cuota_mensual: "menos-150" })).toBe(false);
+  });
+
+  it("quien dice que ahora no puede pagar no califica", () => {
+    expect(calificaParaMeta({ forma_pago: "ahora-no" })).toBe(false);
+  });
+
+  it("un dato que no reconocemos no califica: ante la duda no se ensucia el píxel", () => {
+    expect(calificaParaMeta({})).toBe(false);
+    expect(calificaParaMeta({ forma_pago: "mensualidades" })).toBe(false);
+    expect(calificaParaMeta({ forma_pago: "lo-que-sea" })).toBe(false);
+  });
+});
+
+describe("Moratalaz · página de gracias sin conversión", () => {
+  it("no incluye el píxel ni ninguna ruta de conversión", () => {
+    expect(paginaSinConversion).not.toContain("import PixelManager");
+    expect(paginaSinConversion).not.toContain("<PixelManager");
+    expect(paginaSinConversion).not.toContain("fbq");
+    expect(pixelManager).not.toContain('"/gracias-financiacion"');
+  });
+
+  it("la ruta de destino es la neutra, con el mismo lead_ok de siempre", () => {
+    expect(GRACIAS_SIN_CONVERSION).toBe("/gracias-financiacion?lead_ok=1");
+  });
+
+  it("la página del píxel sigue disparando solo en sus tres rutas", () => {
+    expect(pixelManager).toContain('clean === "/gracias"');
+    expect(pixelManager).toContain('clean === "/gracias-2"');
+    expect(pixelManager).toContain('clean === "/gracias-reclutamiento"');
+  });
+});
