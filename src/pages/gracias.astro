@@ -5,6 +5,10 @@ import { getClinicConfig } from "../config/clinic";
 const clinic = Astro.props.clinicOverride ?? import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
 const config = getClinicConfig(clinic);
 
+// Misma página, sin píxel: la usa /gracias-financiacion para el lead que no
+// cumple el criterio económico. Un `pixelId` vacío desactiva PixelManager, así
+// que `user_lead` no se dispara y el diseño es exactamente el mismo.
+
 // Consolidación TKP (2026-09-29): /tkp-implantes muere, /gracias vive.
 // - sanchez-arranz → contenido EXACTO de la antigua tkp-implantes (card navy
 //   Fraunces, WA 34683265008 jornada, NAP Burgos, testid tkp-card).
@@ -134,7 +138,7 @@ const bodyClass = isDentalara
   title={title}
   description={description}
   clinic={clinic}
-  pixelId={config.pixelId}
+  pixelId={Astro.props.sinPixel ? "" : config.pixelId}
   bleed
   bodyClass={bodyClass}
   fontsHref={

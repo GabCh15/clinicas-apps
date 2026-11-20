@@ -5,6 +5,8 @@ import { GRACIAS_SIN_CONVERSION } from "../functions/api/lead";
 
 const pixelManager = readFileSync("src/components/PixelManager.astro", "utf8");
 const paginaSinConversion = readFileSync("src/pages/gracias-financiacion.astro", "utf8");
+const paginaGracias = readFileSync("src/pages/gracias.astro", "utf8");
+const layout = readFileSync("src/layouts/LandingLayout.astro", "utf8");
 
 describe("Moratalaz · qué lead merece llegar a Meta", () => {
   it("pago al contado siempre califica", () => {
