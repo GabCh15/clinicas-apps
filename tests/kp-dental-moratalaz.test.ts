@@ -151,12 +151,13 @@ describe("KP Dental /moratalaz", () => {
     expect(page).toContain("Dra. Clara Fernández");
   });
 
-  it("coloca la historia de los 38 años antes de los casos", () => {
-    const historyIndex = page.indexOf("38 años cuidando de los vecinos de Moratalaz");
+  it("coloca la historia de los 40 años antes de los casos", () => {
+    const historyIndex = page.indexOf("40 años cuidando de los vecinos de Moratalaz");
     const casesIndex = page.indexOf('id="resultados-moratalaz"');
     expect(historyIndex).toBeGreaterThan(-1);
     expect(casesIndex).toBeGreaterThan(historyIndex);
     expect(page).toContain("Tres generaciones de una misma familia confiando en nosotros");
+    expect(page).toContain("lo que significan estos 40 años");
     expect(page).toContain('/images/kp-dental/moratalaz-clinica.png');
     expect(page).toContain('alt="Recepción de la clínica KP Dental en Moratalaz"');
   });
