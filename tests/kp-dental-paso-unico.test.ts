@@ -174,7 +174,8 @@ describe("S20 · el formulario de KP guarda el lead en una sola petición", () =
     expect(financing).toContain('body.redirect ?? "/gracias?lead_ok=1"');
     // Paso 1: el contacto se guarda ANTES de navegar, para poder llamar
     // aunque la persona abandone en la pantalla de financiación.
-    expect(form).toContain('window.location.href = "/moratalaz-financiacion"');
+    expect(form).toContain('financingPath = "/moratalaz-financiacion"');
+    expect(form).toContain('window.location.href = form.dataset.financingPath ?? "/moratalaz-financiacion"');
     expect(form).toContain("step: 1");
     // Paso 2: el envío final actualiza esa fila, no crea otra.
     expect(form).toContain("step: 2");

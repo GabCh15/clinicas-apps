@@ -11,6 +11,8 @@ interface Props {
   consentPurpose?: string;
   /** Preguntas cerradas de financiación, activas sólo en la landing de Moratalaz. */
   financingQuestions?: boolean;
+  /** Ruta del segundo paso cuando las preguntas de financiación están activas. */
+  financingPath?: string;
   /** Si los tres campos están vacíos, el submit abre este WhatsApp. */
   emptySubmitWhatsapp?: string;
 }
@@ -26,6 +28,7 @@ const {
   emailPlaceholder = "EMAIL (opcional)",
   consentPurpose = "informarme sobre implantes dentales",
   financingQuestions = false,
+  financingPath = "/moratalaz-financiacion",
   emptySubmitWhatsapp,
 } = Astro.props;
 // /privacidad renderiza el responsable del tratamiento de cada CLINIC
@@ -43,6 +46,7 @@ const inputCls =
   data-clinic={clinic}
   data-slug={slug}
   data-financing-questions={financingQuestions ? "true" : undefined}
+  data-financing-path={financingQuestions ? financingPath : undefined}
   data-empty-submit-whatsapp={emptySubmitWhatsapp}
   method="post"
   action="/api/lead"
@@ -473,7 +477,7 @@ const inputCls =
           ocupado(false);
           return;
         }
-        window.location.href = "/moratalaz-financiacion";
+        window.location.href = form.dataset.financingPath ?? "/moratalaz-financiacion";
         return;
       }
       let situacion: string | undefined;

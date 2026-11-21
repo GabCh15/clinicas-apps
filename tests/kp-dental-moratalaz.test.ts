@@ -52,7 +52,9 @@ describe("KP Dental /moratalaz", () => {
     const form = read("src/components/FormLeadKp.astro");
     const financing = read("src/pages/moratalaz-financiacion.astro");
     expect(page).toContain("financingQuestions: true");
-    expect(form).toContain('window.location.href = "/moratalaz-financiacion"');
+    expect(form).toContain('financingPath = "/moratalaz-financiacion"');
+    expect(form).toContain('form.dataset.financingPath ?? "/moratalaz-financiacion"');
+    expect(page).not.toContain("financingPath:");
     expect(form).toContain('sessionStorage.setItem("kp_moratalaz_contact"');
     expect(financing).toContain("Queremos ayudarte a recuperar tus dientes");
     expect(form).not.toContain("kp-financing-eyebrow");
