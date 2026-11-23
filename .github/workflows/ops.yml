@@ -7,6 +7,7 @@
 #
 #   gh workflow run ops.yml -f tarea=estado
 #   gh workflow run ops.yml -f tarea=logs -f servicio=clinica-kp-dental
+#   gh workflow run ops.yml -f tarea=caddy-sync
 #
 # Las tareas son una lista cerrada a propósito: nada de shell libre, para que
 # una inyección no pueda convertir esto en un intérprete remoto.
@@ -26,6 +27,7 @@ on:
           - env
           - caddy
           - caddyfile
+          - caddy-sync
           - caddy-panel
           - panel-key
           - panel-deploy-user
@@ -61,6 +63,10 @@ jobs:
           chmod 600 ~/.ssh/vps
           ssh-keyscan -H "${{ secrets.VPS_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null
 
+      - name: Checkout (sólo para caddy-sync)
+        if: inputs.tarea == 'caddy-sync'
+        uses: actions/checkout@v4
+
       - name: Validar el servicio pedido
         env:
           SERVICIO: ${{ inputs.servicio }}
@@ -92,6 +98,53 @@ jobs:
               ;;
             caddyfile)
               $SSH 'sudo cat /etc/caddy/Caddyfile'
+              ;;
+            caddy-sync)
+              # Aplica deploy/caddy/Caddyfile (la fuente de verdad versionada) a
+              # /etc/caddy/Caddyfile. Idempotente: si el archivo ya es el mismo
+              # no se escribe ni se recarga; si el nuevo valida se aplica y se
+              # recarga; si no valida se descarta y queda el respaldo.
+              #
+              # Nunca quita hosts en silencio: si el servidor sirve un host que
+              # el archivo del repo no declara, la tarea se para ANTES de tocar
+              # nada y los imprime, para que se agreguen al repo (o se quiten a
+              # mano). No imprime valores de secretos: aquí no hay ninguno.
+              test -f deploy/caddy/Caddyfile || { echo "falta deploy/caddy/Caddyfile"; exit 1; }
+              hostnames() {
+                sed -n 's/^\([^[:space:]#][^{]*\){[[:space:]]*$/\1/p' \
+                  | tr ',' '\n' \
+                  | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s#^https\?://##' \
+                  | grep -E '^[A-Za-z0-9][A-Za-z0-9.-]*$|^:[0-9]+$' \
+                  | sort -u
+              }
+              NUEVOS="$(hostnames < deploy/caddy/Caddyfile)"
+              ACTUAL="$($SSH 'sudo cat /etc/caddy/Caddyfile' | hostnames)"
+              if [ -z "$ACTUAL" ]; then
+                echo "no se pudo leer /etc/caddy/Caddyfile del servidor: no se toca nada"
+                exit 1
+              fi
+              FALTAN="$(comm -13 <(printf '%s\n' "$NUEVOS") <(printf '%s\n' "$ACTUAL") || true)"
+              if [ -n "$FALTAN" ]; then
+                echo "el Caddyfile del repo no declara estos hosts, que el servidor SÍ sirve:"
+                printf '  %s\n' $FALTAN
+                echo "agrégalos a deploy/caddy/Caddyfile (o quítalos del servidor a mano) y vuelve a lanzar; no se tocó nada"
+                exit 1
+              fi
+              LOCAL_SHA="$(sha256sum deploy/caddy/Caddyfile | cut -d' ' -f1)"
+              REMOTE_SHA="$($SSH 'sudo sha256sum /etc/caddy/Caddyfile' | cut -d' ' -f1)"
+              if [ "$LOCAL_SHA" = "$REMOTE_SHA" ]; then
+                echo "el Caddyfile ya está igual ($LOCAL_SHA): no se escribe ni se recarga"
+                exit 0
+              fi
+              RESPALDO="/etc/caddy/Caddyfile.bak.$(date +%Y%m%d%H%M%S)"
+              $SSH "sudo cp -p /etc/caddy/Caddyfile \"$RESPALDO\""
+              $SSH 'sudo tee /etc/caddy/Caddyfile.nuevo >/dev/null' < deploy/caddy/Caddyfile
+              if $SSH 'sudo caddy validate --config /etc/caddy/Caddyfile.nuevo --adapter caddyfile'; then
+                $SSH "sudo mv /etc/caddy/Caddyfile.nuevo /etc/caddy/Caddyfile && sudo systemctl reload caddy && sleep 2 && systemctl is-active caddy && echo 'Caddyfile aplicado y Caddy recargado (respaldo en $RESPALDO)'"
+              else
+                $SSH "sudo rm -f /etc/caddy/Caddyfile.nuevo; sudo cp -p \"$RESPALDO\" /etc/caddy/Caddyfile; echo 'no valida: respaldo restaurado, Caddy sin recargar'"
+                exit 1
+              fi
               ;;
             caddy-panel)
               # Publica el panel del VPS en su dominio real. Idempotente y con

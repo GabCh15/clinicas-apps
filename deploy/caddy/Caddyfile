@@ -1,0 +1,214 @@
+# Caddy sites for the Publi VPS — versioned source of truth.
+#
+# This file is what `/etc/caddy/Caddyfile` must contain. It is applied by
+# `.github/workflows/ops.yml` (task `caddy-sync`), which pipes it to the server,
+# runs `caddy validate`, reloads Caddy only when the new file validates and
+# keeps the previous one otherwise. Edit this file, never the one on the server.
+#
+# What serves what (every document root lives on the server, not in this repo):
+#
+#   Clinic landings — `reverse_proxy` to the Node build in `/srv/clinicas/<slug>`
+#   (DEPLOY_TARGET=node, started by `clinica-<slug>.service`, one port each):
+#     goi.publiparadentistas.com                127.0.0.1:3001
+#     sanchez-arranz.publiparadentistas.com     127.0.0.1:3002
+#     dentalara.publiparadentistas.com          127.0.0.1:3003
+#     doctor-touron.publiparadentistas.com      127.0.0.1:3004
+#     fades.publiparadentistas.com              127.0.0.1:3005
+#     barbara-lizaur.publiparadentistas.com     127.0.0.1:3006
+#     trinidad-fonolla.publiparadentistas.com   127.0.0.1:3007
+#     kp-dental.publiparadentistas.com          127.0.0.1:3008
+#
+#   panel.publiparadentistas.com — 127.0.0.1:3010, the Astro SSR panel in
+#   `/srv/otros/panel-publiparadentistas` (`panel-publiparadentistas.service`).
+#   It answers 302 to `/login` for private routes; that is its normal behaviour.
+#
+#   clinicafades.es — the static SEO site of Fades, root `/srv/otros/fades/dist`
+#   (build of `clinicas/fades/web`, `output: 'static'`). `/api/*` is the contact
+#   form endpoint on 127.0.0.1:3011 (`fades-form.service`, `/srv/otros/fades-form`).
+#   The 17 `redir` lines are the legacy WordPress rules, copied one by one from
+#   `clinicas/fades/web/public/_redirects`; the wildcard `/tratamientos/*` goes
+#   last, exactly as in that file.
+#
+#   publiparadentistas.com and www.publiparadentistas.com — the static laurachvs
+#   site, root `/srv/otros/laurachvs/dist`. `/api/*` is the candidatura endpoint
+#   on 127.0.0.1:3012 (Node, same split as the Fades form). Both hosts serve the
+#   same build, so they share one block.
+#
+#   prueba-*.publiparadentistas.com — test hostnames kept until T9. They point
+#   at the same upstreams as their production counterparts and exist only to
+#   compare Cloudflare against the VPS without touching DNS.
+#
+#   `:80` (plain HTTP, no host) — diagnostic fallback serving the static tree at
+#   `/srv/clinicas/www`. Every host above answers a plain-HTTP request with a 308
+#   redirect to HTTPS, so a 308 never means "this service is healthy": health is
+#   a final 200 (see `scripts/deploy-vps.sh`).
+
+# ---------------------------------------------------------------------------
+# Production hosts
+# ---------------------------------------------------------------------------
+
+goi.publiparadentistas.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3001
+}
+
+sanchez-arranz.publiparadentistas.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3002
+}
+
+dentalara.publiparadentistas.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3003
+}
+
+doctor-touron.publiparadentistas.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3004
+}
+
+fades.publiparadentistas.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3005
+}
+
+barbara-lizaur.publiparadentistas.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3006
+}
+
+trinidad-fonolla.publiparadentistas.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3007
+}
+
+kp-dental.publiparadentistas.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3008
+}
+
+panel.publiparadentistas.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3010
+}
+
+# Shared by clinicafades.es and its test hostname `prueba-fades-seo`: one body,
+# so the two can never drift.
+(fades_seo) {
+	encode zstd gzip
+	root * /srv/otros/fades/dist
+	# --- Legacy WordPress → new site (301, order matters: specific first) ---
+	redir /tratamientos/implantes-dentales/ /implantes-dentales-carmona/ 301
+	redir /tratamientos/ortodoncia/ /ortodoncia-carmona/ 301
+	redir /tratamientos/protesis-dentales/ /protesis-dentales-carmona/ 301
+	redir /tratamientos/endodoncia/ /clinica-dental-carmona/ 301
+	redir /mi-historia/ /clinica-fades/ 301
+	redir /equipo-fades/ /equipo/ 301
+	redir /la-clinica/ /clinica-fades/ 301
+	redir /sobre-nosotros/ /clinica-fades/ 301
+	redir /spa-dental-fades/ /clinica-fades/spa-dental/ 301
+	redir /tratamientos/periodoncia/ /tratamiento-encias-carmona/ 301
+	redir /tratamientos/odontopediatria/ /sedacion-consciente-carmona/sedacion-para-ninos/ 301
+	redir /tratamientos/cirugia-dental/ /implantes-dentales-carmona/ 301
+	redir /tratamientos/plasma/ /implantes-dentales-carmona/ 301
+	redir /tratamientos/ /clinica-dental-carmona/ 301
+	redir /preguntas-frecuentes/ /clinica-dental-carmona/ 301
+	redir /proteccion-de-datos/ /politica-privacidad/ 301
+	# Wildcard last: only fires when no specific rule matched.
+	redir /tratamientos/* /clinica-dental-carmona/ 301
+	# Contact form endpoint (Node), everything else is static files.
+	handle /api/* {
+		reverse_proxy 127.0.0.1:3011
+	}
+	file_server
+	handle_errors {
+		@404 expression {err.status_code} == 404
+		handle @404 {
+			rewrite * /404.html
+			file_server
+		}
+	}
+}
+
+clinicafades.es {
+	import fades_seo
+}
+
+publiparadentistas.com, www.publiparadentistas.com {
+	encode zstd gzip
+	root * /srv/otros/laurachvs/dist
+	# Candidatura endpoint (Node); the rest of the site is static.
+	handle /api/* {
+		reverse_proxy 127.0.0.1:3012
+	}
+	file_server
+}
+
+# ---------------------------------------------------------------------------
+# Test hostnames, kept until T9 removes them
+# ---------------------------------------------------------------------------
+
+prueba-goi.publiparadentistas.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3001
+}
+
+prueba-sanchez-arranz.publiparadentistas.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3002
+}
+
+prueba-dentalara.publiparadentistas.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3003
+}
+
+prueba-doctor-touron.publiparadentistas.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3004
+}
+
+prueba-fades.publiparadentistas.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3005
+}
+
+prueba-barbara-lizaur.publiparadentistas.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3006
+}
+
+prueba-trinidad-fonolla.publiparadentistas.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3007
+}
+
+prueba-kp-dental.publiparadentistas.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3008
+}
+
+prueba-panel.publiparadentistas.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3010
+}
+
+prueba-fades-seo.publiparadentistas.com {
+	import fades_seo
+}
+
+prueba-laurachvs.publiparadentistas.com {
+	encode zstd gzip
+	root * /srv/otros/laurachvs/dist
+	file_server
+}
+
+# ---------------------------------------------------------------------------
+# Diagnostic listener: what a request with no known Host sees
+# ---------------------------------------------------------------------------
+
+:80 {
+	encode zstd gzip
+	root * /srv/clinicas/www
+	file_server
+}
