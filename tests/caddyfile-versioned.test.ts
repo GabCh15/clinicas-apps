@@ -397,9 +397,11 @@ describe("ops.yml: tareas nuevas del alta en el VPS", () => {
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK74zIsdnEF1vhgo0+4B+BRLiKlJjHhFNOjZRLBQrHcP otros-deploy-vps",
     );
     expect(branch).toContain("authorized_keys");
-    // Idempotencia: la línea completa ya presente no se vuelve a añadir.
-    expect(branch).toContain("grep -qxF");
-    expect(branch).toContain('>> "$D/authorized_keys"');
+    // Idempotencia: la línea completa ya presente no se vuelve a añadir, y se
+    // escribe con sudo porque el archivo quedó de root al separar el panel.
+    expect(branch).toContain("sudo grep -qxF");
+    expect(branch).toContain('sudo tee -a "$D/authorized_keys"');
+    expect(branch).toContain("sudo chown");
     expect(branch).toMatch(/llaves autorizadas/);
     expect(branch).not.toMatch(/secrets\./);
   });
