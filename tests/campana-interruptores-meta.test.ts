@@ -4,7 +4,6 @@ import { describe, expect, it } from "vitest";
 const estandar = readFileSync("campaigns/estandar.yaml", "utf8");
 const meta = readFileSync("scripts/lib/campana/meta.mjs", "utf8");
 const payload = readFileSync("scripts/lib/campana/payload.mjs", "utf8");
-const skill = readFileSync("C:/Users/GabCh/.agents/skills/meta-campanas/SKILL.md", "utf8");
 
 describe("Estándar · los dos interruptores de Meta que no se pueden dejar al azar", () => {
   it("anuncios multianunciante queda declarado en fuera y forzado al crear el conjunto", () => {
@@ -31,14 +30,6 @@ describe("Estándar · los dos interruptores de Meta que no se pueden dejar al a
   });
 });
 
-describe("Skill de campañas · las dos reglas quedan escritas", () => {
-  it("la skill prohibe multianunciante y dice que no se verifica por API", () => {
-    expect(skill).toMatch(/multianunciante/i);
-    expect(skill).toMatch(/solo escritura|no se puede leer|write-only/i);
-  });
-
-  it("la skill prohibe la multimedia relacionada", () => {
-    expect(skill).toMatch(/multimedia relacionada|related media/i);
-    expect(skill).toMatch(/media_sourcing_spec/);
-  });
-});
+// La skill vive fuera del repo (C:/Users/GabCh/.agents/skills/meta-campanas), así
+// que el CI no puede leerla: sus dos reglas se comprueban aquí a mano y lo que
+// se fija en el repo es el estándar y el ejecutor.
