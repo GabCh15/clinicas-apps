@@ -1,43 +1,15 @@
 import type { APIRoute } from "astro";
 import { handleLeadRequest } from "../../../functions/api/lead";
-import { goiAdapter } from "../../../functions/api/adapters/goi";
-import { sanchezArranzAdapter } from "../../../functions/api/adapters/sanchez-arranz";
-import { dentalaraAdapter } from "../../../functions/api/adapters/dentalara";
-import { fadesAdapter } from "../../../functions/api/adapters/fades";
-import { doctorTouronAdapter } from "../../../functions/api/adapters/doctor-touron";
-import { barbaraLizaurAdapter } from "../../../functions/api/adapters/barbara-lizaur";
-import { trinidadFonollaAdapter } from "../../../functions/api/adapters/trinidad-fonolla";
-import { kpDentalAdapter } from "../../../functions/api/adapters/kp-dental";
-import type { Env, LeadAdapter, LeadRow } from "../../../functions/api/adapters/base";
-import { isAllowedClinic } from "../../config/clinic";
+import { adapterFor } from "../../../functions/api/adapters/registry";
 
 export const prerender = false;
 
-// Generic sheet adapter for allowed clinics without a custom adapter yet.
-// Same contract as goi: resolves SHEET_ID_<CLINIC> from server env only.
-const genericSheetAdapter: LeadAdapter = {
-  async persistLead(row: LeadRow, env: Env): Promise<void> {
-    const sheetId = env[`SHEET_ID_${row.clinic.toUpperCase()}`];
-    if (!sheetId) throw new Error(`missing SHEET_ID_${row.clinic.toUpperCase()}`);
-    return undefined;
-  },
-};
-
-const ADAPTERS: Record<string, LeadAdapter> = {
-  goi: goiAdapter,
-  "sanchez-arranz": sanchezArranzAdapter,
-  dentalara: dentalaraAdapter,
-  fades: fadesAdapter,
-  "doctor-touron": doctorTouronAdapter,
-  "barbara-lizaur": barbaraLizaurAdapter,
-  "trinidad-fonolla": trinidadFonollaAdapter,
-  "kp-dental": kpDentalAdapter,
-};
-
-export function adapterFor(clinic: string): LeadAdapter | undefined {
-  if (!isAllowedClinic(clinic)) return undefined;
-  return ADAPTERS[clinic] ?? genericSheetAdapter;
-}
+/**
+ * The adapter map lives in ONE place: `functions/api/adapters/registry.ts`.
+ * This route only re-exports the resolver so the HTTP path and the Cloudflare
+ * Functions path can never disagree about which adapter a clinic uses.
+ */
+export { adapterFor };
 
 /**
  * Origen de las variables de servidor, de MENOR a MAYOR prioridad (el último

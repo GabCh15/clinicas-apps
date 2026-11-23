@@ -7,6 +7,10 @@
 #
 #   gh workflow run ops.yml -f tarea=estado
 #   gh workflow run ops.yml -f tarea=logs -f servicio=clinica-kp-dental
+#   gh workflow run ops.yml -f tarea=caddy-sync
+#   gh workflow run ops.yml -f tarea=otros-deploy-key
+#   gh workflow run ops.yml -f tarea=laurachvs-service
+#   gh workflow run ops.yml -f tarea=env-parity
 #
 # Las tareas son una lista cerrada a propósito: nada de shell libre, para que
 # una inyección no pueda convertir esto en un intérprete remoto.
@@ -26,12 +30,16 @@ on:
           - env
           - caddy
           - caddyfile
+          - caddy-sync
           - caddy-panel
           - panel-key
           - panel-deploy-user
           - panel-env
           - panel-service-role
           - panel-env-helper
+          - otros-deploy-key
+          - laurachvs-service
+          - env-parity
           - env-all
           - valores
           - limpiar-env
@@ -60,6 +68,10 @@ jobs:
           printf '%s\n' "${{ secrets.VPS_SSH_KEY }}" > ~/.ssh/vps
           chmod 600 ~/.ssh/vps
           ssh-keyscan -H "${{ secrets.VPS_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null
+
+      - name: Checkout (sólo para caddy-sync)
+        if: inputs.tarea == 'caddy-sync'
+        uses: actions/checkout@v4
 
       - name: Validar el servicio pedido
         env:
@@ -92,6 +104,53 @@ jobs:
               ;;
             caddyfile)
               $SSH 'sudo cat /etc/caddy/Caddyfile'
+              ;;
+            caddy-sync)
+              # Aplica deploy/caddy/Caddyfile (la fuente de verdad versionada) a
+              # /etc/caddy/Caddyfile. Idempotente: si el archivo ya es el mismo
+              # no se escribe ni se recarga; si el nuevo valida se aplica y se
+              # recarga; si no valida se descarta y queda el respaldo.
+              #
+              # Nunca quita hosts en silencio: si el servidor sirve un host que
+              # el archivo del repo no declara, la tarea se para ANTES de tocar
+              # nada y los imprime, para que se agreguen al repo (o se quiten a
+              # mano). No imprime valores de secretos: aquí no hay ninguno.
+              test -f deploy/caddy/Caddyfile || { echo "falta deploy/caddy/Caddyfile"; exit 1; }
+              hostnames() {
+                sed -n 's/^\([^[:space:]#][^{]*\){[[:space:]]*$/\1/p' \
+                  | tr ',' '\n' \
+                  | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s#^https\?://##' \
+                  | grep -E '^[A-Za-z0-9][A-Za-z0-9.-]*$|^:[0-9]+$' \
+                  | sort -u
+              }
+              NUEVOS="$(hostnames < deploy/caddy/Caddyfile)"
+              ACTUAL="$($SSH 'sudo cat /etc/caddy/Caddyfile' | hostnames)"
+              if [ -z "$ACTUAL" ]; then
+                echo "no se pudo leer /etc/caddy/Caddyfile del servidor: no se toca nada"
+                exit 1
+              fi
+              FALTAN="$(comm -13 <(printf '%s\n' "$NUEVOS") <(printf '%s\n' "$ACTUAL") || true)"
+              if [ -n "$FALTAN" ]; then
+                echo "el Caddyfile del repo no declara estos hosts, que el servidor SÍ sirve:"
+                printf '  %s\n' $FALTAN
+                echo "agrégalos a deploy/caddy/Caddyfile (o quítalos del servidor a mano) y vuelve a lanzar; no se tocó nada"
+                exit 1
+              fi
+              LOCAL_SHA="$(sha256sum deploy/caddy/Caddyfile | cut -d' ' -f1)"
+              REMOTE_SHA="$($SSH 'sudo sha256sum /etc/caddy/Caddyfile' | cut -d' ' -f1)"
+              if [ "$LOCAL_SHA" = "$REMOTE_SHA" ]; then
+                echo "el Caddyfile ya está igual ($LOCAL_SHA): no se escribe ni se recarga"
+                exit 0
+              fi
+              RESPALDO="/etc/caddy/Caddyfile.bak.$(date +%Y%m%d%H%M%S)"
+              $SSH "sudo cp -p /etc/caddy/Caddyfile \"$RESPALDO\""
+              $SSH 'sudo tee /etc/caddy/Caddyfile.nuevo >/dev/null' < deploy/caddy/Caddyfile
+              if $SSH 'sudo caddy validate --config /etc/caddy/Caddyfile.nuevo --adapter caddyfile'; then
+                $SSH "sudo mv /etc/caddy/Caddyfile.nuevo /etc/caddy/Caddyfile && sudo systemctl reload caddy && sleep 2 && systemctl is-active caddy && echo 'Caddyfile aplicado y Caddy recargado (respaldo en $RESPALDO)'"
+              else
+                $SSH "sudo rm -f /etc/caddy/Caddyfile.nuevo; sudo cp -p \"$RESPALDO\" /etc/caddy/Caddyfile; echo 'no valida: respaldo restaurado, Caddy sin recargar'"
+                exit 1
+              fi
               ;;
             caddy-panel)
               # Publica el panel del VPS en su dominio real. Idempotente y con
@@ -195,6 +254,154 @@ jobs:
                 sudo chmod 440 /etc/sudoers.d/panel-env
                 sudo visudo -cf /etc/sudoers.d/panel-env >/dev/null
                 echo helper-instalado'
+              ;;
+            otros-deploy-key)
+              # Autoriza la llave PÚBLICA con la que se despliegan laurachvs y
+              # Fades (SEO + formulario). Es la mitad pública: sin la privada
+              # (secreto de esos repos) no sirve de nada. Idempotente: nunca la
+              # duplica, y reporta cuántas llaves quedan autorizadas.
+              $SSH 'set -e
+                LLAVE="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK74zIsdnEF1vhgo0+4B+BRLiKlJjHhFNOjZRLBQrHcP otros-deploy-vps"
+                # sudo: tras separar el despliegue del panel el archivo
+                # quedó de root, y el agente entra como usuario normal.
+                U=$(id -un); G=$(id -gn)
+                H=$(getent passwd "$U" | cut -d: -f6)
+                D="$H/.ssh"
+                sudo install -d -m 0700 -o "$U" -g "$G" "$D"
+                sudo touch "$D/authorized_keys"
+                sudo chown "$U":"$G" "$D/authorized_keys"
+                sudo chmod 600 "$D/authorized_keys"
+                if sudo grep -qxF "$LLAVE" "$D/authorized_keys"; then
+                  echo "la llave otros-deploy-vps ya estaba autorizada"
+                else
+                  printf "%s\n" "$LLAVE" | sudo tee -a "$D/authorized_keys" >/dev/null
+                  echo "llave otros-deploy-vps autorizada"
+                fi
+                echo "llaves autorizadas para este usuario: $(sudo grep -cE "^(ssh-|ecdsa-|sk-)" "$D/authorized_keys")"'
+              ;;
+            laurachvs-service)
+              # Deja laurachvs listo para su primer despliegue: carpeta, entorno
+              # del servicio y unidad systemd. Idempotente y sin imprimir
+              # valores: la clave de Brevo se COPIA EN EL SERVIDOR desde el
+              # entorno de goi, nunca viaja por argumento ni aparece en el log.
+              # No arranca a ciegas: si el build Node todavía no está, deja la
+              # unidad instalada y habilitada y avisa que la levanta el primer
+              # despliegue del sitio.
+              $SSH 'set -e
+                D=/srv/otros/laurachvs
+                ENVFILE=/etc/otros/laurachvs.env
+                UNIDAD=/etc/systemd/system/laurachvs.service
+                # Usuario del servicio: `otros` si existe, si no el de siempre.
+                U=ubuntu
+                id -u otros >/dev/null 2>&1 && U=otros
+
+                echo "-- carpeta del sitio"
+                sudo mkdir -p "$D"
+                if sudo test -d "$D/dist" && sudo test ! -e "$D/dist/server/entry.mjs" && sudo test ! -e "$D/dist.prev"; then
+                  sudo mv "$D/dist" "$D/dist.prev"
+                  echo "   el dist estático anterior queda como dist.prev"
+                elif sudo test -e "$D/dist.prev"; then
+                  echo "   ya hay dist.prev: no se mueve nada"
+                elif sudo test -e "$D/dist/server/entry.mjs"; then
+                  echo "   dist ya es el layout Node (dist/server/entry.mjs): no se mueve"
+                else
+                  echo "   todavía no hay dist: lo crea el primer despliegue"
+                fi
+                sudo chmod -R a+rX "$D"
+
+                echo "-- entorno ($ENVFILE, 0600 root:root)"
+                sudo mkdir -p /etc/otros
+                sudo touch "$ENVFILE"
+                sudo chown root:root "$ENVFILE"
+                sudo chmod 600 "$ENVFILE"
+                agregar() {
+                  if sudo grep -q "^$1=" "$ENVFILE"; then
+                    echo "   $1 ya estaba"
+                  else
+                    printf "%s=%s\n" "$1" "$2" | sudo tee -a "$ENVFILE" >/dev/null
+                    echo "   $1 añadida"
+                  fi
+                }
+                agregar PORT 3012
+                agregar HOST 127.0.0.1
+                if sudo grep -q "^BREVO_API_KEY=." "$ENVFILE"; then
+                  echo "   BREVO_API_KEY ya estaba"
+                else
+                  BREVO="$(sudo sed -n "s/^BREVO_API_KEY=//p" /etc/clinicas/goi.env 2>/dev/null | head -n 1)"
+                  if [ -z "$BREVO" ]; then
+                    echo "   no hay BREVO_API_KEY en /etc/clinicas/goi.env: el entorno queda incompleto y /api/candidatura respondería 500" >&2
+                    exit 1
+                  fi
+                  printf "BREVO_API_KEY=%s\n" "$BREVO" | sudo tee -a "$ENVFILE" >/dev/null
+                  unset BREVO
+                  echo "   BREVO_API_KEY copiada del entorno de goi en el servidor (no se imprime)"
+                fi
+                # Mismos defaults que el código de /api/candidatura.
+                agregar NOTIFY_FROM lead@publiparadentistas.com
+                agregar NOTIFY_TO info@laurachaves.com,gabch15@hotmail.com
+
+                echo "-- unidad systemd"
+                if sudo test -f "$UNIDAD"; then
+                  echo "   $UNIDAD ya existe: no se reescribe"
+                else
+                  printf "%s\n" \
+                    "[Unit]" \
+                    "Description=laurachvs (publiparadentistas.com), Astro Node standalone" \
+                    "After=network-online.target" \
+                    "Wants=network-online.target" \
+                    "" \
+                    "[Service]" \
+                    "Type=simple" \
+                    "User=$U" \
+                    "WorkingDirectory=$D" \
+                    "EnvironmentFile=$ENVFILE" \
+                    "ExecStart=/usr/bin/node $D/dist/server/entry.mjs" \
+                    "Restart=always" \
+                    "RestartSec=2" \
+                    "" \
+                    "[Install]" \
+                    "WantedBy=multi-user.target" \
+                    | sudo tee "$UNIDAD" >/dev/null
+                  sudo chown root:root "$UNIDAD"
+                  sudo chmod 644 "$UNIDAD"
+                  echo "   escrita ($UNIDAD)"
+                fi
+                sudo systemctl daemon-reload
+                sudo systemctl enable laurachvs.service >/dev/null 2>&1 || true
+                echo "   habilitada al arranque: $(systemctl is-enabled laurachvs.service 2>/dev/null || echo desconocido)"
+
+                echo "-- estado"
+                if sudo test -e "$D/dist/server/entry.mjs"; then
+                  sudo systemctl restart laurachvs.service
+                  sleep 2
+                  echo "   servicio: $(systemctl is-active laurachvs.service)"
+                else
+                  echo "   falta dist/server/entry.mjs: unidad instalada y habilitada, sin arrancar"
+                  echo "   el primer despliegue del sitio (workflow desplegar-vps de laurachvs) la levanta"
+                fi'
+              ;;
+            env-parity)
+              # Reporte, no toca nada: qué variables lee el código y cuáles están
+              # declaradas en cada EnvironmentFile. Nunca imprime valores.
+              $SSH 'LEIDAS="CLINIC GOOGLE_SA_JSON BREVO_API_KEY EXPO_PUSH_TOKENS SUPABASE_URL SUPABASE_ANON_KEY SUPABASE_SERVICE_ROLE_KEY SHEETS_MOCK PORT HOST NOTIFY_FROM NOTIFY_TO"
+                for f in /etc/clinicas/*.env /etc/otros/*.env; do
+                  [ -e "$f" ] || continue
+                  nombres="$(sudo cut -d= -f1 "$f" 2>/dev/null | grep -E "^[A-Z_][A-Z0-9_]*$" | sort -u)"
+                  presentes=""; ausentes=""
+                  for v in $LEIDAS; do
+                    if printf "%s\n" "$nombres" | grep -qx "$v"; then
+                      presentes="$presentes $v"
+                    else
+                      ausentes="$ausentes $v"
+                    fi
+                  done
+                  echo "### $(basename "$f") ($(printf "%s\n" "$nombres" | grep -c .) claves)"
+                  echo "   declaradas: $(printf "%s" "$nombres" | tr "\n" " ")"
+                  echo "   de las que lee el código, presentes:$presentes"
+                  echo "   de las que lee el código, AUSENTES:$ausentes"
+                done
+                echo "nota: CLINIC, GOOGLE_SA_JSON y BREVO_API_KEY las exige el código de cada clínica;"
+                echo "      SHEETS_MOCK y EXPO_PUSH_TOKENS son opcionales (sin ellas el flujo sigue, en silencio)."'
               ;;
             env-all)
               # Nombres de variable de cada clínica en el VPS. Nunca los valores.

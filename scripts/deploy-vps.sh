@@ -20,9 +20,17 @@
 #      directorios del servidor.
 #   5. Por clínica: sube el `dist` por rsync a un staging del servidor, sustituye
 #      `dist/` y —sólo si cambió `package.json`/`package-lock.json`—
-#      `node_modules/`, reinicia el servicio y comprueba 200 vía Caddy. Si la
+#      `node_modules/`, reinicia el servicio y comprueba 200 final vía Caddy
+#      (HTTPS primero, HTTP + Host si esa clínica aún no tiene TLS). Si la
 #      comprobación falla, revierte y termina en rojo.
-#   6. Comprobación externa final: las ocho responden 200 por su Host.
+#   6. Comprobación externa final: cada clínica objetivo (TARGETS) responde 200
+#      por su host, primero por HTTPS con `--resolve` a la IP del VPS y, si no
+#      hay TLS todavía, por HTTP con la cabecera `Host`.
+#
+# Por qué se exige un 200 final y no se acepta un redirect: con TLS activo,
+# Caddy contesta el redirect a HTTPS sin mirar si el proceso Node está vivo. Un
+# redirect dado por bueno deja el despliegue en verde con el sitio caído, que es
+# justo el fallo silencioso que este script tiene que detectar.
 #
 # Por qué un rename y no `rsync --delete` directo sobre `dist/`: escribir el
 # build nuevo sobre el que se está sirviendo deja, durante toda la
@@ -208,15 +216,26 @@ fail() { printf 'ERROR %s: %s\n' "$slug" "$*" >&2; }
 [ -f "$staging/dist-$slug/server/entry.mjs" ] || { fail "el dist subido no tiene server/entry.mjs"; exit 1; }
 
 # El servicio tiene Restart=always: «activo» no basta, hay que ver un 200 real
-# por el mismo camino que usa un visitante (Caddy, con el Host de la clínica).
+# por el mismo camino que usa un visitante.
+#
+# 1. HTTPS por 443 con `--resolve` a 127.0.0.1: el SNI y el certificado son los
+#    del host real y no depende de DNS. Sólo un 200 final cuenta; con TLS
+#    activo, Caddy responde un 308 (redirect) al pedido HTTP aunque el proceso
+#    Node esté caído, así que ese 308 NO es una señal de salud.
+# 2. Si el https no da 200, el mismo host por HTTP con `Host:` — el caso de la
+#    clínica cuyo bloque de Caddy sigue siendo `http://` — y también ahí se
+#    exige 200.
 healthy() {
   local code
   for _ in $(seq 1 40); do
     if systemctl is-active --quiet "$unit"; then
-      # 200 directo, o 308 cuando el sitio ya tiene HTTPS y Caddy redirige.
-      # Aceptar el 308 evita que una clínica migrada a TLS se revierta sola.
-      code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 -H "Host: $slug.$zone" http://127.0.0.1/ || true)
-      case "$code" in 200|308) return 0 ;; esac
+      code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 \
+        --resolve "$slug.$zone:443:127.0.0.1" "https://$slug.$zone/" || true)
+      if [ "$code" != "200" ]; then
+        code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 \
+          -H "Host: $slug.$zone" http://127.0.0.1/ || true)
+      fi
+      if [ "$code" = "200" ]; then return 0; fi
     fi
     sleep 2
   done
@@ -407,24 +426,36 @@ main() {
   done
 
   if ((DRY_RUN)); then
-    log "==> comprobación externa: 200 por http://${VPS_HOST:-<host>}/ con Host: <slug>.$VPS_ZONE"
+    log "==> comprobación externa: 200 por https://<slug>.$VPS_ZONE con --resolve <slug>.$VPS_ZONE:443:${VPS_HOST:-<host>}"
+    log '==> respaldo http: 200 con Host: <slug>.<zona> (sólo si esa clínica aún no tiene TLS; un redirect no cuenta)'
     log '==> resumen en $GITHUB_STEP_SUMMARY (si existe)'
     return 0
   fi
 
   # Comprobación desde FUERA del servidor: la misma petición que haría un
-  # visitante, sin depender de DNS (IP + Host).
-  summary+=("| Clínica | HTTP | Título servido |")
-  summary+=("|---|---|---|")
-  local body code title failed=0
-  for slug in "${CLINICS[@]}"; do
-    body="$(curl -sS --max-time 15 -H "Host: $slug.$VPS_ZONE" "http://$VPS_HOST/" || true)"
-    code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 -H "Host: $slug.$VPS_ZONE" "http://$VPS_HOST/" || true)"
+  # visitante, sin depender de DNS. Primero HTTPS con la IP del VPS y
+  # `--resolve` (verifica de paso el certificado del host); si esa clínica aún
+  # no tiene TLS, el mismo host por HTTP. En los dos caminos se exige 200: un
+  # redirect sólo dice «Caddy contesta», no que el servicio esté sirviendo.
+  summary+=("| Clínica | HTTP | Vía | Título servido |")
+  summary+=("|---|---|---|---|")
+  local body code via title failed=0
+  for slug in "${TARGETS[@]}"; do
+    via="https"
+    body="$(curl -sS --max-time 15 --resolve "$slug.$VPS_ZONE:443:$VPS_HOST" "https://$slug.$VPS_ZONE/" || true)"
+    code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 --resolve "$slug.$VPS_ZONE:443:$VPS_HOST" "https://$slug.$VPS_ZONE/" || true)"
+    if [[ "$code" != "200" ]]; then
+      # Clínica todavía sin TLS (su bloque de Caddy sigue siendo `http://`).
+      # Una que ya tiene TLS contesta otro código aquí y se queda en rojo.
+      via="http"
+      body="$(curl -sS --max-time 15 -H "Host: $slug.$VPS_ZONE" "http://$VPS_HOST/" || true)"
+      code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 -H "Host: $slug.$VPS_ZONE" "http://$VPS_HOST/" || true)"
+    fi
     title="$(printf '%s' "$body" | grep -o '<title>[^<]*</title>' | head -1 | sed 's/<\/\?title>//g' || true)"
     [[ -z "$title" ]] && title="—"
-    summary+=("| $slug | $code | $title |")
-    if [[ "$code" != "200" && "$code" != "308" ]]; then
-      log "ERROR: $slug no responde 200/308 desde fuera (HTTP $code)"
+    summary+=("| $slug | $code | $via | $title |")
+    if [[ "$code" != "200" ]]; then
+      log "ERROR: $slug no responde 200 desde fuera ($via, HTTP $code)"
       failed=1
     fi
   done
@@ -432,7 +463,7 @@ main() {
   local tabla
   tabla="$(printf '%s\n' "${summary[@]}")"
   log ''
-  log '==> comprobación externa (IP + Host, sin DNS)'
+  log '==> comprobación externa (IP del VPS + host, sin DNS)'
   log "$tabla"
   log ''
   log "==> ${deploy_ok}/${#TARGETS[@]} clínicas desplegadas en $((SECONDS - started)) s"
