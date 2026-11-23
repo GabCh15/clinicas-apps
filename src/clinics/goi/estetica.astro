@@ -1,5 +1,6 @@
 ---
 import FormLeadSanchez from "../../components/FormLeadSanchez.astro";
+import FormLeadKp from "../../components/FormLeadKp.astro";
 import { getClinicConfig } from "../../config/clinic";
 import LandingLayout from "../../layouts/LandingLayout.astro";
 
@@ -31,10 +32,23 @@ const formProps = {
   navySubmit: true,
   fields: { hijo: false, horario: slug !== "alineadores" },
 };
+const alignersHeroFormProps = {
+  clinic,
+  slug,
+  submitLabel: "Enviar",
+  submitIcon: "send" as const,
+  namePlaceholder: "TU NOMBRE",
+  phonePlaceholder: "TELÉFONO",
+  emailPlaceholder: "EMAIL (opcional)",
+  consentPurpose: "informarme sobre alineadores dentales",
+  nameRequired: false,
+  errorPrompt: "Déjanos tu número y te llamamos",
+  errorPhoneOnly: true,
+};
 const marqueeItems = slug === "alineadores"
   ? ["Dientes torcidos", "Dientes montados", "Dientes separados", "Mandíbula que no encaja"]
   : ["Color", "Forma", "Tamaño", "Manchas", "Espacios", "Armonía"];
-const topbarText = slug === "alineadores" ? "Alinea tus dientes" : "Estética dental · Ciudad Real";
+const topbarText = slug === "alineadores" ? "Alinea tus dientes · Ciudad Real" : "Estética dental · Ciudad Real";
 const resultImages = slug === "alineadores"
   ? [
       ["/img/goi-estetica/alineadores-antes-despues-1.webp", "Antes y después de un tratamiento de alineación dental, caso 1"],
@@ -47,6 +61,12 @@ const resultImages = slug === "alineadores"
       ["/img/goi-estetica/antes-despues-3.webp", "Comparativa dental antes y después, caso 3"],
       ["/img/goi-estetica/antes-despues-4.webp", "Comparativa dental antes y después, caso 4"],
     ];
+const alignmentExamples = [
+  ["Dientes torcidos", "/img/goi-estetica/ejemplo-dientes-torcidos.png", "Ejemplo de dientes torcidos", 422, 312],
+  ["Dientes montados", "/img/goi-estetica/ejemplo-dientes-montados.png", "Ejemplo de dientes montados", 592, 427],
+  ["Dientes separados", "/img/goi-estetica/ejemplo-dientes-separados.png", "Ejemplo de dientes separados", 298, 202],
+  ["Mandíbula que no encaja", "/img/goi-estetica/ejemplo-mandibula-no-encaja.png", "Ejemplo de una mandíbula que no encaja", 404, 280],
+];
 
 const testimonios = [
   {
@@ -89,15 +109,24 @@ const testimonios = [
   fontsHref="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap"
 >
   <div class:list={["goi-estetica min-h-screen overflow-hidden bg-[#080808] font-[Bricolage_Grotesque,sans-serif] text-[#f5f1e8]", { "goi-estetica--alineadores": slug === "alineadores" }]}>
+    {slug === "alineadores" && (
+      <aside id="valoracion" class="alineadores-hero-form min-w-0 border-y border-[#1F9FBC] bg-[#1F9FBC] px-[47px] py-6 sm:px-16 sm:py-10">
+        <div class="mx-auto max-w-[760px]">
+          <FormLeadKp {...alignersHeroFormProps} instanceId="goi-alineadores-hero" />
+        </div>
+      </aside>
+    )}
+
     <div class="estetica-topbar border-y border-[#e2c17d]/35 bg-[#d8b879] px-4 py-1 text-center text-[0.68rem] font-bold uppercase tracking-[0.24em] text-[#090909] sm:text-xs">
       {topbarText}
     </div>
 
+    {slug !== "alineadores" && (
     <main class="estetica-hero relative px-5 py-8 sm:px-8 sm:py-12 lg:min-h-[calc(100vh-126px)] lg:py-14">
       <div class="estetica-glow pointer-events-none absolute -left-32 top-10 h-80 w-80 rounded-full bg-[#8a642a]/20 blur-3xl"></div>
       <div class="estetica-glow pointer-events-none absolute -right-24 bottom-10 h-96 w-96 rounded-full bg-[#d0aa68]/10 blur-3xl"></div>
 
-      <div class="estetica-hero-grid relative mx-auto grid max-w-[1120px] items-center gap-9 lg:grid-cols-[1.05fr_0.95fr] lg:gap-16">
+      <div class:list={["estetica-hero-grid relative mx-auto grid max-w-[1120px] items-center gap-9", slug === "alineadores" ? "justify-items-center" : "lg:grid-cols-[1.05fr_0.95fr] lg:gap-16"]}>
         <section class="min-w-0">
           <h1 class="mx-auto max-w-[700px] text-center text-[32.6px] font-medium leading-[1.02] tracking-[-0.045em] sm:text-[clamp(2.35rem,6.2vw,5.4rem)]">
             {headline ? headline : <><span>Tú sabes qué es </span><span class="text-[#d8b879]">eso que si cambiaras de tu sonrisa</span><span> la haría perfecta</span></>}
@@ -110,20 +139,43 @@ const testimonios = [
           </div>
         </section>
 
-        <aside id="valoracion" class="estetica-form-card min-w-0 rounded-[30px] border border-[#d8b879]/25 bg-[#111111] px-0 py-5 shadow-[0_30px_90px_rgba(0,0,0,0.58)] sm:p-7">
-          <h2 class="mb-5 px-5 text-2xl font-bold leading-tight tracking-tight sm:px-0 sm:text-3xl">Ven a conocernos</h2>
-          <div class="px-5 sm:px-0">
-            <FormLeadSanchez {...formProps} instanceId="goi-estetica" />
-          </div>
-          <div class="estetica-marquee mt-5 overflow-hidden border-y border-[#d8b879]/25 bg-white/[0.025] py-3" aria-label={marqueeItems.join(", ")}>
-            <div class="estetica-marquee-track flex w-max items-center whitespace-nowrap text-xs font-semibold uppercase tracking-[0.16em] text-[#d8b879] sm:text-sm">
-              {marqueeItems.map((item) => <><span>{item}</span><i>•</i></>)}
-              {marqueeItems.map((item) => <><span aria-hidden="true">{item}</span><i aria-hidden="true">•</i></>)}
+        {slug !== "alineadores" && (
+          <aside id="valoracion" class="estetica-form-card min-w-0 rounded-[30px] border border-[#d8b879]/25 bg-[#111111] px-0 py-5 shadow-[0_30px_90px_rgba(0,0,0,0.58)] sm:p-7">
+            <h2 class="mb-5 px-5 text-2xl font-bold leading-tight tracking-tight sm:px-0 sm:text-3xl">Ven a conocernos</h2>
+            <div class="px-5 sm:px-0">
+              <FormLeadSanchez {...formProps} instanceId="goi-estetica" />
             </div>
-          </div>
-        </aside>
+            <div class="estetica-marquee mt-5 overflow-hidden border-y border-[#d8b879]/25 bg-white/[0.025] py-3" aria-label={marqueeItems.join(", ")}>
+              <div class="estetica-marquee-track flex w-max items-center whitespace-nowrap text-xs font-semibold uppercase tracking-[0.16em] text-[#d8b879] sm:text-sm">
+                {marqueeItems.map((item) => <><span>{item}</span><i>•</i></>)}
+                {marqueeItems.map((item) => <><span aria-hidden="true">{item}</span><i aria-hidden="true">•</i></>)}
+              </div>
+            </div>
+          </aside>
+        )}
       </div>
     </main>
+    )}
+
+    {slug === "alineadores" && (
+      <section class="alignment-examples border-y border-[#dce5e2] bg-[#eef4f3] px-5 py-9 sm:px-8 sm:py-14" aria-labelledby="alineadores-ejemplos-titulo">
+        <h1 id="alineadores-ejemplos-titulo" class="mx-auto max-w-[760px] text-center text-[26.6px] font-medium leading-[1.02] tracking-[-0.055em] text-[#142321] sm:text-[clamp(2.35rem,6.2vw,5.4rem)]">
+          {headline}
+        </h1>
+        <div class="mx-auto mt-8 grid max-w-[900px] grid-cols-2 gap-3 sm:mt-10 sm:gap-5 lg:grid-cols-4">
+          {alignmentExamples.map(([label, src, alt, width, height]) => (
+            <figure class="overflow-hidden rounded-[18px] border border-[#c7dad7] bg-white shadow-[0_12px_30px_rgba(22,53,51,0.08)]">
+              <div class="alignment-example-image relative aspect-[4/3] overflow-hidden">
+                <img src={src} alt={alt} width={width} height={height} loading="eager" decoding="async" />
+              </div>
+              <figcaption class="px-3 py-3 text-center text-[0.68rem] font-bold uppercase leading-tight tracking-[0.12em] text-[#064b4a] sm:text-xs">
+                {label}
+              </figcaption>
+            </figure>
+          ))}
+        </div>
+      </section>
+    )}
 
     <section class="estetica-results bg-[#f2eadc] px-5 py-14 text-[#17130d] sm:px-8 sm:py-20" aria-labelledby="resultados-estetica">
       <div class="mx-auto max-w-[1120px]">
@@ -389,6 +441,70 @@ const testimonios = [
     box-shadow: none;
   }
 
+  :global(.goi-estetica--alineadores .alineadores-hero-form) {
+    border-color: #1f9fbc !important;
+    background: #1f9fbc !important;
+    box-shadow: none !important;
+  }
+
+  :global(.goi-estetica--alineadores .alineadores-hero-form .kp-lead-form) {
+    display: grid;
+    gap: 0.275rem;
+  }
+
+  :global(.goi-estetica--alineadores .alineadores-hero-form .kp-lead-form > *) {
+    margin-top: 0 !important;
+  }
+
+  :global(.goi-estetica--alineadores .alineadores-hero-form .kp-lead-form input[type="text"]),
+  :global(.goi-estetica--alineadores .alineadores-hero-form .kp-lead-form input[type="tel"]),
+  :global(.goi-estetica--alineadores .alineadores-hero-form .kp-lead-form input[type="email"]) {
+    border-color: #d5ddda !important;
+    border-radius: 10px !important;
+    background: #ffffff !important;
+    padding: 0.58rem 0.9rem;
+    color: #142321 !important;
+  }
+
+  :global(.goi-estetica--alineadores .alineadores-hero-form .kp-lead-form input::placeholder) {
+    color: #71807c !important;
+  }
+
+  :global(.goi-estetica--alineadores .alineadores-hero-form .kp-consent-notice),
+  :global(.goi-estetica--alineadores .alineadores-hero-form .kp-consent-notice a) {
+    color: #142321 !important;
+  }
+
+  :global(.goi-estetica--alineadores .alineadores-hero-form .kp-lead-form button[type="submit"]) {
+    position: relative;
+    overflow: hidden;
+    margin-top: 0.35rem !important;
+    background: #ffdd57 !important;
+    color: #2e2e4b !important;
+    box-shadow: 0 14px 30px rgba(0, 0, 0, 0.28) !important;
+    animation: estetica-pulse 1.9s ease-in-out infinite;
+  }
+
+  :global(.goi-estetica--alineadores .alineadores-hero-form .kp-lead-form button[type="submit"]::after) {
+    position: absolute;
+    inset: -45% auto -45% -30%;
+    width: 20%;
+    content: "";
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.72), transparent);
+    transform: skewX(-18deg);
+    animation: estetica-shine 2.6s ease-in-out infinite;
+  }
+
+  :global(.goi-estetica--alineadores .alineadores-hero-form .kp-lead-form.kp-error-screen button[type="submit"]) {
+    background: #44447f !important;
+    color: #ffffff !important;
+  }
+
+  :global(.goi-estetica--alineadores .alineadores-hero-form .kp-lead-form.kp-error-screen .kp-consent-notice),
+  :global(.goi-estetica--alineadores .alineadores-hero-form .kp-lead-form.kp-error-screen .kp-consent-notice a) {
+    color: #161627 !important;
+  }
+
   :global(.goi-estetica--alineadores .estetica-form-card) {
     border-color: #d8dfdc !important;
     background: #f7f2e8 !important;
@@ -445,6 +561,16 @@ const testimonios = [
 
   :global(.goi-estetica--alineadores .estetica-results) {
     background: #f7f2e8 !important;
+  }
+
+  :global(.goi-estetica--alineadores .alignment-example-image img) {
+    position: absolute;
+    inset: 0 auto 0 0;
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: left center;
   }
 
   :global(.goi-estetica--alineadores .estetica-results > div > p:first-child) {

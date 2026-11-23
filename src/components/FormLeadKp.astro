@@ -9,6 +9,12 @@ interface Props {
   phonePlaceholder?: string;
   emailPlaceholder?: string;
   consentPurpose?: string;
+  /** Mantiene el nombre obligatorio por defecto; algunas campañas aceptan sólo teléfono. */
+  nameRequired?: boolean;
+  /** Texto de apoyo de la pantalla de error. */
+  errorPrompt?: string;
+  /** En el popup de error conserva únicamente el campo de teléfono. */
+  errorPhoneOnly?: boolean;
   /** Preguntas cerradas de financiación, activas sólo en la landing de Moratalaz. */
   financingQuestions?: boolean;
   /** Ruta del segundo paso cuando las preguntas de financiación están activas. */
@@ -27,6 +33,9 @@ const {
   phonePlaceholder = "TELÉFONO",
   emailPlaceholder = "EMAIL (opcional)",
   consentPurpose = "informarme sobre implantes dentales",
+  nameRequired = true,
+  errorPrompt = "Rellena tus datos de nuevo",
+  errorPhoneOnly = false,
   financingQuestions = false,
   financingPath = "/moratalaz-financiacion",
   emptySubmitWhatsapp,
@@ -48,6 +57,8 @@ const inputCls =
   data-financing-questions={financingQuestions ? "true" : undefined}
   data-financing-path={financingQuestions ? financingPath : undefined}
   data-empty-submit-whatsapp={emptySubmitWhatsapp}
+  data-name-required={nameRequired ? "true" : "false"}
+  data-error-phone-only={errorPhoneOnly ? "true" : "false"}
   method="post"
   action="/api/lead"
   novalidate
@@ -58,23 +69,23 @@ const inputCls =
     <h2 id={`${idPrefix}-error-title`} class="mt-3 text-[2rem] font-bold leading-[1.02] tracking-[-0.04em] sm:text-5xl">
       Ups, no hemos podido enviar tus datos
     </h2>
-    <p class="mt-4 text-base leading-relaxed sm:text-lg">Rellena tus datos de nuevo</p>
+    <p class="mt-4 text-base leading-relaxed sm:text-lg">{errorPrompt}</p>
     <p data-kp-lead-error role="alert" class="sr-only"></p>
   </div>
   <div data-kp-contact-step class="space-y-3">
-  <div class="kp-lead-field">
+  <div class="kp-lead-field" data-kp-field="nombre">
     <label for={`${idPrefix}-nombre`} class="sr-only">Tu nombre</label>
     <input
       id={`${idPrefix}-nombre`}
       name="nombre"
       type="text"
-      required
+      required={nameRequired}
       autocomplete="name"
       placeholder={namePlaceholder}
       class={inputCls}
     />
   </div>
-  <div class="kp-lead-field">
+  <div class="kp-lead-field" data-kp-field="telefono">
     <label for={`${idPrefix}-telefono`} class="sr-only">Tu teléfono</label>
     <input
       id={`${idPrefix}-telefono`}
@@ -87,7 +98,7 @@ const inputCls =
       class={inputCls}
     />
   </div>
-  <div class="kp-lead-field">
+  <div class="kp-lead-field" data-kp-field="email">
     <label for={`${idPrefix}-email`} class="sr-only">Tu email (opcional)</label>
     <input
       id={`${idPrefix}-email`}
@@ -223,6 +234,12 @@ const inputCls =
 
   .kp-lead-form.kp-error-screen .kp-lead-field + .kp-lead-field {
     margin-top: 1rem !important;
+  }
+
+  .kp-lead-form.kp-error-screen[data-error-phone-only="true"] [data-kp-field="nombre"],
+  .kp-lead-form.kp-error-screen[data-error-phone-only="true"] [data-kp-field="email"],
+  .kp-lead-form.kp-error-screen[data-error-phone-only="true"] .kp-consent-notice {
+    display: none !important;
   }
 
   .kp-lead-form.kp-error-screen .kp-error-screen-header {
@@ -409,7 +426,7 @@ const inputCls =
         return;
       }
       const nombre = String(data.get("nombre") ?? "").trim();
-      if (!nombre) {
+      if (form.dataset.nameRequired !== "false" && !nombre) {
         showError("Indica tu nombre.", "nombre");
         return;
       }

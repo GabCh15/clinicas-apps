@@ -41,7 +41,7 @@ describe("GOI /estetica", () => {
     expect(goi).toContain('instanceId="goi-estetica-resultados"');
     expect(goi).toContain('instanceId="goi-estetica-equipo"');
     expect(goi).toContain("Esto es lo que puedes conseguir");
-    expect(goi.match(/\/img\/goi-estetica\/antes-despues-[1-4]\.webp/g)).toHaveLength(4);
+    expect(new Set(goi.match(/\/img\/goi-estetica\/antes-despues-[1-4]\.webp/g) ?? []).size).toBe(4);
     expect(goi).toContain('nombre: "Helena D."');
     expect(goi).not.toContain("https://share.google/");
     expect(isSlugAllowed("goi", "estetica")).toBe(true);
@@ -59,11 +59,27 @@ describe("GOI /estetica", () => {
     expect(landing).toContain('slug?: "estetica" | "alineadores"');
     expect(landing).toContain('fields: { hijo: false, horario: slug !== "alineadores" }');
     expect(landing).toContain('font-size: 26.6px !important');
-    expect(landing).toContain('.estetica-hero-grid > aside');
-    expect(landing).toContain('.estetica-hero-grid > section');
+    expect(landing).toContain('import FormLeadKp from "../../components/FormLeadKp.astro"');
+    expect(landing).toContain('class="alineadores-hero-form');
+    expect(landing).toContain('instanceId="goi-alineadores-hero"');
+    expect(landing).toContain('submitLabel: "Enviar"');
+    expect(landing).toContain('consentPurpose: "informarme sobre alineadores dentales"');
+    expect(landing).toContain('nameRequired: false');
+    expect(landing).toContain('errorPrompt: "Déjanos tu número y te llamamos"');
+    expect(landing).toContain('errorPhoneOnly: true');
+    expect(landing).toContain('background: #1f9fbc !important');
+    expect(landing).toContain('background: #ffdd57 !important');
     expect(landing).toContain('"Dientes torcidos", "Dientes montados", "Dientes separados", "Mandíbula que no encaja"');
-    expect(landing).toContain('slug === "alineadores" ? "Alinea tus dientes" : "Estética dental · Ciudad Real"');
-    expect(landing.match(/\/img\/goi-estetica\/alineadores-antes-despues-[1-3]\.webp/g)).toHaveLength(3);
+    expect(landing).toContain('class="alignment-examples');
+    expect(landing).toContain('aria-labelledby="alineadores-ejemplos-titulo"');
+    expect(landing).toContain('id="alineadores-ejemplos-titulo"');
+    expect(landing).toContain('/img/goi-estetica/ejemplo-dientes-torcidos.png');
+    expect(landing).toContain('/img/goi-estetica/ejemplo-dientes-montados.png');
+    expect(landing).toContain('/img/goi-estetica/ejemplo-dientes-separados.png');
+    expect(landing).toContain('/img/goi-estetica/ejemplo-mandibula-no-encaja.png');
+    expect(landing).toContain('width: 100%');
+    expect(landing).toContain('slug === "alineadores" ? "Alinea tus dientes · Ciudad Real" : "Estética dental · Ciudad Real"');
+    expect(new Set(landing.match(/\/img\/goi-estetica\/alineadores-antes-despues-[1-3]\.webp/g) ?? []).size).toBe(3);
     expect(isSlugAllowed("goi", "alineadores")).toBe(true);
     expect(isSlugAllowed("sanchez-arranz", "alineadores")).toBe(false);
     expect(isSlugAllowed("fades", "alineadores")).toBe(false);
@@ -126,5 +142,43 @@ describe("GOI /estetica", () => {
       expect(result.row.slug).toBe("estetica");
       expect(result.row.horario).toBe("tarde");
     }
+  });
+
+  it("alineadores acepta nombre y horario vacíos, pero sigue exigiendo teléfono", () => {
+    const valid = validateLead({
+      clinic: "goi",
+      slug: "alineadores",
+      nombre: "",
+      telefono: "600123123",
+      email: "",
+      consent: true,
+      utms: {},
+    });
+    expect(valid.ok).toBe(true);
+    if (valid.ok) {
+      expect(valid.row.nombre).toBe("");
+      expect(valid.row.horario).toBeUndefined();
+    }
+
+    const invalid = validateLead({
+      clinic: "goi",
+      slug: "alineadores",
+      nombre: "",
+      telefono: "",
+      email: "",
+      consent: true,
+      utms: {},
+    });
+    expect(invalid).toEqual({ ok: false, error: "invalid_telefono" });
+  });
+
+  it("la página de gracias GOI conserva el nuevo acabado de alineadores", () => {
+    const thanks = read("src/pages/gracias.astro");
+    expect(thanks).toContain('bg-[#1F9FBC] px-5 py-[25px]');
+    expect(thanks).toContain('text-[30px]');
+    expect(thanks).toContain('HEMOS RECIBIDO TU<br />SOLICITUD');
+    expect(thanks).toContain('bg-[#DFEBF5]');
+    expect(thanks).toContain('src="/img/goi-implantes/equipo-goi.png"');
+    expect(thanks).toContain('alt="Patricia y Javier, equipo de Clínica Dental Goi"');
   });
 });
