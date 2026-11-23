@@ -33,7 +33,15 @@ conjunto:
     custom_event_type: OTHER # user_lead no tiene tipo propio: va como OTHER
     custom_event_str: user_lead
     smart_pse_enabled: false
+  # Se fuerza a OPT_OUT en toda alta de conjunto. El campo
+  # (multi_advertiser_ads_opted_out) es de SOLO ESCRITURA: la API no lo devuelve,
+  # así que nunca se da por hecho leyéndolo; se comprueba en Ads Manager.
   anuncios_multianunciante: false # OPT_OUT siempre
+  # Related media: Meta pega medios de la biblioteca y rota otros anuncios
+  # dentro del nuestro. La API no lo apaga (media_sourcing_spec no admite
+  # create/update), así que el ejecutor lee ese campo tras crear el creativo y
+  # aborta si trae cualquier medio.
+  multimedia_relacionada: false # siempre fuera
   # S9
   edad_minima: 18
   edad_maxima: 65

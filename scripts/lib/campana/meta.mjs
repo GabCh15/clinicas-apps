@@ -220,7 +220,20 @@ export function clienteMeta({
         // S6 · los parámetros de URL exactos del estándar, en el creativo.
         url_tags: creative.url_tags,
       });
-      return idDe(cuerpo, "el creativo");
+      const creativoId = idDe(cuerpo, "el creativo");
+      // Related media: Meta puede pegar medios de la biblioteca de la cuenta al
+      // anuncio y rotarlos en lugar del creativo. No se puede apagar por API
+      // (media_sourcing_spec no admite create ni update), pero sí se puede leer:
+      // si trae algo, el creativo está contaminado y no se publica.
+      const lectura = await llamar("GET", texto(creativoId), { fields: "media_sourcing_spec" });
+      const relacionados = lectura && lectura.media_sourcing_spec && lectura.media_sourcing_spec.related_media;
+      const pegados = (relacionados?.images?.length ?? 0) + (relacionados?.videos?.length ?? 0);
+      if (pegados > 0) {
+        throw new ErrorMeta(
+          `el creativo «${anuncio.nombre}» lleva ${pegados} medio(s) relacionado(s) de la biblioteca: Meta rotaría otros anuncios dentro del nuestro. Apágalo en Ads Manager (Medios → multimedia relacionada, 0 seleccionados) y vuelve a intentarlo`,
+        );
+      }
+      return creativoId;
     },
 
     /** POST /act_<cuenta>/ads */
