@@ -52,7 +52,7 @@
       return "";
     }
 
-    /** Último segmento de la ruta: `/implantes` -> `implantes`. */
+    /** Último segmento de la ruta, para saber en qué landing se hizo clic. */
     function pathSlug() {
       try {
         var parts = window.location.pathname.split("/").filter(function (p) {
