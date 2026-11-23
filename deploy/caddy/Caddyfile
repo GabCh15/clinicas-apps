@@ -29,14 +29,19 @@
 #   `clinicas/fades/web/public/_redirects`; the wildcard `/tratamientos/*` goes
 #   last, exactly as in that file.
 #
-#   publiparadentistas.com and www.publiparadentistas.com — the static laurachvs
-#   site, root `/srv/otros/laurachvs/dist`. `/api/*` is the candidatura endpoint
-#   on 127.0.0.1:3012 (Node, same split as the Fades form). Both hosts serve the
-#   same build, so they share one block.
+#   publiparadentistas.com and www.publiparadentistas.com — the laurachvs site
+#   built for the Node adapter (`npm run build:node`), which emits
+#   `dist/client` (prerendered pages) + `dist/server/entry.mjs` (the process).
+#   The static tree is served from `/srv/otros/laurachvs/dist/client` and
+#   `/api/*` goes to 127.0.0.1:3012 (`laurachvs.service`, same split as the
+#   Fades form). Both hosts serve the same build, so they share one block.
 #
 #   prueba-*.publiparadentistas.com — test hostnames kept until T9. They point
 #   at the same upstreams as their production counterparts and exist only to
 #   compare Cloudflare against the VPS without touching DNS.
+#   `prueba-dns` is the DNS probe host; it deliberately proxies the kp-dental
+#   upstream and must stay declared here or `caddy-sync` refuses to run (it
+#   never deletes a host the server serves and the repo does not declare).
 #
 #   `:80` (plain HTTP, no host) — diagnostic fallback serving the static tree at
 #   `/srv/clinicas/www`. Every host above answers a plain-HTTP request with a 308
@@ -136,12 +141,19 @@ clinicafades.es {
 
 publiparadentistas.com, www.publiparadentistas.com {
 	encode zstd gzip
-	root * /srv/otros/laurachvs/dist
+	root * /srv/otros/laurachvs/dist/client
 	# Candidatura endpoint (Node); the rest of the site is static.
 	handle /api/* {
 		reverse_proxy 127.0.0.1:3012
 	}
-	file_server
+	# The static fallbacks live in their own `handle` so `try_files` never
+	# rewrites an `/api/*` request: Caddy runs `try_files` before `handle`, so a
+	# top-level one would turn `/api/candidatura` into
+	# `/api/candidatura/index.html` and the Node route would answer 404.
+	handle {
+		try_files {path} {path}/ {path}.html {path}/index.html
+		file_server
+	}
 }
 
 # ---------------------------------------------------------------------------
@@ -188,6 +200,14 @@ prueba-kp-dental.publiparadentistas.com {
 	reverse_proxy 127.0.0.1:3008
 }
 
+# DNS probe host: same upstream as prueba-kp-dental, kept so the anti-deletion
+# guard in `caddy-sync` (and T9) can remove it deliberately instead of by
+# accident.
+prueba-dns.publiparadentistas.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3008
+}
+
 prueba-panel.publiparadentistas.com {
 	encode zstd gzip
 	reverse_proxy 127.0.0.1:3010
@@ -199,8 +219,17 @@ prueba-fades-seo.publiparadentistas.com {
 
 prueba-laurachvs.publiparadentistas.com {
 	encode zstd gzip
-	root * /srv/otros/laurachvs/dist
-	file_server
+	root * /srv/otros/laurachvs/dist/client
+	# Same split as the production hosts: the Node build is the one the
+	# laurachvs deploy workflow verifies here (`/api/candidatura` → 400 on an
+	# empty payload), so `/api/*` has to reach 127.0.0.1:3012.
+	handle /api/* {
+		reverse_proxy 127.0.0.1:3012
+	}
+	handle {
+		try_files {path} {path}/ {path}.html {path}/index.html
+		file_server
+	}
 }
 
 # ---------------------------------------------------------------------------

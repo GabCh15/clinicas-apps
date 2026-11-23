@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
@@ -14,7 +15,13 @@ import { parse as parseYaml } from "yaml";
  *     Fades y laurachvs en apex + www) y cada una apunta a su puerto;
  *   - ninguna clínica queda con prefijo `http://` (TLS real, no texto plano);
  *   - ningún bloque de producción comparte puerto con otro;
- *   - `clinicafades.es` conserva los 17 redirects legacy de WordPress.
+ *   - `clinicafades.es` conserva los 17 redirects legacy de WordPress;
+ *   - laurachvs sirve los estáticos de `dist/client` y manda `/api/*` al proceso
+ *     Node de 3012 antes del `file_server`;
+ *   - `prueba-dns` sigue declarado: si el servidor lo sirve y el repo no lo
+ *     declara, la guarda anti-borrado de `caddy-sync` aborta la primera corrida;
+ *   - las tareas nuevas de `ops.yml` (`otros-deploy-key`, `laurachvs-service`,
+ *     `env-parity`) existen y cada bloque `run:` sigue siendo bash válido.
  *
  * Los bloques `prueba-*` se mantienen hasta T9 y por eso no entran en las
  * comprobaciones de producción (apuntan a los mismos servicios, así que sus
@@ -181,8 +188,8 @@ describe("deploy/caddy/Caddyfile: las hosts de producción", () => {
 
   it("los dos estáticos sirven su raíz real del servidor", () => {
     expect(blockFor("clinicafades.es").body).toContain("root * /srv/otros/fades/dist");
-    expect(blockFor("publiparadentistas.com").body).toContain("root * /srv/otros/laurachvs/dist");
-    expect(blockFor("www.publiparadentistas.com").body).toContain("root * /srv/otros/laurachvs/dist");
+    expect(blockFor("publiparadentistas.com").body).toContain("root * /srv/otros/laurachvs/dist/client");
+    expect(blockFor("www.publiparadentistas.com").body).toContain("root * /srv/otros/laurachvs/dist/client");
   });
 
   it("clinicafades.es conserva los 17 redirects legacy, uno a uno", () => {
@@ -201,8 +208,57 @@ describe("deploy/caddy/Caddyfile: las hosts de producción", () => {
   });
 });
 
+describe("deploy/caddy/Caddyfile: laurachvs con su build Node", () => {
+  /**
+   * `npm run build:node` de laurachvs deja `dist/client` (páginas) y
+   * `dist/server/entry.mjs` (el proceso de 3012). Caddy sirve los ficheros de
+   * `dist/client` y sólo `/api/*` cruza al proceso, igual que el formulario de
+   * Fades. Los tres hosts que lo sirven tienen que estar en la misma forma: el
+   * despliegue de laurachvs verifica `/api/candidatura` en `prueba-laurachvs`.
+   */
+  const LAURACHVS = [
+    "publiparadentistas.com",
+    "www.publiparadentistas.com",
+    "prueba-laurachvs.publiparadentistas.com",
+  ];
+
+  it("los tres sirven los estáticos del build Node (dist/client)", () => {
+    for (const host of LAURACHVS) {
+      const body = blockFor(host).body;
+      expect(body, host).toContain("root * /srv/otros/laurachvs/dist/client");
+      // El `dist` pelado es el build estático viejo: sin `dist/client` no hay
+      // sitio nuevo, y sin `dist/server` no hay endpoint.
+      expect(body, host).not.toMatch(/root \* \/srv\/otros\/laurachvs\/dist(?![\w/])/);
+    }
+  });
+
+  it("los tres mandan /api/* al proceso Node de 3012 antes del file_server", () => {
+    for (const host of LAURACHVS) {
+      const body = blockFor(host).body;
+      const api = body.indexOf("handle /api/*");
+      const fileServer = body.indexOf("file_server");
+      expect(api, `${host}: falta handle /api/*`).toBeGreaterThanOrEqual(0);
+      expect(fileServer, `${host}: falta file_server`).toBeGreaterThanOrEqual(0);
+      expect(api, `${host}: /api/* tiene que ir antes del file_server`).toBeLessThan(fileServer);
+      expect(upstreamsOf(blockFor(host)), host).toEqual(["127.0.0.1:3012"]);
+    }
+  });
+
+  it("try_files queda dentro del handle estático, así no reescribe /api/*", () => {
+    // Caddy ejecuta `try_files` antes que `handle`: si estuviera suelto en el
+    // bloque, `/api/candidatura` se reescribiría a `/api/candidatura/index.html`
+    // y el proceso Node contestaría 404 con el formulario en el sitio.
+    for (const host of LAURACHVS) {
+      expect(blockFor(host).body, host).toMatch(
+        /handle \{\n\t+try_files \{path\} \{path\}\/ \{path\}\.html \{path\}\/index\.html\n\t+file_server\n/,
+      );
+    }
+  });
+});
+
 describe("deploy/caddy/Caddyfile: bloques de prueba hasta T9", () => {
   const PRUEBA = [
+    "prueba-dns.publiparadentistas.com",
     "prueba-laurachvs.publiparadentistas.com",
     "prueba-fades-seo.publiparadentistas.com",
     "prueba-panel.publiparadentistas.com",
@@ -216,6 +272,14 @@ describe("deploy/caddy/Caddyfile: bloques de prueba hasta T9", () => {
 
   it("prueba-fades-seo sirve el mismo bloque que clinicafades.es", () => {
     expect(blockFor("prueba-fades-seo.publiparadentistas.com").body).toBe(blockFor("clinicafades.es").body);
+  });
+
+  it("prueba-dns sigue declarado, con TLS y el upstream de kp-dental", () => {
+    // El servidor ya sirve este host: si el repo no lo declara, `caddy-sync`
+    // aborta antes de tocar nada (guarda anti-borrado) y no hay despliegue.
+    const block = blockFor("prueba-dns.publiparadentistas.com");
+    expect(block.label).not.toMatch(/^http:\/\//);
+    expect(upstreamsOf(block)).toEqual(["127.0.0.1:3008"]);
   });
 });
 
@@ -273,5 +337,151 @@ describe("ops.yml: tarea caddy-sync", () => {
     }
     const branch = run.slice(run.indexOf("caddyfile)"), run.indexOf("caddy-sync)"));
     expect(branch).toContain("sudo cat /etc/caddy/Caddyfile");
+  });
+});
+
+interface OpsStep {
+  name?: string;
+  if?: string;
+  uses?: string;
+  run?: string;
+}
+
+function opsWorkflow() {
+  return parseYaml(read(OPS)) as {
+    on?: { workflow_dispatch?: { inputs?: { tarea?: { options?: string[] } } } };
+    jobs?: Record<string, { steps?: OpsStep[] }>;
+  };
+}
+
+/** Todo el shell de la consola, en un solo texto (las ramas del `case` incluidas). */
+function opsRun(): string {
+  return Object.values(opsWorkflow().jobs ?? {})
+    .flatMap((job) => job.steps ?? [])
+    .map((step) => step.run ?? "")
+    .join("\n");
+}
+
+/** Rebana la rama de una tarea: desde `<tarea>)` hasta su `;;`. */
+function taskBranch(run: string, tarea: string): string {
+  // El YAML desindenta el bloque `run:`, así que la rama empieza con el
+  // `case` a cualquier sangría: se busca por línea, no por columnas.
+  const start = run.search(new RegExp(`^\\s*${tarea}\\)$`, "m"));
+  expect(start, `falta la rama ${tarea} en ops.yml`).toBeGreaterThanOrEqual(0);
+  const rest = run.slice(start);
+  const end = rest.search(/^\s*;;$/m);
+  expect(end, `la rama ${tarea} no cierra con ;;`).toBeGreaterThan(0);
+  return rest.slice(0, end);
+}
+
+/**
+ * Alta de laurachvs en el VPS (T2/T5): la llave de despliegue, el servicio
+ * listo para el primer build Node y el reporte de paridad de variables. Las
+ * tres son idempotentes y ninguna imprime valores de secretos.
+ */
+describe("ops.yml: tareas nuevas del alta en el VPS", () => {
+  const run = opsRun();
+  const options = opsWorkflow().on?.workflow_dispatch?.inputs?.tarea?.options ?? [];
+
+  it("las tres tareas nuevas son opciones de la lista cerrada", () => {
+    for (const tarea of ["otros-deploy-key", "laurachvs-service", "env-parity"]) {
+      expect(options, tarea).toContain(tarea);
+    }
+    // La consola sigue cerrada a propósito: nada de shell libre.
+    expect(options.filter((opcion) => !/^[a-z0-9-]+$/.test(opcion))).toEqual([]);
+  });
+
+  it("otros-deploy-key autoriza la llave pública sin duplicarla y cuenta el total", () => {
+    const branch = taskBranch(run, "otros-deploy-key");
+    expect(branch).toContain(
+      "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK74zIsdnEF1vhgo0+4B+BRLiKlJjHhFNOjZRLBQrHcP otros-deploy-vps",
+    );
+    expect(branch).toContain("authorized_keys");
+    // Idempotencia: la línea completa ya presente no se vuelve a añadir.
+    expect(branch).toContain("grep -qxF");
+    expect(branch).toContain('>> "$D/authorized_keys"');
+    expect(branch).toMatch(/llaves autorizadas/);
+    expect(branch).not.toMatch(/secrets\./);
+  });
+
+  it("laurachvs-service deja carpeta, entorno y unidad, y avisa en vez de arrancar a ciegas", () => {
+    const branch = taskBranch(run, "laurachvs-service");
+    // Carpeta del sitio y respaldo del build estático anterior.
+    expect(branch).toContain("/srv/otros/laurachvs");
+    expect(branch).toContain("dist.prev");
+    // Entorno del servicio: 0600 root:root y la clave copiada en el servidor.
+    expect(branch).toContain("/etc/otros/laurachvs.env");
+    expect(branch).toContain("chmod 600");
+    expect(branch).toContain("chown root:root");
+    expect(branch).toContain("agregar PORT 3012");
+    expect(branch).toContain("agregar HOST 127.0.0.1");
+    expect(branch).toContain('s/^BREVO_API_KEY=//p" /etc/clinicas/goi.env');
+    expect(branch).toContain("unset BREVO");
+    expect(branch).toContain("agregar NOTIFY_FROM");
+    expect(branch).toContain("agregar NOTIFY_TO");
+    // Unidad systemd: el mismo contrato que verifica el deploy de laurachvs.
+    expect(branch).toContain("EnvironmentFile=$ENVFILE");
+    expect(branch).toContain("ExecStart=/usr/bin/node $D/dist/server/entry.mjs");
+    expect(branch).toContain("Restart=always");
+    expect(branch).toContain("RestartSec=2");
+    expect(branch).toContain("id -u otros");
+    expect(branch).toContain("systemctl daemon-reload");
+    expect(branch).toContain("systemctl enable laurachvs.service");
+    expect(branch).toMatch(/falta dist\/server\/entry\.mjs/);
+    expect(branch).toMatch(/primer despliegue/);
+    // Nunca imprime la clave ni la recibe por argumento.
+    expect(branch).not.toMatch(/secrets\./);
+    expect(branch).not.toMatch(/echo[^\n]*\$(?:\{)?BREVO/);
+  });
+
+  it("env-parity marca las variables que lee el código y no imprime valores", () => {
+    const branch = taskBranch(run, "env-parity");
+    const LEIDAS = [
+      "CLINIC",
+      "GOOGLE_SA_JSON",
+      "BREVO_API_KEY",
+      "EXPO_PUSH_TOKENS",
+      "SUPABASE_URL",
+      "SUPABASE_ANON_KEY",
+      "SUPABASE_SERVICE_ROLE_KEY",
+      "SHEETS_MOCK",
+      "PORT",
+      "HOST",
+      "NOTIFY_FROM",
+      "NOTIFY_TO",
+    ];
+    for (const nombre of LEIDAS) expect(branch, nombre).toContain(nombre);
+    expect(branch).toContain("/etc/clinicas/*.env");
+    expect(branch).toContain("/etc/otros/*.env");
+    // Sólo nombres: `cut -f2` sería el valor.
+    expect(branch).toContain("cut -d= -f1");
+    expect(branch).not.toContain("-f2");
+    expect(branch).toContain("AUSENTES");
+  });
+
+  it("PRESERVE: caddy-sync sigue negándose a borrar hosts en silencio", () => {
+    const branch = taskBranch(run, "caddy-sync");
+    expect(branch).toContain("comm -13");
+    expect(branch).toMatch(/no declara estos hosts/);
+  });
+});
+
+/**
+ * La consola es un `case` dentro de un `run:`: una comilla mal cerrada deja el
+ * workflow rojo en el servidor, no en el runner. `bash -n` lo detecta sin
+ * ejecutar nada; los `${{ }}` se neutralizan porque los expande GitHub antes.
+ */
+describe("ops.yml: cada bloque run: es bash válido", () => {
+  const conRun = Object.values(opsWorkflow().jobs ?? {})
+    .flatMap((job) => job.steps ?? [])
+    .filter((step) => typeof step.run === "string");
+
+  it("todos los `run:` pasan `bash -n` con los ${{ }} neutralizados", () => {
+    expect(conRun.length).toBeGreaterThan(0);
+    for (const step of conRun) {
+      const neutralizado = String(step.run).replace(/\$\{\{[^}]*\}\}/g, "NEUTRALIZADO");
+      const resultado = spawnSync("bash", ["-n"], { input: neutralizado, encoding: "utf8" });
+      expect(resultado.status, `${step.name ?? step.uses}: ${resultado.stderr}`).toBe(0);
+    }
   });
 });
