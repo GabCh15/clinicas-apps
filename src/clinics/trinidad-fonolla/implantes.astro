@@ -8,14 +8,13 @@ import { getClinicConfig } from "../../config/clinic";
 const clinic = "trinidad-fonolla";
 const config = getClinicConfig(clinic);
 
-// TODO(Codex): replace with the clinic's real WhatsApp number + prefilled text.
-// Keep the wa.me/<number>?text=<encoded> shape; no real number ships in _template.
-const WA_LINK = "https://wa.me/34000000000?text=TODO";
+// Sin número de WhatsApp: esta clínica no lo publica, y un número de relleno
+// en una página viva es peor que no tener ninguno.
 ---
 
 <LandingLayout
-  title="TODO: Implantes — title tag"
-  description="TODO: Implantes — meta description."
+  title="Clínica Trinidad Fonollá"
+  description="Datos de contacto y atención de Clínica Trinidad Fonollá."
   clinic={clinic}
   pixelId={config.pixelId}
   bleed
@@ -33,7 +32,6 @@ const WA_LINK = "https://wa.me/34000000000?text=TODO";
     </section>
 
     <!-- TODO(Codex): OFERTA — free review / reason to call now. -->
-    <!-- TODO(Codex): WhatsApp float — point it at WA_LINK above. -->
     <!-- TODO(Codex): copy sections + photos (no real copy ships in _template). -->
   </div>
 </LandingLayout>
