@@ -128,3 +128,27 @@ describe("correo de aviso de lead", () => {
     expect(escaparHtml(null)).toBe("");
   });
 });
+
+describe("Correo de lead · la campaña se lee por su nombre", () => {
+  const base = {
+    clinic: "kp-dental",
+    row: { nombre: "Ana", telefono: "600111222", slug: "moratalaz", utms: { utm_campaign: "120252711511700104" } },
+    redirect: "/gracias?lead_ok=1",
+  };
+
+  it("muestra el nombre cuando la campaña está en el mapa", () => {
+    const { html, text } = renderLeadEmail(base as never);
+    expect(html).toContain("KP | MORATALAZ | CBO 50 | IMPLANTES");
+    expect(text).toContain("KP | MORATALAZ | CBO 50 | IMPLANTES");
+  });
+
+  it("con una campaña desconocida deja el id, nunca un hueco", () => {
+    const { html } = renderLeadEmail({ ...base, row: { ...base.row, utms: { utm_campaign: "999999" } } } as never);
+    expect(html).toContain("999999");
+  });
+
+  it("sin campaña no aparece la fila", () => {
+    const { html } = renderLeadEmail({ ...base, row: { ...base.row, utms: {} } } as never);
+    expect(html).not.toContain("Campaña");
+  });
+});

@@ -14,6 +14,7 @@
  * #111511, muted #657068, línea #dfe3dc, fondo #f4f5f1, Bricolage Grotesque con
  * respaldo de sistema. Logo: https://publiparadentistas.com/LOGO-PPD.png
  */
+import { campaignLabel } from "./campanas";
 import type { LeadRow } from "../adapters/base";
 
 export const BRAND = {
@@ -131,7 +132,9 @@ export function renderLeadEmail(input: LeadEmailInput): LeadEmail {
   // El horario quedó depreciado en los formularios: si un lead viejo lo trae,
   // no se muestra como si el paciente lo hubiera elegido hoy.
   const horario = "";
-  const campana = String(row.utms?.["utm_campaign"] ?? "").trim();
+  // El id de campaña se traduce al nombre legible con el mismo mapa que usa la
+  // hoja: quien lee el correo reconoce "KP | MORATALAZ | CBO 50" y no un número.
+  const campana = campaignLabel(String(row.utms?.["utm_campaign"] ?? "").trim());
 
   const asunto = `${esPrueba ? "🧪 TEST · " : ""}${marca.emoji} ${marca.code} · ${servicio.slice(0, 12)} — ${nombre || "Lead"}`;
 
