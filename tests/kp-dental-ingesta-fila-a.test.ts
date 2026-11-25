@@ -32,6 +32,15 @@ const INGESTA_GID = 741806622;
 /** Instante fijo de entrada (10:20 UTC = 11:20 en Madrid). */
 const FECHA = "2026-11-06T10:20:30.400Z";
 
+/**
+ * Id de campaña verificado en este repositorio: `campaigns/planes/goi-alineadores.yaml`
+ * ("la campaña 120250361176390097") y su nombre leído de la API viva en
+ * `tests/campana-dry-run.test.ts`. `CAMPAÑA` resuelve el nombre a partir del id,
+ * así que el mismo id vale en cualquier clínica.
+ */
+const KNOWN_CAMPAIGN_ID = "120250361176390097";
+const KNOWN_CAMPAIGN_LABEL = "GOI | ALINEADORES | ABO 15 | Landing | NOV2026";
+
 const lead: LeadRow = {
   nombre: "AUDIT FIX moratalaz",
   telefono: "+34600330001",
@@ -55,6 +64,7 @@ const LIVE_INGESTA_HEADER = [
   "UTM_CONTENT",
   "UTM_TERM",
   "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
+  "CAMPAÑA",
 ];
 
 /** Cabecera de campaña (24 columnas A..X, la de la sede). */
@@ -68,10 +78,12 @@ const CAMPAIGN_HEADER = [
   "INTENTO CONTACTO #1",
 ];
 
-/** Fila esperada: cada valor bajo su NOMBRE, del ancho de la cabecera viva. */
+/** Fila esperada: cada valor bajo su NOMBRE, del ancho de la cabecera del contrato. */
 /** Fila esperada cuando la cabecera VIVA aún conserva la columna del motivo. */
 function expectedRowConMotivo(): string[] {
-  return [...expectedRow(), ""];
+  // La cabecera viva lleva el motivo (S20) antes de `CAMPAÑA`: la fila se
+  // rellena por NOMBRE, así que ambas celdas viajan vacías en su posición.
+  return [...expectedRow().slice(0, 11), "", ""];
 }
 
 function expectedRow(): string[] {
@@ -87,6 +99,9 @@ function expectedRow(): string[] {
     "", // UTM_CAMPAIGN
     "", // UTM_CONTENT
     "", // UTM_TERM
+    // CAMPAÑA: este lead no trae `utm_campaign`, así que no hay nombre legible
+    // que mostrar y la celda viaja vacía (no hay id crudo que enseñar).
+    "",
     // HORARIO ya no forma parte del contrato de ingesta (S20): el formulario de
     // KP no pregunta horario ni motivo, así que la columna se puede borrar.
   ];
@@ -300,11 +315,15 @@ function campaignTab(): FakeTab {
 const FILA_VIEJA_ANGOSTA = ["2026-11-05T09:00:00.000Z", "Lead viejo", "600111222"];
 
 async function run(tabs: Record<string, FakeTab>) {
+  return runWith(lead, tabs);
+}
+
+async function runWith(row: LeadRow, tabs: Record<string, FakeTab>) {
   vi.useFakeTimers({ now: new Date(FECHA) });
   const sa = await makeSaJson();
   const env: Env = { SHEET_ID_KP_DENTAL: SHEET_ID, GOOGLE_SA_JSON: sa };
   const fake = fakeSheets(tabs);
-  await kpDentalAdapter.persistLead(lead, env);
+  await kpDentalAdapter.persistLead(row, env);
   return fake;
 }
 
@@ -337,7 +356,7 @@ describe("S4 · la fila de la ingesta `LEADS` empieza en A", () => {
     const writes = ingesta.filter((call) => call.kind === "values-put");
     expect(writes).toHaveLength(1);
     // Primera fila libre = debajo de la última ocupada (la 7) → A8.
-    expect(writes[0].range).toBe("A8:L8");
+    expect(writes[0].range).toBe("A8:M8");
     const written = leads.rows[6];
     expect(written.slice(0, LIVE_INGESTA_HEADER.length)).toEqual(expectedRowConMotivo());
     // Las filas viejas quedan intactas.
@@ -353,7 +372,7 @@ describe("S4 · la fila de la ingesta `LEADS` empieza en A", () => {
     const ingesta = ingestaCalls(calls);
     expect(ingesta.filter((call) => call.kind === "values-append")).toHaveLength(0);
     // La fila vieja ocupa la 2: la nueva va justo debajo, en A3.
-    expect(ingesta.find((call) => call.kind === "values-put")?.range).toBe("A3:L3");
+    expect(ingesta.find((call) => call.kind === "values-put")?.range).toBe("A3:M3");
 
     const written = leads.rows[1];
     expect(written).toHaveLength(LIVE_INGESTA_HEADER.length);
@@ -366,6 +385,32 @@ describe("S4 · la fila de la ingesta `LEADS` empieza en A", () => {
     expect(written[5]).toBe("moratalaz");
     // La fila vieja sigue donde estaba.
     expect(leads.rows[0]).toEqual(FILA_VIEJA_ANGOSTA);
+  });
+
+  it("`CAMPAÑA`: nombre legible del id verificado y el id crudo si no se conoce", async () => {
+    // Id verificado: la celda lleva el nombre legible, no el número opaco.
+    const leads: FakeTab = { header: [...LIVE_INGESTA_HEADER], rows: [] };
+    await runWith(
+      { ...lead, utms: { ...lead.utms, utm_campaign: KNOWN_CAMPAIGN_ID } },
+      { [kpIngestaTab()]: leads, "🟩 LEADS_MORATALAZ": campaignTab() },
+    );
+
+    const fila = leads.rows[0];
+    expect(fila).toHaveLength(LIVE_INGESTA_HEADER.length);
+    expect(fila[LIVE_INGESTA_HEADER.indexOf("UTM_CAMPAIGN")]).toBe(KNOWN_CAMPAIGN_ID);
+    expect(fila[LIVE_INGESTA_HEADER.indexOf("CAMPAÑA")]).toBe(KNOWN_CAMPAIGN_LABEL);
+
+    // Id que nadie puede verificar: la celda muestra el id crudo, nunca vacía.
+    const desconocida: FakeTab = { header: [...LIVE_INGESTA_HEADER], rows: [] };
+    await runWith(
+      { ...lead, utms: { ...lead.utms, utm_campaign: "campana-x" } },
+      { [kpIngestaTab()]: desconocida, "🟩 LEADS_MORATALAZ": campaignTab() },
+    );
+
+    const filaDesconocida = desconocida.rows[0];
+    expect(filaDesconocida).toHaveLength(LIVE_INGESTA_HEADER.length);
+    expect(filaDesconocida[LIVE_INGESTA_HEADER.indexOf("UTM_CAMPAIGN")]).toBe("campana-x");
+    expect(filaDesconocida[LIVE_INGESTA_HEADER.indexOf("CAMPAÑA")]).toBe("campana-x");
   });
 
   it("presupuesto: UNA lectura de 2.000 filas como máximo y sin append", async () => {
@@ -403,7 +448,7 @@ describe("S4 · la fila de la ingesta `LEADS` empieza en A", () => {
     expect(ingesta.filter((call) => call.kind === "values-append")).toHaveLength(0);
     const writes = ingesta.filter((call) => call.kind === "values-put");
     expect(writes).toHaveLength(1);
-    expect(writes[0].range).toBe(`A1:K2`);
+    expect(writes[0].range).toBe("A1:L2");
     expect(leads.header).toEqual(kpIngestaHeader());
     expect(leads.rows[0]).toEqual(expectedRow());
   });

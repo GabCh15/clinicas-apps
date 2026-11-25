@@ -34,7 +34,15 @@ import type { FetchLike } from "../functions/api/adapters/sheets";
 import { handleLeadRequest } from "../functions/api/lead";
 
 const SHEET_ID = "sheet-123";
-const INGESTA_APPEND_WIDTH = 11; // base canónica: ID primero, sin campos de landing
+const INGESTA_APPEND_WIDTH = 12; // base canónica: ID primero, CAMPAÑA última, sin campos de landing
+
+/**
+ * Id de campaña verificado en este repositorio: `campaigns/planes/goi-alineadores.yaml`
+ * ("la campaña 120250361176390097") y su nombre leído de la API viva en
+ * `tests/campana-dry-run.test.ts`.
+ */
+const KNOWN_CAMPAIGN_ID = "120250361176390097";
+const KNOWN_CAMPAIGN_LABEL = "GOI | ALINEADORES | ABO 15 | Landing | NOV2026";
 
 function contract(): ClinicSheet {
   const entry = clinicSheet("goi");
@@ -162,7 +170,7 @@ describe("GOI ingesta LEADS contract", () => {
   it("takes the tab name and the header from the sheet contract, not from a local literal", () => {
     expect(goiIngestaTab()).toBe("LEADS");
     expect(goiIngestaTab()).toBe(contract().ingestaTab);
-    // La ingesta es la base canónica: 11 columnas, sin campos de landing.
+    // La ingesta es la base canónica: 12 columnas, sin campos de landing.
     expect(goiIngestaHeader()).toEqual(requiredIngestaHeader());
     // The attribution columns that tell the landings apart must be declared.
     expect(goiIngestaHeader()).toEqual(
@@ -184,6 +192,32 @@ describe("GOI ingesta LEADS contract", () => {
   it("never emits a blank ID for the ingesta row", () => {
     const values = leadRowToGoiIngestaValues(lead());
     expect(values[0]).toMatch(/^goi-[0-9a-f]{16}$/);
+  });
+
+  it("puts the readable campaign name in `CAMPAÑA`, and the raw id when it is unknown", () => {
+    const raw = goiIngestaRawHeader();
+
+    // Id verificado: nombre legible al final, id crudo intacto en su columna.
+    const conocido = leadRowToGoiIngestaValues(
+      lead({ utms: { utm_source: "meta", utm_campaign: KNOWN_CAMPAIGN_ID } }),
+      "2026-10-18T10:00:00.000Z",
+    );
+    expect(conocido).toHaveLength(raw.length);
+    expect(conocido[raw.indexOf("UTM_CAMPAIGN")]).toBe(KNOWN_CAMPAIGN_ID);
+    expect(conocido[raw.indexOf("CAMPAÑA")]).toBe(KNOWN_CAMPAIGN_LABEL);
+
+    // Id que nadie puede verificar: la celda muestra el id crudo, nunca vacía.
+    const desconocido = leadRowToGoiIngestaValues(
+      lead({ utms: { utm_source: "meta", utm_campaign: "goi-alineadores" } }),
+    );
+    expect(desconocido).toHaveLength(raw.length);
+    expect(desconocido[raw.indexOf("UTM_CAMPAIGN")]).toBe("goi-alineadores");
+    expect(desconocido[raw.indexOf("CAMPAÑA")]).toBe("goi-alineadores");
+
+    // Sin campaña no hay nombre ni id que enseñar: ambas celdas quedan vacías.
+    const sinCampana = leadRowToGoiIngestaValues(lead({ utms: { utm_source: "meta" } }));
+    expect(sinCampana).toHaveLength(raw.length);
+    expect(sinCampana[raw.indexOf("CAMPAÑA")]).toBe("");
   });
 });
 
@@ -253,6 +287,9 @@ describe("GOI dual-write: campaign tab + ingesta LEADS", () => {
     expect(rows[1]["SLUG"]).toBe("alineadores");
     // The campaign/medium/source no longer collapse into "implantes".
     expect(rows.map((row) => row["UTM_CAMPAIGN"])).toEqual(["goi-implantes", "goi-alineadores"]);
+    // `CAMPAÑA` va con el id crudo cuando el id no está verificado en el repo
+    // (nunca una celda vacía), y el nombre legible cuando sí lo está.
+    expect(rows.map((row) => row["CAMPAÑA"])).toEqual(["goi-implantes", "goi-alineadores"]);
     expect(rows[1]["UTM_SOURCE"]).toBe("google");
     // El motivo y el niño son la vista de la clínica: NO viajan a LEADS.
     expect(rows[0]["HORARIO PARA LLAMAR / MOTIVO DE CONSULTA"]).toBeUndefined();

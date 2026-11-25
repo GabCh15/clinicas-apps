@@ -1,5 +1,6 @@
 import type { Env, LeadAdapter, LeadRow } from "./base";
 import { buildCreateTabRequest } from "../_lib/sheetAdmin";
+import { campaignLabel } from "../_lib/campanas";
 import { clinicSheet, requiredIngestaHeader } from "../_lib/sheetContract";
 import { formatKpCampaignDate } from "./kp-dental";
 import {
@@ -174,12 +175,16 @@ export function resolveBarbaraLizaurLeadId(row: LeadRow): string {
  * `CATEGORIA` queda vacía: ninguna landing de Bárbara declara categoría y la app
  * no se inventa una taxonomía. La fecha es el ISO crudo (la consolidada es la
  * cola técnica); la legible es la de la pestaña de campaña.
+ *
+ * `CAMPAÑA` (12.ª columna del contrato) lleva el nombre legible del id que va en
+ * `UTM_CAMPAIGN`, resuelto por el mapa compartido `_lib/campanas.ts`.
  */
 export function barbaraLizaurIngestaCells(
   row: LeadRow,
   fechaISO = new Date().toISOString(),
 ): Record<string, string> {
   const utms = row.utms ?? {};
+  const campaign = resolveBarbaraLizaurCampaign(row);
   return {
     ID: resolveBarbaraLizaurLeadId(row),
     "FECHA ENTRADA": fechaISO,
@@ -189,9 +194,10 @@ export function barbaraLizaurIngestaCells(
     SLUG: row.slug ?? "",
     UTM_SOURCE: utms["utm_source"] ?? "",
     UTM_MEDIUM: utms["utm_medium"] ?? "",
-    UTM_CAMPAIGN: resolveBarbaraLizaurCampaign(row),
+    UTM_CAMPAIGN: campaign,
     UTM_CONTENT: utms["utm_content"] ?? "",
     UTM_TERM: utms["utm_term"] ?? "",
+    "CAMPAÑA": campaignLabel(campaign),
   };
 }
 

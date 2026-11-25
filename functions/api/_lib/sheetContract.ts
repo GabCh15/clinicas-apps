@@ -55,6 +55,11 @@ export const SHEET_LANDING_FIELD_ORDER: readonly LandingField[] = ["motivo", "ni
  * Order and columns are the owner's, not ours: `ID` first, and no `CATEGORIA` —
  * that column was invented by this contract and never filled by anyone. His own
  * tabs (Dentalara, Doctor Touron) already had this exact shape.
+ *
+ * `CAMPAÑA` is APPENDED at the end (column 12) and never inserted: it holds the
+ * readable campaign name while `UTM_CAMPAIGN` keeps the raw id, so the first 11
+ * positions stay byte-identical for every tab and every reader already using
+ * them. The label comes from `_lib/campanas.ts`.
  */
 export const SHEET_INGESTA_BASE: readonly string[] = [
   "ID",
@@ -68,6 +73,7 @@ export const SHEET_INGESTA_BASE: readonly string[] = [
   "UTM_CAMPAIGN",
   "UTM_CONTENT",
   "UTM_TERM",
+  "CAMPAÑA",
 ] as const;
 
 /** Identity columns present in every queue, in canonical order. */
@@ -183,8 +189,10 @@ export const SHEET_BASE_ALIASES: Readonly<Record<string, string>> = {
   "¿ COMPRÓ MÁS ?": "¿COMPRÓ MÁS?",
   "RECORDATORIO DE ASISTENCIA 24 H": "RECORDATORIO DE ASISTENCIA 24H",
   "RECORDATORIO DE ASISTENCIA 3 H": "RECORDATORIO DE ASISTENCIA 3H",
-  // the old per-clinic CAMPAÑA column is the campaign key
-  CAMPAÑA: "UTM_CAMPAIGN",
+  // `CAMPAÑA` used to be an alias of `UTM_CAMPAIGN` (the per-clinic campaign
+  // key). It is a canonical column of its own now —the readable label next to
+  // the raw id— so it must NOT be renamed away: an alias key can never also be
+  // a canonical name.
 };
 
 /** Result of comparing a live row 1 against the header its role requires. */

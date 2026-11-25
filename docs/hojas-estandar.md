@@ -68,6 +68,11 @@ dueño — no este documento:
 | E | `EMAIL` | tal cual, o vacío |
 | F | `SLUG` | la landing de origen |
 | G–K | `UTM_SOURCE`, `UTM_MEDIUM`, `UTM_CAMPAIGN`, `UTM_CONTENT`, `UTM_TERM` | el dato crudo de la campaña |
+| L | `CAMPAÑA` | el **nombre legible** de la campaña, resuelto en código a partir del id que lleva `UTM_CAMPAIGN`; si el id no está en el catálogo, se deja el id crudo tal cual (nunca una celda vacía que parezca "sin campaña") |
+
+`UTM_CAMPAIGN` guarda el **id crudo** que manda Meta y `CAMPAÑA` el nombre con el
+que la clínica reconoce la campaña: las dos columnas conviven, ninguna sustituye
+a la otra.
 
 **No hay `CATEGORIA`.** Esa columna la inventó el contrato y nunca la llenó nadie;
 el dueño decidió quitarla el 2026-11-17. Tampoco viajan los campos de landing

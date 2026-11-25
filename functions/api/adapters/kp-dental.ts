@@ -1,6 +1,7 @@
 import type { Env, LeadAdapter, LeadRow } from "./base";
 import { WHATSAPP_LINK_FORMULA } from "./goi";
 import { newIngestaHeader } from "../_lib/sheetAdmin";
+import { campaignLabel } from "../_lib/campanas";
 import { clinicSheet } from "../_lib/sheetContract";
 import {
   a1Tab,
@@ -358,6 +359,7 @@ export function kpIngestaCells(
   fechaISO = new Date().toISOString(),
 ): Record<string, string> {
   const utms = row.utms ?? {};
+  const campaign = resolveKpCampaign(row);
   return {
     ID: resolveKpLeadId(row),
     "FECHA ENTRADA": fechaISO,
@@ -368,9 +370,12 @@ export function kpIngestaCells(
     SLUG: row.slug ?? "",
     UTM_SOURCE: utms["utm_source"] ?? "",
     UTM_MEDIUM: utms["utm_medium"] ?? "",
-    UTM_CAMPAIGN: resolveKpCampaign(row),
+    UTM_CAMPAIGN: campaign,
     UTM_CONTENT: utms["utm_content"] ?? "",
     UTM_TERM: utms["utm_term"] ?? "",
+    // `CAMPAÑA` (12.ª del contrato): el nombre legible del id de arriba, del
+    // mapa compartido `_lib/campanas.ts`. Sin id no hay nada que enseñar.
+    "CAMPAÑA": campaignLabel(campaign),
     "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA":
       row.slug === "moratalaz" ? row.situacion ?? "" : "",
     "NOMBRE Y EDAD DEL NIÑO": row.hijo ?? "",

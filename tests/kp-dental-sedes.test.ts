@@ -32,6 +32,15 @@ const SHEET_ID = "1rx9kyOhd6Rv8gg_BVhO3S5zvN95HYpCjwMK6C3nOE4U";
 const FECHA = "2026-11-06T10:20:30.400Z";
 const FECHA_MADRID = "06/11/2026 11:20";
 
+/**
+ * Id de campaña verificado en este repositorio: `campaigns/planes/goi-alineadores.yaml`
+ * ("la campaña 120250361176390097") y su nombre leído de la API viva en
+ * `tests/campana-dry-run.test.ts`. `CAMPAÑA` resuelve el nombre a partir del id,
+ * así que el mismo id vale en cualquier sede y en cualquier clínica.
+ */
+const KNOWN_CAMPAIGN_ID = "120250361176390097";
+const KNOWN_CAMPAIGN_LABEL = "GOI | ALINEADORES | ABO 15 | Landing | NOV2026";
+
 /** gids medidos de las tres pestañas de campaña y de la ingesta. */
 const GID_MORATALAZ = 1016204799;
 const GID_AVASTURIAS = 1674674262;
@@ -81,6 +90,7 @@ const LIVE_INGESTA_HEADER = [
   "UTM_TERM",
   "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
   "NOMBRE Y EDAD DEL NIÑO",
+  "CAMPAÑA",
 ];
 
 function dropdown(options: string[]): Record<string, unknown> {
@@ -469,10 +479,35 @@ describe("S5 · escritura en la pestaña de la sede", () => {
     expect(row[LIVE_INGESTA_HEADER.indexOf("SLUG")]).toBe("av-asturias");
     expect(row[LIVE_INGESTA_HEADER.indexOf("ID")]).toMatch(/^kp-[0-9a-f]{16}$/);
     expect(row[LIVE_INGESTA_HEADER.indexOf("FECHA ENTRADA")]).toMatch(/^\d{4}-\d{2}-\d{2}T/);
+    // `CAMPAÑA`: el id que no está verificado se muestra crudo, nunca vacío.
+    expect(row[LIVE_INGESTA_HEADER.indexOf("CAMPAÑA")]).toBe("implantes-madrid");
     expect(calls.filter((call) => call.kind === "values-append")).toHaveLength(0);
     // La fila de campaña de la sede también quedó escrita.
     expect(tabs[KP_SHEET_TAB_AVASTURIAS].rows).toHaveLength(1);
     expect(tabs[KP_DENTAL_TAB].rows).toHaveLength(0);
+  });
+
+  it("`CAMPAÑA` lleva el nombre legible del id verificado, con la fila del ancho vivo", async () => {
+    const sa = await makeSaJson();
+    const tabs = allCampaignTabs();
+    const { calls } = fakeSheets(tabs);
+
+    await kpDentalAdapter.persistLead(
+      { ...lead, utms: { ...lead.utms, utm_campaign: KNOWN_CAMPAIGN_ID } },
+      env(sa),
+    );
+
+    const writes = calls.filter((call) => call.kind === "values-put");
+    expect(writes).toHaveLength(1);
+    expect(writes[0].tab).toBe(kpIngestaTab());
+    const row = (writes[0].body as { values: string[][] }).values[0];
+    expect(row).toHaveLength(LIVE_INGESTA_HEADER.length);
+    // El id crudo se conserva en su columna y el nombre legible va al final.
+    expect(row[LIVE_INGESTA_HEADER.indexOf("UTM_CAMPAIGN")]).toBe(KNOWN_CAMPAIGN_ID);
+    expect(row[LIVE_INGESTA_HEADER.indexOf("CAMPAÑA")]).toBe(KNOWN_CAMPAIGN_LABEL);
+    // Las dos columnas del dueño que la hoja pinta siguen vacías.
+    expect(row[LIVE_INGESTA_HEADER.indexOf("HORARIO PARA LLAMAR / MOTIVO DE CONSULTA")]).toBe("");
+    expect(row[LIVE_INGESTA_HEADER.indexOf("NOMBRE Y EDAD DEL NIÑO")]).toBe("");
   });
 
   it("una variable de pestaña NO cambia el destino: manda el código", async () => {

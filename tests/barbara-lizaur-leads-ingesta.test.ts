@@ -41,6 +41,15 @@ const VUELTA_COLE_TAB = "Vuelta_Cole";
 const FECHA = "2026-11-06T10:20:30.400Z";
 const FECHA_LEGIBLE = "06/11/2026 11:20";
 
+/**
+ * Id de campaña verificado en este repositorio: `campaigns/planes/goi-alineadores.yaml`
+ * ("la campaña 120250361176390097") y su nombre leído de la API viva en
+ * `tests/campana-dry-run.test.ts`. `CAMPAÑA` resuelve el nombre a partir del id,
+ * así que el mismo id vale en cualquier clínica.
+ */
+const KNOWN_CAMPAIGN_ID = "120250361176390097";
+const KNOWN_CAMPAIGN_LABEL = "GOI | ALINEADORES | ABO 15 | Landing | NOV2026";
+
 /** Fila 1 VIVA de `LEADS_IMPLANTES` (8 columnas: 5 de la app + 3 del dueño). */
 const LIVE_CAMPAIGN_HEADER = [
   "FECHA ENTRADA",
@@ -53,7 +62,7 @@ const LIVE_CAMPAIGN_HEADER = [
   "INTENTO CONTACTO #2",
 ];
 
-/** Cabecera consolidada canónica (ID primero, 11 columnas). */
+/** Cabecera consolidada canónica (ID primero, 12 columnas: `CAMPAÑA` última). */
 const INGESTA_HEADER = [
   "ID",
   "FECHA ENTRADA",
@@ -66,6 +75,7 @@ const INGESTA_HEADER = [
   "UTM_CAMPAIGN",
   "UTM_CONTENT",
   "UTM_TERM",
+  "CAMPAÑA",
 ];
 
 const LEAD: LeadRow = {
@@ -343,7 +353,7 @@ describe("Bárbara Lizaur · pestaña consolidada LEADS", () => {
     expect(creadas).toHaveLength(1);
     expect(JSON.stringify(creadas[0].body)).toContain(`"title":"${INGESTA_TAB}"`);
 
-    // La pestaña nace con la cabecera canónica (11 columnas, la del dueño).
+    // La pestaña nace con la cabecera canónica (12 columnas, la del dueño).
     expect(tabs[INGESTA_TAB].header).toEqual(INGESTA_HEADER);
 
     const fila = tabs[INGESTA_TAB].rows[0];
@@ -358,6 +368,27 @@ describe("Bárbara Lizaur · pestaña consolidada LEADS", () => {
     expect(fila[6]).toBe("meta");
     expect(fila[7]).toBe("");
     expect(fila[8]).toBe("campana-x");
+    expect(fila[9]).toBe("");
+    expect(fila[10]).toBe("");
+    // `CAMPAÑA` (12.ª columna): el id de `campana-x` no está verificado en el
+    // repo, así que la celda muestra el id crudo —visible, nunca vacía— y el
+    // ancho sigue siendo el de la cabecera.
+    expect(fila[11]).toBe("campana-x");
+  });
+
+  it("`CAMPAÑA` lleva el nombre legible cuando el id está verificado", async () => {
+    const tabs = liveTabs();
+    await run({ ...LEAD, utms: { ...LEAD.utms, utm_campaign: KNOWN_CAMPAIGN_ID } }, tabs);
+
+    const fila = tabs[INGESTA_TAB].rows[0];
+    expect(fila.slice(0, INGESTA_HEADER.length)).toHaveLength(INGESTA_HEADER.length);
+    // El id crudo no se pierde: vive en `UTM_CAMPAIGN`, y el nombre en `CAMPAÑA`.
+    expect(fila[8]).toBe(KNOWN_CAMPAIGN_ID);
+    expect(fila[11]).toBe(KNOWN_CAMPAIGN_LABEL);
+    // Ninguna otra celda de la fila cambia.
+    expect(fila[2]).toBe(LEAD.nombre);
+    expect(fila[5]).toBe("implantes");
+    expect(fila[7]).toBe("");
     expect(fila[9]).toBe("");
     expect(fila[10]).toBe("");
   });
@@ -401,7 +432,7 @@ describe("Bárbara Lizaur · pestaña consolidada LEADS", () => {
     expect(tabs[INGESTA_TAB].rows[1][2]).toBe(LEAD.nombre);
     expect(
       calls.find((call) => call.kind === "values-put" && call.tab === INGESTA_TAB)?.range,
-    ).toBe("A3:K3");
+    ).toBe("A3:L3");
   });
 
   it("una fila por lead y en las dos pestañas: el ID del lead es la clave que las cruza", async () => {

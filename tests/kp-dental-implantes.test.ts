@@ -55,6 +55,15 @@ const CAMPAIGN_GID_AVASTURIAS = 1674674262;
 const FECHA = "2026-11-06T10:20:30.400Z";
 const FECHA_MADRID = "06/11/2026 11:20";
 
+/**
+ * Id de campaña verificado en este repositorio: `campaigns/planes/goi-alineadores.yaml`
+ * ("la campaña 120250361176390097") y su nombre leído de la API viva en
+ * `tests/campana-dry-run.test.ts`. El nombre legible depende SÓLO del id, así que
+ * el mismo id demuestra la resolución de `CAMPAÑA` en cualquier clínica.
+ */
+const KNOWN_CAMPAIGN_ID = "120250361176390097";
+const KNOWN_CAMPAIGN_LABEL = "GOI | ALINEADORES | ABO 15 | Landing | NOV2026";
+
 const lead: LeadRow = {
   nombre: "Ana Pérez",
   telefono: "+34600111222",
@@ -374,6 +383,7 @@ const LIVE_INGESTA_HEADER = [
   "UTM_TERM",
   "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
   "NOMBRE Y EDAD DEL NIÑO",
+  "CAMPAÑA",
 ];
 
 function campaignTabs(
@@ -900,15 +910,23 @@ describe("S9 · dual-write a la ingesta consolidada LEADS", () => {
     expect(entry!.ingestaTab).toBe("LEADS");
     expect(kpIngestaTab()).toBe("LEADS");
     expect(kpIngestaTab()).toBe(entry!.ingestaTab);
-    // Vocabulario declarado: base universal (11), sin horario/motivo porque el
+    // Vocabulario declarado: base universal (12), sin horario/motivo porque el
     // formulario ya no lo pregunta (S20). La hoja puede conservar la columna:
     // se alinea por nombre y, si está, se deja vacía.
     const declarado = kpIngestaHeader();
     expect(declarado).not.toContain("HORARIO PARA LLAMAR / MOTIVO DE CONSULTA");
+    // El contrato es el orden de la hoja viva SIN las columnas que no declara
+    // (el motivo del dueño y el niño, que sólo pinta la hoja): misma secuencia,
+    // `CAMPAÑA` última.
     expect(declarado).toEqual(
-      LIVE_INGESTA_HEADER.filter((c) => c !== "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA").slice(0, 11),
+      LIVE_INGESTA_HEADER.filter(
+        (name) =>
+          name !== "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA" &&
+          name !== "NOMBRE Y EDAD DEL NIÑO",
+      ),
     );
     expect(LIVE_INGESTA_HEADER[12]).toBe("NOMBRE Y EDAD DEL NIÑO");
+    expect(LIVE_INGESTA_HEADER[13]).toBe("CAMPAÑA");
   });
 
   it("escribe el lead en LEADS_IMPLANTES y en LEADS con el mismo ID y sus UTMs", async () => {
@@ -951,6 +969,10 @@ describe("S9 · dual-write a la ingesta consolidada LEADS", () => {
     expect(crudo["UTM_CAMPAIGN"]).toBe("implantes-madrid");
     expect(crudo["UTM_CONTENT"]).toBe("ad-1");
     expect(crudo["UTM_TERM"]).toBe("adset-1");
+    // `CAMPAÑA` no repite el id: con un id que nadie puede verificar en el repo
+    // la celda muestra el id crudo, así que la campaña sigue siendo visible y
+    // nunca se inventa un nombre.
+    expect(crudo["CAMPAÑA"]).toBe("implantes-madrid");
     expect(crudo["HORARIO PARA LLAMAR / MOTIVO DE CONSULTA"]).toBe("");
     expect(crudo["NOMBRE Y EDAD DEL NIÑO"]).toBe("");
     expect(crudo["FECHA ENTRADA"]).toMatch(/^\d{4}-\d{2}-\d{2}T/);
@@ -961,6 +983,31 @@ describe("S9 · dual-write a la ingesta consolidada LEADS", () => {
     expect(tabs[KP_DENTAL_TAB].rows).toHaveLength(1);
     expect(ingestaWrites[0].range).toBe(`A2:${toColLetters(LIVE_INGESTA_HEADER.length)}2`);
     expect(ingestaWrites[0].url).not.toContain(":append");
+  });
+
+  it("`CAMPAÑA` lleva el nombre legible del id verificado", async () => {
+    const sa = await makeSaJson();
+    const tabs = campaignTabs();
+    const { calls } = fakeSheets(tabs);
+
+    await kpDentalAdapter.persistLead(
+      { ...lead, utms: { ...lead.utms, utm_campaign: KNOWN_CAMPAIGN_ID } },
+      env(sa),
+    );
+
+    const ingestaWrites = calls.filter(
+      (call) => call.kind === "values-put" && call.tab === kpIngestaTab(),
+    );
+    expect(ingestaWrites).toHaveLength(1);
+    const ingestaRow = (ingestaWrites[0].body as { values: string[][] }).values[0];
+    expect(ingestaRow).toHaveLength(LIVE_INGESTA_HEADER.length);
+
+    // `UTM_CAMPAIGN` conserva el id crudo; `CAMPAÑA` muestra el nombre legible.
+    expect(ingestaRow[LIVE_INGESTA_HEADER.indexOf("UTM_CAMPAIGN")]).toBe(KNOWN_CAMPAIGN_ID);
+    expect(ingestaRow[LIVE_INGESTA_HEADER.indexOf("CAMPAÑA")]).toBe(KNOWN_CAMPAIGN_LABEL);
+    expect(tabs[kpIngestaTab()].rows[0][LIVE_INGESTA_HEADER.indexOf("CAMPAÑA")]).toBe(
+      KNOWN_CAMPAIGN_LABEL,
+    );
   });
 
   it("mapea la columna del niño cuando la cabecera viva la declara", async () => {

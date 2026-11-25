@@ -1,4 +1,5 @@
 import type { Env, LeadAdapter, LeadRow } from "./base";
+import { campaignLabel } from "../_lib/campanas";
 import { requiredIngestaHeader } from "../_lib/sheetContract";
 import { clinicSheet } from "../_lib/sheetContract";
 import {
@@ -276,10 +277,12 @@ export function goiIngestaRawHeader(): string[] {
  * Es la fila que hace distinguibles las landings: `SLUG` + los cinco UTMs y el
  * motivo/niño de la landing, en vez de una fila indistinguible de implantes.
  * `CATEGORIA` queda vacía: ninguna landing GOI declara categoría, así que la
- * app no se inventa una taxonomía para esa columna.
+ * app no se inventa una taxonomía para esa columna. `CAMPAÑA` (última) lleva el
+ * nombre legible del id de `UTM_CAMPAIGN`, resuelto por `_lib/campanas.ts`.
  */
 export function leadRowToGoiIngestaValues(row: LeadRow, fechaISO = new Date().toISOString()): string[] {
   const utms = row.utms ?? {};
+  const campaign = resolveGoiCampaign(row);
   const cell: Record<string, string> = {
     ID: resolveGoiLeadId(row),
     "FECHA ENTRADA": fechaISO,
@@ -289,9 +292,10 @@ export function leadRowToGoiIngestaValues(row: LeadRow, fechaISO = new Date().to
     SLUG: row.slug ?? "",
     UTM_SOURCE: utms["utm_source"] ?? "",
     UTM_MEDIUM: utms["utm_medium"] ?? "",
-    UTM_CAMPAIGN: resolveGoiCampaign(row),
+    UTM_CAMPAIGN: campaign,
     UTM_CONTENT: utms["utm_content"] ?? "",
     UTM_TERM: utms["utm_term"] ?? "",
+    "CAMPAÑA": campaignLabel(campaign),
   };
   return goiIngestaRawHeader().map((name) => cell[name] ?? "");
 }

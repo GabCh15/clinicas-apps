@@ -17,6 +17,7 @@ import { ensureHeaderAndAppend } from "../adapters/sheets";
 import type { FetchLike } from "../adapters/sheets";
 import type { LeadRow } from "../adapters/base";
 import { requiredIngestaHeader } from "./sheetContract";
+import { campaignLabel } from "./campanas";
 
 const FNV_OFFSET_64 = 0xcbf29ce484222325n;
 const FNV_PRIME_64 = 0x100000001b3n;
@@ -41,26 +42,36 @@ export function ingestaId(prefijo: string, row: LeadRow, fechaISO: string): stri
   return `${prefijo}-${fnv1a64Hex(base)}`;
 }
 
-/** Valores en el orden de `requiredIngestaHeader()`. */
+/**
+ * Values in `requiredIngestaHeader()` order — one value per header column, so the
+ * row is never wider nor narrower than the header it is appended under.
+ *
+ * The 12th value is the readable campaign name (`CAMPAÑA`); `UTM_CAMPAIGN` keeps
+ * the raw id, so the tab reads "GOI | ALINEADORES | …" next to the number.
+ *
+ * `LeadRow.consulta` is NOT written here: the landing's motive has no column in
+ * the consolidated header (it belongs to the clinic's campaign tab), and a value
+ * without a column would shift every cell to its right.
+ */
 export function ingestaRowValues(prefijo: string, row: LeadRow, fechaISO: string): string[] {
   const utm = (clave: string): string => {
     const valor = row.utms?.[clave];
     return typeof valor === "string" ? valor.trim() : "";
   };
+  const campaign = utm("utm_campaign");
   return [
+    ingestaId(prefijo, row, fechaISO),
     fechaISO,
     row.nombre,
     row.telefono,
     row.email ?? "",
-    ingestaId(prefijo, row, fechaISO),
-    // `LeadRow` no lleva categoría propia: se usa lo que la landing declare.
-    row.consulta ?? "",
     row.slug ?? "",
     utm("utm_source"),
     utm("utm_medium"),
-    utm("utm_campaign"),
+    campaign,
     utm("utm_content"),
     utm("utm_term"),
+    campaignLabel(campaign),
   ];
 }
 
