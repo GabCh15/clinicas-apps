@@ -38,6 +38,7 @@ on:
           - panel-service-role
           - panel-env-helper
           - otros-deploy-key
+          - crear-dir-otros
           - laurachvs-service
           - env-parity
           - env-all
@@ -278,6 +279,12 @@ jobs:
                   echo "llave otros-deploy-vps autorizada"
                 fi
                 echo "llaves autorizadas para este usuario: $(sudo grep -cE "^(ssh-|ecdsa-|sk-)" "$D/authorized_keys")"'
+              ;;
+            crear-dir-otros)
+              # Crea /srv/otros/<servicio> para un sitio estático nuevo que se
+              # publica por rsync. Idempotente: si ya existe solo se ajusta el
+              # dueño. El nombre lo valida el paso previo (a-z0-9-).
+              $SSH "D=/srv/otros/$SERVICIO; sudo install -d -m 0755 -o \$(id -un) -g \$(id -gn) \"\$D\" && sudo chown -R \$(id -un):\$(id -gn) \"\$D\" && sudo stat -c '%U:%G %a %n' \"\$D\""
               ;;
             laurachvs-service)
               # Deja laurachvs listo para su primer despliegue: carpeta, entorno
