@@ -303,10 +303,11 @@ describe("ops.yml: tarea caddy-sync", () => {
     expect(workflow.on?.workflow_dispatch?.inputs?.tarea?.options).toContain("caddy-sync");
   });
 
-  it("hace checkout del repo (de ahí sale el Caddyfile versionado)", () => {
+  it("hace checkout del repo (de ahí salen el Caddyfile y las tareas)", () => {
     const checkout = steps.find((step) => step.uses?.startsWith("actions/checkout"));
     expect(checkout).toBeDefined();
-    expect(checkout!.if).toContain("caddy-sync");
+    // Sin condición: las tareas viven en scripts/ops/*.sh y todas lo necesitan.
+    expect(checkout!.if).toBeUndefined();
   });
 
   it("copia el archivo por stdin, valida, recarga y restaura el respaldo si no valida", () => {
