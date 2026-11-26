@@ -20,17 +20,23 @@
 #      directorios del servidor.
 #   5. Por clínica: sube el `dist` por rsync a un staging del servidor, sustituye
 #      `dist/` y —sólo si cambió `package.json`/`package-lock.json`—
-#      `node_modules/`, reinicia el servicio y comprueba 200 final vía Caddy
-#      (HTTPS primero, HTTP + Host si esa clínica aún no tiene TLS). Si la
-#      comprobación falla, revierte y termina en rojo.
+#      `node_modules/`, reinicia el servicio y comprueba la salud: primero la
+#      app en su puerto de loopback (`PORT` del propio servicio), después Caddy
+#      de cara al visitante. Si la app no da 200, revierte y termina en rojo;
+#      un 308 de Caddy con la app sana es «TLS pendiente» y sólo se avisa.
 #   6. Comprobación externa final: cada clínica objetivo (TARGETS) responde 200
 #      por su host, primero por HTTPS con `--resolve` a la IP del VPS y, si no
-#      hay TLS todavía, por HTTP con la cabecera `Host`.
+#      hay TLS todavía, por HTTP con la cabecera `Host`. Un 308 en ese camino
+#      http se reporta como «TLS pendiente», no como fallo.
 #
-# Por qué se exige un 200 final y no se acepta un redirect: con TLS activo,
-# Caddy contesta el redirect a HTTPS sin mirar si el proceso Node está vivo. Un
-# redirect dado por bueno deja el despliegue en verde con el sitio caído, que es
-# justo el fallo silencioso que este script tiene que detectar.
+# Por qué la sonda mira primero la app y después Caddy: con TLS activo, Caddy
+# contesta el redirect a HTTPS sin mirar si el proceso Node está vivo, así que
+# un redirect dado por bueno deja el despliegue en verde con el sitio caído —el
+# fallo silencioso que este script tiene que detectar—. Pero un 308 tampoco
+# puede ser rojo por sí solo: en una clínica nueva el DNS todavía apunta a
+# Cloudflare, ACME no puede emitir el certificado y Caddy sólo contesta el
+# redirect. La regla es «origen sano + TLS pendiente = verde con aviso», no
+# «cualquier 308 es verde».
 #
 # Por qué un rename y no `rsync --delete` directo sobre `dist/`: escribir el
 # build nuevo sobre el que se está sirviendo deja, durante toda la
@@ -195,7 +201,18 @@ sudo install -d -m 0755 -o "$USER" -g "$(id -gn)" "$staging"
 
 for slug in "$@"; do
   [ -d "$root/$slug" ] || { echo "ERROR: no existe $root/$slug" >&2; exit 1; }
-  [ -f "$root/$slug/dist/server/entry.mjs" ] || { echo "ERROR: $root/$slug/dist/server/entry.mjs no existe" >&2; exit 1; }
+  # Tener build o no NO aborta: el primer despliegue de una clínica nueva es el
+  # que crea `dist/`. Se distinguen dos casos para el log, pero los dos siguen
+  # adelante: el deploy reemplaza el `dist` entero.
+  if [ -f "$root/$slug/dist/server/entry.mjs" ]; then
+    :
+  elif [ -d "$root/$slug/dist" ]; then
+    printf 'aviso %s: build actual incompleto (%s/%s/dist/server/entry.mjs no existe); el despliegue lo reemplaza\n' \
+      "$slug" "$root" "$slug" >&2
+  else
+    printf 'aviso %s: sin build actual (primer despliegue de la clínica); el despliegue lo crea\n' \
+      "$slug" >&2
+  fi
   systemctl cat "clinica-$slug.service" >/dev/null 2>&1 || { echo "ERROR: no existe clinica-$slug.service" >&2; exit 1; }
   # hash actual del manifiesto de dependencias: decide si hay que subir node_modules
   printf '%s\t%s\n' "$slug" "$(sudo cat "$root/$slug/.lock-hash" 2>/dev/null || true)"
@@ -209,43 +226,118 @@ set -euo pipefail
 slug=$1; lock_hash=$2; root=$3; staging=$4; zone=$5; need_deps=$6
 dir="$root/$slug"
 unit="clinica-$slug"
+# 1 si había un build anterior en dist/ antes del swap. Decide si una
+# reversión puede devolver algo o si es el primer despliegue.
+previo=0
 
 fail() { printf 'ERROR %s: %s\n' "$slug" "$*" >&2; }
 
 [ -d "$dir" ] || { fail "no existe $dir"; exit 1; }
 [ -f "$staging/dist-$slug/server/entry.mjs" ] || { fail "el dist subido no tiene server/entry.mjs"; exit 1; }
 
-# El servicio tiene Restart=always: «activo» no basta, hay que ver un 200 real
-# por el mismo camino que usa un visitante.
+# El servicio tiene Restart=always: «activo» no basta, hay que ver un 200 real.
+# La salud la define la APP, no Caddy: con TLS activo, Caddy contesta el
+# redirect a HTTPS aunque el proceso Node esté caído, así que «Caddy responde»
+# no es una señal de salud. El orden es:
 #
-# 1. HTTPS por 443 con `--resolve` a 127.0.0.1: el SNI y el certificado son los
-#    del host real y no depende de DNS. Sólo un 200 final cuenta; con TLS
-#    activo, Caddy responde un 308 (redirect) al pedido HTTP aunque el proceso
-#    Node esté caído, así que ese 308 NO es una señal de salud.
-# 2. Si el https no da 200, el mismo host por HTTP con `Host:` — el caso de la
-#    clínica cuyo bloque de Caddy sigue siendo `http://` — y también ahí se
-#    exige 200.
+# 1. El puerto del propio servicio (`PORT` de `systemctl show -p Environment` o
+#    del `EnvironmentFile` de la unidad) en loopback. Ahí no hay TLS ni Caddy de
+#    por medio: un 200 es la app sirviendo. Si el puerto no se puede leer, la
+#    comprobación cae a Caddy y lo dice en el log.
+# 2. Caddy, la cara al visitante: HTTPS por 443 con `--resolve` a 127.0.0.1 (el
+#    SNI y el certificado son los del host real y no depende de DNS) y, si no
+#    da 200, el mismo host por HTTP con `Host:`. Un 200 confirma el camino
+#    completo.
+# 3. Con el origen sano, un redirect de Caddy (308) es «TLS pendiente»: el
+#    certificado ACME no se puede emitir mientras el DNS del host no apunte al
+#    VPS. Eso NO revierte el despliegue; se avisa. Cualquier otro código de
+#    Caddy con el origen sano sí es un fallo.
 healthy() {
-  local code
+  local code https_code http_code port motivo=""
+
+  # `PORT=` puede venir en `Environment=` o en el `EnvironmentFile` de la
+  # unidad (root:root 0600, de ahí el `sudo`).
+  port_from_file() {
+    local valor
+    valor="$(sudo sed -n 's/^[[:space:]]*PORT=//p' "$1" 2>/dev/null | tail -n 1 || true)"
+    if [ -z "$valor" ]; then
+      valor="$(sed -n 's/^[[:space:]]*PORT=//p' "$1" 2>/dev/null | tail -n 1 || true)"
+    fi
+    printf '%s' "$valor" | tr -cd '0-9'
+  }
+
+  service_port() {
+    local linea fichero puerto=""
+    linea="$(systemctl show -p Environment "$unit" 2>/dev/null || true)"
+    puerto="$(printf '%s\n' "$linea" | sed 's/^Environment=//' | tr ' ' '\n' |
+      sed -n 's/^PORT=//p' | head -n 1 | tr -cd '0-9')"
+    if [ -z "$puerto" ]; then
+      for fichero in $(systemctl show -p EnvironmentFiles "$unit" 2>/dev/null |
+        sed 's/(ignore_errors=[^)]*)//g'); do
+        puerto="$(port_from_file "$fichero")"
+        if [ -n "$puerto" ]; then break; fi
+      done
+    fi
+    printf '%s' "$puerto"
+  }
+
+  port="$(service_port || true)"
+  if [ -z "$port" ]; then
+    printf 'aviso %s: no se pudo leer PORT de %s.service (ni Environment ni EnvironmentFile); la comprobación cae a Caddy\n' \
+      "$slug" "$unit" >&2
+  fi
+
+  motivo="el servicio $unit no está activo"
   for _ in $(seq 1 40); do
     if systemctl is-active --quiet "$unit"; then
-      code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 \
-        --resolve "$slug.$zone:443:127.0.0.1" "https://$slug.$zone/" || true)
-      if [ "$code" != "200" ]; then
+      if [ -n "$port" ]; then
         code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 \
-          -H "Host: $slug.$zone" http://127.0.0.1/ || true)
+          "http://127.0.0.1:$port/" || true)
+        if [ "$code" = "200" ]; then
+          https_code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 \
+            --resolve "$slug.$zone:443:127.0.0.1" "https://$slug.$zone/" || true)
+          if [ "$https_code" = "200" ]; then return 0; fi
+          http_code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 \
+            -H "Host: $slug.$zone" http://127.0.0.1/ || true)
+          if [ "$http_code" = "200" ]; then return 0; fi
+          if [ "$https_code" = "308" ] || [ "$http_code" = "308" ]; then
+            printf 'aviso %s: la app responde 200 en 127.0.0.1:%s y Caddy contesta un redirect (https %s, http %s): TLS pendiente para %s.%s (el DNS de este host todavía no apunta al VPS). NO es un fallo del build; el certificado se emitirá cuando el DNS apunte.\n' \
+              "$slug" "$port" "$https_code" "$http_code" "$slug" "$zone" >&2
+            return 0
+          fi
+          motivo="la app responde 200 en 127.0.0.1:$port pero Caddy no da 200 para $slug.$zone (https $https_code, http $http_code)"
+        else
+          motivo="la app no responde 200 en 127.0.0.1:$port (HTTP $code)"
+        fi
+      else
+        code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 \
+          --resolve "$slug.$zone:443:127.0.0.1" "https://$slug.$zone/" || true)
+        if [ "$code" != "200" ]; then
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 \
+            -H "Host: $slug.$zone" http://127.0.0.1/ || true)
+        fi
+        if [ "$code" = "200" ]; then return 0; fi
+        motivo="Caddy no da 200 para $slug.$zone (HTTP $code)"
       fi
-      if [ "$code" = "200" ]; then return 0; fi
     fi
     sleep 2
   done
+  printf 'aviso %s: %s\n' "$slug" "$motivo" >&2
   return 1
 }
 
 restore() {
+  local habia_previo=0
+  if [ -d "$dir/dist.prev" ]; then habia_previo=1; fi
   sudo rm -rf "$dir/dist.bad"
   if [ -d "$dir/dist" ]; then sudo mv "$dir/dist" "$dir/dist.bad"; fi
-  if [ -d "$dir/dist.prev" ]; then sudo mv "$dir/dist.prev" "$dir/dist"; fi
+  if [ "$habia_previo" = "1" ]; then
+    sudo mv "$dir/dist.prev" "$dir/dist"
+  else
+    # Primer despliegue: no existe build anterior. Se retira el build nuevo y
+    # no se deja un `dist.prev` inexistente como falsa «reversión».
+    printf 'aviso %s: no había build anterior que restaurar; se retira el dist nuevo\n' "$slug" >&2
+  fi
   if [ "$need_deps" = "1" ] && [ -d "$dir/node_modules.prev" ]; then
     sudo rm -rf "$dir/node_modules.bad"
     if [ -d "$dir/node_modules" ]; then sudo mv "$dir/node_modules" "$dir/node_modules.bad"; fi
@@ -276,16 +368,23 @@ fi
 sudo rm -rf "$dir/dist.next"
 sudo mv "$staging/dist-$slug" "$dir/dist.next"
 sudo rm -rf "$dir/dist.prev"
-# Primer despliegue: no hay dist anterior que apartar.
-if [ -d "$dir/dist" ]; then sudo mv "$dir/dist" "$dir/dist.prev"; fi
+# Primer despliegue de una clínica nueva: puede no haber dist/ anterior. Se
+# aparta sólo si existe, así no queda un dist.prev a medias.
+if [ -d "$dir/dist" ]; then sudo mv "$dir/dist" "$dir/dist.prev"; previo=1; fi
 sudo mv "$dir/dist.next" "$dir/dist"
 
 # 3. Reinicio y comprobación real.
 sudo systemctl restart "$unit"
 if ! healthy; then
-  fail "no da 200 tras reiniciar; revirtiendo al build anterior"
+  if [ "$previo" = "1" ]; then
+    fail "no da 200 tras reiniciar; revirtiendo al build anterior"
+  else
+    fail "no da 200 tras reiniciar; primer despliegue de $slug, no hay build anterior que restaurar"
+  fi
   restore
-  if healthy; then
+  if [ "$previo" != "1" ]; then
+    fail "primer despliegue: el dist nuevo se retiró y $unit queda parado hasta que un build pase la sonda"
+  elif healthy; then
     fail "revertido: con el build anterior vuelve a dar 200"
   else
     fail "la reversión TAMPOCO da 200: hay que mirarlo a mano en el servidor"
@@ -430,6 +529,7 @@ main() {
   if ((DRY_RUN)); then
     log "==> comprobación externa: 200 por https://<slug>.$VPS_ZONE con --resolve <slug>.$VPS_ZONE:443:${VPS_HOST:-<host>}"
     log '==> respaldo http: 200 con Host: <slug>.<zona> (sólo si esa clínica aún no tiene TLS; un redirect no cuenta)'
+    log '==> sonda por clínica: 200 en el puerto del servicio (127.0.0.1:<PORT>); después Caddy. Un 308 con el origen sano es «TLS pendiente» (aviso, no fallo)'
     log '==> resumen en $GITHUB_STEP_SUMMARY (si existe)'
     return 0
   fi
@@ -437,11 +537,13 @@ main() {
   # Comprobación desde FUERA del servidor: la misma petición que haría un
   # visitante, sin depender de DNS. Primero HTTPS con la IP del VPS y
   # `--resolve` (verifica de paso el certificado del host); si esa clínica aún
-  # no tiene TLS, el mismo host por HTTP. En los dos caminos se exige 200: un
-  # redirect sólo dice «Caddy contesta», no que el servicio esté sirviendo.
+  # no tiene TLS, el mismo host por HTTP. Un 200 es lo único que cuenta como
+  # verde. Un 308 en el camino http, con la clínica ya desplegada (el gate por
+  # clínica exigió 200 en loopback), es «TLS pendiente»: se avisa y no convierte
+  # el despliegue en rojo. Cualquier otro código sigue siendo error.
   summary+=("| Clínica | HTTP | Vía | Título servido |")
   summary+=("|---|---|---|---|")
-  local body code via title failed=0
+  local body code via title failed=0 tls_pendiente=0
   for slug in "${TARGETS[@]}"; do
     via="https"
     body="$(curl -sS --max-time 15 --resolve "$slug.$VPS_ZONE:443:$VPS_HOST" "https://$slug.$VPS_ZONE/" || true)"
@@ -455,11 +557,18 @@ main() {
     fi
     title="$(printf '%s' "$body" | grep -o '<title>[^<]*</title>' | head -1 | sed 's/<\/\?title>//g' || true)"
     [[ -z "$title" ]] && title="—"
-    summary+=("| $slug | $code | $via | $title |")
     if [[ "$code" != "200" ]]; then
-      log "ERROR: $slug no responde 200 desde fuera ($via, HTTP $code)"
-      failed=1
+      if [[ "$via" == "http" && "$code" == "308" ]]; then
+        # Origen ya verificado 200 por clínica: sólo falta el certificado.
+        via="http (TLS pendiente)"
+        tls_pendiente=$((tls_pendiente + 1))
+        log "AVISO: $slug: TLS pendiente (el DNS de $slug.$VPS_ZONE todavía no apunta al VPS): el build respondió 200 en el servidor, pero Caddy sólo puede contestar el redirect hasta que emita el certificado"
+      else
+        log "ERROR: $slug no responde 200 desde fuera ($via, HTTP $code)"
+        failed=1
+      fi
     fi
+    summary+=("| $slug | $code | $via | $title |")
   done
 
   local tabla
@@ -468,6 +577,10 @@ main() {
   log '==> comprobación externa (IP del VPS + host, sin DNS)'
   log "$tabla"
   log ''
+  if ((tls_pendiente > 0)); then
+    log "==> $tls_pendiente clínica(s) con TLS pendiente: el origen respondió 200 y el deploy no se revierte; el certificado se emitirá cuando el DNS del host apunte al VPS"
+    log ''
+  fi
   log "==> ${deploy_ok}/${#TARGETS[@]} clínicas desplegadas en $((SECONDS - started)) s"
 
   if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then

@@ -1,5 +1,5 @@
 import { afterAll, describe, expect, it } from "vitest";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -119,13 +119,176 @@ describe("healthy(): sólo un 200 final cuenta como despliegue bueno", () => {
   });
 });
 
+interface PortRun {
+  healthy: boolean;
+  calls: string[];
+  log: string;
+}
+
+interface PortHarness {
+  /** Salida de `systemctl show -p Environment`: ambiente del propio servicio. */
+  envVars?: string;
+  /** Contenido del EnvironmentFile de la unidad (si se pasa, se usa ese fichero). */
+  envFileBody?: string;
+  origin: string;
+  https: string;
+  http: string;
+}
+
+/**
+ * Igual que `runHealthy`, pero con un servicio que sí declara su puerto y con
+ * una respuesta distinta para el sondeo al propio proceso (loopback).
+ */
+function runHealthyWithPort(opts: PortHarness): PortRun {
+  const dir = mkdtempSync(join(tmpdir(), "deploy-vps-healthy-port-"));
+  scratch.push(dir);
+  const posix = (p: string) => p.replace(/\\/g, "/");
+  const callsFile = posix(join(dir, "calls.txt"));
+  const envFile = posix(join(dir, "clinica.env"));
+  writeFileSync(callsFile, "");
+  writeFileSync(envFile, opts.envFileBody ?? "");
+  const envFiles =
+    opts.envFileBody === undefined ? "" : `${envFile} (ignore_errors=no)`;
+  const harnessPath = join(dir, "harness.sh");
+  writeFileSync(
+    harnessPath,
+    [
+      "set -euo pipefail",
+      'slug="$1"; zone="$2"',
+      'unit="clinica-$slug"',
+      healthyFunction(),
+      "curl() {",
+      `  printf '%s\\n' "$*" >> '${callsFile}'`,
+      '  case "$*" in',
+      `    *--resolve*) printf '%s' '${opts.https}' ;;`,
+      `    *"Host:"*) printf '%s' '${opts.http}' ;;`,
+      `    *) printf '%s' '${opts.origin}' ;;`,
+      "  esac",
+      "}",
+      "systemctl() {",
+      '  case "$*" in',
+      "    is-active*) return 0 ;;",
+      `    *EnvironmentFiles*) printf '%s\\n' '${envFiles}' ;;`,
+      `    *Environment*) printf '%s\\n' '${opts.envVars ?? ""}' ;;`,
+      "  esac",
+      "  return 0",
+      "}",
+      'sudo() { "$@"; }',
+      "sleep() { :; }",
+      "if healthy; then echo HEALTHY; else echo UNHEALTHY; fi",
+      "",
+    ].join("\n"),
+  );
+  const res = spawnSync("bash", [posix(harnessPath), "kp-dental", "publiparadentistas.com"], {
+    encoding: "utf8",
+  });
+  expect(res.status, res.stderr).toBe(0);
+  const calls = readFileSync(callsFile, "utf8")
+    .split("\n")
+    .filter((line) => line.trim() !== "");
+  return { healthy: (res.stdout ?? "").trim() === "HEALTHY", calls, log: res.stderr ?? "" };
+}
+
+describe("healthy(): la salud la define la app en loopback, Caddy es la cara al visitante", () => {
+  it("origen 200 y TLS sin emitir (https 000, http 308): verde con aviso de TLS pendiente", () => {
+    const run = runHealthyWithPort({
+      envVars: "Environment=PORT=3009 HOST=127.0.0.1 CLINIC=kp-dental",
+      origin: "200",
+      https: "000",
+      http: "308",
+    });
+    expect(run.healthy).toBe(true);
+    // Primero la app, en su puerto de loopback; después Caddy.
+    expect(run.calls[0]).toContain("http://127.0.0.1:3009/");
+    expect(run.calls[1]).toContain("--resolve kp-dental.publiparadentistas.com:443:127.0.0.1");
+    expect(run.log).toContain("TLS pendiente");
+    expect(run.log).toContain("DNS");
+    // Deja claro que no es un fallo del build, para no confundirlo con uno real.
+    expect(run.log).toMatch(/NO es un fallo/i);
+  });
+
+  it("el puerto también se lee del EnvironmentFile cuando Environment no lo trae", () => {
+    const run = runHealthyWithPort({
+      envVars: "Environment=CLINIC=kp-dental",
+      envFileBody: "HOST=127.0.0.1\nPORT=4517\n",
+      origin: "200",
+      https: "200",
+      http: "308",
+    });
+    expect(run.healthy).toBe(true);
+    expect(run.calls[0]).toContain("http://127.0.0.1:4517/");
+    expect(run.log).not.toContain("TLS pendiente");
+  });
+
+  it("origen 200 y Caddy 200: salud sin aviso de TLS", () => {
+    const run = runHealthyWithPort({
+      envVars: "Environment=PORT=3001",
+      origin: "200",
+      https: "200",
+      http: "308",
+    });
+    expect(run.healthy).toBe(true);
+    expect(run.log).not.toContain("TLS pendiente");
+  });
+
+  it("origen caído con Caddy redirigiendo (308/308) NO es salud y no se disfraza de TLS pendiente", () => {
+    const run = runHealthyWithPort({
+      envVars: "Environment=PORT=3009",
+      origin: "000",
+      https: "308",
+      http: "308",
+    });
+    expect(run.healthy).toBe(false);
+    expect(run.log).toContain("no responde 200 en 127.0.0.1:3009");
+    expect(run.log).not.toContain("TLS pendiente");
+  });
+
+  it("origen 200 pero Caddy con error (404/404): fallo real, no se relaja a cualquier código", () => {
+    const run = runHealthyWithPort({
+      envVars: "Environment=PORT=3009",
+      origin: "200",
+      https: "404",
+      http: "404",
+    });
+    expect(run.healthy).toBe(false);
+    expect(run.log).toContain("Caddy no da 200");
+    expect(run.log).not.toContain("TLS pendiente");
+  });
+
+  it("sin PORT legible cae al sondeo por Caddy y lo dice en el log", () => {
+    const run = runHealthyWithPort({
+      origin: "200",
+      https: "200",
+      http: "308",
+    });
+    expect(run.healthy).toBe(true);
+    // Sin puerto no hay sondeo al origen: sólo el camino de Caddy.
+    expect(run.calls.some((c) => c.includes("127.0.0.1:"))).toBe(false);
+    expect(run.log).toContain("PORT");
+    expect(run.log).toContain("Caddy");
+  });
+});
+
 describe("comprobación externa: recorre TARGETS y exige 200", () => {
   const script = readFileSync(join(ROOT, SCRIPT_REL), "utf8");
 
-  it("no queda ni un 308 aceptado como salud (sólo aparece al explicarlo)", () => {
-    const conCodigo = script.split("\n").filter((line) => line.includes("308"));
-    expect(conCodigo.length).toBeGreaterThan(0);
-    expect(conCodigo.filter((line) => !line.trim().startsWith("#"))).toEqual([]);
+  it("no acepta un 308 como salud: sólo es «TLS pendiente» con el origen ya en 200", () => {
+    // El atajo viejo —aceptar `200|308` en el mismo camino— no puede volver.
+    expect(script).not.toMatch(/200\s*\|\s*308/);
+    // El 308 sólo se mira en la rama de TLS pendiente, después de comprobar el
+    // origen (la app en su puerto de loopback).
+    const origen = script.indexOf("http://127.0.0.1:$port/");
+    expect(origen).toBeGreaterThan(-1);
+    const tls = script.indexOf("TLS pendiente", origen);
+    expect(tls).toBeGreaterThan(origen);
+    expect(script.slice(tls, tls + 400)).toContain("DNS");
+  });
+
+  it("la comprobación externa avisa «TLS pendiente» sin contar un 308 como 200", () => {
+    const externo = script.slice(script.indexOf("Comprobación desde FUERA"));
+    expect(externo).toContain("TLS pendiente");
+    expect(externo).toContain("DNS");
+    expect(externo).toMatch(/failed=1/);
   });
 
   it("sondea https con --resolve contra el VPS_HOST antes de caer a http", () => {
