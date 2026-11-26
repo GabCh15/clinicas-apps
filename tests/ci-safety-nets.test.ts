@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { readFileSync } from "node:fs";
+import { afterAll, describe, expect, it } from "vitest";
+import { spawnSync } from "node:child_process";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
 
@@ -21,6 +23,7 @@ import { parse as parseYaml } from "yaml";
  * - Cero secretos literales en el repo.
  */
 const ROOT = process.cwd();
+const CI_FILE = ".github/workflows/ci.yml";
 
 const CLINICS = [
   "goi",
@@ -150,5 +153,234 @@ describe("gate de deploy: solo verde a main llega a Cloudflare", () => {
     expect(yml).not.toMatch(/ghp_[A-Za-z0-9]{10,}/); // GitHub PAT
     expect(yml).not.toMatch(/CLOUDFLARE_API_TOKEN\s*:\s*[^$\s]/);
     expect(yml).not.toMatch(/GOOGLE_SA_JSON\s*:\s*["'{]/);
+  });
+
+  it("despliega las 9 clínicas a su proyecto clinica-<clinic>", () => {
+    // (c) Las clínicas con proyecto Pages siguen en la matriz y se despliegan
+    // con el mismo comando que se usaba antes del arreglo.
+    const step = deployStep();
+    expect(String(step.with?.command ?? "")).toContain(
+      "pages deploy dist --project-name clinica-${{ matrix.clinic }}",
+    );
+    expect(deployText()).toContain('"lahera-dental"');
+    for (const clinic of CLINICS) {
+      expect(deployText(), clinic).toContain(`"${clinic}"`);
+    }
+  });
+});
+
+/**
+ * Proyecto Pages inexistente: desde la migración al VPS, Pages es sólo la red
+ * de seguridad para poder revertir. Un sitio nuevo no tiene nada que revertir,
+ * así que la ausencia de su proyecto no puede romper el build de nadie.
+ *
+ * Los tests ejecutan el `run:` real del paso que detecta el proyecto (extraído
+ * del propio `ci.yml`, no una copia a mano) con un `curl` de mentira: el cuerpo
+ * y el status de la API los pone el test, así que no hay red ni token.
+ */
+const scratch: string[] = [];
+
+afterAll(() => {
+  for (const dir of scratch) rmSync(dir, { recursive: true, force: true });
+});
+
+interface Step {
+  id?: string;
+  name?: string;
+  if?: string;
+  run?: string;
+  uses?: string;
+  env?: Record<string, string>;
+  with?: Record<string, string>;
+}
+
+function deploySteps(): Step[] {
+  const doc = parseYaml(read(CI_FILE)) as CiDoc & {
+    jobs?: Record<string, { steps?: Step[] }>;
+  };
+  return doc.jobs?.["deploy"]?.steps ?? [];
+}
+
+/** Paso que consulta la API antes de desplegar. */
+function detectionStep(): Step {
+  const step = deploySteps().find((s) => s.id === "pages_project");
+  expect(step, "deploy necesita el paso `id: pages_project`").toBeDefined();
+  expect(typeof step?.run, "el paso de detección corre un script").toBe("string");
+  return step!;
+}
+
+/** Paso que publica en Pages. */
+function deployStep(): Step {
+  const step = deploySteps().find((s) => String(s.uses ?? "").includes("wrangler-action"));
+  expect(step, "deploy necesita el paso de wrangler-action").toBeDefined();
+  return step!;
+}
+
+interface GateResult {
+  status: number;
+  stdout: string;
+  stderr: string;
+  /** Contenido de $GITHUB_OUTPUT: lo que el job ve de verdad. */
+  outputs: string;
+  /** Argumentos con los que el script llamó a curl. */
+  calls: string[];
+}
+
+const LISTA_CON_PROYECTO = JSON.stringify({
+  success: true,
+  errors: [],
+  result: [{ name: "clinica-goi" }, { name: "clinica-lahera-dental" }],
+});
+
+const LISTA_SIN_PROYECTO = JSON.stringify({
+  success: true,
+  errors: [],
+  result: [{ name: "clinica-goi" }, { name: "clinica-kp-dental" }],
+});
+
+function runGate(opts: {
+  status?: string;
+  body?: string;
+  curlFails?: boolean;
+  clinic?: string;
+}): GateResult {
+  const dir = mkdtempSync(join(tmpdir(), "ci-pages-project-"));
+  scratch.push(dir);
+  const posix = (p: string) => p.replace(/\\/g, "/");
+  const outputsFile = posix(join(dir, "github-output"));
+  const callsFile = posix(join(dir, "curl-calls"));
+  const bodyFile = posix(join(dir, "api-body.json"));
+  writeFileSync(outputsFile, "");
+  writeFileSync(callsFile, "");
+  writeFileSync(bodyFile, opts.body ?? "");
+
+  // El script del workflow, tal cual está en ci.yml.
+  writeFileSync(join(dir, "step.sh"), detectionStep().run ?? "");
+
+  const harness = join(dir, "harness.sh");
+  writeFileSync(
+    harness,
+    [
+      "set -uo pipefail",
+      "curl() {",
+      `  printf '%s\\n' "$*" >> '${callsFile}'`,
+      '  local out="" prev=""',
+      '  for a in "$@"; do [ "$prev" = "-o" ] && out="$a"; prev="$a"; done',
+      ...(opts.curlFails
+        ? ["  return 7"]
+        : [`  [ -n "$out" ] && cat '${bodyFile}' > "$out"`, `  printf '%s' '${opts.status ?? "200"}'`]),
+      "}",
+      `source '${posix(join(dir, "step.sh"))}'`,
+      'echo "STEP_TERMINO"',
+      "",
+    ].join("\n"),
+  );
+
+  const res = spawnSync("bash", [posix(harness)], {
+    encoding: "utf8",
+    env: {
+      ...process.env,
+      GITHUB_OUTPUT: outputsFile,
+      TMPDIR: posix(dir),
+      CLINIC: opts.clinic ?? "lahera-dental",
+      CLOUDFLARE_API_TOKEN: "token-de-prueba",
+      CLOUDFLARE_ACCOUNT_ID: "cuenta-de-prueba",
+    },
+  });
+  return {
+    status: res.status ?? -1,
+    stdout: res.stdout ?? "",
+    stderr: res.stderr ?? "",
+    outputs: readFileSync(outputsFile, "utf8"),
+    calls: readFileSync(callsFile, "utf8")
+      .split("\n")
+      .filter((line) => line.trim() !== ""),
+  };
+}
+
+describe("clínica sin proyecto Pages: aviso, no rojo", () => {
+  it("(a) la clínica sin proyecto no rompe el run: ::notice:: y se salta el deploy", () => {
+    const r = runGate({ status: "200", body: LISTA_SIN_PROYECTO });
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(r.stdout).toContain("::notice::");
+    // El aviso dice qué falta y por qué no es fatal.
+    expect(r.stdout).toContain("clinica-lahera-dental");
+    expect(r.stdout).toMatch(/red de seguridad/);
+    expect(r.stdout).not.toContain("::error::");
+    // El paso siguiente (el deploy) se lo salta el `if:` del job.
+    expect(r.outputs.trim()).toBe("exists=false");
+  });
+
+  it("consulta el proyecto por nombre contra el account del repo", () => {
+    const r = runGate({ status: "200", body: LISTA_SIN_PROYECTO });
+    expect(r.calls).toHaveLength(1);
+    expect(r.calls[0]).toContain("/accounts/cuenta-de-prueba/pages/projects");
+    // La lista completa: «no existe» se lee del cuerpo, no de un mensaje de error.
+    expect(r.calls[0]).toContain("per_page=100");
+    expect(r.calls[0]).toContain("Bearer token-de-prueba");
+  });
+});
+
+describe("clínica con proyecto Pages: se despliega igual que hoy", () => {
+  it("(c) proyecto encontrado: sin aviso y el deploy corre", () => {
+    const r = runGate({ status: "200", body: LISTA_CON_PROYECTO });
+    expect(r.status).toBe(0);
+    expect(r.stdout).not.toContain("::notice::");
+    expect(r.outputs.trim()).toBe("exists=true");
+  });
+
+  it("(c) el job sólo publica si el proyecto existe", () => {
+    expect(String(deployStep().if ?? "")).toMatch(/steps\.pages_project\.outputs\.exists\s*==\s*'true'/);
+  });
+});
+
+describe("cualquier otro error de la API sigue en rojo", () => {
+  it("(b) 401/403/429/500 no se confunden con «el proyecto no existe»", () => {
+    for (const status of ["401", "403", "429", "500"]) {
+      const r = runGate({ status, body: LISTA_SIN_PROYECTO });
+      expect(r.status, `status ${status}`).not.toBe(0);
+      expect(r.stdout, `status ${status}`).toContain("::error::");
+      expect(r.stdout, `status ${status}`).not.toContain("::notice::");
+      // Un run rechazado no deja salida a medias.
+      expect(r.outputs.trim(), `status ${status}`).toBe("");
+    }
+  });
+
+  it("(b) 200 con success:false (permisos/token) sigue fallando", () => {
+    const r = runGate({
+      status: "200",
+      body: JSON.stringify({
+        success: false,
+        errors: [{ code: 9109, message: "Unauthorized to access requested resource" }],
+        result: null,
+      }),
+    });
+    expect(r.status).not.toBe(0);
+    expect(r.stdout).toContain("::error::");
+    expect(r.outputs.trim()).toBe("");
+  });
+
+  it("(b) si la API no contesta (curl falla), el run falla", () => {
+    const r = runGate({ curlFails: true });
+    expect(r.status).not.toBe(0);
+    expect(r.stdout).toContain("::error::");
+    expect(r.outputs.trim()).toBe("");
+  });
+});
+
+describe("la detección no lee mensajes de wrangler", () => {
+  it("pregunta a la API antes de desplegar, sin grep sobre la salida de wrangler", () => {
+    const step = detectionStep();
+    const run = String(step.run ?? "");
+    // La detección consulta la API: no despliega ni interpreta la salida de
+    // nadie, así que no puede romperse por un cambio de redacción de wrangler.
+    expect(run).not.toMatch(/pages deploy/);
+    expect(run).not.toMatch(/grep/);
+    expect(run).not.toMatch(/wrangler-action/);
+    expect(run).toContain("/pages/projects");
+    // Y en todo el workflow no hay ningún grep de «project not found».
+    const yml = read(CI_FILE);
+    expect(yml).not.toMatch(/project not found/i);
+    expect(yml).not.toMatch(/grep[^\n]*wrangler/i);
   });
 });
