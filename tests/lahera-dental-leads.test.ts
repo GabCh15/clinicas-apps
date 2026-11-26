@@ -390,21 +390,28 @@ describe("lahera-dental · despliegue cableado (T7, S4)", () => {
     const start = ops.search(/^\s*lahera-dental-service\)$/m);
     expect(start, "falta la rama lahera-dental-service en ops.yml").toBeGreaterThanOrEqual(0);
     const branch = ops.slice(start, ops.indexOf(";;", start));
+    // La rama es un despachador: el cuerpo del alta vive en el script que se
+    // envía al VPS por stdin (ops.yml ya roza el límite de GitHub).
+    expect(branch).toContain("scripts/ops/lahera-service.sh");
+    expect(branch).toMatch(/\$SSH 'bash -s' < scripts\/ops\/lahera-service\.sh/);
+
+    // El cuerpo real se comprueba en el script, no en una copia del workflow.
+    const script = read("scripts/ops/lahera-service.sh");
     // Carpeta, entorno, unidad y bloque de Caddy: lo mismo que las demás.
-    expect(branch).toContain("/srv/clinicas/lahera-dental");
-    expect(branch).toContain("/etc/clinicas/lahera-dental.env");
-    expect(branch).toContain("/etc/systemd/system/clinica-lahera-dental.service");
-    expect(branch).toContain("agregar PORT 3009");
-    expect(branch).toContain("agregar CLINIC lahera-dental");
-    expect(branch).toContain("EnvironmentFile=$ENVFILE");
-    expect(branch).toContain("ExecStart=/usr/bin/node $D/dist/server/entry.mjs");
-    expect(branch).toContain("lahera-dental.publiparadentistas.com");
-    expect(branch).toContain("reverse_proxy 127.0.0.1:3009");
+    expect(script).toContain("/srv/clinicas/lahera-dental");
+    expect(script).toContain("/etc/clinicas/lahera-dental.env");
+    expect(script).toContain("/etc/systemd/system/clinica-lahera-dental.service");
+    expect(script).toContain("agregar PORT 3009");
+    expect(script).toContain("agregar CLINIC lahera-dental");
+    expect(script).toContain("EnvironmentFile=$ENVFILE");
+    expect(script).toContain("ExecStart=/usr/bin/node $D/dist/server/entry.mjs");
+    expect(script).toContain("lahera-dental.publiparadentistas.com");
+    expect(script).toContain("reverse_proxy 127.0.0.1:3009");
     // Idempotente: lo que ya existe no se reescribe.
-    expect(branch).toContain("ya estaba");
-    expect(branch).toContain("ya existe: no se reescribe");
+    expect(script).toContain("ya estaba");
+    expect(script).toContain("ya existe: no se reescribe");
     // Nunca imprime valores de secretos ni los recibe por argumento.
-    expect(branch).not.toMatch(/secrets\./);
-    expect(branch).not.toMatch(/echo[^\n]*\$(?:\{)?(?:GOOGLE_SA_JSON|BREVO)/);
+    expect(script).not.toMatch(/secrets\./);
+    expect(script).not.toMatch(/echo[^\n]*\$(?:\{)?(?:GOOGLE_SA_JSON|BREVO)/);
   });
 });

@@ -156,82 +156,20 @@ jobs:
               fi
               ;;
             caddy-panel)
-              # Publica el panel del VPS en su dominio real. Idempotente y con
-              # reversión: si la configuración nueva no valida, se restaura la
-              # anterior y Caddy no se recarga.
-              $SSH 'set -e
-                ARCHIVO=/etc/caddy/Caddyfile
-                if sudo grep -qE '^panel\.publiparadentistas\.com' "$ARCHIVO"; then
-                  echo "panel.publiparadentistas.com ya está en Caddy"
-                else
-                  RESPALDO="$ARCHIVO.bak.$(date +%s)"
-                  sudo cp "$ARCHIVO" "$RESPALDO"
-                  printf "\npanel.publiparadentistas.com {\n\treverse_proxy 127.0.0.1:3010\n}\n" | sudo tee -a "$ARCHIVO" >/dev/null
-                  if sudo caddy validate --config "$ARCHIVO" >/dev/null 2>&1; then
-                    echo "bloque agregado (respaldo en $RESPALDO)"
-                  else
-                    sudo cp "$RESPALDO" "$ARCHIVO"
-                    echo "la configuración nueva no valida: restaurada"
-                    exit 1
-                  fi
-                fi
-                sudo systemctl reload caddy
-                echo "caddy recargado"'
+              # El cuerpo vive en scripts/ops/caddy-panel.sh (límite de 21.000 caracteres de GitHub).
+              $SSH 'bash -s' < scripts/ops/caddy-panel.sh
               ;;
             panel-key)
-              # Autoriza la llave con la que el repo del panel se despliega a sí
-              # mismo. Es la mitad PÚBLICA: sin la privada (secreto del otro
-              # repo) no sirve de nada, y queda aquí para que se pueda revisar.
-              $SSH 'set -e
-                LLAVE="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBDfRUuUsVeJ0JGZi9GdWaE7yAY4icFHpGacieXSmYcX panel-deploy-vps"
-                D="$HOME/.ssh"
-                mkdir -p "$D"; chmod 700 "$D"
-                touch "$D/authorized_keys"; chmod 600 "$D/authorized_keys"
-                if grep -qF "$LLAVE" "$D/authorized_keys"; then
-                  echo "la llave ya estaba autorizada"
-                else
-                  printf "%s\n" "$LLAVE" >> "$D/authorized_keys"
-                  echo "llave autorizada para el despliegue del panel"
-                fi'
+              # El cuerpo vive en scripts/ops/panel-key.sh (límite de 21.000 caracteres de GitHub).
+              $SSH 'bash -s' < scripts/ops/panel-key.sh
               ;;
             panel-deploy-user)
-              # Separa el despliegue del panel del acceso maestro: usuario propio,
-              # dueño solo de su carpeta, autorizado únicamente a reiniciar su
-              # servicio. La llave del panel deja de estar en la cuenta `ubuntu`.
-              $SSH 'set -e
-                U=paneldeploy
-                D=/srv/otros/panel-publiparadentistas
-                LLAVE="ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIBDfRUuUsVeJ0JGZi9GdWaE7yAY4icFHpGacieXSmYcX panel-deploy-vps"
-                id -u "$U" >/dev/null 2>&1 || sudo useradd -r -m -s /bin/bash "$U"
-                H=$(getent passwd "$U" | cut -d: -f6)
-                sudo mkdir -p "$H/.ssh"
-                echo "$LLAVE" | sudo tee "$H/.ssh/authorized_keys" >/dev/null
-                sudo chown -R "$U:$U" "$H/.ssh"
-                sudo chmod 700 "$H/.ssh"
-                sudo chmod 600 "$H/.ssh/authorized_keys"
-                printf "%s\n" "$U ALL=(root) NOPASSWD: /bin/systemctl restart panel-publiparadentistas.service, /bin/systemctl is-active panel-publiparadentistas.service" | sudo tee /etc/sudoers.d/paneldeploy >/dev/null
-                sudo chmod 440 /etc/sudoers.d/paneldeploy
-                sudo visudo -cf /etc/sudoers.d/paneldeploy >/dev/null
-                echo sudoers-ok
-                sudo chown -R "$U":otros "$D"
-                sudo chmod -R g+rX "$D"
-                sudo grep -vF "panel-deploy-vps" "$HOME/.ssh/authorized_keys" | sudo tee "$HOME/.ssh/authorized_keys.nuevo" >/dev/null
-                sudo mv "$HOME/.ssh/authorized_keys.nuevo" "$HOME/.ssh/authorized_keys"
-                echo "llave del panel retirada de ubuntu (quedan $(sudo grep -c ^ssh "$HOME/.ssh/authorized_keys") llaves)"'
+              # El cuerpo vive en scripts/ops/panel-deploy-user.sh (límite de 21.000 caracteres de GitHub).
+              $SSH 'bash -s' < scripts/ops/panel-deploy-user.sh
               ;;
             panel-env)
-              # Qué archivo lee el servicio y qué variables tiene cada uno, con su
-              # longitud. Nunca imprime valores.
-              $SSH 'echo "-- archivo que lee el servicio:"; sudo systemctl show -p EnvironmentFiles panel-publiparadentistas.service
-                for f in /etc/otros/panel-publiparadentistas.env /etc/clinicas/panel-publiparadentistas.env; do
-                  echo "-- $f"
-                  if sudo test -f "$f"; then
-                    sudo cut -d= -f1 "$f" | grep -E "^[A-Z_]+" | sort | tr "\n" " "
-                    echo
-                  else
-                    echo "   (no existe)"
-                  fi
-                done'
+              # El cuerpo vive en scripts/ops/panel-env.sh (límite de 21.000 caracteres de GitHub).
+              $SSH 'bash -s' < scripts/ops/panel-env.sh
               ;;
             panel-service-role)
               # Escribe la service_role del panel en su EnvironmentFile si falta.
@@ -248,15 +186,8 @@ jobs:
               $SSH 'sudo systemctl restart panel-publiparadentistas.service && sleep 4 && systemctl is-active panel-publiparadentistas.service'
               ;;
             panel-env-helper)
-              # Instala el unico ejecutable que el usuario de despliegue puede
-              # correr como root: escribe el entorno del panel desde stdin.
-              $SSH 'echo IyEvYmluL3NoCnNldCAtZXUKREVTVElOTz0vZXRjL290cm9zL3BhbmVsLXB1YmxpcGFyYWRlbnRpc3Rhcy5lbnYKbWtkaXIgLXAgL2V0Yy9vdHJvcwp1bWFzayAwNzcKVE1QPSQobWt0ZW1wIC9ldGMvb3Ryb3MvLnBhbmVsLWVudi5YWFhYWFgpCmNhdCA+ICIkVE1QIgpncmVwIC1xICJeU1VQQUJBU0VfVVJMPS4iICIkVE1QIiB8fCB7IGVjaG8gZmFsdGEgU1VQQUJBU0VfVVJMOyBybSAtZiAiJFRNUCI7IGV4aXQgMTsgfQpjaG93biByb290OnJvb3QgIiRUTVAiOyBjaG1vZCA2MDAgIiRUTVAiClsgLWYgIiRERVNUSU5PIiBdICYmIGNwIC1hICIkREVTVElOTyIgIiRERVNUSU5PLmFudGVyaW9yIgptdiAiJFRNUCIgIiRERVNUSU5PIgplY2hvIGVudG9ybm8tZGVsLXBhbmVsLWluc3RhbGFkbwo= | base64 -d | sudo tee /usr/local/sbin/panel-env-install >/dev/null
-                sudo chown root:root /usr/local/sbin/panel-env-install
-                sudo chmod 755 /usr/local/sbin/panel-env-install
-                echo "paneldeploy ALL=(root) NOPASSWD: /usr/local/sbin/panel-env-install" | sudo tee /etc/sudoers.d/panel-env >/dev/null
-                sudo chmod 440 /etc/sudoers.d/panel-env
-                sudo visudo -cf /etc/sudoers.d/panel-env >/dev/null
-                echo helper-instalado'
+              # El cuerpo vive en scripts/ops/panel-env-helper.sh (límite de 21.000 caracteres de GitHub).
+              $SSH 'bash -s' < scripts/ops/panel-env-helper.sh
               ;;
             otros-deploy-key)
               # Autoriza la llave PÚBLICA con la que se despliegan laurachvs y
@@ -390,124 +321,9 @@ jobs:
                 fi'
               ;;
             lahera-dental-service)
-              # Alta de Laheradental en el VPS (odd/tasks/lahera-dental.md, T7):
-              # carpeta del sitio, entorno del servicio, unidad systemd y bloque de
-              # Caddy, con el puerto que sigue a las ocho clínicas (3001…3008).
-              # Idempotente: lo que ya existe no se reescribe ni se duplica, y el
-              # bloque de Caddy sólo se agrega si no está ya declarado.
-              #
-              # La hoja de cálculo de la clínica todavía no existe (el ID lo debe
-              # el dueño), así que esta tarea NO inventa ninguna variable
-              # SHEET_ID_*: el adaptador lee la constante LAHERA_DENTAL_SHEET_ID y,
-              # mientras esté vacía, se niega a escribir un lead en voz alta.
-              #
-              # GOOGLE_SA_JSON y BREVO_API_KEY se COPIAN EN EL SERVIDOR desde el
-              # entorno de otra clínica: no viajan como argumento, no se imprimen
-              # y no hacen falta secretos nuevos en el repo.
-              $SSH 'set -e
-                D=/srv/clinicas/lahera-dental
-                ENVFILE=/etc/clinicas/lahera-dental.env
-                UNIDAD=/etc/systemd/system/clinica-lahera-dental.service
-                SITIO=/etc/caddy/Caddyfile
-                # El servicio corre como el usuario de las demás clínicas.
-                U=ubuntu
-                id -u clinica >/dev/null 2>&1 && U=clinica
-
-                echo "-- carpeta del sitio"
-                sudo install -d -m 0755 -o "$(id -un)" -g "$(id -gn)" "$D"
-                sudo chmod -R a+rX "$D"
-                echo "   $D lista"
-
-                echo "-- entorno ($ENVFILE, 0600 root:root)"
-                sudo mkdir -p /etc/clinicas
-                sudo touch "$ENVFILE"
-                sudo chown root:root "$ENVFILE"
-                sudo chmod 600 "$ENVFILE"
-                agregar() {
-                  if sudo grep -q "^$1=" "$ENVFILE"; then
-                    echo "   $1 ya estaba"
-                  else
-                    printf "%s=%s\n" "$1" "$2" | sudo tee -a "$ENVFILE" >/dev/null
-                    echo "   $1 añadida"
-                  fi
-                }
-                copiar() {
-                  if sudo grep -q "^$1=." "$ENVFILE"; then
-                    echo "   $1 ya estaba"
-                    return 0
-                  fi
-                  valor="$(sudo sed -n "s/^$1=//p" /etc/clinicas/goi.env 2>/dev/null | head -n 1)"
-                  if [ -z "$valor" ]; then
-                    echo "   falta $1 en /etc/clinicas/goi.env: el entorno queda incompleto" >&2
-                    return 1
-                  fi
-                  printf "%s=%s\n" "$1" "$valor" | sudo tee -a "$ENVFILE" >/dev/null
-                  unset valor
-                  echo "   $1 copiada de /etc/clinicas/goi.env en el servidor (no se imprime)"
-                }
-                agregar PORT 3009
-                agregar HOST 127.0.0.1
-                agregar CLINIC lahera-dental
-                copiar GOOGLE_SA_JSON
-                copiar BREVO_API_KEY
-
-                echo "-- unidad systemd"
-                if sudo test -f "$UNIDAD"; then
-                  echo "   $UNIDAD ya existe: no se reescribe"
-                else
-                  printf "%s\n" \
-                    "[Unit]" \
-                    "Description=clinica lahera-dental (lahera-dental.publiparadentistas.com), Astro Node standalone" \
-                    "After=network-online.target" \
-                    "Wants=network-online.target" \
-                    "" \
-                    "[Service]" \
-                    "Type=simple" \
-                    "User=$U" \
-                    "WorkingDirectory=$D" \
-                    "EnvironmentFile=$ENVFILE" \
-                    "ExecStart=/usr/bin/node $D/dist/server/entry.mjs" \
-                    "Restart=always" \
-                    "RestartSec=2" \
-                    "" \
-                    "[Install]" \
-                    "WantedBy=multi-user.target" \
-                    | sudo tee "$UNIDAD" >/dev/null
-                  sudo chown root:root "$UNIDAD"
-                  sudo chmod 644 "$UNIDAD"
-                  echo "   escrita ($UNIDAD)"
-                fi
-                sudo systemctl daemon-reload
-                sudo systemctl enable clinica-lahera-dental.service >/dev/null 2>&1 || true
-                echo "   habilitada al arranque: $(systemctl is-enabled clinica-lahera-dental.service 2>/dev/null || echo desconocido)"
-
-                echo "-- bloque de Caddy"
-                if sudo grep -qE "^lahera-dental\.publiparadentistas\.com" "$SITIO"; then
-                  echo "   el bloque ya está en Caddy"
-                else
-                  RESPALDO="$SITIO.bak.$(date +%s)"
-                  sudo cp -p "$SITIO" "$RESPALDO"
-                  printf "\nlahera-dental.publiparadentistas.com {\n\tencode zstd gzip\n\treverse_proxy 127.0.0.1:3009\n}\n" | sudo tee -a "$SITIO" >/dev/null
-                  if sudo caddy validate --config "$SITIO" >/dev/null 2>&1; then
-                    echo "   bloque agregado (respaldo en $RESPALDO)"
-                  else
-                    sudo cp -p "$RESPALDO" "$SITIO"
-                    echo "   la configuración nueva no valida: restaurada, Caddy sin recargar" >&2
-                    exit 1
-                  fi
-                fi
-                sudo systemctl reload caddy
-                echo "   caddy recargado"
-
-                echo "-- estado"
-                if sudo test -e "$D/dist/server/entry.mjs"; then
-                  sudo systemctl restart clinica-lahera-dental.service
-                  sleep 2
-                  echo "   servicio: $(systemctl is-active clinica-lahera-dental.service)"
-                else
-                  echo "   falta dist/server/entry.mjs: unidad instalada y habilitada, sin arrancar"
-                  echo "   el primer despliegue de la clínica la levanta"
-                fi'
+              # El cuerpo vive en scripts/ops/lahera-service.sh: ops.yml ya roza el
+              # límite de 21.000 caracteres de GitHub y este bloque lo pasaba.
+              $SSH 'bash -s' < scripts/ops/lahera-service.sh
               ;;
             env-parity)
               # Reporte, no toca nada: qué variables lee el código y cuáles están
@@ -533,34 +349,16 @@ jobs:
                 echo "      SHEETS_MOCK y EXPO_PUSH_TOKENS son opcionales (sin ellas el flujo sigue, en silencio)."'
               ;;
             env-all)
-              # Nombres de variable de cada clínica en el VPS. Nunca los valores.
-              $SSH 'for f in /etc/clinicas/*.env; do
-                  [ -e "$f" ] || continue
-                  echo "### $(basename "$f" .env)"
-                  sudo cut -d= -f1 "$f" | grep -E "^[A-Z_]+" | sort | tr "\n" " "
-                  echo
-                done'
+              # El cuerpo vive en scripts/ops/env-all.sh (límite de 21.000 caracteres de GitHub).
+              $SSH 'bash -s' < scripts/ops/env-all.sh
               ;;
             valores)
-              # Solo identificadores públicos (píxeles y hojas). Nunca claves.
-              $SSH 'for f in /etc/clinicas/*.env; do
-                  [ -e "$f" ] || continue
-                  echo "### $(basename "$f" .env)"
-                  sudo grep -E "^(PIXEL_ID_|SHEET_ID_)[A-Z_]+=" "$f" | sed "s/^/  /"
-                done'
+              # El cuerpo vive en scripts/ops/valores.sh (límite de 21.000 caracteres de GitHub).
+              $SSH 'bash -s' < scripts/ops/valores.sh
               ;;
             limpiar-env)
-              # Quita de los archivos del VPS las claves que el código ya no lee.
-              # Respaldos en /root/env-backup-<fecha> y nunca toca claves reales.
-              $SSH 'fecha=$(date +%Y%m%d%H%M%S); respaldo=/root/env-backup-$fecha
-                sudo mkdir -p "$respaldo"
-                for f in /etc/clinicas/*.env; do
-                  [ -e "$f" ] || continue
-                  sudo cp "$f" "$respaldo/"
-                  sudo sed -i -E "/^(PIXEL_ID_|SHEET_ID_|SHEET_TAB_|NOTIFY_FROM=|NOTIFY_TO=|SHEETS_MOCK=)/d" "$f"
-                  echo "### $(basename "$f" .env) → $(sudo cut -d= -f1 "$f" | grep -cE "^[A-Z_]+") claves"
-                done
-                echo "respaldo: $respaldo"'
+              # El cuerpo vive en scripts/ops/limpiar-env.sh (límite de 21.000 caracteres de GitHub).
+              $SSH 'bash -s' < scripts/ops/limpiar-env.sh
               ;;
             disco)
               $SSH 'df -h / | tail -1; free -m | head -2'
