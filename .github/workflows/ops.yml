@@ -31,6 +31,7 @@ on:
           - logs
           - env
           - caddy
+          - caddy-reload
           - caddyfile
           - caddy-sync
           - caddy-panel
@@ -105,6 +106,11 @@ jobs:
               $SSH "sudo grep -oE '^[A-Z_]+=' /etc/clinicas/kp-dental.env | sort; echo '--- brevo presente:'; sudo grep -c '^BREVO_API_KEY=' /etc/clinicas/kp-dental.env" ;;
             caddy)
               $SSH 'sudo caddy validate --config /etc/caddy/Caddyfile 2>&1 | tail -5' ;;
+            caddy-reload)
+              # Recarga sin cortar el servicio: reintenta la emisión de los
+              # certificados que fallaron mientras el DNS del host no apuntaba
+              # al VPS. Un restart haría lo mismo a costa de un corte breve.
+              $SSH 'sudo systemctl reload caddy && sleep 2 && systemctl is-active caddy' ;;
             caddyfile)
               $SSH 'sudo cat /etc/caddy/Caddyfile' ;;
             caddy-sync)
