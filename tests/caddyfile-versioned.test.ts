@@ -298,6 +298,8 @@ describe("ops.yml: tarea caddy-sync", () => {
   };
   const steps = Object.values(workflow.jobs ?? {}).flatMap((job) => job.steps ?? []);
   const run = steps.map((step) => step.run ?? "").join("\n");
+  // El cuerpo vive en scripts/ops/caddy-sync.sh: la rama sólo despacha.
+  const cuerpo = taskScript("caddy-sync");
 
   it("caddy-sync es una opción más de la lista cerrada", () => {
     expect(workflow.on?.workflow_dispatch?.inputs?.tarea?.options).toContain("caddy-sync");
@@ -310,32 +312,32 @@ describe("ops.yml: tarea caddy-sync", () => {
     expect(checkout!.if).toBeUndefined();
   });
 
+  it("despacha al script y no lleva cuerpo inline", () => {
+    expect(taskBranch(run, "caddy-sync")).toContain("scripts/ops/caddy-sync.sh");
+  });
+
   it("copia el archivo por stdin, valida, recarga y restaura el respaldo si no valida", () => {
-    const branch = run.slice(run.indexOf("caddy-sync)"));
-    expect(branch).toContain("deploy/caddy/Caddyfile");
-    expect(branch).toContain("sudo tee /etc/caddy/Caddyfile.nuevo");
-    expect(branch).toContain("caddy validate --config /etc/caddy/Caddyfile.nuevo");
-    expect(branch).toContain("systemctl reload caddy");
+    expect(cuerpo).toContain("deploy/caddy/Caddyfile");
+    expect(cuerpo).toContain("sudo tee /etc/caddy/Caddyfile.nuevo");
+    expect(cuerpo).toContain("caddy validate --config /etc/caddy/Caddyfile.nuevo");
+    expect(cuerpo).toContain("systemctl reload caddy");
     // Reversión: el respaldo se copia de vuelta cuando la validación falla.
-    expect(branch).toMatch(/RESPALDO=[^\n]*Caddyfile\.bak/);
-    expect(branch).toContain('sudo cp -p \\"$RESPALDO\\" /etc/caddy/Caddyfile');
+    expect(cuerpo).toMatch(/RESPALDO=[^\n]*Caddyfile\.bak/);
+    expect(cuerpo).toContain('sudo cp -p \\"$RESPALDO\\" /etc/caddy/Caddyfile');
   });
 
   it("es idempotente: si el archivo ya es el mismo, no escribe ni recarga", () => {
-    const branch = run.slice(run.indexOf("caddy-sync)"));
-    expect(branch).toContain("sha256sum deploy/caddy/Caddyfile");
-    expect(branch).toMatch(/ya está igual/);
+    expect(cuerpo).toContain("sha256sum deploy/caddy/Caddyfile");
+    expect(cuerpo).toMatch(/ya está igual/);
   });
 
   it("no borra hosts en silencio: si el servidor sirve un host que el repo no declara, se para", () => {
-    const branch = run.slice(run.indexOf("caddy-sync)"));
-    expect(branch).toContain("comm -13");
-    expect(branch).toMatch(/no declara estos hosts/);
+    expect(cuerpo).toContain("comm -13");
+    expect(cuerpo).toMatch(/no declara estos hosts/);
   });
 
   it("no imprime secretos al aplicar la configuración", () => {
-    const branch = run.slice(run.indexOf("caddy-sync)"));
-    expect(branch).not.toMatch(/secrets\./);
+    expect(cuerpo).not.toMatch(/secrets\./);
   });
 
   it("PRESERVE: las tareas de antes siguen en la lista y `caddyfile` sigue volcando el archivo", () => {
@@ -370,16 +372,31 @@ function opsRun(): string {
     .join("\n");
 }
 
-/** Rebana la rama de una tarea: desde `<tarea>)` hasta su `;;`. */
+/** Rebana la rama de una tarea: desde `<tarea>)` hasta el `;;` que la cierra. */
 function taskBranch(run: string, tarea: string): string {
   // El YAML desindenta el bloque `run:`, así que la rama empieza con el
   // `case` a cualquier sangría: se busca por línea, no por columnas.
   const start = run.search(new RegExp(`^\\s*${tarea}\\)$`, "m"));
   expect(start, `falta la rama ${tarea} en ops.yml`).toBeGreaterThanOrEqual(0);
-  const rest = run.slice(start);
-  const end = rest.search(/^\s*;;$/m);
-  expect(end, `la rama ${tarea} no cierra con ;;`).toBeGreaterThan(0);
-  return rest.slice(0, end);
+  const rest = run.slice(start).split("\n");
+  // La rama acaba en el `;;` de cierre, que ops.yml escribe al final del
+  // despacho (no en una línea aparte).
+  let end = 1;
+  while (end < rest.length && !rest[end].trimEnd().endsWith(";;")) end++;
+  expect(end, `la rama ${tarea} no cierra con ;;`).toBeLessThan(rest.length);
+  return rest.slice(0, end + 1).join("\n");
+}
+
+/**
+ * El cuerpo de una tarea extraída: el script al que despacha su rama. La rama
+ * de `ops.yml` sólo lleva el despacho (una sola convención para toda la
+ * consola), así que lo que se revisa aquí es el script.
+ */
+function taskScript(tarea: string): string {
+  const rama = taskBranch(opsRun(), tarea);
+  const destino = /scripts\/ops\/[a-z0-9-]+\.sh/.exec(rama);
+  expect(destino, `la rama ${tarea} no despacha a scripts/ops/`).not.toBeNull();
+  return read(destino![0]);
 }
 
 /**
@@ -400,7 +417,7 @@ describe("ops.yml: tareas nuevas del alta en el VPS", () => {
   });
 
   it("otros-deploy-key autoriza la llave pública sin duplicarla y cuenta el total", () => {
-    const branch = taskBranch(run, "otros-deploy-key");
+    const branch = taskScript("otros-deploy-key");
     expect(branch).toContain(
       "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIK74zIsdnEF1vhgo0+4B+BRLiKlJjHhFNOjZRLBQrHcP otros-deploy-vps",
     );
@@ -415,7 +432,7 @@ describe("ops.yml: tareas nuevas del alta en el VPS", () => {
   });
 
   it("laurachvs-service deja carpeta, entorno y unidad, y avisa en vez de arrancar a ciegas", () => {
-    const branch = taskBranch(run, "laurachvs-service");
+    const branch = taskScript("laurachvs-service");
     // Carpeta del sitio y respaldo del build estático anterior.
     expect(branch).toContain("/srv/otros/laurachvs");
     expect(branch).toContain("dist.prev");
@@ -445,7 +462,7 @@ describe("ops.yml: tareas nuevas del alta en el VPS", () => {
   });
 
   it("env-parity marca las variables que lee el código y no imprime valores", () => {
-    const branch = taskBranch(run, "env-parity");
+    const branch = taskScript("env-parity");
     const LEIDAS = [
       "CLINIC",
       "GOOGLE_SA_JSON",
@@ -470,7 +487,7 @@ describe("ops.yml: tareas nuevas del alta en el VPS", () => {
   });
 
   it("PRESERVE: caddy-sync sigue negándose a borrar hosts en silencio", () => {
-    const branch = taskBranch(run, "caddy-sync");
+    const branch = taskScript("caddy-sync");
     expect(branch).toContain("comm -13");
     expect(branch).toMatch(/no declara estos hosts/);
   });
