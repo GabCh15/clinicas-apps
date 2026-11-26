@@ -316,7 +316,8 @@ describe("clínica sin proyecto Pages: aviso, no rojo", () => {
     expect(r.calls).toHaveLength(1);
     expect(r.calls[0]).toContain("/accounts/cuenta-de-prueba/pages/projects");
     // La lista completa: «no existe» se lee del cuerpo, no de un mensaje de error.
-    expect(r.calls[0]).toContain("per_page=100");
+    expect(r.calls[0]).toContain("per_page=10");
+    expect(r.calls[0]).toContain("page=1");
     expect(r.calls[0]).toContain("Bearer token-de-prueba");
   });
 });

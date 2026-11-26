@@ -109,39 +109,46 @@ jobs:
           project="clinica-${CLINIC}"
           body="$(mktemp)"
 
-          # Se LISTAN los proyectos (200 siempre) en vez de pedir el proyecto
-          # concreto (404 ambiguo): «no existe» es un dato del cuerpo, no un
-          # mensaje de error que haya que interpretar.
-          if ! status="$(curl -sS --max-time 30 -o "$body" -w '%{http_code}' \
-            -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}" \
-            "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/pages/projects?per_page=100")"; then
-            echo "::error::La API de Pages no respondió al listar los proyectos de ${CLINIC} (red, token o cuenta); no se despliega."
-            exit 1
-          fi
-          if [ "$status" != "200" ]; then
-            echo "::error::La API de Pages respondió ${status} al listar los proyectos de ${CLINIC} (token vencido, permisos, límite o cuenta); no se despliega."
-            head -c 2000 "$body" || true
-            echo
-            exit 1
-          fi
+          # per_page tiene tope en esta API: 100 y 20 devuelven 400 (code
+          # 8000024, "Invalid list options"). 10 es el maximo aceptado, asi que
+          # se pagina y se corta al encontrar el nombre o en la ultima pagina.
+          exists="false"
+          page=1
+          while [ "$page" -le 20 ]; do
+            if ! status="$(curl -sS --max-time 30 -o "$body" -w '%{http_code}'               -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}"               "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/pages/projects?page=${page}&per_page=10")"; then
+              echo "::error::La API de Pages no respondio al listar los proyectos de ${CLINIC} (red, token o cuenta); no se despliega."
+              exit 1
+            fi
+            if [ "$status" != "200" ]; then
+              echo "::error::La API de Pages respondio ${status} al listar los proyectos de ${CLINIC} (token vencido, permisos, limite o cuenta); no se despliega."
+              head -c 2000 "$body" || true
+              echo
+              exit 1
+            fi
 
-          if ! exists="$(PROJECT="$project" node -e '
-            const fs = require("node:fs");
-            let parsed;
-            try {
-              parsed = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-            } catch (error) {
-              process.exit(2);
-            }
-            if (!parsed || parsed.success !== true || !Array.isArray(parsed.result)) process.exit(2);
-            const names = parsed.result.map((p) => p && p.name);
-            process.stdout.write(names.includes(process.env.PROJECT) ? "true" : "false");
-          ' "$body")"; then
-            echo "::error::Respuesta inesperada de la API de Pages al listar los proyectos de ${CLINIC}; no se despliega."
-            head -c 2000 "$body" || true
-            echo
-            exit 1
-          fi
+            # Imprime "<encontrado> <cantidad>" para esta pagina.
+            if ! page_out="$(PROJECT="$project" node -e '
+              const fs = require("node:fs");
+              let parsed;
+              try {
+                parsed = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
+              } catch (error) {
+                process.exit(2);
+              }
+              if (!parsed || parsed.success !== true || !Array.isArray(parsed.result)) process.exit(2);
+              const names = parsed.result.map((p) => p && p.name);
+              process.stdout.write((names.includes(process.env.PROJECT) ? "true" : "false") + " " + names.length);
+            ' "$body")"; then
+              echo "::error::Respuesta inesperada de la API de Pages al listar los proyectos de ${CLINIC}; no se despliega."
+              head -c 2000 "$body" || true
+              echo
+              exit 1
+            fi
+
+            if [ "${page_out%% *}" = "true" ]; then exists="true"; break; fi
+            if [ "${page_out##* }" -lt 10 ]; then break; fi
+            page=$((page + 1))
+          done
 
           echo "exists=${exists}" >> "$GITHUB_OUTPUT"
           if [ "$exists" != "true" ]; then
