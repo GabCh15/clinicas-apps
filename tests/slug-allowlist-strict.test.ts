@@ -5,7 +5,7 @@
  *
  * The allowlist is now closed per clinic: a slug that is not published by that
  * clinic is not a route. `isSlugAllowed` is also the gate of the dedicated
- * pages (`moratalaz`, `av-asturias`, `vecino`, `alineadores`, `profesion`,
+ * pages (`moratalaz`, `av-asturias`, `navidad`, `alineadores`, `profesion`,
  * `reclutamiento-*`, `gracias-trinidad-fonolla`), so every published slug stays
  * listed even though its own page is the one that serves it.
  */
@@ -65,7 +65,7 @@ describe("isSlugAllowed rejects every slug the clinic does not publish", () => {
   it("keeps the live routes of every clinic", () => {
     const live: Array<[string, string]> = [
       ["goi", "alineadores"],
-      ["goi", "vecino"],
+      ["goi", "navidad"],
       ["goi", "estetica"],
       ["sanchez-arranz", "estetica"],
       ["sanchez-arranz", "vuelta-cole"],
@@ -87,10 +87,11 @@ describe("isSlugAllowed rejects every slug the clinic does not publish", () => {
   });
 
   it("retired routes are no longer published by anyone", () => {
-    // `/implantes` is a 404 page (its landing lives at `/impl`), and
-    // `/jornada-infantil` + `/tkp-implantes` were retired long ago.
+    // `/implantes` is a 404 page (its landing lives at `/impl`),
+    // `/jornada-infantil` + `/tkp-implantes` were retired long ago, and the
+    // GOI Christmas landing moved from `/vecino` to `/navidad`.
     for (const clinic of CLINICS) {
-      for (const slug of ["implantes", "jornada-infantil", "tkp-implantes"]) {
+      for (const slug of ["implantes", "jornada-infantil", "tkp-implantes", "vecino"]) {
         expect(isSlugAllowed(clinic, slug), `${clinic}/${slug}`).toBe(false);
       }
     }

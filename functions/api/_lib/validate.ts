@@ -124,11 +124,11 @@ export function validateLead(input: LeadInput): ValidateResult {
   const slugEarly = typeof input.slug === "string" ? input.slug.trim() : "";
   const isVueltaCole = input.clinic === "sanchez-arranz" && slugEarly === "vuelta-cole";
   const isGoiPeques = input.clinic === "goi" && slugEarly === "peques";
-  // Alineadores GOI y su versión aislada /vecino captan el teléfono como único
+  // Alineadores GOI y su versión aislada /navidad captan el teléfono como único
   // dato de contacto obligatorio. El nombre y el horario se guardan vacíos
   // cuando el paciente no los facilita.
   const isGoiPhoneOnlyCampaign =
-    input.clinic === "goi" && (slugEarly === "alineadores" || slugEarly === "vecino");
+    input.clinic === "goi" && (slugEarly === "alineadores" || slugEarly === "navidad");
   const step = typeof input.step === "number" && Number.isFinite(input.step) ? input.step : 1;
   // S20: las landings de sede de KP ya no son un flujo de dos pasos; siguen
   // exentas de `horario` (y de `situacion`) porque el alta se cierra en una

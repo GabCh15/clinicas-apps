@@ -171,7 +171,7 @@ export function resolveGoiTab(slug: string | undefined): string {
     case "estetica":
       return GOI_SHEET_TAB_ESTETICA;
     case "alineadores":
-    case "vecino":
+    case "navidad":
       return GOI_SHEET_TAB_ESTETICA;
     default:
       return GOI_SHEET_TAB_DEFAULT;

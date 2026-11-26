@@ -41,7 +41,7 @@ export const SANCHEZ_ONLY_SLUGS = [
 export const GOI_SANCHEZ_SHARED_SLUGS = ["estetica"] as const;
 
 /** Rutas exclusivas del despliegue de Clínica Dental Goi. */
-export const GOI_ONLY_SLUGS = ["alineadores", "vecino"] as const;
+export const GOI_ONLY_SLUGS = ["alineadores", "navidad"] as const;
 
 /** Rutas exclusivas del despliegue de KP Dental (una por sede). */
 export const KP_DENTAL_ONLY_SLUGS = ["moratalaz", "av-asturias"] as const;
@@ -92,7 +92,7 @@ export const DENTALARA_SHARED_SLUGS = ["implantes"] as const;
  * solo el 404 de lo que no existe.
  *
  * `isSlugAllowed` es también el gate de las páginas dedicadas (`moratalaz`,
- * `av-asturias`, `vecino`, `alineadores`, `profesion`, `reclutamiento-*`,
+ * `av-asturias`, `navidad`, `alineadores`, `profesion`, `reclutamiento-*`,
  * `gracias-trinidad-fonolla`), por eso cada slug sigue listado aunque su página
  * sea la que lo sirve. Las clínicas sin landings propias de slug
  * (`template`, `doctor-touron`, `barbara-lizaur`) tienen la lista vacía: sus
