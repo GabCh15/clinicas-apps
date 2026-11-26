@@ -21,9 +21,11 @@
 #   5. Por clínica: sube el `dist` por rsync a un staging del servidor, sustituye
 #      `dist/` y —sólo si cambió `package.json`/`package-lock.json`—
 #      `node_modules/`, reinicia el servicio y comprueba la salud: primero la
-#      app en su puerto de loopback (`PORT` del propio servicio), después Caddy
-#      de cara al visitante. Si la app no da 200, revierte y termina en rojo;
-#      un 308 de Caddy con la app sana es «TLS pendiente» y sólo se avisa.
+#      app en su puerto de loopback (`PORT` del propio servicio o, si la unidad
+#      no lo declara, el `reverse_proxy` del bloque de ese host en
+#      `/etc/caddy/Caddyfile`), después Caddy de cara al visitante. Si la app no
+#      da 200, revierte y termina en rojo; un 308 de Caddy con la app sana es
+#      «TLS pendiente» y sólo se avisa.
 #   6. Comprobación externa final: cada clínica objetivo (TARGETS) responde 200
 #      por su host, primero por HTTPS con `--resolve` a la IP del VPS y, si no
 #      hay TLS todavía, por HTTP con la cabecera `Host`. Un 308 en ese camino
@@ -37,6 +39,14 @@
 # Cloudflare, ACME no puede emitir el certificado y Caddy sólo contesta el
 # redirect. La regla es «origen sano + TLS pendiente = verde con aviso», no
 # «cualquier 308 es verde».
+#
+# Por qué el puerto se busca también en el Caddyfile: la unidad de una clínica
+# nueva puede no declarar `PORT` (ni `Environment` ni `EnvironmentFile`), y sin
+# puerto el sondeo cae al camino estricto por Caddy donde un 308 sin certificado
+# —el DNS de la clínica nueva aún no apunta al VPS— tumba un build sano. El
+# bloque del host en `/etc/caddy/Caddyfile` es la fuente de verdad de qué puerto
+# sirve cada host y ya es la referencia de todo lo demás (`caddy-sync` aplica
+# ese archivo), así que de ahí se saca el puerto antes de rendirse.
 #
 # Por qué un rename y no `rsync --delete` directo sobre `dist/`: escribir el
 # build nuevo sobre el que se está sirviendo deja, durante toda la
@@ -240,9 +250,11 @@ fail() { printf 'ERROR %s: %s\n' "$slug" "$*" >&2; }
 # redirect a HTTPS aunque el proceso Node esté caído, así que «Caddy responde»
 # no es una señal de salud. El orden es:
 #
-# 1. El puerto del propio servicio (`PORT` de `systemctl show -p Environment` o
-#    del `EnvironmentFile` de la unidad) en loopback. Ahí no hay TLS ni Caddy de
-#    por medio: un 200 es la app sirviendo. Si el puerto no se puede leer, la
+# 1. El puerto del propio servicio (`PORT` de `systemctl show -p Environment`, del
+#    `EnvironmentFile` de la unidad o, si no lo declara ninguno de los dos, del
+#    `reverse_proxy` del bloque de ese host en `/etc/caddy/Caddyfile`) en
+#    loopback. Ahí no hay TLS ni Caddy de por medio: un 200 es la app sirviendo.
+#    Si el puerto no se puede leer de ninguna de las tres fuentes, la
 #    comprobación cae a Caddy y lo dice en el log.
 # 2. Caddy, la cara al visitante: HTTPS por 443 con `--resolve` a 127.0.0.1 (el
 #    SNI y el certificado son los del host real y no depende de DNS) y, si no
@@ -254,6 +266,7 @@ fail() { printf 'ERROR %s: %s\n' "$slug" "$*" >&2; }
 #    Caddy con el origen sano sí es un fallo.
 healthy() {
   local code https_code http_code port motivo=""
+  local caddyfile="${CADDYFILE:-/etc/caddy/Caddyfile}"
 
   # `PORT=` puede venir en `Environment=` o en el `EnvironmentFile` de la
   # unidad (root:root 0600, de ahí el `sudo`).
@@ -281,10 +294,90 @@ healthy() {
     printf '%s' "$puerto"
   }
 
+  # Segunda fuente: el bloque del host en el Caddyfile. Ahí está declarado a qué
+  # upstream de loopback proxya cada sitio, así que sirve justo cuando la unidad
+  # no expone `PORT`. Se localiza el bloque por su cabecera —admite varios hosts
+  # separados por comas, con o sin esquema— y el puerto se lee del `reverse_proxy`
+  # de ESE bloque, no del primero del archivo. Los comentarios se ignoran y las
+  # llaves anidadas (`handle`, `handle_errors`, placeholders como `{path}`)
+  # cuentan para no salir del bloque.
+  caddyfile_port() {
+    local texto puerto=""
+    [ -f "$caddyfile" ] || return 0
+    if [ -r "$caddyfile" ]; then
+      texto="$(cat "$caddyfile" 2>/dev/null || true)"
+    else
+      texto="$(sudo cat "$caddyfile" 2>/dev/null || true)"
+    fi
+    [ -n "$texto" ] || return 0
+    puerto="$(printf '%s\n' "$texto" | awk -v host="$slug.$zone" '
+      function limpiar(s) { sub(/#.*/, "", s); return s }
+      function normalizar(t) {
+        sub(/^https?:\/\//, "", t)
+        sub(/\/.*$/, "", t)
+        sub(/:[0-9]+$/, "", t)
+        return t
+      }
+      function sirve(cabecera, partes, n, i) {
+        n = split(cabecera, partes, /[,[:space:]]+/)
+        for (i = 1; i <= n; i++) {
+          if (partes[i] != "" && normalizar(partes[i]) == host) return 1
+        }
+        return 0
+      }
+      function puerto_de(linea, p) {
+        if (match(linea, /127\.0\.0\.1:[0-9]+/)) {
+          p = substr(linea, RSTART, RLENGTH)
+          sub(/^[0-9.]+:/, "", p)
+          return p
+        }
+        return ""
+      }
+      {
+        linea = limpiar($0)
+        if (profundidad == 0) {
+          if (linea !~ /\{/) {
+            if (linea ~ /[^[:space:]]/) pendiente = linea
+            next
+          }
+          cabecera = linea
+          sub(/\{.*/, "", cabecera)
+          if (cabecera !~ /[^[:space:]]/) cabecera = pendiente
+          pendiente = ""
+          dentro = sirve(cabecera)
+          copia = linea; abre = gsub(/\{/, "", copia)
+          copia = linea; cierra = gsub(/\}/, "", copia)
+          profundidad = abre - cierra
+          if (profundidad < 0) profundidad = 0
+          if (dentro) {
+            p = puerto_de(linea)
+            if (p != "") { print p; exit }
+          }
+          next
+        }
+        copia = linea; abre = gsub(/\{/, "", copia)
+        copia = linea; cierra = gsub(/\}/, "", copia)
+        if (dentro && linea ~ /reverse_proxy/) {
+          p = puerto_de(linea)
+          if (p != "") { print p; exit }
+        }
+        profundidad = profundidad + abre - cierra
+        if (profundidad <= 0) { profundidad = 0; dentro = 0 }
+      }
+    ' || true)"
+    printf '%s' "$puerto" | tr -cd '0-9'
+  }
+
   port="$(service_port || true)"
   if [ -z "$port" ]; then
-    printf 'aviso %s: no se pudo leer PORT de %s.service (ni Environment ni EnvironmentFile); la comprobación cae a Caddy\n' \
-      "$slug" "$unit" >&2
+    port="$(caddyfile_port || true)"
+    if [ -n "$port" ]; then
+      printf 'aviso %s: puerto %s leído del Caddyfile (%s) para %s.%s; %s.service no declara PORT\n' \
+        "$slug" "$port" "$caddyfile" "$slug" "$zone" "$unit" >&2
+    else
+      printf 'aviso %s: no se pudo leer PORT de %s.service (ni Environment ni EnvironmentFile) ni del Caddyfile (%s); la comprobación cae a Caddy\n' \
+        "$slug" "$unit" "$caddyfile" >&2
+    fi
   fi
 
   motivo="el servicio $unit no está activo"
@@ -529,7 +622,7 @@ main() {
   if ((DRY_RUN)); then
     log "==> comprobación externa: 200 por https://<slug>.$VPS_ZONE con --resolve <slug>.$VPS_ZONE:443:${VPS_HOST:-<host>}"
     log '==> respaldo http: 200 con Host: <slug>.<zona> (sólo si esa clínica aún no tiene TLS; un redirect no cuenta)'
-    log '==> sonda por clínica: 200 en el puerto del servicio (127.0.0.1:<PORT>); después Caddy. Un 308 con el origen sano es «TLS pendiente» (aviso, no fallo)'
+    log '==> sonda por clínica: 200 en el puerto del servicio (127.0.0.1:<PORT>, de systemd o del bloque del host en /etc/caddy/Caddyfile); después Caddy. Un 308 con el origen sano es «TLS pendiente» (aviso, no fallo)'
     log '==> resumen en $GITHUB_STEP_SUMMARY (si existe)'
     return 0
   fi

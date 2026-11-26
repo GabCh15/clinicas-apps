@@ -57,12 +57,16 @@ function runHealthy(httpsCode: string, httpCode: string): ProbeResult {
   scratch.push(dir);
   const posix = (p: string) => p.replace(/\\/g, "/");
   const callsFile = posix(join(dir, "calls.txt"));
+  // Sin Caddyfile propio: el de la máquina que corre los tests no influye.
+  const caddyfile = posix(join(dir, "Caddyfile"));
+  writeFileSync(caddyfile, "");
   const harnessPath = join(dir, "harness.sh");
   writeFileSync(callsFile, "");
   writeFileSync(
     harnessPath,
     [
       "set -euo pipefail",
+      `export CADDYFILE='${caddyfile}'`,
       'slug="$1"; zone="$2"',
       'unit="clinica-$slug"',
       healthyFunction(),
@@ -130,6 +134,10 @@ interface PortHarness {
   envVars?: string;
   /** Contenido del EnvironmentFile de la unidad (si se pasa, se usa ese fichero). */
   envFileBody?: string;
+  /** Contenido de `/etc/caddy/Caddyfile` (por defecto, vacío: sin bloque). */
+  caddyfile?: string;
+  /** Slug de la clínica (por defecto kp-dental). */
+  slug?: string;
   origin: string;
   https: string;
   http: string;
@@ -137,7 +145,9 @@ interface PortHarness {
 
 /**
  * Igual que `runHealthy`, pero con un servicio que sí declara su puerto y con
- * una respuesta distinta para el sondeo al propio proceso (loopback).
+ * una respuesta distinta para el sondeo al propio proceso (loopback). El
+ * Caddyfile es siempre uno de mentira dentro del directorio temporal: nunca el
+ * de la máquina que corre los tests.
  */
 function runHealthyWithPort(opts: PortHarness): PortRun {
   const dir = mkdtempSync(join(tmpdir(), "deploy-vps-healthy-port-"));
@@ -145,7 +155,9 @@ function runHealthyWithPort(opts: PortHarness): PortRun {
   const posix = (p: string) => p.replace(/\\/g, "/");
   const callsFile = posix(join(dir, "calls.txt"));
   const envFile = posix(join(dir, "clinica.env"));
+  const caddyfile = posix(join(dir, "Caddyfile"));
   writeFileSync(callsFile, "");
+  writeFileSync(caddyfile, opts.caddyfile ?? "");
   writeFileSync(envFile, opts.envFileBody ?? "");
   const envFiles =
     opts.envFileBody === undefined ? "" : `${envFile} (ignore_errors=no)`;
@@ -154,6 +166,7 @@ function runHealthyWithPort(opts: PortHarness): PortRun {
     harnessPath,
     [
       "set -euo pipefail",
+      `export CADDYFILE='${caddyfile}'`,
       'slug="$1"; zone="$2"',
       'unit="clinica-$slug"',
       healthyFunction(),
@@ -179,7 +192,7 @@ function runHealthyWithPort(opts: PortHarness): PortRun {
       "",
     ].join("\n"),
   );
-  const res = spawnSync("bash", [posix(harnessPath), "kp-dental", "publiparadentistas.com"], {
+  const res = spawnSync("bash", [posix(harnessPath), opts.slug ?? "kp-dental", "publiparadentistas.com"], {
     encoding: "utf8",
   });
   expect(res.status, res.stderr).toBe(0);
@@ -266,6 +279,182 @@ describe("healthy(): la salud la define la app en loopback, Caddy es la cara al 
     expect(run.calls.some((c) => c.includes("127.0.0.1:"))).toBe(false);
     expect(run.log).toContain("PORT");
     expect(run.log).toContain("Caddy");
+  });
+});
+
+/**
+ * Un Caddyfile de servidor de mentira, con la forma del real: opciones
+ * globales, comentarios, bloques de otro host antes y después, y el bloque de
+ * la clínica buscada. `lahera-dental` no declara `PORT` en su unidad: es el caso
+ * que tumbaba el despliegue.
+ */
+const CADDYFILE_MUESTRA = [
+  "# https://caddyserver.com/docs/caddyfile",
+  "{",
+  "\temail ops@publiparadentistas.com",
+  "}",
+  "",
+  "goi.publiparadentistas.com {",
+  "\tencode zstd gzip",
+  "\treverse_proxy 127.0.0.1:3001",
+  "}",
+  "",
+  "kp-dental.publiparadentistas.com {",
+  "\tencode zstd gzip",
+  "\t# el orden de los bloques no importa: se busca el del host",
+  "\treverse_proxy 127.0.0.1:3008",
+  "}",
+  "",
+  "lahera-dental.publiparadentistas.com {",
+  "\tencode zstd gzip",
+  "\t# reverse_proxy 127.0.0.1:9999   (comentario: no cuenta)",
+  "\treverse_proxy 127.0.0.1:3009",
+  "}",
+  "",
+  "panel.publiparadentistas.com {",
+  "\tencode zstd gzip",
+  "\treverse_proxy 127.0.0.1:3010",
+  "}",
+  "",
+].join("\n");
+
+describe("healthy(): el puerto también sale del bloque del host en el Caddyfile", () => {
+  it("(a) sin PORT en systemd ni EnvironmentFile, el puerto sale del Caddyfile y el log dice de dónde", () => {
+    const run = runHealthyWithPort({
+      slug: "lahera-dental",
+      envVars: "Environment=CLINIC=lahera-dental HOST=127.0.0.1",
+      caddyfile: CADDYFILE_MUESTRA,
+      origin: "200",
+      https: "000",
+      http: "308",
+    });
+    // Con el puerto se sondea la app; el 308 de Caddy ya no tumba el deploy.
+    expect(run.healthy).toBe(true);
+    expect(run.calls[0]).toContain("http://127.0.0.1:3009/");
+    expect(run.log).toContain("puerto 3009 leído del Caddyfile");
+    expect(run.log).toContain("TLS pendiente");
+  });
+
+  it("(b) bloque con dos hosts: el puerto es el del bloque que declara ese host", () => {
+    const run = runHealthyWithPort({
+      slug: "lahera-dental",
+      caddyfile: [
+        "prueba-panel.publiparadentistas.com {",
+        "\treverse_proxy 127.0.0.1:3010",
+        "}",
+        "",
+        "prueba-lahera.publiparadentistas.com, lahera-dental.publiparadentistas.com {",
+        "\tencode zstd gzip",
+        "\treverse_proxy 127.0.0.1:3014",
+        "}",
+        "",
+      ].join("\n"),
+      origin: "200",
+      https: "200",
+      http: "308",
+    });
+    expect(run.healthy).toBe(true);
+    expect(run.calls[0]).toContain("http://127.0.0.1:3014/");
+    expect(run.log).toContain("puerto 3014 leído del Caddyfile");
+  });
+
+  it("(c) host que no está en el Caddyfile: sigue cayendo al fallback estricto por Caddy y falla como hoy", () => {
+    const run = runHealthyWithPort({
+      slug: "lahera-dental",
+      // Sólo otros hosts: la clínica nueva no tiene bloque todavía.
+      caddyfile: [
+        "goi.publiparadentistas.com {",
+        "\treverse_proxy 127.0.0.1:3001",
+        "}",
+        "",
+      ].join("\n"),
+      origin: "200",
+      https: "308",
+      http: "308",
+    });
+    expect(run.healthy).toBe(false);
+    // Sin puerto no hay sondeo al origen: sólo el camino estricto de Caddy.
+    expect(run.calls.some((c) => c.includes("127.0.0.1:"))).toBe(false);
+    expect(run.log).toContain("no se pudo leer PORT");
+    expect(run.log).toContain("cae a Caddy");
+    expect(run.log).toContain("Caddy no da 200 para lahera-dental.publiparadentistas.com");
+    expect(run.log).not.toContain("TLS pendiente");
+  });
+
+  it("(d) el reverse_proxy de otro bloque no se confunde con el del host buscado", () => {
+    const run = runHealthyWithPort({
+      slug: "lahera-dental",
+      caddyfile: CADDYFILE_MUESTRA,
+      origin: "200",
+      https: "200",
+      http: "308",
+    });
+    // 3001 (goi) y 3008 (kp-dental) van antes en el archivo.
+    expect(run.calls[0]).toContain("http://127.0.0.1:3009/");
+    expect(run.calls[0]).not.toContain(":3001/");
+    expect(run.calls[0]).not.toContain(":3008/");
+  });
+
+  it("acepta `reverse_proxy http://127.0.0.1:<puerto>` y bloques anidados", () => {
+    const run = runHealthyWithPort({
+      slug: "lahera-dental",
+      caddyfile: [
+        "lahera-dental.publiparadentistas.com {",
+        "\tencode zstd gzip",
+        "\thandle /api/* {",
+        "\t\treverse_proxy http://127.0.0.1:3017",
+        "\t}",
+        "}",
+        "",
+        "otro.publiparadentistas.com {",
+        "\treverse_proxy 127.0.0.1:3999",
+        "}",
+        "",
+      ].join("\n"),
+      origin: "200",
+      https: "200",
+      http: "308",
+    });
+    expect(run.healthy).toBe(true);
+    expect(run.calls[0]).toContain("http://127.0.0.1:3017/");
+  });
+
+  it("PRESERVE: el PORT del servicio sigue mandando sobre el Caddyfile", () => {
+    const run = runHealthyWithPort({
+      slug: "lahera-dental",
+      envVars: "Environment=PORT=4501",
+      caddyfile: CADDYFILE_MUESTRA,
+      origin: "200",
+      https: "200",
+      http: "308",
+    });
+    expect(run.healthy).toBe(true);
+    expect(run.calls[0]).toContain("http://127.0.0.1:4501/");
+    expect(run.log).not.toContain("leído del Caddyfile");
+  });
+
+  it("el Caddyfile versionado (el que `caddy-sync` aplica) da el puerto de lahera-dental", () => {
+    const run = runHealthyWithPort({
+      slug: "lahera-dental",
+      caddyfile: readFileSync(join(ROOT, "deploy/caddy/Caddyfile"), "utf8"),
+      origin: "200",
+      https: "000",
+      http: "308",
+    });
+    expect(run.healthy).toBe(true);
+    expect(run.calls[0]).toContain("http://127.0.0.1:3009/");
+    expect(run.log).toContain("puerto 3009 leído del Caddyfile");
+  });
+
+  it("las tres fuentes se prueban en orden: systemd/EnvironmentFile y después el Caddyfile, antes de Caddy", () => {
+    const healthy = healthyFunction();
+    const systemd = healthy.indexOf("$(service_port");
+    const desdeCaddyfile = healthy.indexOf("$(caddyfile_port");
+    const motivoCaddy = healthy.indexOf("Caddy no da 200 para");
+    expect(systemd).toBeGreaterThan(-1);
+    expect(desdeCaddyfile).toBeGreaterThan(systemd);
+    expect(motivoCaddy).toBeGreaterThan(desdeCaddyfile);
+    expect(healthy).toContain("leído del Caddyfile");
   });
 });
 
