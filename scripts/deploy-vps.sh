@@ -263,7 +263,8 @@ if [ "$need_deps" = "1" ]; then
   sudo rm -rf "$staging/nm-$slug"
   cp -al "$staging/node_modules/." "$staging/nm-$slug/"
   sudo rm -rf "$dir/node_modules.prev"
-  sudo mv "$dir/node_modules" "$dir/node_modules.prev"
+  # Primer despliegue de una clínica nueva: todavía no hay node_modules que apartar.
+  if [ -d "$dir/node_modules" ]; then sudo mv "$dir/node_modules" "$dir/node_modules.prev"; fi
   sudo mv "$staging/nm-$slug" "$dir/node_modules"
   sudo install -m 0644 "$staging/package.json" "$dir/package.json"
   sudo install -m 0644 "$staging/package-lock.json" "$dir/package-lock.json"
