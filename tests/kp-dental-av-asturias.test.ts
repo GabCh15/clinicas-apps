@@ -61,7 +61,7 @@ describe("KP Dental /av-asturias", () => {
     expect(isSlugAllowed("kp-dental", "moratalaz")).toBe(true);
     expect(isSlugAllowed("goi", "moratalaz")).toBe(false);
     expect(isSlugAllowed("kp-dental", "implantes")).toBe(false);
-    expect(isSlugAllowed("goi", "implantes")).toBe(true);
+    expect(isSlugAllowed("goi", "implantes")).toBe(false);
   });
 
   it("envía los formularios con el slug de la campaña", () => {

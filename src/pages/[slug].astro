@@ -7,7 +7,10 @@ import { getClinicConfig, isSlugAllowed } from "../config/clinic";
 
 const { slug } = Astro.params;
 const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
-// Allowlist por CLINIC (sanchez-arranz-lote PR1): slug de otra clínica → 404.
+// Allowlist CERRADA por CLINIC: solo los slugs publicados por la clínica pasan
+// (`SLUGS_BY_CLINIC`). Un slug inventado ya no hereda un formulario genérico:
+// esta ruta captura todo lo no emparejado, así que aquí solo llega lo que no
+// existe y la respuesta es 404. Todas las rutas vivas tienen página dedicada.
 if (!isSlugAllowed(clinic, slug)) {
   return new Response("Not found", { status: 404 });
 }

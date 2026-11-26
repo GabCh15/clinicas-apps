@@ -43,10 +43,14 @@ function implantesBody(over: Record<string, unknown> = {}) {
 }
 
 describe("slug de implantes: una sola declaración (allowlist ↔ destino en la hoja)", () => {
-  it("todo slug compartido de dentalara sirve la landing y escribe en LEADS_IMPLANTES", () => {
+  it("los slugs compartidos retirados ya no son ruta y siguen escribiendo en LEADS_IMPLANTES", () => {
     expect(DENTALARA_SHARED_SLUGS.length).toBeGreaterThan(0);
     for (const slug of DENTALARA_SHARED_SLUGS) {
-      expect(isSlugAllowed("dentalara", slug)).toBe(true);
+      // `/implantes` se retiró (404 en todas las clínicas): el slug sigue
+      // resolviendo a la cola de implantes para los leads históricos, pero ya
+      // no es una ruta publicada.
+      expect(DENTALARA_SHARED_SLUGS as readonly string[]).toContain(slug);
+      expect(isSlugAllowed("dentalara", slug)).toBe(false);
       expect(resolveDentalaraTab({ slug })).toBe(DENTALARA_TAB_IMPLANTES);
     }
   });
@@ -385,17 +389,23 @@ describe("dentalara reclutamiento · PRESERVE del flujo de 2 pasos (S5)", () => 
 });
 
 describe("dentalara implantes · allowlist y copy (S1, S4)", () => {
-  it("sirve /implantes para dentalara sin abrir slugs de otras clínicas", () => {
-    expect(isSlugAllowed("dentalara", "implantes")).toBe(true);
+  it("sirve la landing de implantes sin abrir slugs de otras clínicas", () => {
+    // La landing vive en `/impl`, no en `/implantes` (404 en todas las
+    // clínicas), así que el slug ya no está en la allowlist de nadie.
+    expect(isSlugAllowed("dentalara", "implantes")).toBe(false);
     expect((DENTALARA_SHARED_SLUGS as readonly string[]).includes("implantes")).toBe(true);
-    // `implantes` NO es dentalara-only: el resto de clínicas conserva el suyo.
+    // `implantes` nunca fue dentalara-only.
     expect((DENTALARA_ONLY_SLUGS as readonly string[]).includes("implantes")).toBe(false);
+    // Sus rutas de reclutamiento sí son suyas.
+    for (const slug of DENTALARA_ONLY_SLUGS) {
+      expect(isSlugAllowed("dentalara", slug)).toBe(true);
+    }
     // Sigue cerrado: estética es sanchez-only y cualquier otro slug no existe en dentalara.
     expect(isSlugAllowed("dentalara", "estetica")).toBe(false);
     expect(isSlugAllowed("dentalara", "slug-inventado")).toBe(false);
-    // implantes sigue siendo genérico para el resto de clínicas.
-    expect(isSlugAllowed("goi", "implantes")).toBe(true);
-    expect(isSlugAllowed("sanchez-arranz", "implantes")).toBe(true);
+    // Y tampoco existe para el resto de clínicas.
+    expect(isSlugAllowed("goi", "implantes")).toBe(false);
+    expect(isSlugAllowed("sanchez-arranz", "implantes")).toBe(false);
   });
 
   it("expone el copy de implantes de dentalara en A Coruña, sin marcas de Sánchez Arranz", () => {

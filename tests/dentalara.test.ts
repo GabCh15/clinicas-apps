@@ -43,9 +43,9 @@ describe("dentalara clinic config", () => {
 
   it("responde 404 para slug dentalara fuera de allowlist", () => {
     expect(isSlugAllowed("dentalara", "reclutamiento-comercial")).toBe(true);
-    // `implantes` pasa a ser ruta de dentalara (landing de implantes): la
-    // landing de estética y el resto de slugs siguen cerrados.
-    expect(isSlugAllowed("dentalara", "implantes")).toBe(true);
+    // `implantes` se retiró (404 en todas las clínicas, la landing vive en
+    // `/impl`): ni dentalara ni el resto lo publican ya.
+    expect(isSlugAllowed("dentalara", "implantes")).toBe(false);
     expect(isSlugAllowed("dentalara", "estetica")).toBe(false);
     expect(isSlugAllowed("dentalara", "slug-inventado")).toBe(false);
     expect(isSlugAllowed("goi", "reclutamiento-comercial")).toBe(false);

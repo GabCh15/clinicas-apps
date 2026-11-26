@@ -62,9 +62,13 @@ const BLOCKLIST = [
   "salud",
 ] as const;
 
-/** Visible text of the single consent sentence every landing still renders. */
+/**
+ * Visible text of the consent sentence every landing still renders. El nombre
+ * sale de `PRIVACY_CONTROLLERS`, igual que en `/privacidad`; la finalidad es la
+ * neutra "agendar una cita".
+ */
 const CLINIC_CONSENT =
-  "Acepto la política de privacidad y quiero que se comuniquen conmigo para agendar una Revisión Gratuita en Clínica Dental Goi en Ciudad Real (RGPD).";
+  "Acepto la política de privacidad y quiero que se comuniquen conmigo para agendar una cita en Clínica Dental Goi (RGPD).";
 
 const rootPage = readFileSync(join(SRC, "pages/index.astro"), "utf8");
 const formLead = readFileSync(join(SRC, "components/FormLead.astro"), "utf8");
@@ -261,18 +265,20 @@ describe("root contact lines match the verified NAP per clinic", () => {
   });
 });
 
-describe("FormLead is back to its single clinic-specific consent", () => {
+describe("FormLead consent is clinic-driven and neutral", () => {
   it("no longer knows about the neutral variant", () => {
     expect(formLead).not.toMatch(/consentVariant/);
     expect(formLead).not.toMatch(/isNeutralConsent/);
     expect(formLead).not.toContain("agendar una cita (RGPD)");
   });
 
-  it("keeps the clinic-specific consent sentence", () => {
-    expect(formLead).toContain(
-      "y quiero que se comuniquen conmigo para agendar una <strong>Revisión Gratuita</strong> en Clínica Dental Goi en <strong>Ciudad Real</strong> (RGPD).",
-    );
-    expect(CLINIC_CONSENT).toContain("Clínica Dental Goi en Ciudad Real");
+  it("resolves the clinic name and promises no free review", () => {
+    expect(formLead).toContain("PRIVACY_CONTROLLERS[clinic]");
+    expect(formLead).toContain("agendar una cita en <strong>{clinicName}</strong> (RGPD)");
+    expect(formLead).not.toMatch(/Revisión Gratuita/);
+    expect(formLead).not.toContain("Clínica Dental Goi");
+    expect(formLead).not.toContain("Ciudad Real");
+    expect(CLINIC_CONSENT).toContain("agendar una cita en Clínica Dental Goi (RGPD)");
   });
 
   it("keeps the privacy link markup untouched", () => {

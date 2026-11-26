@@ -57,40 +57,6 @@ export const FADES_ONLY_SLUGS = ["carmona"] as const;
  */
 export const TRINIDAD_ONLY_SLUGS = ["gracias-trinidad-fonolla"] as const;
 
-export function isSlugAllowed(clinic: string, slug: string | undefined): boolean {
-  if (!slug) return false;
-  if ((KP_DENTAL_ONLY_SLUGS as readonly string[]).includes(slug)) {
-    return clinic === "kp-dental";
-  }
-  // KP Dental no hereda landings genéricas de otras clínicas. Sus rutas
-  // propias se resuelven arriba antes de este corte.
-  if (clinic === "kp-dental") return false;
-  if ((SANCHEZ_ONLY_SLUGS as readonly string[]).includes(slug)) {
-    return clinic === "sanchez-arranz";
-  }
-  if ((GOI_SANCHEZ_SHARED_SLUGS as readonly string[]).includes(slug)) {
-    return clinic === "goi" || clinic === "sanchez-arranz";
-  }
-  if ((GOI_ONLY_SLUGS as readonly string[]).includes(slug)) {
-    return clinic === "goi";
-  }
-  if ((FADES_ONLY_SLUGS as readonly string[]).includes(slug)) {
-    return clinic === "fades";
-  }
-  if ((TRINIDAD_ONLY_SLUGS as readonly string[]).includes(slug)) {
-    return clinic === "trinidad-fonolla";
-  }
-  if ((DENTALARA_ONLY_SLUGS as readonly string[]).includes(slug)) {
-    return clinic === "dentalara";
-  }
-  // CLINIC=dentalara solo sirve sus rutas: las exclusivas (reclutamiento)
-  // y las compartidas que cablea su propio parcial (`implantes`).
-  if (clinic === "dentalara") {
-    return (DENTALARA_SHARED_SLUGS as readonly string[]).includes(slug);
-  }
-  return true;
-}
-
 /**
  * Slugs que SOLO existen bajo CLINIC=dentalara (reclutamiento).
  * Quitar `dentalara` de ALLOWED_CLINICS despublica las 3 rutas (404).
@@ -102,13 +68,61 @@ export const DENTALARA_ONLY_SLUGS = [
 ] as const;
 
 /**
- * Slugs que dentalara sirve ADEMÁS de los suyos exclusivos y que el resto de
- * clínicas también resuelve, cada una con su propio parcial: `implantes` es la
- * landing de implantes de dentalara (clon de estructura de la de estética) y
- * goi/sanchez/etc. conservan la suya. Por eso NO entra en la lista exclusiva:
- * eso apagaría `/implantes` en las demás clínicas.
+ * Slugs que dentalara sirvió ADEMÁS de los suyos exclusivos.
+ *
+ * Ya NO forman parte de la allowlist: `/implantes` se retiró de todas las
+ * clínicas (`src/pages/implantes.astro` responde 404 y la landing vive en
+ * `/impl`), así que el slug no es una ruta publicada por ninguna. Se conserva
+ * el export por historia; `SLUGS_BY_CLINIC` no lo incluye.
  */
 export const DENTALARA_SHARED_SLUGS = ["implantes"] as const;
+
+/**
+ * Rutas de slug publicadas por cada clínica: la única lista de slugs que un
+ * despliegue responde.
+ *
+ * Antes `isSlugAllowed` terminaba en `return true`, así que `[slug].astro`
+ * —que captura cualquier ruta no emparejada— servía un formulario genérico con
+ * un slug inventado (`/vecinos`, `/cualquier-cosa`, `/inventada-123` respondían
+ * 200). Ahora la lista es cerrada: lo que no está aquí no es una ruta y acaba
+ * en 404.
+ *
+ * Cada slug listado tiene además su página dedicada en `src/pages/<slug>.astro`,
+ * que gana a la ruta dinámica; `[slug].astro` nunca sirve uno de estos slugs,
+ * solo el 404 de lo que no existe.
+ *
+ * `isSlugAllowed` es también el gate de las páginas dedicadas (`moratalaz`,
+ * `av-asturias`, `vecino`, `alineadores`, `profesion`, `reclutamiento-*`,
+ * `gracias-trinidad-fonolla`), por eso cada slug sigue listado aunque su página
+ * sea la que lo sirve. Las clínicas sin landings propias de slug
+ * (`template`, `doctor-touron`, `barbara-lizaur`) tienen la lista vacía: sus
+ * rutas son páginas dedicadas con su propio gate.
+ */
+export const SLUGS_BY_CLINIC: Record<AllowedClinic, readonly string[]> = {
+  goi: [...GOI_SANCHEZ_SHARED_SLUGS, ...GOI_ONLY_SLUGS],
+  "sanchez-arranz": [...SANCHEZ_ONLY_SLUGS, ...GOI_SANCHEZ_SHARED_SLUGS],
+  "kp-dental": [...KP_DENTAL_ONLY_SLUGS],
+  fades: [...FADES_ONLY_SLUGS],
+  "trinidad-fonolla": [...TRINIDAD_ONLY_SLUGS],
+  dentalara: [...DENTALARA_ONLY_SLUGS],
+  template: [],
+  "doctor-touron": [],
+  "barbara-lizaur": [],
+};
+
+/** Slugs que la clínica publica; vacío si la clínica no tiene landings de slug. */
+export function allowedSlugsFor(clinic: string): readonly string[] {
+  return isAllowedClinic(clinic) ? SLUGS_BY_CLINIC[clinic] : [];
+}
+
+/**
+ * True solo si el slug existe en esa clínica (`SLUGS_BY_CLINIC`).
+ * Un slug desconocido, vacío o de otra clínica nunca pasa.
+ */
+export function isSlugAllowed(clinic: string, slug: string | undefined): boolean {
+  if (!slug) return false;
+  return allowedSlugsFor(clinic).includes(slug);
+}
 
 const PIXEL_IDS: Record<AllowedClinic, string> = {
   goi: "1004549135289397",

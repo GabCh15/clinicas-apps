@@ -217,10 +217,12 @@ describe("isSlugAllowed (router por CLINIC)", () => {
     expect(isSlugAllowed("goi", "vuelta-cole")).toBe(false);
   });
 
-  it("implantes convive: ambas clínicas lo resuelven, resto legacy intacto", () => {
-    expect(isSlugAllowed("goi", "implantes")).toBe(true);
-    expect(isSlugAllowed("sanchez-arranz", "implantes")).toBe(true);
-    expect(isSlugAllowed("goi", "jornada-infantil")).toBe(true);
-    expect(isSlugAllowed("goi", "tkp-implantes")).toBe(true);
+  it("cierra los slugs retirados y los que nunca fueron ruta", () => {
+    // `/implantes` se retiró (404 en todas las clínicas) y `/jornada-infantil`
+    // y `/tkp-implantes` ya no existen: la allowlist es cerrada.
+    expect(isSlugAllowed("goi", "implantes")).toBe(false);
+    expect(isSlugAllowed("sanchez-arranz", "implantes")).toBe(false);
+    expect(isSlugAllowed("goi", "jornada-infantil")).toBe(false);
+    expect(isSlugAllowed("goi", "tkp-implantes")).toBe(false);
   });
 });

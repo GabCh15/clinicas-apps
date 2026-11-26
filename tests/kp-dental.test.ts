@@ -23,7 +23,7 @@ describe("KP Dental", () => {
     }
     expect(isSlugAllowed("kp-dental", "moratalaz")).toBe(true);
     // El corte es sólo de KP: las demás conservan las suyas.
-    expect(isSlugAllowed("goi", "implantes")).toBe(true);
+    expect(isSlugAllowed("goi", "implantes")).toBe(false);
     expect(isSlugAllowed("sanchez-arranz", "estetica")).toBe(true);
   });
 

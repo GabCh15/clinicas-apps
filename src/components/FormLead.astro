@@ -1,10 +1,15 @@
 ---
+import { PRIVACY_CONTROLLERS } from "../lib/privacy";
+
 interface Props {
   clinic: string;
   /** Texto del botón de envío. Por defecto el del original WP. */
   submitLabel?: string;
 }
 const { clinic, submitLabel = "QUIERO VISITAROS" } = Astro.props;
+// Nombre real de la clínica desde la misma fuente que /privacidad
+// (`src/lib/privacy.ts`): sin entrada verificada la frase no inventa marca.
+const clinicName = PRIVACY_CONTROLLERS[clinic]?.name ?? "la clínica";
 // /privacidad renderiza el responsable de cada CLINIC (ver src/lib/privacy.ts).
 const privacyHref = "/privacidad";
 ---
@@ -62,7 +67,7 @@ const privacyHref = "/privacidad";
   <div class="flex items-start gap-2">
     <input id="lead-consent" name="consent" type="checkbox" required class="mt-1 h-4 w-4 shrink-0 accent-[#1f516f]" />
     <label for="lead-consent" class="text-[11px] font-medium leading-snug text-[#406579]">
-      Acepto la <a href={privacyHref} target="_blank" rel="noopener noreferrer" class="underline hover:text-neutral-900">política de privacidad</a> y quiero que se comuniquen conmigo para agendar una <strong>Revisión Gratuita</strong> en Clínica Dental Goi en <strong>Ciudad Real</strong> (RGPD).
+      Acepto la <a href={privacyHref} target="_blank" rel="noopener noreferrer" class="underline hover:text-neutral-900">política de privacidad</a> y quiero que se comuniquen conmigo para agendar una cita en <strong>{clinicName}</strong> (RGPD).
     </label>
   </div>
   <div class="hidden" aria-hidden="true">
