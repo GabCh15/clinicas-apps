@@ -13,6 +13,7 @@
     "dev:doctor-touron": "cross-env CLINIC=doctor-touron astro dev",
     "dev:barbara-lizaur": "cross-env CLINIC=barbara-lizaur astro dev",
     "dev:trinidad-fonolla": "cross-env CLINIC=trinidad-fonolla astro dev",
+    "dev:lahera-dental": "cross-env CLINIC=lahera-dental astro dev",
     "build": "astro build",
     "build:node": "cross-env DEPLOY_TARGET=node astro build",
     "test": "vitest run",

@@ -9,6 +9,7 @@ import TrinidadFonollaImplantes from "../clinics/trinidad-fonolla/implantes.astr
 import DentalaraImplantes from "../clinics/dentalara/implantes.astro";
 import TemplateImplantes from "../clinics/_template/implantes.astro";
 import GoiImplantes from "../clinics/goi/implantes.astro";
+import LaheraImplantes from "../clinics/lahera-dental/implantes.astro";
 
 // Thin router per CLINIC (sanchez-arranz-lote PR1; PR2 moved the partials to
 // src/clinics/ so they do not generate public routes).
@@ -27,6 +28,7 @@ const IMPLANTES_CLINICS: readonly string[] = [
   "barbara-lizaur",
   "trinidad-fonolla",
   "dentalara",
+  "lahera-dental",
   "template",
 ];
 
@@ -35,4 +37,4 @@ if (!IMPLANTES_CLINICS.includes(clinic)) {
 }
 ---
 
-{clinic === "goi" ? <GoiImplantes /> : clinic === "sanchez-arranz" ? <SanchezImplantes /> : clinic === "fades" ? <FadesImplantes /> : clinic === "doctor-touron" ? <DoctorTouronImplantes /> : clinic === "barbara-lizaur" ? <BarbaraLizaurImplantes /> : clinic === "trinidad-fonolla" ? <TrinidadFonollaImplantes /> : clinic === "dentalara" ? <DentalaraImplantes /> : clinic === "template" ? <TemplateImplantes /> : null}
+{clinic === "goi" ? <GoiImplantes /> : clinic === "sanchez-arranz" ? <SanchezImplantes /> : clinic === "fades" ? <FadesImplantes /> : clinic === "doctor-touron" ? <DoctorTouronImplantes /> : clinic === "barbara-lizaur" ? <BarbaraLizaurImplantes /> : clinic === "trinidad-fonolla" ? <TrinidadFonollaImplantes /> : clinic === "dentalara" ? <DentalaraImplantes /> : clinic === "lahera-dental" ? <LaheraImplantes /> : clinic === "template" ? <TemplateImplantes /> : null}

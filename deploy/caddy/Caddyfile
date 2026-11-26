@@ -17,6 +17,7 @@
 #     barbara-lizaur.publiparadentistas.com     127.0.0.1:3006
 #     trinidad-fonolla.publiparadentistas.com   127.0.0.1:3007
 #     kp-dental.publiparadentistas.com          127.0.0.1:3008
+#     lahera-dental.publiparadentistas.com      127.0.0.1:3009
 #
 #   panel.publiparadentistas.com — 127.0.0.1:3010, the Astro SSR panel in
 #   `/srv/otros/panel-publiparadentistas` (`panel-publiparadentistas.service`).
@@ -90,6 +91,11 @@ trinidad-fonolla.publiparadentistas.com {
 kp-dental.publiparadentistas.com {
 	encode zstd gzip
 	reverse_proxy 127.0.0.1:3008
+}
+
+lahera-dental.publiparadentistas.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:3009
 }
 
 panel.publiparadentistas.com {

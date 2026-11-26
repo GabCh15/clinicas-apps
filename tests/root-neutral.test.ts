@@ -27,6 +27,7 @@ const ROOT_CLINICS = [
   "doctor-touron",
   "barbara-lizaur",
   "trinidad-fonolla",
+  "lahera-dental",
   "template",
 ] as const;
 
@@ -39,6 +40,7 @@ const VERIFIED_CLINICS = [
   "doctor-touron",
   "barbara-lizaur",
   "trinidad-fonolla",
+  "lahera-dental",
 ] as const;
 
 /** Clinics with no verified contact data: identity and privacy link only. */

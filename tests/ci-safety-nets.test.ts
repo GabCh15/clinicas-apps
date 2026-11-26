@@ -30,6 +30,8 @@ const CLINICS = [
   "doctor-touron",
   "barbara-lizaur",
   "trinidad-fonolla",
+  "kp-dental",
+  "lahera-dental",
 ] as const;
 
 // Presente en el código pero SIN proyecto Pages: no se despliega.

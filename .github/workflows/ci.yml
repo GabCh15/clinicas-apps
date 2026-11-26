@@ -61,6 +61,7 @@ jobs:
           - barbara-lizaur
           - trinidad-fonolla
           - kp-dental
+          - lahera-dental
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

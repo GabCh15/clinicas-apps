@@ -1,6 +1,7 @@
 ---
 import LandingLayout from "../layouts/LandingLayout.astro";
 import { getClinicConfig } from "../config/clinic";
+import { PRIVACY_CONTROLLERS } from "../lib/privacy";
 
 const clinic = Astro.props.clinicOverride ?? import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
 const config = getClinicConfig(clinic);
@@ -20,6 +21,15 @@ const isSanchez = clinic === "sanchez-arranz";
 const isDentalara = clinic === "dentalara";
 const isKpDental = clinic === "kp-dental";
 const isBarbaraLizaur = clinic === "barbara-lizaur";
+// Tarjeta propia de Laheradental: sin píxel ajeno, sin marca de otra clínica y
+// con su NAP verificado. El contacto sale de PRIVACY_CONTROLLERS (la única
+// copia): si un dato no está, la línea se omite.
+const isLaheraDental = clinic === "lahera-dental";
+const laheraController = isLaheraDental ? PRIVACY_CONTROLLERS[clinic] : undefined;
+const laheraAddress = laheraController?.address ?? "";
+const laheraPhone = laheraController?.phone ?? "";
+const laheraEmail = laheraController?.email ?? "";
+const laheraPhoneHref = laheraPhone ? `tel:+${laheraPhone.replace(/\D/g, "")}` : "";
 // La tarjeta serif (Fraunces) la comparten la tarjeta de Sánchez y la de dentalara.
 const isSerifCard = isSanchez || isDentalara;
 // Rama genérica neutra (sin marca goi) para clínicas nuevas sin diseño
@@ -112,7 +122,7 @@ const title = isDentalara
     ? "Tu valoración aún no ha sido reservada — Clínica Dental Sánchez Arranz"
     : isBarbaraLizaur
       ? "Gracias · Clínica Dental Bárbara Lizaur"
-    : isKpDental || isGeneric
+    : isKpDental || isGeneric || isLaheraDental
       ? "Gracias — hemos recibido tu solicitud"
       : "Gracias — te llamamos enseguida";
 const description = isDentalara
@@ -121,7 +131,7 @@ const description = isDentalara
     ? "Te falta un último paso: te llamaremos para confirmar el día y la hora. Escríbenos por WhatsApp para asegurar tu cita."
     : isBarbaraLizaur
       ? "Hemos recibido tus datos. Te llamaremos para confirmar tu visita a la Clínica Dental Bárbara Lizaur."
-    : isKpDental || isGeneric
+    : isKpDental || isGeneric || isLaheraDental
       ? "Hemos recibido tu solicitud. Te llamaremos para confirmar tu visita."
       : "Hemos recibido tu solicitud. Te contactaremos hoy mismo.";
 const bodyClass = isDentalara
@@ -479,6 +489,47 @@ const bodyClass = isDentalara
           </div>
         </dialog>
       ) : null}
+    </section>
+  ) : isLaheraDental ? (
+    <section class="flex min-h-screen items-center justify-center bg-[#1f516f] px-5 py-10 text-white" style="min-height:100vh;min-height:100svh;min-height:100dvh">
+      <div
+        data-testid="thanks-lahera-dental"
+        class="w-full max-w-[760px] rounded-[30px] bg-white px-6 py-9 text-center text-[#1f516f] shadow-[0_20px_50px_rgba(0,0,0,0.22)] sm:px-10 sm:py-12 md:px-16 md:py-16"
+      >
+        <p class="mb-4 text-[0.78rem] font-extrabold uppercase tracking-[0.16em] text-[#6f8796]">
+          Clínica Laheradental · Carlet
+        </p>
+        <h1 class="mx-auto mb-6 text-4xl font-extrabold leading-[1.12] tracking-tight sm:text-5xl">
+          Gracias — hemos recibido tu solicitud
+        </h1>
+        <p class="mx-auto mb-7 max-w-[620px] text-base leading-relaxed text-[#406579] sm:text-lg">
+          Te llamaremos para confirmar tu visita.
+        </p>
+        {config.whatsapp ? (
+          <a
+            href={`https://wa.me/${config.whatsapp}`}
+            target="_blank"
+            rel="noopener noreferrer"
+            class="inline-flex min-h-[58px] w-full max-w-[460px] items-center justify-center rounded-full bg-[#25d366] px-6 py-4 text-[0.95rem] font-extrabold uppercase tracking-[0.05em] text-white shadow-[0_12px_24px_rgba(37,211,102,0.3)] transition-colors hover:bg-[#1eb856]"
+          >
+            Escribir por WhatsApp
+          </a>
+        ) : null}
+        {(laheraAddress || laheraPhone || laheraEmail) ? (
+          <div class="mx-auto mt-8 max-w-[560px] border-t border-[#D7E8EB] pt-6 text-sm leading-relaxed text-[#5F7E84]">
+            <p class="font-semibold text-[#1f516f]">Clínica Laheradental</p>
+            {laheraAddress ? <p class="mt-1">{laheraAddress}</p> : null}
+            {laheraPhone ? (
+              <p class="mt-1">
+                <a href={laheraPhoneHref} class="underline-offset-2 hover:underline">{laheraPhone}</a>
+                {laheraEmail ? ` · ${laheraEmail}` : ""}
+              </p>
+            ) : laheraEmail ? (
+              <p class="mt-1">{laheraEmail}</p>
+            ) : null}
+          </div>
+        ) : null}
+      </div>
     </section>
   ) : isGeneric ? (
     <section class="flex min-h-screen items-center justify-center bg-[#1f516f] px-5 py-10 text-white" style="min-height:100vh;min-height:100svh;min-height:100dvh">

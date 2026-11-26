@@ -11,7 +11,7 @@ import { parse as parseYaml } from "yaml";
  * tarea `caddy-sync` de `ops.yml` lo copia al servidor. Este test es puro (no
  * toca ningún servidor) y comprueba las invariantes que el despliegue depende:
  *
- *   - las 12 hosts de producción están declaradas (8 clínicas, panel, el SEO de
+ *   - las 13 hosts de producción están declaradas (9 clínicas, panel, el SEO de
  *     Fades y laurachvs en apex + www) y cada una apunta a su puerto;
  *   - ninguna clínica queda con prefijo `http://` (TLS real, no texto plano);
  *   - ningún bloque de producción comparte puerto con otro;
@@ -40,7 +40,7 @@ interface SiteBlock {
   body: string;
 }
 
-/** Puertos/upstreams de producción: una clínica por puerto 3001…3008. */
+/** Puertos/upstreams de producción: una clínica por puerto 3001…3009. */
 const CLINIC_UPSTREAMS: Record<string, string> = {
   "goi.publiparadentistas.com": "127.0.0.1:3001",
   "sanchez-arranz.publiparadentistas.com": "127.0.0.1:3002",
@@ -50,6 +50,7 @@ const CLINIC_UPSTREAMS: Record<string, string> = {
   "barbara-lizaur.publiparadentistas.com": "127.0.0.1:3006",
   "trinidad-fonolla.publiparadentistas.com": "127.0.0.1:3007",
   "kp-dental.publiparadentistas.com": "127.0.0.1:3008",
+  "lahera-dental.publiparadentistas.com": "127.0.0.1:3009",
 };
 
 /** Hosts de producción que no son clínica, con su upstream (o `null` = estático). */
@@ -149,12 +150,12 @@ const upstreamsOf = (block: SiteBlock): string[] =>
   [...block.body.matchAll(/^\s*reverse_proxy\s+(\S+)\s*$/gm)].map((m) => m[1]);
 
 describe("deploy/caddy/Caddyfile: las hosts de producción", () => {
-  it("declara los 12 hosts de producción una sola vez cada uno", () => {
+  it("declara los 13 hosts de producción una sola vez cada uno", () => {
     const declared = blocks.flatMap((block) => block.hosts);
     for (const host of PRODUCTION_HOSTS) {
       expect(declared.filter((h) => h === host), host).toHaveLength(1);
     }
-    expect(PRODUCTION_HOSTS).toHaveLength(12);
+    expect(PRODUCTION_HOSTS).toHaveLength(13);
   });
 
   it("ninguna clínica queda con prefijo http:// (sirven por HTTPS)", () => {
@@ -165,7 +166,7 @@ describe("deploy/caddy/Caddyfile: las hosts de producción", () => {
     expect(sinTls).toEqual([]);
   });
 
-  it("cada clínica apunta a su puerto 3001…3008 y en orden", () => {
+  it("cada clínica apunta a su puerto 3001…3009 y en orden", () => {
     for (const [host, upstream] of Object.entries(CLINIC_UPSTREAMS)) {
       expect(upstreamsOf(blockFor(host)), host).toEqual([upstream]);
     }
@@ -183,7 +184,7 @@ describe("deploy/caddy/Caddyfile: las hosts de producción", () => {
     const ports = production.flatMap((block) => upstreamsOf(block));
     expect(new Set(ports).size).toBe(ports.length);
     // Un bloque por host de producción, salvo apex + www, que van juntos.
-    expect(production.filter((block) => block.hosts.some((h) => h in CLINIC_UPSTREAMS))).toHaveLength(8);
+    expect(production.filter((block) => block.hosts.some((h) => h in CLINIC_UPSTREAMS))).toHaveLength(9);
   });
 
   it("los dos estáticos sirven su raíz real del servidor", () => {
@@ -262,7 +263,13 @@ describe("deploy/caddy/Caddyfile: bloques de prueba hasta T9", () => {
     "prueba-laurachvs.publiparadentistas.com",
     "prueba-fades-seo.publiparadentistas.com",
     "prueba-panel.publiparadentistas.com",
-    ...Object.keys(CLINIC_UPSTREAMS).map((host) => `prueba-${host}`),
+    // Los hosts de prueba existen para no borrar por accidente lo que el
+    // servidor YA servía antes de `caddy-sync`. `lahera-dental` se dio de alta
+    // con el Caddyfile versionado, así que no tiene (ni necesita) host de
+    // prueba: le corresponde sólo el bloque de producción.
+    ...Object.keys(CLINIC_UPSTREAMS)
+      .filter((host) => host !== "lahera-dental.publiparadentistas.com")
+      .map((host) => `prueba-${host}`),
   ];
 
   it("mantiene las hosts prueba-* documentadas", () => {

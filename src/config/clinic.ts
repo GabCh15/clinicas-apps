@@ -21,7 +21,7 @@ export interface ClinicConfig {
   whatsapp?: string;
 }
 
-const ALLOWED_CLINICS = ["goi", "fades", "sanchez-arranz", "dentalara", "template", "doctor-touron", "barbara-lizaur", "trinidad-fonolla", "kp-dental"] as const;
+const ALLOWED_CLINICS = ["goi", "fades", "sanchez-arranz", "dentalara", "template", "doctor-touron", "barbara-lizaur", "trinidad-fonolla", "kp-dental", "lahera-dental"] as const;
 export type AllowedClinic = (typeof ALLOWED_CLINICS)[number];
 
 /**
@@ -104,6 +104,8 @@ export const SLUGS_BY_CLINIC: Record<AllowedClinic, readonly string[]> = {
   "kp-dental": [...KP_DENTAL_ONLY_SLUGS],
   fades: [...FADES_ONLY_SLUGS],
   "trinidad-fonolla": [...TRINIDAD_ONLY_SLUGS],
+  // Su landing de implantes es una página propia (`/impl`), no un slug comodín.
+  "lahera-dental": [],
   dentalara: [...DENTALARA_ONLY_SLUGS],
   template: [],
   "doctor-touron": [],
@@ -136,6 +138,9 @@ const PIXEL_IDS: Record<AllowedClinic, string> = {
   // kpdental.es no publica ningún píxel de Meta; este es el que la clínica
   // entregó para su cuenta.
   "kp-dental": "1691749648376135",
+  // Píxel propio de Laheradental, entregado por la clínica. Nunca se comparte
+  // con otra: cada clínica tiene el suyo.
+  "lahera-dental": "2169345287310750",
 };
 
 /**
@@ -151,6 +156,8 @@ const WHATSAPP_NUMBERS: Partial<Record<AllowedClinic, string>> = {
   // Widget de WhatsApp publicado en kpdental.es para su centro de Avenida de
   // Asturias, que es la dirección del responsable del tratamiento.
   "kp-dental": "34609528059",
+  // Móvil que la clínica publica como contacto y WhatsApp en su propia web.
+  "lahera-dental": "34619181532",
 };
 
 export function isAllowedClinic(clinic: string): clinic is AllowedClinic {

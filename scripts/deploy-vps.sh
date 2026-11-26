@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Despliegue de las ocho clínicas al VPS propio (Oracle, 130.61.140.170).
+# Despliegue de las nueve clínicas al VPS propio (Oracle, 130.61.140.170).
 #
 # Lo lanza .github/workflows/deploy-vps.yml en cada push a `main` y a mano con
 # `workflow_dispatch`. Es independiente de `.github/workflows/ci.yml`: aquel
@@ -8,7 +8,7 @@
 #
 # El servidor ya estaba montado a mano (ver `.tmp/deploy-servidor.md`): cada
 # clínica vive en `/srv/clinicas/<slug>` con `dist/`, `node_modules/`,
-# `package.json` y el unit `clinica-<slug>.service` (puertos 3001…3008, usuario
+# `package.json` y el unit `clinica-<slug>.service` (puertos 3001…3009, usuario
 # `clinica`, Caddy delante). Este script no monta nada: sólo reemplaza el build.
 #
 # Qué hace, en este orden:
@@ -16,7 +16,7 @@
 #   2. Por clínica: `DEPLOY_TARGET=node CLINIC=<slug> npm run build` y se
 #      guarda ese `dist/` en un directorio temporal FUERA del repo.
 #   3. `npm ci --omit=dev` en un directorio aparte: dependencias de producción.
-#   4. Preflight por SSH: sudo sin contraseña, rsync, node y los ocho
+#   4. Preflight por SSH: sudo sin contraseña, rsync, node y los nueve
 #      directorios del servidor.
 #   5. Por clínica: sube el `dist` por rsync a un staging del servidor, sustituye
 #      `dist/` y —sólo si cambió `package.json`/`package-lock.json`—
@@ -66,11 +66,11 @@ VPS_HOST="${VPS_HOST:-}"
 VPS_SSH_KEY_FILE="${VPS_SSH_KEY_FILE:-}"
 VPS_ZONE="${VPS_ZONE:-}"
 
-# Las ocho clínicas desplegadas, en el orden de puertos 3001…3008. Es el mismo
+# Las nueve clínicas desplegadas, en el orden de puertos 3001…3009. Es el mismo
 # conjunto que `ALLOWED_CLINICS` de src/config/clinic.ts sin `template`, que es
 # el molde sin proyecto (ni servicio) y por eso no se despliega. El orden importa
 # sólo para leer el resumen; el despliegue es secuencial y fail-fast.
-CLINICS=(goi sanchez-arranz dentalara doctor-touron fades barbara-lizaur trinidad-fonolla kp-dental)
+CLINICS=(goi sanchez-arranz dentalara doctor-touron fades barbara-lizaur trinidad-fonolla kp-dental lahera-dental)
 
 DRY_RUN=0
 DO_INSTALL=1
@@ -124,7 +124,7 @@ else
   TARGETS=("${CLINICS[@]}")
 fi
 
-# Una sola zona para los ocho dominios.
+# Una sola zona para los nueve dominios.
 #
 # El literal vive acá, no en otro script: antes se importaba de
 # `scripts/dns-expectations.mjs`, y al eliminarse ese archivo con los monitores,
@@ -256,8 +256,8 @@ restore() {
 }
 
 # 1. Dependencias de producción SÓLO si cambió el manifiesto. Se copian con
-#    hardlinks desde el staging: ocho copias de 339 MB no caben como copias
-#    reales y los ficheros son idénticos para las ocho clínicas.
+#    hardlinks desde el staging: nueve copias de 339 MB no caben como copias
+#    reales y los ficheros son idénticos para las nueve clínicas.
 if [ "$need_deps" = "1" ]; then
   [ -d "$staging/node_modules" ] || { fail "faltan las dependencias de producción en el staging"; exit 1; }
   sudo rm -rf "$staging/nm-$slug"

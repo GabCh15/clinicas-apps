@@ -8,6 +8,7 @@ import { doctorTouronAdapter } from "./doctor-touron";
 import { barbaraLizaurAdapter } from "./barbara-lizaur";
 import { trinidadFonollaAdapter } from "./trinidad-fonolla";
 import { kpDentalAdapter } from "./kp-dental";
+import { laheraDentalAdapter } from "./lahera-dental";
 
 /**
  * The ONE adapter registry.
@@ -44,6 +45,7 @@ export const ADAPTERS: Record<string, LeadAdapter> = {
   "barbara-lizaur": barbaraLizaurAdapter,
   "trinidad-fonolla": trinidadFonollaAdapter,
   "kp-dental": kpDentalAdapter,
+  "lahera-dental": laheraDentalAdapter,
 };
 
 /** Adapter for a clinic slug; `undefined` if the clinic is not allowed at all. */

@@ -14,6 +14,7 @@ const CONTROLLER_CLINICS = [
   "fades",
   "goi",
   "kp-dental",
+  "lahera-dental",
   "sanchez-arranz",
   "trinidad-fonolla",
 ] as const;
@@ -91,6 +92,17 @@ describe("privacidad por clínica: solo datos verificados, nada inventado", () =
     // Decisión explícita: los registros de terceros dan dos direcciones
     // distintas, así que no se publica ninguna.
     expect(PRIVACY_CONTROLLERS["trinidad-fonolla"].address).toBeUndefined();
+  });
+
+  it("carga el NAP verificado de Laheradental", () => {
+    // Laheradental (Carlet, Valencia): responsable, dirección, móvil/WhatsApp y
+    // correo tal como los publica la clínica en su propia web.
+    expect(PRIVACY_CONTROLLERS["lahera-dental"]).toEqual({
+      name: "Clínica Laheradental",
+      address: "Avgda. Bolero de Carlet, 1 · Piso 1, Pta 2 · 46240 Carlet (Valencia)",
+      phone: "619 181 532",
+      email: "laheradental@gmail.com",
+    });
   });
 
   it("la página renderiza el responsable por CLINIC sin NAP hardcodeado", () => {

@@ -24,6 +24,7 @@ const CLINIC_LANDINGS: Record<string, string> = {
   "barbara-lizaur": "BarbaraLizaurImplantes",
   "trinidad-fonolla": "TrinidadFonollaImplantes",
   dentalara: "DentalaraImplantes",
+  "lahera-dental": "LaheraImplantes",
   template: "TemplateImplantes",
 };
 

@@ -145,6 +145,10 @@ export function validateLead(input: LeadInput): ValidateResult {
   // un solo paso: nombre, teléfono y email. No pregunta horario, así que no se
   // le puede exigir; su pestaña admite la columna vacía.
   const isTouronImplantes = input.clinic === "doctor-touron" && slugEarly === "impl";
+  // La landing de implantes de Laheradental (`/impl`) usa el mismo formulario
+  // compartido de un solo paso: nombre, teléfono y email opcional. No pregunta
+  // horario, así que no se le puede exigir; su pestaña admite la columna vacía.
+  const isLaheraImpl = input.clinic === "lahera-dental" && slugEarly === "impl";
   const isFadesTwoStep = isFadesCarmonaTwoStep(input.clinic, slugEarly);
   const isPatientTwoStep = isFadesTwoStep;
   const nombre = (input.nombre ?? "").trim();
@@ -180,6 +184,7 @@ export function validateLead(input: LeadInput): ValidateResult {
     !isKpSedeLanding &&
     !isBarbaraLizaurImplantes &&
     !isTouronImplantes &&
+    !isLaheraImpl &&
     !(isPatientTwoStep && step === 1)
   ) {
     return { ok: false, error: "invalid_horario" };

@@ -69,6 +69,13 @@ export const PRIVACY_CONTROLLERS: Record<string, PrivacyController> = {
     email: "recepcion@clinicadentalbarbaralizaur.com",
     phone: "667 25 79 44",
   },
+  "lahera-dental": {
+    // NAP publicado en la web de la clínica (laheradental.com) y en su ficha.
+    name: "Clínica Laheradental",
+    address: "Avgda. Bolero de Carlet, 1 · Piso 1, Pta 2 · 46240 Carlet (Valencia)",
+    phone: "619 181 532",
+    email: "laheradental@gmail.com",
+  },
   "trinidad-fonolla": {
     // NAP publicado en el sitio de la clínica. Sin dirección: los registros de
     // terceros dan dos direcciones distintas, así que no se publica ninguna.

@@ -15,6 +15,7 @@ import { doctorTouronAdapter } from "../functions/api/adapters/doctor-touron";
 import { barbaraLizaurAdapter } from "../functions/api/adapters/barbara-lizaur";
 import { trinidadFonollaAdapter } from "../functions/api/adapters/trinidad-fonolla";
 import { kpDentalAdapter } from "../functions/api/adapters/kp-dental";
+import { laheraDentalAdapter } from "../functions/api/adapters/lahera-dental";
 import type { LeadRow } from "../functions/api/adapters/base";
 
 /**
@@ -52,6 +53,7 @@ const EXPECTED = {
   "barbara-lizaur": barbaraLizaurAdapter,
   "trinidad-fonolla": trinidadFonollaAdapter,
   "kp-dental": kpDentalAdapter,
+  "lahera-dental": laheraDentalAdapter,
 } as const;
 
 /** Slugs de clínica que tienen un módulo de adaptador en `functions/api/adapters`. */

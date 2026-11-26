@@ -42,6 +42,7 @@ const NOMBRES: Record<string, string> = {
   "doctor-touron": "Clínica Dental Doctor Tourón",
   "barbara-lizaur": "Clínica Dental Bárbara Lizaur",
   "trinidad-fonolla": "Clínica Trinidad Fonollá",
+  "lahera-dental": "Clínica Laheradental",
 };
 
 /** Emoji y código que ya usa el asunto (`🟤 BL · IMP`). */
@@ -54,6 +55,7 @@ export const MARCAS_CLINICA: Record<string, { emoji: string; code: string }> = {
   "trinidad-fonolla": { emoji: "🟡", code: "TF" },
   "barbara-lizaur": { emoji: "🟤", code: "BL" },
   "kp-dental": { emoji: "⚫", code: "KP" },
+  "lahera-dental": { emoji: "🟢", code: "LD" },
 };
 
 export function nombreClinica(clinic: string): string {
