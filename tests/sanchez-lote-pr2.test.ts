@@ -16,9 +16,9 @@ describe("PR2 familia implantes: riesgo heredado _clinics fuera de pages/", () =
   });
 
   it("los parciales viven en src/clinics/ (fuera del router)", () => {
-    // GOI's own implantes landing is retired: its implant traffic lives on
-    // lp.clinicadentalgoi.es.
-    expect(existsSync(join(root, "src/clinics/goi/implantes.astro"))).toBe(false);
+    // GOI vuelve a publicar su campaña en /impl; sigue siendo un parcial fuera
+    // de pages para no crear rutas públicas accidentales.
+    expect(existsSync(join(root, "src/clinics/goi/implantes.astro"))).toBe(true);
     expect(existsSync(join(root, "src/clinics/sanchez-arranz/implantes.astro"))).toBe(true);
   });
 

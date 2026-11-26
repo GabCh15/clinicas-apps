@@ -10,6 +10,7 @@ const legacy = read("src/pages/implantes.astro");
 
 /** Clinic -> component the router must wire to that clinic's own landing. */
 const CLINIC_LANDINGS: Record<string, string> = {
+  goi: "GoiImplantes",
   "sanchez-arranz": "SanchezImplantes",
   fades: "FadesImplantes",
   "doctor-touron": "DoctorTouronImplantes",
@@ -28,20 +29,8 @@ function routerAllowlist(): string[] {
   return (block.match(/"([a-z-]+)"/g) ?? []).map((entry) => entry.replace(/"/g, ""));
 }
 
-describe("GOI no longer publishes the implants landing (/impl)", () => {
-  it("the route answers 404 for the goi clinic", () => {
-    expect(page).toContain('if (clinic === "goi") return new Response("Not found", { status: 404 });');
-  });
-
-  it("the 404 is decided before any landing renders", () => {
-    const guard = page.indexOf('if (clinic === "goi") return new Response("Not found"');
-    const render = page.indexOf("{clinic ===");
-    expect(guard).toBeGreaterThan(-1);
-    expect(render).toBeGreaterThan(-1);
-    expect(guard).toBeLessThan(render);
-  });
-
-  it("every other clinic stays wired to its own landing", () => {
+describe("GOI publishes its implants landing on /impl", () => {
+  it("every clinic stays wired to its own landing", () => {
     const allowlist = routerAllowlist();
     expect(allowlist.length).toBeGreaterThan(0);
     expect([...allowlist].sort()).toEqual([...Object.keys(CLINIC_LANDINGS)].sort());
@@ -50,10 +39,16 @@ describe("GOI no longer publishes the implants landing (/impl)", () => {
     }
   });
 
-  it("the GOI landing component is gone from the repository", () => {
-    expect(existsSync(join(root, "src/clinics/goi/implantes.astro"))).toBe(false);
-    expect(page).not.toMatch(/GoiImplantes/);
-    expect(page).not.toMatch(/clinics\/goi\/implantes/);
+  it("the GOI landing component contains the campaign and lead form", () => {
+    const goiPath = "src/clinics/goi/implantes.astro";
+    expect(existsSync(join(root, goiPath))).toBe(true);
+    const goi = read(goiPath);
+    expect(page).toContain('import GoiImplantes from "../clinics/goi/implantes.astro"');
+    expect(goi).toContain('slug="impl"');
+    expect(goi).toContain("Ciudad Real sin personas sufriendo por su boca");
+    expect(goi).toContain("/img/goi-implantes/landing-destacada.png");
+    expect(goi).toContain("/img/goi-implantes/landing-alimentos.png");
+    expect(goi).toContain("https://wa.me/34687559836");
   });
 
   it("the fallback for a clinic without its own landing is a 404", () => {

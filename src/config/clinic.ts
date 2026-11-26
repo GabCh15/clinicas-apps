@@ -41,7 +41,7 @@ export const SANCHEZ_ONLY_SLUGS = [
 export const GOI_SANCHEZ_SHARED_SLUGS = ["estetica"] as const;
 
 /** Rutas exclusivas del despliegue de Clínica Dental Goi. */
-export const GOI_ONLY_SLUGS = ["alineadores"] as const;
+export const GOI_ONLY_SLUGS = ["alineadores", "vecino"] as const;
 
 /** Rutas exclusivas del despliegue de KP Dental (una por sede). */
 export const KP_DENTAL_ONLY_SLUGS = ["moratalaz", "av-asturias"] as const;

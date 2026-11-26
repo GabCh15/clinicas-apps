@@ -17,6 +17,7 @@ const LEGACY_ROUTE = "src/pages/implantes.astro";
 
 /** Clínica -> componente que el router monta para ella. */
 const CLINIC_LANDINGS: Record<string, string> = {
+  goi: "GoiImplantes",
   "sanchez-arranz": "SanchezImplantes",
   fades: "FadesImplantes",
   "doctor-touron": "DoctorTouronImplantes",
@@ -81,10 +82,9 @@ describe("/impl es la landing de implantes (ruta real)", () => {
     expect(impl).toMatch(/: null\}\s*$/);
   });
 
-  it("GOI sigue sin publicar implantes: 404 antes de cualquier render", () => {
-    const guard = impl.indexOf('if (clinic === "goi") return new Response("Not found"');
-    expect(guard).toBeGreaterThan(-1);
-    expect(guard).toBeLessThan(impl.indexOf("{clinic ==="));
+  it("GOI publica su propia landing, sin heredar la de otra clínica", () => {
+    expect(impl).toContain('import GoiImplantes from "../clinics/goi/implantes.astro"');
+    expect(impl).toContain('clinic === "goi" ? <GoiImplantes />');
   });
 
   it("una clínica no listada recibe 404 (no la landing de otra)", () => {

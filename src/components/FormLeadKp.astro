@@ -8,6 +8,8 @@ interface Props {
   namePlaceholder?: string;
   phonePlaceholder?: string;
   emailPlaceholder?: string;
+  /** Permite ocultar el email en campañas que captan solo nombre y teléfono. */
+  showEmail?: boolean;
   consentPurpose?: string;
   /** Mantiene el nombre obligatorio por defecto; algunas campañas aceptan sólo teléfono. */
   nameRequired?: boolean;
@@ -32,6 +34,7 @@ const {
   namePlaceholder = "TU NOMBRE",
   phonePlaceholder = "TELÉFONO",
   emailPlaceholder = "EMAIL (opcional)",
+  showEmail = true,
   consentPurpose = "informarme sobre implantes dentales",
   nameRequired = true,
   errorPrompt = "Rellena tus datos de nuevo",
@@ -98,7 +101,7 @@ const inputCls =
       class={inputCls}
     />
   </div>
-  <div class="kp-lead-field" data-kp-field="email">
+  {showEmail && <div class="kp-lead-field" data-kp-field="email">
     <label for={`${idPrefix}-email`} class="sr-only">Tu email (opcional)</label>
     <input
       id={`${idPrefix}-email`}
@@ -108,7 +111,7 @@ const inputCls =
       placeholder={emailPlaceholder}
       class={inputCls}
     />
-  </div>
+  </div>}
   <div class="kp-consent-notice text-[11px] font-medium leading-snug text-slate-600">
     <input name="consent" type="hidden" value="on" />
     {financingQuestions ? "Al continuar" : "Al enviar"} aceptas la <a href={privacyHref} target="_blank" rel="noopener noreferrer" class="underline hover:text-slate-900">política de privacidad</a>

@@ -1,0 +1,202 @@
+---
+export const prerender = false;
+
+import FormLeadSanchez from "../../components/FormLeadSanchez.astro";
+import LandingLayout from "../../layouts/LandingLayout.astro";
+import { getClinicConfig } from "../../config/clinic";
+
+const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+const config = getClinicConfig(clinic);
+const whatsappText = encodeURIComponent(
+  "Os he visto en un video y quiero ir a conoceros, ¿podemos agendar una visita?",
+);
+const whatsappHref = `https://wa.me/34687559836?text=${whatsappText}`;
+const consentText =
+  "Si envías este formulario aceptas la política de privacidad y quieres que se comuniquen contigo para agendar una Revisión Gratuita en Clínica Dental Goi en Ciudad Real.";
+---
+
+<LandingLayout
+  title="Implantes dentales en Ciudad Real | Clínica Dental Goi"
+  description="Valoración gratuita de implantes dentales en Clínica Dental Goi, Ciudad Real. Déjanos tus datos y te llamamos en el horario que elijas."
+  clinic={clinic}
+  pixelId={config.pixelId}
+  bleed
+  bodyClass="min-h-screen bg-white text-[#406579] antialiased"
+  fontsHref="https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap"
+>
+  <div class="goi-implantes">
+    <section id="formulario" class="form-section">
+      <div class="form-shell">
+        <h2>Vecino de Ciudad Real</h2>
+        <FormLeadSanchez
+          clinic={clinic}
+          slug="impl"
+          instanceId="goi-implantes"
+          submitLabel="QUIERO VISITAROS"
+          fields={{ hijo: false, horario: true }}
+          consentMode="notice"
+          customConsentNotice
+          consentText={consentText}
+          nombrePlaceholder="Nombre completo"
+          telefonoPlaceholder="📞 ¿A qué número te llamamos?"
+          emailPlaceholder="Correo electrónico (opcional)"
+          emailOptional
+          navySubmit
+        />
+        <p class="attempts">
+          Haremos 3 intentos de contactarte en el horario que hayas seleccionado, no podemos hacer más llamadas porque hay más gente apuntada. Priorizamos a quienes contesten el teléfono.
+        </p>
+      </div>
+    </section>
+
+    <main>
+      <section class="hero pale">
+        <div class="content hero-content">
+          <h1>Ciudad Real sin personas sufriendo por su boca</h1>
+          <p class="lead">Durante más de 11 años hemos visto algo que se repite una y otra vez…</p>
+          <p>Personas que dejan pasar malestares que cargan en su boca durante meses o incluso años.</p>
+          <p>Algunas por miedo.</p>
+          <p>Otras por falta de tiempo.</p>
+          <p>Otras porque piensan que la solución va a ser demasiado complicada.</p>
+          <p>Y muchas simplemente porque han tenido malas experiencias con clínicas dentales y creen que todas van a ser así.</p>
+          <p class="punch">Por eso este año nos hemos propuesto algo…</p>
+          <p class="punch">Intentar que cada vez haya menos personas sufriendo por su boca en Ciudad Real.</p>
+          <a class="cta" href="#formulario">QUIERO QUE ME LLAMEN</a>
+        </div>
+      </section>
+
+      <section class="story white">
+        <div class="content">
+          <h2>Hay personas que hoy cargan un gran problema en su boca, pero empezó como una pequeña molestia</h2>
+          <p>Un diente que molesta…</p>
+          <p>Masticar siempre de un solo lado…</p>
+          <p>Dolores de cabeza frecuentes…</p>
+          <p>Alimentos que has dejado de comer…</p>
+          <p>Un cambio en tu sonrisa.</p>
+          <p>Un tratamiento sobre el que ni siquiera te has informado, pero llevas años diciendo que algún día harás.</p>
+          <p>Hasta que un día se te olvida.</p>
+          <p>Y cuando vuelves a pensar en ello, te das cuenta de que te has acostumbrado.</p>
+          <a class="cta" href="#formulario">QUIERO QUE ME LLAMEN</a>
+        </div>
+      </section>
+
+      <figure class="campaign-image">
+        <img src="/img/goi-implantes/landing-destacada.png" alt="El equipo de Clínica Dental Goi" width="400" height="250" loading="eager" />
+      </figure>
+
+      <section class="story pale">
+        <div class="content">
+          <h2>Perder un diente o cargar un malestar en tu boca no es solo perder la masticación</h2>
+          <p class="lead">Es perder cosas tan simples como…</p>
+          <ul class="food-list" aria-label="Alimentos que puedes volver a disfrutar">
+            <li>Pan</li><li>Tostadas</li><li>Chuletón</li><li>Manzanas</li><li>Peras</li><li>Pipas</li><li>Croquetas</li><li>Churros</li><li>Zanahorias</li><li>Patatas fritas</li><li>Boquerones</li>
+          </ul>
+          <p>Y muchas otras cosas que quizá has dejado de comer o ya no disfrutas como antes.</p>
+          <p>Y lo peor es que te adaptas tanto que dejas de verlo como un problema.</p>
+          <p class="punch">Aunque no dejas de sufrirlo.</p>
+          <a class="cta" href="#formulario">QUIERO QUE ME LLAMEN</a>
+        </div>
+      </section>
+
+      <figure class="campaign-image">
+        <img src="/img/goi-implantes/landing-alimentos.png" alt="Campaña de Clínica Dental Goi en Ciudad Real" width="400" height="250" loading="eager" />
+      </figure>
+
+      <section class="story white">
+        <div class="content">
+          <h2>También hay personas que siguen evitando venir al dentista</h2>
+          <p>No porque no quieran arreglar su boca.</p>
+          <p>Sino porque han tenido malas experiencias.</p>
+          <p>Porque llevan tanto tiempo sin venir que les da vergüenza.</p>
+          <p>Porque creen que les van a juzgar.</p>
+          <p>O porque han estado en lugares donde nadie parecía preocuparse demasiado por cómo se iban a sentir.</p>
+          <p class="punch">Nosotros sabemos que la boca es algo muy personal.</p>
+          <p>Es una parte de ti que pocas personas ven.</p>
+          <p>Y muchas veces detrás de un problema dental hay una historia que llevas años sin contar.</p>
+          <p>Por eso creemos que cuidar una boca no consiste solamente en que no te duela.</p>
+          <p>También consiste en que te sientas cómodo.</p>
+          <p>En que puedas hablar con tranquilidad.</p>
+          <p>En que nadie haga comentarios fuera de lugar.</p>
+          <p>En que nadie te juzgue.</p>
+          <p class="punch">Y en que puedas sentarte en un sillón dental sintiendo que estás en buenas manos.</p>
+          <a class="cta" href="#formulario">QUIERO QUE ME LLAMEN</a>
+        </div>
+      </section>
+    </main>
+
+    <footer class="contact-footer">
+      <div class="content">
+        <h2>Contacto</h2>
+        <p>Clínica Dental Goi · Ciudad Real</p>
+        <p>Calle Alamillo Alto 4, local 2</p>
+        <nav aria-label="Información legal">
+          <a href="/aviso-legal">Aviso legal</a>
+          <a href="/privacidad">Privacidad</a>
+          <a href="/cookies">Cookies</a>
+        </nav>
+      </div>
+    </footer>
+
+    <a class="whatsapp-float" href={whatsappHref} target="_blank" rel="noopener noreferrer" aria-label="Hablar con Clínica Dental Goi por WhatsApp">WhatsApp</a>
+  </div>
+</LandingLayout>
+
+<style>
+  .goi-implantes { font-family: "Poppins", sans-serif; color: #406579; background: #fff; }
+  .content, .form-shell { width: min(100%, 1160px); margin-inline: auto; }
+  .form-section { background: #ffde59; padding: 28px 24px 40px; }
+  .form-shell { max-width: 680px; }
+  .form-shell h2 { margin: 0 0 18px; color: #1f516f; font-size: clamp(1.9rem, 4vw, 3.1rem); font-weight: 800; text-align: center; text-transform: uppercase; }
+  .attempts { margin: 16px auto 0; max-width: 620px; color: #1f516f; font-size: .82rem; font-weight: 600; line-height: 1.5; text-align: center; }
+  .pale { background: #eaf7ff; }
+  .white { background: #fff; }
+  .hero { padding: 36px 24px 84px; text-align: center; }
+  .hero-content { max-width: 960px; }
+  .story { padding: 56px 24px 72px; }
+  .story .content { max-width: 900px; }
+  h1, h2 { color: #1f516f; text-wrap: balance; }
+  h1 { margin: 0 auto 36px; font-size: clamp(2.6rem, 7vw, 5.5rem); font-weight: 800; line-height: .98; letter-spacing: -.045em; text-transform: uppercase; }
+  .story h2 { margin: 0 0 30px; font-size: clamp(2rem, 4vw, 3.4rem); font-weight: 800; line-height: 1.05; letter-spacing: -.035em; text-transform: uppercase; }
+  .hero p, .story p { margin: 0 0 18px; font-size: 1.08rem; line-height: 1.72; }
+  .lead { color: #1f516f; font-size: 1.42em !important; font-weight: 800; line-height: 1.3 !important; }
+  .punch { color: #1f516f; font-size: 1.24em !important; font-weight: 800; }
+  .cta { display: inline-flex; align-items: center; justify-content: center; min-width: 300px; margin-top: 26px; border-radius: 999px; background: #ffde59; padding: 17px 30px; color: #1f516f; font-weight: 800; text-decoration: none; box-shadow: 0 14px 30px rgb(31 81 111 / 16%); transition: transform .2s ease, background .2s ease; }
+  .cta:hover { transform: translateY(-2px); background: #f1c800; }
+  .campaign-image { margin: 0; background: #eaf7ff; }
+  .campaign-image img { display: block; width: 100%; max-height: 680px; object-fit: cover; }
+  .food-list { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px 24px; margin: 24px 0 30px; padding: 0; list-style: none; }
+  .food-list li { position: relative; padding-left: 20px; color: #1f516f; font-weight: 700; }
+  .food-list li::before { content: "•"; position: absolute; left: 0; color: #f1c800; }
+  .contact-footer { background: #1f516f; padding: 54px 24px 70px; color: #fff; text-align: center; }
+  .contact-footer h2 { margin: 0 0 18px; color: #fff; font-size: 2rem; }
+  .contact-footer p { margin: 6px 0; }
+  .contact-footer nav { display: flex; justify-content: center; gap: 22px; margin-top: 24px; flex-wrap: wrap; }
+  .contact-footer a { color: #fff; text-underline-offset: 3px; }
+  .whatsapp-float { position: fixed; right: 18px; bottom: 18px; z-index: 30; display: inline-flex; align-items: center; justify-content: center; border-radius: 999px; background: #25d366; padding: 13px 18px; color: #fff; font-size: .85rem; font-weight: 800; text-decoration: none; box-shadow: 0 10px 28px rgb(0 0 0 / 24%); }
+  :global(.goi-implantes .sanchez-form) { display: grid; gap: 12px; }
+  :global(.goi-implantes .sanchez-form > *) { margin: 0; }
+  :global(.goi-implantes .sanchez-form input[type="text"]),
+  :global(.goi-implantes .sanchez-form input[type="tel"]),
+  :global(.goi-implantes .sanchez-form input[type="email"]) { min-height: 56px; border-color: rgb(31 81 111 / 24%); color: #1f516f; font-size: 1rem; }
+  :global(.goi-implantes .sanchez-form fieldset > div) { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  :global(.goi-implantes .sanchez-form fieldset label) { justify-content: center; }
+  :global(.goi-implantes .sanchez-form button[type="submit"]) { background: #1f516f; font-size: 1rem; box-shadow: 0 14px 28px rgb(31 81 111 / 25%); }
+  :global(.goi-implantes .sanchez-form p) { color: #1f516f; }
+  @media (max-width: 640px) {
+    .form-section { padding: 18px 14px 30px; }
+    .form-shell h2 { margin-bottom: 14px; font-size: 1.75rem; }
+    .hero { padding: 48px 14px; }
+    .story { padding: 40px 14px 44px; }
+    h1 { margin-bottom: 28px; font-size: 1.9125rem; line-height: 1.04; }
+    .story h2 { font-size: 1.625rem; line-height: 1.1; }
+    .hero p, .story p { font-size: 1rem; line-height: 1.65; }
+    .lead { font-size: 1.2em !important; }
+    .punch { font-size: 1.12em !important; }
+    .cta { width: 100%; min-width: 0; }
+    .food-list { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; }
+    .campaign-image img { min-height: 280px; object-fit: cover; }
+    .contact-footer { padding: 44px 18px 80px; }
+    :global(.goi-implantes .sanchez-form fieldset > div) { grid-template-columns: 1fr; }
+    :global(.goi-implantes .sanchez-form fieldset label) { justify-content: flex-start; }
+  }
+</style>

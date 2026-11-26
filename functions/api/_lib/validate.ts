@@ -124,9 +124,11 @@ export function validateLead(input: LeadInput): ValidateResult {
   const slugEarly = typeof input.slug === "string" ? input.slug.trim() : "";
   const isVueltaCole = input.clinic === "sanchez-arranz" && slugEarly === "vuelta-cole";
   const isGoiPeques = input.clinic === "goi" && slugEarly === "peques";
-  // Alineadores GOI capta el teléfono como único dato de contacto obligatorio.
-  // El nombre y el horario se guardan vacíos cuando el paciente no los facilita.
-  const isGoiAlineadores = input.clinic === "goi" && slugEarly === "alineadores";
+  // Alineadores GOI y su versión aislada /vecino captan el teléfono como único
+  // dato de contacto obligatorio. El nombre y el horario se guardan vacíos
+  // cuando el paciente no los facilita.
+  const isGoiPhoneOnlyCampaign =
+    input.clinic === "goi" && (slugEarly === "alineadores" || slugEarly === "vecino");
   const step = typeof input.step === "number" && Number.isFinite(input.step) ? input.step : 1;
   // S20: las landings de sede de KP ya no son un flujo de dos pasos; siguen
   // exentas de `horario` (y de `situacion`) porque el alta se cierra en una
@@ -147,7 +149,7 @@ export function validateLead(input: LeadInput): ValidateResult {
   const isPatientTwoStep = isFadesTwoStep;
   const nombre = (input.nombre ?? "").trim();
   if (nombre.length === 0) {
-    if (!isVueltaCole && !isGoiAlineadores) return { ok: false, error: "invalid_nombre" };
+    if (!isVueltaCole && !isGoiPhoneOnlyCampaign) return { ok: false, error: "invalid_nombre" };
   } else if (nombre.length < 2 || nombre.length > 120) {
     return { ok: false, error: "invalid_nombre" };
   }
@@ -174,7 +176,7 @@ export function validateLead(input: LeadInput): ValidateResult {
   } else if (
     !isSanchez &&
     !isGoiPeques &&
-    !isGoiAlineadores &&
+    !isGoiPhoneOnlyCampaign &&
     !isKpSedeLanding &&
     !isBarbaraLizaurImplantes &&
     !isTouronImplantes &&
