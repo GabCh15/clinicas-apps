@@ -63,6 +63,34 @@ hay dirección, teléfono ni email; las líneas que falten se omiten.
     mano: el append usa `USER_ENTERED` y escribe todas las celdas, así que una
     fórmula puesta a mano se borra con el lead siguiente.
 
+## Metadatos de cada landing
+
+Cada landing publicada declara tres cosas, y las tres se leen fuera de la propia
+página: el título y la descripción los lee Google (y el rastreador de Meta antes
+de aprobar un anuncio); el consentimiento lo lee el paciente al enviar.
+
+```astro
+<LandingLayout
+  title="Alineadores en Ciudad Real | Clínica Dental Goi"
+  description="Valoración de alineadores y ortodoncia invisible en Clínica Dental Goi, Ciudad Real."
+  ...
+```
+
+- **Título**: qué ofrece la landing y dónde, más el nombre de la clínica. Sin
+  «TODO», sin el nombre de otra clínica, sin promesas que la página no cumpla.
+- **Descripción**: una frase con la oferta y la acción. Es lo que aparece bajo el
+  enlace en los resultados de búsqueda.
+- **Consentimiento** (`consentPurpose`): para qué se usan los datos, en una frase
+  exacta —«valorar mi caso y agendar una cita»—. Nunca nombra un tratamiento que
+  la landing no ofrezca ni promete una gratuidad que no existe.
+
+Una ficha sin contenido real no se publica a medias: o lleva el nombre de la
+clínica y una frase neutra, o la ruta devuelve 404.
+
+`tests/landings-metadatos.test.ts` impide que un `TODO` llegue publicado, y
+`tests/formlead-consent.test.ts` fija que el consentimiento nombre a la clínica
+real y no prometa revisiones gratuitas.
+
 ## QA antes de dar por cerrada una clínica
 
 - `/` responde 200, muestra el NAP verificado y no tiene formulario.
