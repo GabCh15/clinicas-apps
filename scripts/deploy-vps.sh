@@ -276,7 +276,8 @@ fi
 sudo rm -rf "$dir/dist.next"
 sudo mv "$staging/dist-$slug" "$dir/dist.next"
 sudo rm -rf "$dir/dist.prev"
-sudo mv "$dir/dist" "$dir/dist.prev"
+# Primer despliegue: no hay dist anterior que apartar.
+if [ -d "$dir/dist" ]; then sudo mv "$dir/dist" "$dir/dist.prev"; fi
 sudo mv "$dir/dist.next" "$dir/dist"
 
 # 3. Reinicio y comprobación real.
