@@ -72,8 +72,8 @@ jobs:
           chmod 600 ~/.ssh/vps
           ssh-keyscan -H "${{ secrets.VPS_HOST }}" >> ~/.ssh/known_hosts 2>/dev/null
 
-      - name: Checkout (sólo para caddy-sync)
-        if: inputs.tarea == 'caddy-sync'
+      # Las tareas viven en scripts/ops/*.sh, así que el repo tiene que estar.
+      - name: Checkout
         uses: actions/checkout@v4
 
       - name: Validar el servicio pedido
