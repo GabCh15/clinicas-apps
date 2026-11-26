@@ -23,6 +23,7 @@ export const CAMPAIGN_LABELS: Record<string, string> = {
   "52569894871794": "DT | JORNADA DENTAL | CBO 35 | NOV2026",
   "52564107031594": "DT | JORNADA IMPLANTES | CP - Landing | OCT2026 | CBO 20",
   "120250693191630097": "GOI | ALINEADORES | CBO 30 | Landing | NOV2026",
+  "120250747244200097": "GOI | VECINO | CBO 70 | Landing | NOV2026",
   // id: campaigns/planes/goi-alineadores.yaml · name: tests/campana-dry-run.test.ts (leída de la API)
   "120250361176390097": "GOI | ALINEADORES | ABO 15 | Landing | NOV2026",
   "120250343035310097": "GOI | PEQUES | CBO 10 | Landing | NOV2026",
