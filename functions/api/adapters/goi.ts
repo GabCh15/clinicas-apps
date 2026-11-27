@@ -573,6 +573,23 @@ export function goiWhatsappLink(raw: string | undefined): string {
 }
 
 /**
+ * Celda de `ENLACE WHATSAPP`: fórmula con la frase visible y la URL detrás.
+ * Se escribe con USER_ENTERED para que la hoja la evalúe; el teléfono, en
+ * cambio, viaja con un apóstrofo delante para que no se lea como fórmula.
+ */
+export function goiWhatsappCell(raw: string | undefined): string {
+  const url = goiWhatsappLink(raw);
+  if (!url) return "";
+  return `=HYPERLINK("${url}";"ENLACE WHATSAPP")`;
+}
+
+/** Teléfono como texto: el apóstrofo inicial lo salva de parecer una fórmula. */
+export function goiPhoneCell(raw: string | undefined): string {
+  const display = goiPhoneDisplay(raw);
+  return display ? `'${display}` : "";
+}
+
+/**
  * Valores de LEADS_PRUEBA indexados por NOMBRE de columna (nunca por posición).
  *
  * `FECHA` es el instante de entrada en hora de Madrid con la forma
@@ -589,12 +606,14 @@ export function goiPruebaCells(row: LeadRow, fechaISO = new Date().toISOString()
     // una errata al lado de «13:49».
     FECHA: formatKpCampaignDate(fechaISO).replace(/ (\d):/, " 0$1:"),
     NOMBRE: row.nombre ?? "",
-    TELEFONO: goiPhoneDisplay(row.telefono),
+    TELEFONO: goiPhoneCell(row.telefono),
     EMAIL: row.email ?? "",
     "QUÉ PIDE": goiServiceLabel(row.slug),
     CAMPAÑA: campaignLabel(campaign),
     DETALLE: goiLeadDetail(row),
-    "ENLACE WHATSAPP": goiWhatsappLink(row.telefono),
+    // La celda muestra la frase y lleva la URL detrás: la clínica lee «Enlace
+    // WhatsApp», no un enlace crudo de treinta caracteres.
+    "ENLACE WHATSAPP": goiWhatsappCell(row.telefono),
     ESTADO: GOI_PRUEBA_INITIAL_STATUS,
     ID: resolveGoiLeadId(row),
     SLUG: row.slug ?? "",
@@ -658,7 +677,7 @@ async function appendGoiPrueba(ctx: GoiWriteCtx, row: LeadRow, fechaISO: string)
   // el texto tal cual, que es lo que la clínica lee.
   const rango = `${a1Tab(tab)}!A:${toColLetters(live.length)}`;
   const res = await ctx.fetchFn(
-    `https://sheets.googleapis.com/v4/spreadsheets/${ctx.sheetId}/values/${encodeURIComponent(rango)}:append?valueInputOption=RAW`,
+    `https://sheets.googleapis.com/v4/spreadsheets/${ctx.sheetId}/values/${encodeURIComponent(rango)}:append?valueInputOption=USER_ENTERED`,
     {
       method: "POST",
       headers: { Authorization: `Bearer ${ctx.accessToken}`, "Content-Type": "application/json" },

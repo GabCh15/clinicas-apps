@@ -576,12 +576,12 @@ describe("GOI readable working tab LEADS_PRUEBA", () => {
     // on the right can never take the value.
     const at = (name: string): string => row[shuffled.indexOf(name)];
     expect(at("NOMBRE")).toBe("Lucía Fernández");
-    expect(at("TELEFONO")).toBe("+34 655 123 456");
+    expect(at("TELEFONO")).toBe("'+34 655 123 456");
     expect(at("EMAIL")).toBe("lucia@example.com");
     expect(at("QUÉ PIDE")).toBe("Implantes");
     expect(at("CAMPAÑA")).toBe("goi-implantes");
     expect(at("ESTADO")).toBe("NUEVO");
-    expect(at("ENLACE WHATSAPP")).toBe("https://wa.me/34655123456");
+    expect(at("ENLACE WHATSAPP")).toBe('=HYPERLINK("https://wa.me/34655123456";"ENLACE WHATSAPP")');
     expect(at("ID")).toBe(resolveGoiLeadId(lead({ slug: "implantes" })));
     expect(at("SLUG")).toBe("implantes");
     expect(at("UTM_SOURCE")).toBe("meta");
@@ -602,11 +602,11 @@ describe("GOI readable working tab LEADS_PRUEBA", () => {
     // Text `dd/mm/yyyy hh:mm` in Madrid time (UTC+1 in January), not ISO.
     expect(cells["FECHA"]).toBe("15/01/2026 10:05");
     expect(cells["NOMBRE"]).toBe("Lucía Fernández");
-    expect(cells["TELEFONO"]).toBe("+34 655 123 456");
+    expect(cells["TELEFONO"]).toBe("'+34 655 123 456");
     expect(cells["EMAIL"]).toBe("lucia@example.com");
     expect(cells["QUÉ PIDE"]).toBe("Peques");
     expect(cells["DETALLE"]).toBe("Peque: Marta, 9 años · Cuota: 150-400 €/mes · Nómina: sí");
-    expect(cells["ENLACE WHATSAPP"]).toBe("https://wa.me/34655123456");
+    expect(cells["ENLACE WHATSAPP"]).toBe('=HYPERLINK("https://wa.me/34655123456";"ENLACE WHATSAPP")');
     expect(cells["ESTADO"]).toBe("NUEVO");
   });
 
