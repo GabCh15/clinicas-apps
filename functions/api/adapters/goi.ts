@@ -585,7 +585,9 @@ export function goiPruebaCells(row: LeadRow, fechaISO = new Date().toISOString()
   const utms = row.utms ?? {};
   const campaign = resolveGoiCampaign(row);
   return {
-    FECHA: formatKpCampaignDate(fechaISO),
+    // La hora con dos dígitos: en una hoja que lee la clínica, «1:49» parece
+    // una errata al lado de «13:49».
+    FECHA: formatKpCampaignDate(fechaISO).replace(/ (\d):/, " 0$1:"),
     NOMBRE: row.nombre ?? "",
     TELEFONO: goiPhoneDisplay(row.telefono),
     EMAIL: row.email ?? "",
@@ -651,12 +653,19 @@ async function appendGoiPrueba(ctx: GoiWriteCtx, row: LeadRow, fechaISO: string)
     throw new Error(`sheets_header_mismatch:${tab} missing (${missing.join(", ")})`);
   }
   const outRow = alignGoiPruebaRow(live, goiPruebaCells(row, fechaISO));
-  await appendValuesRow({
-    ...ctx,
-    tab,
-    row: outRow,
-    range: `${a1Tab(tab)}!A:${toColLetters(live.length)}`,
-  });
+  // RAW, no USER_ENTERED: el teléfono va como «+34 600 111 222» y la hoja lo
+  // interpretaría como fórmula (la celda salía con #ERROR!). En RAW se guarda
+  // el texto tal cual, que es lo que la clínica lee.
+  const rango = `${a1Tab(tab)}!A:${toColLetters(live.length)}`;
+  const res = await ctx.fetchFn(
+    `https://sheets.googleapis.com/v4/spreadsheets/${ctx.sheetId}/values/${encodeURIComponent(rango)}:append?valueInputOption=RAW`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${ctx.accessToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify({ values: [outRow] }),
+    },
+  );
+  if (!res.ok) throw new Error(`sheets_append_failed:${res.status}`);
 }
 
 // Fetch seam for tests: inject a mock so unit tests never hit real network.
