@@ -6,12 +6,18 @@
  * - `/impl` de Laheradental es el formulario compartido de UN paso (nombre,
  *   teléfono, email opcional y consentimiento), así que NO exige `horario` —
  *   igual que `isTouronImplantes`. Un horario inventado se sigue rechazando.
- * - La hoja de Laheradental todavía no tiene ID (el dueño no lo ha entregado).
- *   El adaptador se NIEGA a escribir con la constante vacía y lanza un error que
- *   nombra lo que falta: nunca devuelve ok ni se salta la escritura en silencio.
- * - Con ID, cada lead deja DOS filas: la pestaña de campaña de la clínica y la
- *   consolidada `LEADS` (11 columnas canónicas + `CAMPAÑA` con el nombre legible
- *   de `campaignLabel`).
+ * - La hoja de la clínica ya tiene ID y una única pestaña de trabajo, `LEADS`,
+ *   con la fila 1 viva de 34 columnas. Cada lead deja UNA fila, escrita por
+ *   NOMBRE contra esa fila 1 (nunca por posición): lo que la app aporta son las
+ *   17 columnas de identidad, servicio, campaña, detalle, enlace y atribución;
+ *   el resto (intentos, cita, recordatorios, resultados, presupuestos, notas) es
+ *   de la clínica y se escribe vacío.
+ * - Sin fila 1 que declare una columna de la app, el alta se NIEGA en voz alta
+ *   (`sheets_header_mismatch`): nunca una fila a medias con un dato perdido.
+ * - Sin ID de hoja tampoco hay destino: el guardarraíl lanza un error que nombra
+ *   lo que falta antes de tocar la red, ni siquiera con el stub `SHEETS_MOCK`.
+ * - Presupuesto: una lectura de la fila 1 y un append por lead (máximo 3
+ *   peticiones a Sheets, ninguna lectura por encima de 2.000 filas).
  * - El despliegue de la clínica está cableado en su matriz de CI, en su script
  *   de desarrollo y en la consola de operación del VPS.
  *
@@ -23,20 +29,19 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { parse as parseYaml } from "yaml";
 import { validateLead } from "../functions/api/_lib/validate";
 import { campaignLabel } from "../functions/api/_lib/campanas";
-import { requiredIngestaHeader, requiredQueueHeader } from "../functions/api/_lib/sheetContract";
 import {
+  LAHERA_DENTAL_OWNED_COLUMNS,
   LAHERA_DENTAL_SHEET_ID,
   LAHERA_DENTAL_SHEET_HEADER,
   persistLaheraDentalLead,
   laheraDentalAdapter,
   laheraDentalSheetId,
-  leadRowToAppendValues,
   resetLaheraDentalFetch,
   setLaheraDentalFetch,
   SHEET_TAB_LAHERA_DENTAL,
 } from "../functions/api/adapters/lahera-dental";
 import { ADAPTERS } from "../functions/api/adapters/registry";
-import type { Env, LeadRow } from "../functions/api/adapters/base";
+import type { LeadRow } from "../functions/api/adapters/base";
 import type { FetchLike } from "../functions/api/adapters/sheets";
 
 const root = join(__dirname, "..");
@@ -47,9 +52,6 @@ const CLINIC_PAGE = "src/clinics/lahera-dental/implantes.astro";
 
 /** ID de hoja de mentira: SÓLO para las pruebas. Nunca entra en el código. */
 const TEST_SHEET_ID = "hoja-de-pruebas-lahera";
-
-/** Pestaña consolidada de la casa. */
-const INGESTA_TAB = "LEADS";
 
 /** Id de campaña verificado en este repositorio (`campaigns/planes/…`). */
 const KNOWN_CAMPAIGN_ID = "120250361176390097";
@@ -247,101 +249,233 @@ describe("lahera-dental · /impl no exige horario (S2)", () => {
 });
 
 /* -------------------------------------------------------------------------- *
- * T6 · Adaptador: pestaña de campaña + `LEADS`, y negativa con ID vacío.
+ * T6 · Adaptador: una fila por lead en `LEADS`, mapeada por NOMBRE.
  * ------------------------------------------------------------------------ */
 
-describe("lahera-dental · adaptador de leads (T6, S4)", () => {
-  it("la constante de la hoja está vacía a propósito: el ID lo debe el dueño", () => {
-    // Guardarraíl de la spec: mientras el dueño no entregue el ID, nadie puede
-    // rellenar esta constante con un valor supuesto.
-    expect(LAHERA_DENTAL_SHEET_ID).toBe("");
-    expect(laheraDentalSheetId).toBeTypeOf("function");
-  });
+/**
+ * Fila 1 VIVA de la pestaña `LEADS` de la clínica, medida en vivo: 34 columnas.
+ * Se fija aquí como verdad de referencia (no se deriva del código) para que un
+ * rótulo mal tecleado en la constante del adaptador rompa la prueba.
+ */
+const LIVE_HEADER = [
+  "FECHA",
+  "MOTIVO DE CONSULTA",
+  "NOMBRE",
+  "TELEFONO",
+  "EMAIL",
+  "QUÉ PIDE",
+  "CAMPAÑA",
+  "DETALLE",
+  "INTENTO DE CONTACTO #1",
+  "INTENTO DE CONTACTO #2",
+  "INTENTO DE CONTACTO #3",
+  "INTENTO DE CONTACTO #4",
+  "ENLACE WHATSAPP",
+  "FECHA CITA",
+  "¿AGENDADO?",
+  "RECORDATORIO DE ASISTENCIA 24H",
+  "RECORDATORIO DE ASISTENCIA 3H",
+  "¿ACUDIÓ?",
+  "¿COMPRÓ?",
+  "¿COMPRÓ MÁS?",
+  "OBSERVACIONES",
+  "PRESUPUESTO (€)",
+  "ACEPTADO (€)",
+  "FACTURACIÓN (€)",
+  "ESTADO",
+  "OBSERVACIONES POST PRESUPUESTO",
+  "ACTUALIZACIÓN SEMANAL",
+  "ID",
+  "SLUG",
+  "UTM_SOURCE",
+  "UTM_MEDIUM",
+  "UTM_CAMPAIGN",
+  "UTM_CONTENT",
+  "UTM_TERM",
+];
 
-  it("se niega a escribir con la hoja sin configurar y nombra lo que falta", async () => {
+/** Columnas que son de la clínica: la app no las escribe nunca. */
+const CLINIC_OWNED_COLUMNS = LIVE_HEADER.filter(
+  (name) => !LAHERA_DENTAL_OWNED_COLUMNS.includes(name),
+);
+
+/** Un tab de la hoja con su fila 1 viva ya puesta (la app no la crea). */
+function liveLaheraSheet(header: string[] = LIVE_HEADER) {
+  return fakeSheets({ [SHEET_TAB_LAHERA_DENTAL]: { header: [...header], rows: [] } });
+}
+
+/** Fila enviada en el ÚNICO append de la escritura. */
+function appendedRow(calls: SheetCall[]): string[] {
+  const appends = calls.filter((call) => call.kind === "values-append");
+  expect(appends).toHaveLength(1);
+  return (appends[0].body as { values: string[][] }).values[0];
+}
+
+/** Valores de una fila cruda indexados por el nombre de su columna viva. */
+function cellsByColumn(header: string[], row: string[]): Record<string, string> {
+  return Object.fromEntries(header.map((name, i) => [name, row[i] ?? ""]));
+}
+
+describe("lahera-dental · adaptador de leads (T6, S4)", () => {
+  it("lleva el ID de la hoja entregada y sigue negándose en voz alta sin ID", async () => {
+    expect(LAHERA_DENTAL_SHEET_ID).toBe("1uVF-k7fEGRcvWmUTMK9o6HusdmPIPn61Sntg7wEop-o");
+    expect(laheraDentalSheetId()).toBe(LAHERA_DENTAL_SHEET_ID);
+
+    // Guardarraíl intacto: sin ID no hay destino y el mensaje nombra lo que
+    // falta, porque lo lee quien tiene que entregar la hoja.
+    expect(() => laheraDentalSheetId("   ")).toThrow(/LAHERA_DENTAL_SHEET_ID/);
+    expect(() => laheraDentalSheetId("   ")).toThrow(/hoja/i);
     const fake = fakeSheets({});
     await expect(
-      laheraDentalAdapter.persistLead(LEAD, { GOOGLE_SA_JSON: await makeSaJson() }),
+      persistLaheraDentalLead(LEAD, { GOOGLE_SA_JSON: await makeSaJson() }, "  "),
     ).rejects.toThrow(/LAHERA_DENTAL_SHEET_ID/);
-    await expect(
-      laheraDentalAdapter.persistLead(LEAD, { GOOGLE_SA_JSON: await makeSaJson() }),
-    ).rejects.toThrow(/hoja/i);
     // Ni una llamada: no se escribe a medias ni se descarta el lead en silencio.
     expect(fake.calls).toEqual([]);
   });
 
-  it("la negativa gana al stub SHEETS_MOCK: un lead que no se guarda no es un éxito", async () => {
-    const fake = fakeSheets({});
-    await expect(
-      laheraDentalAdapter.persistLead(LEAD, { SHEETS_MOCK: "1", GOOGLE_SA_JSON: await makeSaJson() }),
-    ).rejects.toThrow(/LAHERA_DENTAL_SHEET_ID/);
+  it("SHEETS_MOCK=1 no toca Google (stub local)", async () => {
+    const fake = liveLaheraSheet();
+    await laheraDentalAdapter.persistLead(LEAD, {
+      SHEETS_MOCK: "1",
+      GOOGLE_SA_JSON: await makeSaJson(),
+    });
     expect(fake.calls).toEqual([]);
   });
 
-  it("escribe la pestaña de campaña y la fila canónica de LEADS (12 columnas con CAMPAÑA)", async () => {
-    vi.useFakeTimers({ now: new Date(FECHA) });
-    // Hoja recién creada por el dueño: la campaña sin fila 1 y `LEADS` con la
-    // cabecera canónica de la casa.
-    const fake = fakeSheets({
-      [SHEET_TAB_LAHERA_DENTAL]: { header: [], rows: [] },
-      [INGESTA_TAB]: { header: [...requiredIngestaHeader()], rows: [] },
-    });
-    const env: Env = { GOOGLE_SA_JSON: await makeSaJson() };
-
-    await persistLaheraDentalLead(LEAD, env, TEST_SHEET_ID);
-
-    // 1 · Pestaña de campaña: cabecera canónica de cola y la fila del lead.
-    const campaignTab = fake.tabs[SHEET_TAB_LAHERA_DENTAL];
-    expect(campaignTab.header).toEqual(requiredQueueHeader());
-    expect(campaignTab.rows).toHaveLength(1);
-    expect(campaignTab.rows[0]).toEqual([FECHA, "Ana Pérez", "+34619181532", "ana@example.com"]);
-
-    // 2 · Consolidada `LEADS`: 12 columnas, la última el nombre legible.
-    const ingestaTab = fake.tabs[INGESTA_TAB];
-    expect(ingestaTab.header).toEqual(requiredIngestaHeader());
-    expect(ingestaTab.header).toHaveLength(12);
-    expect(ingestaTab.header.at(-1)).toBe("CAMPAÑA");
-    expect(ingestaTab.rows).toHaveLength(1);
-    const row = ingestaTab.rows[0];
-    expect(row).toHaveLength(12);
-    expect(row[0]).toMatch(/^ld-[0-9a-f]{16}$/);
-    expect(row[1]).toBe(FECHA);
-    expect(row[2]).toBe("Ana Pérez");
-    expect(row[3]).toBe("+34619181532");
-    expect(row[4]).toBe("ana@example.com");
-    expect(row[5]).toBe("impl");
-    expect(row[6]).toBe("meta");
-    expect(row[7]).toBe("cpc");
-    expect(row[8]).toBe(KNOWN_CAMPAIGN_ID);
-    expect(row[9]).toBe("creatividad-1");
-    expect(row[10]).toBe("implantes-carlet");
-    expect(row[11]).toBe(KNOWN_CAMPAIGN_LABEL);
-    expect(row[11]).not.toBe(row[8]);
-
-    // 3 · Las dos escrituras van a la MISMA hoja, la del ID entregado.
+  it("el adaptador escribe en la hoja del ID entregado y en su pestaña LEADS", async () => {
+    const fake = liveLaheraSheet();
+    await laheraDentalAdapter.persistLead(LEAD, { GOOGLE_SA_JSON: await makeSaJson() });
     const appends = fake.calls.filter((call) => call.kind === "values-append");
-    expect(appends.map((call) => call.tab)).toEqual([SHEET_TAB_LAHERA_DENTAL, INGESTA_TAB]);
-    expect(appends.every((call) => call.sheetId === TEST_SHEET_ID)).toBe(true);
+    expect(appends).toHaveLength(1);
+    expect(appends[0].sheetId).toBe(LAHERA_DENTAL_SHEET_ID);
+    expect(appends[0].tab).toBe("LEADS");
   });
 
-  it("la fila de campaña no inventa horario: la columna no se declara sin dato", () => {
-    // El formulario de `/impl` no pregunta horario ni motivo, así que la cola
-    // canónica de esta landing son sólo las cuatro columnas de identidad.
-    expect(LAHERA_DENTAL_SHEET_HEADER).toEqual(requiredQueueHeader());
-    expect(LAHERA_DENTAL_SHEET_HEADER).not.toContain(
-      "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
+  it("fija la fila 1 viva de 34 columnas de `LEADS` y separa lo que es de la app", () => {
+    expect(SHEET_TAB_LAHERA_DENTAL).toBe("LEADS");
+    expect(LAHERA_DENTAL_SHEET_HEADER).toEqual(LIVE_HEADER);
+    expect(LAHERA_DENTAL_SHEET_HEADER).toHaveLength(34);
+    // Cada columna que la app aporta existe en la fila 1 viva, y sólo esas: el
+    // resto (17 columnas) es de la clínica y la app no la toca.
+    for (const name of LAHERA_DENTAL_OWNED_COLUMNS) expect(LIVE_HEADER).toContain(name);
+    expect(LAHERA_DENTAL_OWNED_COLUMNS).toHaveLength(17);
+    expect(CLINIC_OWNED_COLUMNS).toHaveLength(17);
+    expect(CLINIC_OWNED_COLUMNS).not.toContain("ENLACE WHATSAPP");
+    expect(CLINIC_OWNED_COLUMNS).toContain("FECHA CITA");
+  });
+
+  it("mapea cada valor por NOMBRE contra la fila 1 viva, nunca por posición", async () => {
+    vi.useFakeTimers({ now: new Date(FECHA) });
+    // Fila 1 viva invertida + una columna más de la clínica al final: con una
+    // escritura posicional cada valor caería bajo otro nombre.
+    const shuffled = [...LIVE_HEADER].reverse().concat("NOTA DE LA CLÍNICA");
+    const fake = liveLaheraSheet(shuffled);
+    await persistLaheraDentalLead(LEAD, { GOOGLE_SA_JSON: await makeSaJson() }, TEST_SHEET_ID);
+
+    const row = appendedRow(fake.calls);
+    expect(row).toHaveLength(shuffled.length);
+    const cells = cellsByColumn(shuffled, row);
+    expect(cells["FECHA"]).toBe("06/11/2026 11:20");
+    expect(cells["NOMBRE"]).toBe("Ana Pérez");
+    expect(cells["TELEFONO"]).toBe("'+34 619 181 532");
+    expect(cells["EMAIL"]).toBe("ana@example.com");
+    expect(cells["QUÉ PIDE"]).toBe("Implantes");
+    expect(cells["CAMPAÑA"]).toBe(KNOWN_CAMPAIGN_LABEL);
+    expect(cells["CAMPAÑA"]).not.toBe(cells["UTM_CAMPAIGN"]);
+    expect(cells["ESTADO"]).toBe("NUEVO");
+    expect(cells["SLUG"]).toBe("impl");
+    expect(cells["UTM_SOURCE"]).toBe("meta");
+    expect(cells["UTM_MEDIUM"]).toBe("cpc");
+    expect(cells["UTM_CAMPAIGN"]).toBe(KNOWN_CAMPAIGN_ID);
+    expect(cells["UTM_CONTENT"]).toBe("creatividad-1");
+    expect(cells["UTM_TERM"]).toBe("implantes-carlet");
+    expect(cells["ID"]).toMatch(/^ld-[0-9a-f]{16}$/);
+    // Una columna que la app no conoce se queda vacía: nunca desplaza nada.
+    expect(cells["NOTA DE LA CLÍNICA"]).toBe("");
+  });
+
+  it("rellena los valores legibles del alta y deja vacía la hoja de la clínica", async () => {
+    vi.useFakeTimers({ now: new Date(FECHA) });
+    const fake = liveLaheraSheet();
+    await persistLaheraDentalLead(LEAD, { GOOGLE_SA_JSON: await makeSaJson() }, TEST_SHEET_ID);
+
+    const row = appendedRow(fake.calls);
+    expect(row).toHaveLength(LIVE_HEADER.length);
+    const cells = cellsByColumn(LIVE_HEADER, row);
+    // La landing de `/impl` no pregunta motivo ni horario: las dos columnas
+    // quedan vacías en vez de con un dato inventado.
+    expect(cells["MOTIVO DE CONSULTA"]).toBe("");
+    expect(cells["DETALLE"]).toBe("");
+    // Fórmula con la frase visible y la URL detrás, evaluable por la hoja.
+    expect(cells["ENLACE WHATSAPP"]).toBe(
+      '=HYPERLINK("https://wa.me/34619181532";"ENLACE WHATSAPP")',
     );
-    expect(leadRowToAppendValues(LEAD, FECHA)).toEqual([
-      FECHA,
-      "Ana Pérez",
-      "+34619181532",
-      "ana@example.com",
-    ]);
+    // La fila nueva no hereda formato: el teléfono viaja como texto (apóstrofo
+    // de USER_ENTERED) para que no se lea como fórmula.
+    expect(cells["TELEFONO"].startsWith("'")).toBe(true);
+    expect(cells["TELEFONO"]).not.toMatch(/^=/);
+
+    // Ninguna columna de la clínica se escribe: intentos, cita, recordatorios,
+    // resultados, presupuestos, notas y actualización semanal llegan vacíos.
+    for (const name of CLINIC_OWNED_COLUMNS) {
+      expect(cells[name], `la app no escribe «${name}»`).toBe("");
+    }
+  });
+
+  it("el motivo va a su columna y el DETALLE es texto legible, nunca JSON", async () => {
+    vi.useFakeTimers({ now: new Date(FECHA) });
+    const fake = liveLaheraSheet();
+    const lead: LeadRow = { ...LEAD, consulta: "Revisión de implante", horario: "tarde" };
+    await persistLaheraDentalLead(lead, { GOOGLE_SA_JSON: await makeSaJson() }, TEST_SHEET_ID);
+
+    const cells = cellsByColumn(LIVE_HEADER, appendedRow(fake.calls));
+    expect(cells["MOTIVO DE CONSULTA"]).toBe("Revisión de implante");
+    // El motivo tiene su propia columna, así que DETALLE lleva el RESTO de
+    // campos extra de la landing, en texto que la clínica lee.
+    expect(cells["DETALLE"]).toBe("Horario: Tarde");
+    expect(cells["DETALLE"]).not.toContain("{");
+    expect(cells["DETALLE"]).not.toContain("Motivo");
+  });
+
+  it("aborta sin escribir si la fila 1 viva no declara una columna de la app", async () => {
+    vi.useFakeTimers({ now: new Date(FECHA) });
+    // Una fila sin `DETALLE`: la escritura se corta en voz alta en vez de dejar
+    // el detalle por el camino.
+    const header = LIVE_HEADER.filter((name) => name !== "DETALLE");
+    const fake = liveLaheraSheet(header);
+    await expect(
+      persistLaheraDentalLead(LEAD, { GOOGLE_SA_JSON: await makeSaJson() }, TEST_SHEET_ID),
+    ).rejects.toThrow(/sheets_header_mismatch:LEADS missing \(DETALLE\)/);
+
+    expect(fake.calls.filter((call) => call.kind === "values-append")).toEqual([]);
+    expect(fake.tabs[SHEET_TAB_LAHERA_DENTAL].rows).toEqual([]);
+  });
+
+  it("gasta una lectura de la fila 1 y un append: ni una petición de más", async () => {
+    vi.useFakeTimers({ now: new Date(FECHA) });
+    const fake = liveLaheraSheet();
+    await persistLaheraDentalLead(LEAD, { GOOGLE_SA_JSON: await makeSaJson() }, TEST_SHEET_ID);
+
+    const sheetsCalls = fake.calls.filter((call) => call.kind !== "token");
+    expect(sheetsCalls.length).toBeLessThanOrEqual(3);
+
+    const reads = sheetsCalls.filter((call) => call.kind === "values-get");
+    expect(reads).toHaveLength(1);
+    // La única lectura es la fila 1: nada de barrer datos, nunca por encima del
+    // tope de 2.000 filas del estándar.
+    expect(reads[0].range).toBe("1:1");
+
+    const appends = sheetsCalls.filter((call) => call.kind === "values-append");
+    expect(appends).toHaveLength(1);
+    expect(appends[0].tab).toBe("LEADS");
+    expect(appends[0].sheetId).toBe(TEST_SHEET_ID);
+    // Ni PUT de cabecera ni segunda fila: la consolidada de 12 columnas no se
+    // duplica aquí, porque la pestaña de trabajo YA es `LEADS`.
+    expect(sheetsCalls.some((call) => call.kind === "values-put")).toBe(false);
   });
 
   it("está registrado: ADAPTERS resuelve su propio adaptador (paridad)", () => {
     expect(ADAPTERS[CLINIC]).toBe(laheraDentalAdapter);
-    expect(SHEET_TAB_LAHERA_DENTAL).toMatch(/^[A-Z_]+$/);
     // La landing de `/impl` atribuye el lead a esta clínica y a este slug.
     expect(read(CLINIC_PAGE)).toContain(`const clinic = "${CLINIC}"`);
     expect(read(CLINIC_PAGE)).toContain('const slug = "impl"');

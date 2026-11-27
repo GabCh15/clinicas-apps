@@ -2,77 +2,260 @@
  * Adaptador de leads de Laheradental (Carlet, Valencia) — T6 de
  * odd/tasks/lahera-dental.md (S4).
  *
- * Es el adaptador más simple de la casa, igual que el de trinidad-fonolla:
+ * La hoja de la clínica tiene UNA sola pestaña de trabajo, `LEADS`, y su fila 1
+ * está medida en vivo: 34 columnas, de `FECHA` a `UTM_TERM`. Cada alta escribe
+ * UNA fila con lo que la app sabe del lead:
  *
- *  - pestaña de campaña de la clínica: SÓLO la identidad que el formulario de
- *    `/impl` recoge de verdad (fecha, nombre, móvil, email). El formulario no
- *    pregunta horario ni motivo, así que la cola no declara esa columna: la
- *    cabecera sale del contrato (`requiredQueueHeader()`), no de una copia a
- *    mano, y el dueño añade a la derecha su bloque de trabajo.
- *  - escritura doble a la consolidada `LEADS` (11 columnas canónicas + `CAMPAÑA`
- *    con el nombre legible de `campaignLabel`), best-effort: si falla se
- *    registra y el lead sigue estando en la pestaña de la clínica.
+ *  - identidad y contacto (`FECHA`, `MOTIVO DE CONSULTA`, `NOMBRE`, `TELEFONO`,
+ *    `EMAIL`), el servicio legible (`QUÉ PIDE`), la campaña (`CAMPAÑA`) y el
+ *    detalle de los campos extra de la landing (`DETALLE`);
+ *  - el `ENLACE WHATSAPP` (fórmula por fila) y el estado de entrada (`ESTADO`);
+ *  - la atribución (`ID`, `SLUG` y los cinco `UTM_*`).
  *
- * El ID de la hoja NO se inventa. La constante está vacía a propósito hasta que
- * el dueño entregue la hoja (T2/T7 pendientes en la tarea), y mientras lo esté
- * el alta se NIEGA aquí en voz alta: devolver ok sin escribir sería justo el
- * fallo silencioso que se quiere evitar. El guardarraíl va antes del stub
- * `SHEETS_MOCK` a propósito: un lead que no se guarda no es un éxito, ni en
+ * El resto de columnas (intentos de contacto, cita, recordatorios, ¿ACUDIÓ?,
+ * ¿COMPRÓ?, presupuestos, observaciones y actualización semanal) son de la
+ * clínica: la app las deja vacías y nunca las lee.
+ *
+ * Regla de la casa: NADA por posición. Se lee la fila 1 viva (una sola lectura,
+ * una fila) y cada valor se coloca bajo su NOMBRE. Si la fila 1 no declara una
+ * columna que la app aporta, la escritura NO se hace a medias: falla con
+ * `sheets_header_mismatch` en vez de perder un dato en silencio. Por el mismo
+ * motivo la app tampoco crea la pestaña: su cabecera es de la clínica.
+ *
+ * Presupuesto: una lectura de la fila 1 + un append (dos peticiones a Sheets y,
+ * como mucho, tres contando el token). Nada de barridos de 2.000 filas ni de
+ * upsert por ID: un lead = una fila nueva.
+ *
+ * El ID de la hoja NO se inventa: es el que entregó el dueño. Si la constante se
+ * queda vacía, el alta se NIEGA aquí en voz alta y el guardarraíl va antes del
+ * stub `SHEETS_MOCK` a propósito: un lead que no se guarda no es un éxito, ni en
  * local.
  */
-import { appendIngesta } from "../_lib/ingestaCanonica";
-import { requiredQueueHeader } from "../_lib/sheetContract";
+import { campaignLabel } from "../_lib/campanas";
+import { ingestaId } from "../_lib/ingestaCanonica";
 import type { Env, LeadAdapter, LeadRow } from "./base";
+import { formatKpCampaignDate } from "./kp-dental";
+import { goiLeadDetail, goiPhoneCell, goiWhatsappCell, resolveGoiCampaign } from "./goi";
 import {
+  a1Tab,
+  appendValuesRow,
+  columnNameKey,
   createServiceAccountJwt,
-  ensureHeaderAndAppend,
+  getTabHeaderRow,
   requestAccessToken,
   resolveSheetsFetch,
   resetSheetsFetch,
   setSheetsFetch,
+  toColLetters,
   type FetchLike,
 } from "./sheets";
 
+/** Hoja de cálculo de Laheradental, entregada por el dueño. */
+export const LAHERA_DENTAL_SHEET_ID = "1uVF-k7fEGRcvWmUTMK9o6HusdmPIPn61Sntg7wEop-o";
+
 /**
- * Hoja de cálculo de Laheradental.
+ * Pestaña de trabajo de la clínica. Es la ÚNICA de la hoja: aquí vive a la vez
+ * la cola operativa y la atribución técnica, así que no hay dual-write.
+ */
+export const SHEET_TAB_LAHERA_DENTAL = "LEADS";
+
+/**
+ * Fila 1 EXACTA de `LEADS` (medida en vivo: 34 columnas, A..AH).
  *
- * VACÍA A PROPÓSITO: el dueño todavía no ha entregado el ID (ver L3 y T2 de
- * odd/tasks/lahera-dental.md). No se rellena con un valor supuesto ni con el de
- * otra clínica.
+ * Texto y orden literales del Sheet: no se renombra ni se reordena ninguna
+ * columna viva. La escritura NO usa estas posiciones —todo se resuelve por
+ * NOMBRE contra la fila 1 viva—; se declara para documentar la pestaña y para
+ * que las pruebas la fijen contra la hoja medida.
  */
-export const LAHERA_DENTAL_SHEET_ID = "";
-
-/** Pestaña de campaña de la landing de implantes (`/impl`). */
-export const SHEET_TAB_LAHERA_DENTAL = "LEADS_IMPLANTES";
+export const LAHERA_DENTAL_SHEET_HEADER = [
+  "FECHA",
+  "MOTIVO DE CONSULTA",
+  "NOMBRE",
+  "TELEFONO",
+  "EMAIL",
+  "QUÉ PIDE",
+  "CAMPAÑA",
+  "DETALLE",
+  "INTENTO DE CONTACTO #1",
+  "INTENTO DE CONTACTO #2",
+  "INTENTO DE CONTACTO #3",
+  "INTENTO DE CONTACTO #4",
+  "ENLACE WHATSAPP",
+  "FECHA CITA",
+  "¿AGENDADO?",
+  "RECORDATORIO DE ASISTENCIA 24H",
+  "RECORDATORIO DE ASISTENCIA 3H",
+  "¿ACUDIÓ?",
+  "¿COMPRÓ?",
+  "¿COMPRÓ MÁS?",
+  "OBSERVACIONES",
+  "PRESUPUESTO (€)",
+  "ACEPTADO (€)",
+  "FACTURACIÓN (€)",
+  "ESTADO",
+  "OBSERVACIONES POST PRESUPUESTO",
+  "ACTUALIZACIÓN SEMANAL",
+  "ID",
+  "SLUG",
+  "UTM_SOURCE",
+  "UTM_MEDIUM",
+  "UTM_CAMPAIGN",
+  "UTM_CONTENT",
+  "UTM_TERM",
+];
 
 /**
- * Identidad que escribe la app en la pestaña de campaña, del contrato: la
- * landing no recoge motivo ni horario, así que aquí no hay columna que rellenar
- * con un dato que nadie pidió.
+ * Columnas que la app escribe por nombre. Las demás son de la clínica (intentos,
+ * cita, recordatorios, resultados, presupuestos, notas y actualización semanal)
+ * y se dejan vacías.
+ *
+ * Es la lista que se exige en la fila 1 viva: son los valores que esta escritura
+ * aporta, así que si falta uno la fila no se escribe. Renombrar una columna de
+ * la clínica no rompe el alta.
  */
-export const LAHERA_DENTAL_SHEET_HEADER = requiredQueueHeader();
+export const LAHERA_DENTAL_OWNED_COLUMNS = [
+  "FECHA",
+  "MOTIVO DE CONSULTA",
+  "NOMBRE",
+  "TELEFONO",
+  "EMAIL",
+  "QUÉ PIDE",
+  "CAMPAÑA",
+  "DETALLE",
+  "ENLACE WHATSAPP",
+  "ESTADO",
+  "ID",
+  "SLUG",
+  "UTM_SOURCE",
+  "UTM_MEDIUM",
+  "UTM_CAMPAIGN",
+  "UTM_CONTENT",
+  "UTM_TERM",
+];
 
-/** Prefijo del ID estable del lead en la consolidada (mismo patrón que `tf`). */
+/** Estado con el que entra un lead nuevo, el que la clínica ve en su cola. */
+export const LAHERA_DENTAL_INITIAL_STATUS = "NUEVO";
+
+/** Prefijo del ID estable del lead (mismo patrón que `tf`). */
 export const LAHERA_DENTAL_INGESTA_PREFIX = "ld";
 
 /**
- * ID de la hoja, o error explícito. El mensaje nombra lo que falta porque lo va
- * a leer quien tenga que entregar la hoja, no un desarrollador.
+ * Servicio legible de cada landing de la clínica (`QUÉ PIDE`).
+ *
+ * El slug de esta landing (`impl`) no está en el catálogo de GOI —el suyo es
+ * `implantes`—, así que se declara aquí con la misma forma: un slug desconocido
+ * se escribe tal cual, igual que `campaignLabel` deja el id crudo de una
+ * campaña desconocida.
  */
-export function laheraDentalSheetId(): string {
-  const id = LAHERA_DENTAL_SHEET_ID.trim();
+export const LAHERA_DENTAL_SERVICE_LABELS: Record<string, string> = {
+  impl: "Implantes",
+};
+
+/** Etiqueta legible del servicio; el slug crudo si no está en el catálogo. */
+export function laheraDentalServiceLabel(slug: string | undefined): string {
+  const raw = (slug ?? "").trim();
+  if (!raw) return "";
+  return LAHERA_DENTAL_SERVICE_LABELS[raw.toLowerCase()] ?? raw;
+}
+
+/**
+ * ID de la hoja, o error explícito. El mensaje nombra lo que falta porque lo va
+ * a leer quien tenga que entregar la hoja, no un desarrollador. El parámetro
+ * existe para poder probar la negativa sin vaciar la constante de la clínica.
+ */
+export function laheraDentalSheetId(raw: string = LAHERA_DENTAL_SHEET_ID): string {
+  const id = String(raw ?? "").trim();
   if (!id) {
     throw new Error(
       "missing LAHERA_DENTAL_SHEET_ID: falta la hoja de cálculo de Laheradental " +
-        "(el ID lo tiene que entregar el dueño; la constante está vacía a propósito)",
+        "(el ID lo entrega el dueño; sin hoja no hay destino para el lead)",
     );
   }
   return id;
 }
 
-/** Valores en el orden de LAHERA_DENTAL_SHEET_HEADER. */
-export function leadRowToAppendValues(row: LeadRow, fechaISO = new Date().toISOString()): string[] {
-  return [fechaISO, row.nombre, row.telefono, row.email ?? ""];
+/**
+ * `DETALLE` en texto legible: los campos extra que envió la landing, nunca JSON.
+ *
+ * Reusa el formateador de GOI (etiquetas cerradas traducidas, valor desconocido
+ * tal cual, separador de las pestañas de la clínica) salvo el motivo: aquí el
+ * motivo tiene su propia columna (`MOTIVO DE CONSULTA`), así que no se repite.
+ */
+export function laheraLeadDetail(row: LeadRow): string {
+  return goiLeadDetail({ ...row, consulta: undefined });
+}
+
+/**
+ * Valores de la fila indexados por NOMBRE de columna (nunca por posición).
+ *
+ * `FECHA` es el instante de entrada en hora de Madrid con la forma
+ * `dd/mm/yyyy hh:mm` (el formateador de las colas de campaña). `TELEFONO` viaja
+ * con el apóstrofo de texto de `USER_ENTERED` para que la hoja no lo lea como
+ * fórmula, y `ENLACE WHATSAPP` es una fórmula que la hoja evalúa. `CAMPAÑA`
+ * lleva el nombre legible de `campaignLabel` mientras `UTM_CAMPAIGN` conserva el
+ * id crudo. Las columnas de la clínica no aparecen aquí: se quedan vacías.
+ */
+export function laheraDentalCells(
+  row: LeadRow,
+  fechaISO = new Date().toISOString(),
+): Record<string, string> {
+  const utms = row.utms ?? {};
+  const campaign = resolveGoiCampaign(row);
+  return {
+    // La hora con dos dígitos: en una hoja que lee la clínica, «1:49» parece
+    // una errata al lado de «13:49».
+    FECHA: formatKpCampaignDate(fechaISO).replace(/ (\d):/, " 0$1:"),
+    // La landing de `/impl` no pregunta motivo: la celda queda vacía en vez de
+    // con un dato inventado.
+    "MOTIVO DE CONSULTA": row.consulta ?? "",
+    NOMBRE: row.nombre ?? "",
+    TELEFONO: goiPhoneCell(row.telefono),
+    EMAIL: row.email ?? "",
+    "QUÉ PIDE": laheraDentalServiceLabel(row.slug),
+    CAMPAÑA: campaignLabel(campaign),
+    DETALLE: laheraLeadDetail(row),
+    // La celda muestra la frase y lleva la URL detrás: la clínica lee «Enlace
+    // WhatsApp», no un enlace crudo de treinta caracteres.
+    "ENLACE WHATSAPP": goiWhatsappCell(row.telefono),
+    ESTADO: LAHERA_DENTAL_INITIAL_STATUS,
+    // Mismo generador que la consolidada de la casa: `ld-` + 16 hex.
+    ID: ingestaId(LAHERA_DENTAL_INGESTA_PREFIX, row, fechaISO),
+    SLUG: row.slug ?? "",
+    UTM_SOURCE: utms["utm_source"] ?? "",
+    UTM_MEDIUM: utms["utm_medium"] ?? "",
+    UTM_CAMPAIGN: campaign,
+    UTM_CONTENT: utms["utm_content"] ?? "",
+    UTM_TERM: utms["utm_term"] ?? "",
+  };
+}
+
+/** Índice de la fila 1 viva: nombre normalizado → primera columna (izquierda). */
+function laheraColumnIndex(live: string[]): Map<string, number> {
+  const index = new Map<string, number>();
+  live.forEach((name, i) => {
+    const key = columnNameKey(name);
+    // Manda la primera aparición del nombre: un bloque de cabecera duplicado a la
+    // derecha no puede escribir la fila dos veces.
+    if (key.length > 0 && !index.has(key)) index.set(key, i);
+  });
+  return index;
+}
+
+/** Columnas que la app aporta y que la fila 1 viva no declara. */
+function missingLaheraColumns(live: string[]): string[] {
+  const index = laheraColumnIndex(live);
+  return LAHERA_DENTAL_OWNED_COLUMNS.filter((name) => !index.has(columnNameKey(name)));
+}
+
+/** Fila del ancho vivo, con cada valor bajo el nombre de su columna. */
+function alignLaheraRow(live: string[], cells: Record<string, string>): string[] {
+  const index = laheraColumnIndex(live);
+  const outRow = live.map(() => "");
+  for (const [name, value] of Object.entries(cells)) {
+    const column = index.get(columnNameKey(name));
+    if (column !== undefined) outRow[column] = value;
+  }
+  return outRow;
 }
 
 // Fetch seam for tests: inject a mock so unit tests never hit real network.
@@ -106,17 +289,20 @@ function serviceAccountFrom(env: Env): { clientEmail: string; privateKey: string
 }
 
 /**
- * Escritura doble con un ID de hoja explícito. Exportada para poder probar la
- * forma exacta de las dos filas sin rellenar la constante de la clínica: la
+ * Escritura de un lead con un ID de hoja explícito. Exportada para poder probar
+ * la forma exacta de la fila sin depender de la constante de la clínica: la
  * negativa por ID vacío se queda donde tiene que estar, en `persistLead`.
+ *
+ * Dos peticiones a Sheets: la lectura de la fila 1 viva y el append acotado al
+ * ancho vivo. Si la fila 1 no declara todo el vocabulario de la app se corta con
+ * `sheets_header_mismatch` antes de escribir nada.
  */
 export async function persistLaheraDentalLead(
   row: LeadRow,
   env: Env,
   sheetId: string,
 ): Promise<void> {
-  const id = sheetId.trim();
-  if (!id) throw new Error("missing lahera-dental sheet id");
+  const id = laheraDentalSheetId(sheetId);
   // Explicit local/dev stub: SHEETS_MOCK=1 never touches Google.
   // Production Pages projects MUST NOT set this variable.
   if (env.SHEETS_MOCK === "1") return undefined;
@@ -124,32 +310,24 @@ export async function persistLaheraDentalLead(
   const fetchFn = resolveSheetsFetch();
   const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);
   const accessToken = await requestAccessToken(fetchFn, jwt);
-  // MISMA fecha en la cola y en la consolidada.
   const fechaISO = new Date().toISOString();
-  await ensureHeaderAndAppend({
+  const tab = SHEET_TAB_LAHERA_DENTAL;
+  const live = await getTabHeaderRow({ fetchFn, accessToken, sheetId: id, tab });
+  const missing = missingLaheraColumns(live);
+  if (missing.length > 0) {
+    throw new Error(`sheets_header_mismatch:${tab} missing (${missing.join(", ")})`);
+  }
+  const outRow = alignLaheraRow(live, laheraDentalCells(row, fechaISO));
+  // Rango acotado al ancho vivo: con el tab entero Sheets detectaba la tabla
+  // sobre toda la hoja y podía arrancar la fila fuera de la columna A.
+  await appendValuesRow({
     fetchFn,
     accessToken,
     sheetId: id,
-    tab: SHEET_TAB_LAHERA_DENTAL,
-    header: [...LAHERA_DENTAL_SHEET_HEADER],
-    row: leadRowToAppendValues(row, fechaISO),
+    tab,
+    row: outRow,
+    range: `${a1Tab(tab)}!A:${toColLetters(live.length)}`,
   });
-  // Escritura doble best-effort a la consolidada `LEADS`: la pestaña de la
-  // clínica YA está escrita, así que un fallo aquí se registra y NUNCA pierde el
-  // lead ni devuelve error al paciente.
-  try {
-    await appendIngesta({
-      fetchFn,
-      accessToken,
-      sheetId: id,
-      tab: "LEADS",
-      row,
-      fechaISO,
-      prefijo: LAHERA_DENTAL_INGESTA_PREFIX,
-    });
-  } catch (err) {
-    console.warn("lahera_dental_leads_ingesta_error", err);
-  }
   return undefined;
 }
 
