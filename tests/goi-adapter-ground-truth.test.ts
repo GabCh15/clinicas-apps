@@ -217,7 +217,6 @@ const LIVE_PRUEBA_HEADER = [
   "INTENTO DE CONTACTO #3",
   "INTENTO DE CONTACTO #4",
   "ENLACE WHATSAPP",
-  "ENVIO WHATSAPP",
   "FECHA CITA",
   "¿AGENDADO?",
   "RECORDATORIO DE ASISTENCIA 1",
@@ -242,10 +241,10 @@ const LIVE_PRUEBA_HEADER = [
 ];
 
 describe("LEADS_PRUEBA — declared header matches the measured live tab", () => {
-  it("declares the 35 live cells byte-for-byte (A..AI)", () => {
+  it("declares the 34 live cells byte-for-byte (A..AH)", () => {
     expect(GOI_PRUEBA_HEADER).toEqual(LIVE_PRUEBA_HEADER);
-    expect(GOI_PRUEBA_HEADER).toHaveLength(35);
-    expect(toColLetters(GOI_PRUEBA_HEADER.length)).toBe("AI");
+    expect(GOI_PRUEBA_HEADER).toHaveLength(34);
+    expect(toColLetters(GOI_PRUEBA_HEADER.length)).toBe("AH");
   });
 
   it("claims only columns that the live header really has", () => {
@@ -275,7 +274,6 @@ describe("LEADS_PRUEBA — declared header matches the measured live tab", () =>
     // No clinic-owned column is ever claimed by the app.
     for (const clinicColumn of [
       "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
-      "ENVIO WHATSAPP",
       "¿AGENDADO?",
       "PRESUPUESTO (€)",
       "ACTUALIZACIÓN SEMANAL",

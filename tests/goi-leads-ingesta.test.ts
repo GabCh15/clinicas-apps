@@ -524,8 +524,8 @@ describe("GOI readable working tab LEADS_PRUEBA", () => {
     expect(pruebaCalls[0].range).toBe("1:1");
     const prueba = appends(calls, GOI_SHEET_TAB_PRUEBA);
     expect(prueba).toHaveLength(1);
-    // Explicit `'TAB'!A:AI` scope: the append cannot start outside column A.
-    expect(prueba[0].range).toBe("A:AI");
+    // Explicit `'TAB'!A:AH` scope: the append cannot start outside column A.
+    expect(prueba[0].range).toBe("A:AH");
     expect(rowOf(prueba[0])).toHaveLength(GOI_PRUEBA_HEADER.length);
     expect(tabs[GOI_SHEET_TAB_PRUEBA].rows).toHaveLength(1);
 
@@ -676,7 +676,6 @@ describe("GOI readable working tab LEADS_PRUEBA", () => {
       "INTENTO DE CONTACTO #2",
       "INTENTO DE CONTACTO #3",
       "INTENTO DE CONTACTO #4",
-      "ENVIO WHATSAPP",
       "FECHA CITA",
       "¿AGENDADO?",
       "RECORDATORIO DE ASISTENCIA 1",
