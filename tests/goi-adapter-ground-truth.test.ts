@@ -6,6 +6,8 @@
 import { describe, expect, it } from "vitest";
 import {
   GOI_CAMPAIGN_MAX_LENGTH,
+  GOI_PRUEBA_HEADER,
+  GOI_PRUEBA_OWNED_COLUMNS,
   GOI_SHEET_HEADER,
   WHATSAPP_LINK_FORMULA,
   leadRowToAppendValues,
@@ -189,5 +191,96 @@ describe("S6 by-name append alignment against the live 29-col header", () => {
   it("does not PUT when the header is already canonical", async () => {
     const { putValues } = await run([[...CANONICAL_HEADER]]);
     expect(putValues).toBeUndefined();
+  });
+});
+
+/**
+ * `LEADS_PRUEBA` row 1, read live: 35 cells, A..AI. Kept independent of the
+ * adapter's own declaration on purpose — the adapter is compared against this
+ * hardcoded fixture, not against itself.
+ *
+ * The reminders are `RECORDATORIO DE ASISTENCIA 1/2`, NOT the `24H`/`3H` of the
+ * campaign tabs, and there is no `MOTIVO DE ACTUALIZACIÓN - ESTADO DEL CLIENTE`:
+ * that is why every value is placed by column NAME.
+ */
+const LIVE_PRUEBA_HEADER = [
+  "FECHA",
+  "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
+  "NOMBRE",
+  "TELEFONO",
+  "EMAIL",
+  "QUÉ PIDE",
+  "CAMPAÑA",
+  "DETALLE",
+  "INTENTO DE CONTACTO #1",
+  "INTENTO DE CONTACTO #2",
+  "INTENTO DE CONTACTO #3",
+  "INTENTO DE CONTACTO #4",
+  "ENLACE WHATSAPP",
+  "ENVIO WHATSAPP",
+  "FECHA CITA",
+  "¿AGENDADO?",
+  "RECORDATORIO DE ASISTENCIA 1",
+  "RECORDATORIO DE ASISTENCIA 2",
+  "¿ACUDIÓ?",
+  "¿COMPRÓ?",
+  "¿COMPRÓ MÁS?",
+  "OBSERVACIONES",
+  "PRESUPUESTO (€)",
+  "ACEPTADO (€)",
+  "FACTURACIÓN (€)",
+  "ESTADO",
+  "OBSERVACIONES POST PRESUPUESTO",
+  "ACTUALIZACIÓN SEMANAL",
+  "ID",
+  "SLUG",
+  "UTM_SOURCE",
+  "UTM_MEDIUM",
+  "UTM_CAMPAIGN",
+  "UTM_CONTENT",
+  "UTM_TERM",
+];
+
+describe("LEADS_PRUEBA — declared header matches the measured live tab", () => {
+  it("declares the 35 live cells byte-for-byte (A..AI)", () => {
+    expect(GOI_PRUEBA_HEADER).toEqual(LIVE_PRUEBA_HEADER);
+    expect(GOI_PRUEBA_HEADER).toHaveLength(35);
+    expect(toColLetters(GOI_PRUEBA_HEADER.length)).toBe("AI");
+  });
+
+  it("claims only columns that the live header really has", () => {
+    // Every column the app writes exists in the live tab: nothing is dropped
+    // silently and nothing is written into a column the clinic owns.
+    for (const name of GOI_PRUEBA_OWNED_COLUMNS) {
+      expect(LIVE_PRUEBA_HEADER).toContain(name);
+    }
+    expect(GOI_PRUEBA_OWNED_COLUMNS).toEqual([
+      "FECHA",
+      "NOMBRE",
+      "TELEFONO",
+      "EMAIL",
+      "QUÉ PIDE",
+      "CAMPAÑA",
+      "DETALLE",
+      "ENLACE WHATSAPP",
+      "ESTADO",
+      "ID",
+      "SLUG",
+      "UTM_SOURCE",
+      "UTM_MEDIUM",
+      "UTM_CAMPAIGN",
+      "UTM_CONTENT",
+      "UTM_TERM",
+    ]);
+    // No clinic-owned column is ever claimed by the app.
+    for (const clinicColumn of [
+      "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
+      "ENVIO WHATSAPP",
+      "¿AGENDADO?",
+      "PRESUPUESTO (€)",
+      "ACTUALIZACIÓN SEMANAL",
+    ]) {
+      expect(GOI_PRUEBA_OWNED_COLUMNS).not.toContain(clinicColumn);
+    }
   });
 });

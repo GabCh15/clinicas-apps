@@ -12,14 +12,22 @@
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
+  GOI_PRUEBA_HEADER,
+  GOI_PRUEBA_OWNED_COLUMNS,
   GOI_SHEET_HEADER,
   GOI_SHEET_TAB_ALINEADORES,
   GOI_SHEET_TAB_DEFAULT,
   GOI_SHEET_TAB_ESTETICA,
+  GOI_SHEET_TAB_PRUEBA,
   goiAdapter,
   goiIngestaHeader,
   goiIngestaRawHeader,
   goiIngestaTab,
+  goiLeadDetail,
+  goiPhoneDisplay,
+  goiPruebaCells,
+  goiServiceLabel,
+  goiWhatsappLink,
   leadRowToGoiIngestaValues,
   resetGoiFetch,
   resolveGoiLeadId,
@@ -163,6 +171,7 @@ function liveTabs(): Record<string, FakeTab> {
     [GOI_SHEET_TAB_ESTETICA]: { header: [...GOI_SHEET_HEADER], rows: [] },
     [GOI_SHEET_TAB_ALINEADORES]: { header: [...GOI_SHEET_HEADER], rows: [] },
     [goiIngestaTab()]: { header: [...goiIngestaHeader()], rows: [] },
+    [GOI_SHEET_TAB_PRUEBA]: { header: [...GOI_PRUEBA_HEADER], rows: [] },
   };
 }
 
@@ -483,5 +492,258 @@ describe("GOI campaign tab routing by slug", () => {
     expect(appends(calls, GOI_SHEET_TAB_ESTETICA)).toHaveLength(1);
     expect(appends(calls, "LEADS_ESTETICA_DEV")).toHaveLength(0);
     expect(appends(calls, "LEADS")).toHaveLength(1);
+  });
+});
+
+/**
+ * `LEADS_PRUEBA`: the clinic's readable working tab, measured live with a
+ * 35-column header (A..AI). The app fills only the columns it owns, in readable
+ * form, and reads the live row 1 to place every value BY NAME. `LEADS` keeps
+ * receiving the same row as the safety net, and a failure here is logged, never
+ * lost in silence.
+ */
+describe("GOI readable working tab LEADS_PRUEBA", () => {
+  afterEach(() => {
+    resetGoiFetch();
+    vi.restoreAllMocks();
+  });
+
+  it("writes the campaign tab, LEADS and LEADS_PRUEBA: one header read plus one append for the new tab", async () => {
+    const sa = await makeSaJson();
+    const tabs = liveTabs();
+    const { calls, fetchFn } = fakeSheets(tabs);
+    setGoiFetch(fetchFn);
+
+    await goiAdapter.persistLead(lead({ slug: "implantes" }), { SHEET_ID_GOI: SHEET_ID, GOOGLE_SA_JSON: sa });
+
+    // Budget: the header is read ONCE (row 1, no data scan) and reused for the
+    // append. Two requests, never more.
+    const pruebaCalls = calls.filter((call) => call.tab === GOI_SHEET_TAB_PRUEBA);
+    expect(pruebaCalls).toHaveLength(2);
+    expect(pruebaCalls[0].method).toBe("GET");
+    expect(pruebaCalls[0].range).toBe("1:1");
+    const prueba = appends(calls, GOI_SHEET_TAB_PRUEBA);
+    expect(prueba).toHaveLength(1);
+    // Explicit `'TAB'!A:AI` scope: the append cannot start outside column A.
+    expect(prueba[0].range).toBe("A:AI");
+    expect(rowOf(prueba[0])).toHaveLength(GOI_PRUEBA_HEADER.length);
+    expect(tabs[GOI_SHEET_TAB_PRUEBA].rows).toHaveLength(1);
+
+    // The existing writes are untouched: campaign tab + LEADS safety net.
+    expect(appends(calls, GOI_SHEET_TAB_DEFAULT)).toHaveLength(1);
+    expect(appends(calls, "LEADS")).toHaveLength(1);
+
+    // Cost of one lead, in `values` requests: 2 campaign tab + 3 LEADS (header,
+    // by-ID retry check, append) + 2 LEADS_PRUEBA, plus the single token call the
+    // fake does not record. No read goes above one row here.
+    expect(calls).toHaveLength(7);
+    expect(calls.filter((call) => call.tab === "LEADS")).toHaveLength(3);
+  });
+
+  it("maps every value by column NAME, never by position", async () => {
+    const sa = await makeSaJson();
+    const tabs = liveTabs();
+    // The clinic reordered the columns and keeps a duplicated NOMBRE block on
+    // the right (house rule: the first occurrence from the left wins).
+    const shuffled = [
+      "ESTADO",
+      "ID",
+      "CAMPAÑA",
+      "FECHA",
+      "NOMBRE",
+      "TELEFONO",
+      "EMAIL",
+      "QUÉ PIDE",
+      "DETALLE",
+      "ENLACE WHATSAPP",
+      "SLUG",
+      "UTM_SOURCE",
+      "UTM_MEDIUM",
+      "UTM_CAMPAIGN",
+      "UTM_CONTENT",
+      "UTM_TERM",
+      "NOMBRE",
+    ];
+    tabs[GOI_SHEET_TAB_PRUEBA].header = shuffled;
+    const { calls, fetchFn } = fakeSheets(tabs);
+    setGoiFetch(fetchFn);
+
+    await goiAdapter.persistLead(lead({ slug: "implantes" }), { SHEET_ID_GOI: SHEET_ID, GOOGLE_SA_JSON: sa });
+
+    const row = rowOf(appends(calls, GOI_SHEET_TAB_PRUEBA)[0]);
+    expect(row).toHaveLength(shuffled.length);
+    // First occurrence of each name, from the left: the duplicate NOMBRE block
+    // on the right can never take the value.
+    const at = (name: string): string => row[shuffled.indexOf(name)];
+    expect(at("NOMBRE")).toBe("Lucía Fernández");
+    expect(at("TELEFONO")).toBe("+34 655 123 456");
+    expect(at("EMAIL")).toBe("lucia@example.com");
+    expect(at("QUÉ PIDE")).toBe("Implantes");
+    expect(at("CAMPAÑA")).toBe("goi-implantes");
+    expect(at("ESTADO")).toBe("NUEVO");
+    expect(at("ENLACE WHATSAPP")).toBe("https://wa.me/34655123456");
+    expect(at("ID")).toBe(resolveGoiLeadId(lead({ slug: "implantes" })));
+    expect(at("SLUG")).toBe("implantes");
+    expect(at("UTM_SOURCE")).toBe("meta");
+    expect(at("UTM_MEDIUM")).toBe("cpc");
+    expect(at("UTM_CAMPAIGN")).toBe("goi-implantes");
+    expect(at("UTM_CONTENT")).toBe("ad-1");
+    expect(at("UTM_TERM")).toBe("adset-1");
+    expect(at("DETALLE")).toBe("Horario: Tarde");
+    // The duplicate NOMBRE block on the right stays empty: one value, one cell.
+    expect(row[16]).toBe("");
+  });
+
+  it("fills the readable values a clinic reads on arrival", async () => {
+    const cells = goiPruebaCells(
+      lead({ slug: "peques", hijo: "Marta, 9 años", horario: undefined, cuota_mensual: "150-400", nomina: "si" }),
+      "2026-01-15T09:05:00.000Z",
+    );
+    // Text `dd/mm/yyyy hh:mm` in Madrid time (UTC+1 in January), not ISO.
+    expect(cells["FECHA"]).toBe("15/01/2026 10:05");
+    expect(cells["NOMBRE"]).toBe("Lucía Fernández");
+    expect(cells["TELEFONO"]).toBe("+34 655 123 456");
+    expect(cells["EMAIL"]).toBe("lucia@example.com");
+    expect(cells["QUÉ PIDE"]).toBe("Peques");
+    expect(cells["DETALLE"]).toBe("Peque: Marta, 9 años · Cuota: 150-400 €/mes · Nómina: sí");
+    expect(cells["ENLACE WHATSAPP"]).toBe("https://wa.me/34655123456");
+    expect(cells["ESTADO"]).toBe("NUEVO");
+  });
+
+  it("QUÉ PIDE is the readable service of the slug, and the raw slug for a landing nobody declared", () => {
+    expect(goiServiceLabel("peques")).toBe("Peques");
+    expect(goiServiceLabel("estetica")).toBe("Estética dental");
+    expect(goiServiceLabel("alineadores")).toBe("Alineadores");
+    expect(goiServiceLabel("navidad")).toBe("Navidad");
+    expect(goiServiceLabel("implantes")).toBe("Implantes");
+    // Never a blank cell that reads as "no service": the slug stays visible.
+    expect(goiServiceLabel("campana-nueva")).toBe("campana-nueva");
+    expect(goiServiceLabel(undefined)).toBe("");
+  });
+
+  it("DETALLE is readable text built from the landing's extra fields, and empty when there are none", () => {
+    // No extra field at all → empty cell, never a JSON blob nor "{}".
+    expect(goiLeadDetail(lead({ horario: undefined }))).toBe("");
+    expect(goiLeadDetail(lead({ horario: "manana" }))).toBe("Horario: Mañana");
+    expect(goiLeadDetail(lead({ horario: undefined, consulta: "Estética dental" }))).toBe(
+      "Motivo: Estética dental",
+    );
+    expect(
+      goiLeadDetail(lead({ horario: undefined, cuota_mensual: "mas-400", nomina: "no", forma_pago: "mensualidades" })),
+    ).toBe("Cuota: más de 400 €/mes · Nómina: no · Forma de pago: Mensualidades");
+    // An unknown option keeps the raw value: nothing is dropped.
+    expect(goiLeadDetail(lead({ horario: undefined, nomina: "quizas" }))).toBe("Nómina: quizas");
+    for (const value of [goiLeadDetail(lead()), goiLeadDetail(lead({ horario: undefined }))]) {
+      expect(value).not.toContain("{");
+    }
+  });
+
+  it("formats the phone and builds the WhatsApp link from it", () => {
+    expect(goiPhoneDisplay("+34655123456")).toBe("+34 655 123 456");
+    expect(goiPhoneDisplay("655123456")).toBe("+34 655 123 456");
+    expect(goiPhoneDisplay("+34 655-123-456")).toBe("+34 655 123 456");
+    // A number that is not Spanish is written as it came: the app invents nothing.
+    expect(goiPhoneDisplay("+33655123456")).toBe("+33655123456");
+    expect(goiPhoneDisplay("")).toBe("");
+    expect(goiWhatsappLink("655123456")).toBe("https://wa.me/34655123456");
+    expect(goiWhatsappLink("+34655123456")).toBe("https://wa.me/34655123456");
+    expect(goiWhatsappLink("")).toBe("");
+  });
+
+  it("records the technical values as today and leaves the clinic's own columns empty", async () => {
+    const sa = await makeSaJson();
+    const tabs = liveTabs();
+    const { calls, fetchFn } = fakeSheets(tabs);
+    setGoiFetch(fetchFn);
+
+    await goiAdapter.persistLead(
+      lead({ slug: "alineadores", utms: { utm_source: "meta", utm_medium: "cpc", utm_campaign: KNOWN_CAMPAIGN_ID } }),
+      { SHEET_ID_GOI: SHEET_ID, GOOGLE_SA_JSON: sa },
+    );
+
+    const cell = byName(GOI_PRUEBA_HEADER, rowOf(appends(calls, GOI_SHEET_TAB_PRUEBA)[0]));
+    expect(cell["QUÉ PIDE"]).toBe("Alineadores");
+    // Readable name in CAMPAÑA, raw id in UTM_CAMPAIGN: both, none replacing the other.
+    expect(cell["CAMPAÑA"]).toBe(KNOWN_CAMPAIGN_LABEL);
+    expect(cell["UTM_CAMPAIGN"]).toBe(KNOWN_CAMPAIGN_ID);
+    expect(cell["ESTADO"]).toBe("NUEVO");
+    expect(cell["FECHA"]).toMatch(/^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/);
+    // The app claims no column of the clinic: attempts, WhatsApp sent, dates,
+    // reminders, results, budgets and notes stay empty for the team to fill.
+    for (const name of [
+      "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
+      "INTENTO DE CONTACTO #1",
+      "INTENTO DE CONTACTO #2",
+      "INTENTO DE CONTACTO #3",
+      "INTENTO DE CONTACTO #4",
+      "ENVIO WHATSAPP",
+      "FECHA CITA",
+      "¿AGENDADO?",
+      "RECORDATORIO DE ASISTENCIA 1",
+      "RECORDATORIO DE ASISTENCIA 2",
+      "¿ACUDIÓ?",
+      "¿COMPRÓ?",
+      "¿COMPRÓ MÁS?",
+      "OBSERVACIONES",
+      "PRESUPUESTO (€)",
+      "ACEPTADO (€)",
+      "FACTURACIÓN (€)",
+      "OBSERVACIONES POST PRESUPUESTO",
+      "ACTUALIZACIÓN SEMANAL",
+    ]) {
+      expect(cell[name]).toBe("");
+    }
+  });
+
+  it("does not drop the row silently when the live header misses a column", async () => {
+    const sa = await makeSaJson();
+    const tabs = liveTabs();
+    tabs[GOI_SHEET_TAB_PRUEBA].header = GOI_PRUEBA_HEADER.filter((name) => name !== "DETALLE");
+    const { calls, fetchFn } = fakeSheets(tabs);
+    setGoiFetch(fetchFn);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const res = await handleLeadRequest(
+      { clinic: "goi", slug: "implantes", nombre: "Lucía", telefono: "655123456", email: "", horario: "tarde", consent: true, utms: {} },
+      { SHEET_ID_GOI: SHEET_ID, GOOGLE_SA_JSON: sa },
+      goiAdapter,
+    );
+
+    // Nothing half-written in the clinic's tab...
+    expect(res.status).toBe(200);
+    expect(appends(calls, GOI_SHEET_TAB_PRUEBA)).toHaveLength(0);
+    expect(tabs[GOI_SHEET_TAB_PRUEBA].rows).toHaveLength(0);
+    // ...the safety net still has the lead, and the error names the column.
+    expect(appends(calls, "LEADS")).toHaveLength(1);
+    expect(appends(calls, GOI_SHEET_TAB_DEFAULT)).toHaveLength(1);
+    const logged = warn.mock.calls.find((args) => String(args[0]).includes("goi_leads_prueba_error"));
+    expect(logged).toBeDefined();
+    expect(String(logged![1])).toContain("DETALLE");
+  });
+
+  it("never fails the request when the working tab is not there", async () => {
+    const sa = await makeSaJson();
+    const tabs = liveTabs();
+    delete tabs[GOI_SHEET_TAB_PRUEBA];
+    const { calls, fetchFn } = fakeSheets(tabs);
+    setGoiFetch(fetchFn);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    const res = await handleLeadRequest(
+      { clinic: "goi", slug: "implantes", nombre: "Lucía", telefono: "655123456", email: "", horario: "tarde", consent: true, utms: {} },
+      { SHEET_ID_GOI: SHEET_ID, GOOGLE_SA_JSON: sa },
+      goiAdapter,
+    );
+
+    expect(res.status).toBe(200);
+    expect(appends(calls, "LEADS")).toHaveLength(1);
+    expect(warn.mock.calls.some((args) => String(args[0]).includes("goi_leads_prueba_error"))).toBe(true);
+  });
+
+  it("declares every app-owned column, and all of them exist in the live header", () => {
+    expect(GOI_PRUEBA_OWNED_COLUMNS.length).toBeGreaterThan(0);
+    for (const name of GOI_PRUEBA_OWNED_COLUMNS) {
+      expect(GOI_PRUEBA_HEADER).toContain(name);
+    }
   });
 });

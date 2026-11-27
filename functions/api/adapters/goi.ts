@@ -1,5 +1,6 @@
 import type { Env, LeadAdapter, LeadRow } from "./base";
 import { campaignLabel } from "../_lib/campanas";
+import { formatKpCampaignDate } from "./kp-dental";
 import { requiredIngestaHeader } from "../_lib/sheetContract";
 import { clinicSheet } from "../_lib/sheetContract";
 import {
@@ -373,8 +374,295 @@ async function appendGoiIngesta(ctx: GoiWriteCtx, row: LeadRow, fechaISO: string
   });
 }
 
+/* --------------------------------------------------------------------------
+ * Pestaña de trabajo legible `LEADS_PRUEBA`.
+ *
+ * Existe en la hoja viva con 35 columnas (A..AI) y es la pestaña que la
+ * clínica lee a diario. La app la escribe ADEMÁS de la cola de campaña y de la
+ * consolidada `LEADS`, que sigue siendo la red de seguridad: si esta escritura
+ * falla, `LEADS` ya tiene su fila y el fallo se registra.
+ *
+ * Regla de la casa: NADA por posición. Se lee la fila 1 viva (una sola lectura,
+ * una fila) y cada valor se coloca bajo su NOMBRE. Si el nombre no está, la
+ * escritura NO se hace a medias: falla con `sheets_header_mismatch` y el fallo
+ * queda en el log, porque una fila sin su `DETALLE` es un dato perdido en
+ * silencio.
+ * ------------------------------------------------------------------------ */
+
+/** Pestaña de trabajo legible de la clínica (medida en vivo). */
+export const GOI_SHEET_TAB_PRUEBA = "LEADS_PRUEBA";
+
+/** Estado con el que entra un lead nuevo, el que la clínica ve en su cola. */
+export const GOI_PRUEBA_INITIAL_STATUS = "NUEVO";
+
+/** Separador del texto legible de `DETALLE`: el de las pestañas de la clínica. */
+const GOI_DETAIL_SEPARATOR = " · ";
+
+/**
+ * Cabecera EXACTA de LEADS_PRUEBA (fila 1 viva, 35 columnas, A..AI).
+ *
+ * Se declara para documentar la pestaña y para que los tests la fijen contra la
+ * hoja medida; la escritura NO usa estas posiciones. Ojo a las diferencias con
+ * la cola de campaña: los recordatorios son `RECORDATORIO DE ASISTENCIA 1`/`2`
+ * (no `24H`/`3H`) y aquí no existe `MOTIVO DE ACTUALIZACIÓN - ESTADO DEL
+ * CLIENTE`. Por eso todo se resuelve por nombre.
+ */
+export const GOI_PRUEBA_HEADER = [
+  "FECHA",
+  "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
+  "NOMBRE",
+  "TELEFONO",
+  "EMAIL",
+  "QUÉ PIDE",
+  "CAMPAÑA",
+  "DETALLE",
+  "INTENTO DE CONTACTO #1",
+  "INTENTO DE CONTACTO #2",
+  "INTENTO DE CONTACTO #3",
+  "INTENTO DE CONTACTO #4",
+  "ENLACE WHATSAPP",
+  "ENVIO WHATSAPP",
+  "FECHA CITA",
+  "¿AGENDADO?",
+  "RECORDATORIO DE ASISTENCIA 1",
+  "RECORDATORIO DE ASISTENCIA 2",
+  "¿ACUDIÓ?",
+  "¿COMPRÓ?",
+  "¿COMPRÓ MÁS?",
+  "OBSERVACIONES",
+  "PRESUPUESTO (€)",
+  "ACEPTADO (€)",
+  "FACTURACIÓN (€)",
+  "ESTADO",
+  "OBSERVACIONES POST PRESUPUESTO",
+  "ACTUALIZACIÓN SEMANAL",
+  "ID",
+  "SLUG",
+  "UTM_SOURCE",
+  "UTM_MEDIUM",
+  "UTM_CAMPAIGN",
+  "UTM_CONTENT",
+  "UTM_TERM",
+];
+
+/**
+ * Columnas que la app escribe por nombre. Las demás son de la clínica (intentos,
+ * envío de WhatsApp, cita, recordatorios, resultados, presupuestos, notas) y se
+ * dejan vacías.
+ *
+ * Es la lista que se exige en la fila 1 viva: son los valores que esta escritura
+ * aporta, así que si falta uno la fila no se escribe. Renombrar una columna de
+ * la clínica no rompe el alta.
+ */
+export const GOI_PRUEBA_OWNED_COLUMNS = [
+  "FECHA",
+  "NOMBRE",
+  "TELEFONO",
+  "EMAIL",
+  "QUÉ PIDE",
+  "CAMPAÑA",
+  "DETALLE",
+  "ENLACE WHATSAPP",
+  "ESTADO",
+  "ID",
+  "SLUG",
+  "UTM_SOURCE",
+  "UTM_MEDIUM",
+  "UTM_CAMPAIGN",
+  "UTM_CONTENT",
+  "UTM_TERM",
+];
+
+/**
+ * Servicio legible de cada landing de GOI (`QUÉ PIDE`).
+ *
+ * Un slug que no está aquí no se inventa ni se oculta: se escribe el slug tal
+ * cual, igual que `campaignLabel` deja el id crudo de una campaña desconocida.
+ */
+export const GOI_SERVICE_LABELS: Record<string, string> = {
+  peques: "Peques",
+  estetica: "Estética dental",
+  alineadores: "Alineadores",
+  navidad: "Navidad",
+  implantes: "Implantes",
+};
+
+/** Etiqueta legible del servicio; el slug crudo si no está en el catálogo. */
+export function goiServiceLabel(slug: string | undefined): string {
+  const raw = (slug ?? "").trim();
+  if (!raw) return "";
+  return GOI_SERVICE_LABELS[raw.toLowerCase()] ?? raw;
+}
+
+/** Etiquetas legibles de las respuestas cerradas de los formularios. */
+const GOI_HORARIO_LABELS: Record<string, string> = {
+  manana: "Mañana",
+  mediodia: "Mediodía",
+  tarde: "Tarde",
+};
+const GOI_EDAD_LABELS: Record<string, string> = {
+  "6-o-menos": "6 o menos",
+  "7-o-mas": "7 o más",
+};
+const GOI_CUOTA_LABELS: Record<string, string> = {
+  "menos-150": "menos de 150 €/mes",
+  "150-400": "150-400 €/mes",
+  "mas-400": "más de 400 €/mes",
+};
+const GOI_NOMINA_LABELS: Record<string, string> = { si: "sí", no: "no" };
+const GOI_FORMA_PAGO_LABELS: Record<string, string> = {
+  "pago-unico": "Pago único",
+  mensualidades: "Mensualidades",
+  "ahora-no": "Ahora no",
+};
+
+/**
+ * `DETALLE` en texto legible: los campos extra que envió la landing, nunca JSON.
+ *
+ * El valor cerrado se traduce a su etiqueta; un valor desconocido se escribe tal
+ * cual (nunca se descarta en silencio). Sin campos extra la celda queda vacía:
+ * es la columna donde la clínica lee el motivo de la llamada.
+ */
+export function goiLeadDetail(row: LeadRow): string {
+  const parts: string[] = [];
+  const add = (label: string, value: string | undefined, labels?: Record<string, string>): void => {
+    const raw = (value ?? "").trim();
+    if (!raw) return;
+    parts.push(`${label}: ${labels?.[raw.toLowerCase()] ?? raw}`);
+  };
+  add("Motivo", row.consulta);
+  add("Situación", row.situacion);
+  add("Peque", row.hijo);
+  add("Edad", row.edad, GOI_EDAD_LABELS);
+  add("Horario", row.horario, GOI_HORARIO_LABELS);
+  add("Cuota", row.cuota_mensual, GOI_CUOTA_LABELS);
+  add("Nómina", row.nomina, GOI_NOMINA_LABELS);
+  add("Forma de pago", row.forma_pago, GOI_FORMA_PAGO_LABELS);
+  add("Documento", row.documento);
+  return parts.join(GOI_DETAIL_SEPARATOR);
+}
+
+/** Solo los dígitos del teléfono (separadores visuales y `+` fuera). */
+function phoneDigits(raw: string | undefined): string {
+  return String(raw ?? "").replace(/\D/g, "");
+}
+
+/**
+ * Teléfono en la forma que lee la clínica: `+34 6XX XXX XXX` cuando el número
+ * es español (9 dígitos, con o sin el 34 delante). Un número de otro país se
+ * escribe tal cual llegó: la app no inventa una lada que no conoce.
+ */
+export function goiPhoneDisplay(raw: string | undefined): string {
+  const original = String(raw ?? "").trim();
+  const digits = phoneDigits(original);
+  const national = digits.length === 11 && digits.startsWith("34") ? digits.slice(2) : digits;
+  if (!/^[6789]\d{8}$/.test(national)) return original;
+  return `+34 ${national.slice(0, 3)} ${national.slice(3, 6)} ${national.slice(6)}`;
+}
+
+/**
+ * `ENLACE WHATSAPP` como URL directa: `https://wa.me/<dígitos>`, con el 34
+ * delante cuando el número tiene los 9 dígitos nacionales. Vacío si no hay
+ * teléfono: nunca un enlace a medias.
+ */
+export function goiWhatsappLink(raw: string | undefined): string {
+  const digits = phoneDigits(raw);
+  if (!digits) return "";
+  const full = digits.length === 9 ? `34${digits}` : digits;
+  return `https://wa.me/${full}`;
+}
+
+/**
+ * Valores de LEADS_PRUEBA indexados por NOMBRE de columna (nunca por posición).
+ *
+ * `FECHA` es el instante de entrada en hora de Madrid con la forma
+ * `dd/mm/yyyy hh:mm` (el mismo formateador que las colas de campaña), y
+ * `CAMPAÑA` lleva el nombre legible de `campaignLabel` mientras `UTM_CAMPAIGN`
+ * conserva el id crudo. Las columnas de la clínica no aparecen aquí: se quedan
+ * vacías para que las rellene el equipo.
+ */
+export function goiPruebaCells(row: LeadRow, fechaISO = new Date().toISOString()): Record<string, string> {
+  const utms = row.utms ?? {};
+  const campaign = resolveGoiCampaign(row);
+  return {
+    FECHA: formatKpCampaignDate(fechaISO),
+    NOMBRE: row.nombre ?? "",
+    TELEFONO: goiPhoneDisplay(row.telefono),
+    EMAIL: row.email ?? "",
+    "QUÉ PIDE": goiServiceLabel(row.slug),
+    CAMPAÑA: campaignLabel(campaign),
+    DETALLE: goiLeadDetail(row),
+    "ENLACE WHATSAPP": goiWhatsappLink(row.telefono),
+    ESTADO: GOI_PRUEBA_INITIAL_STATUS,
+    ID: resolveGoiLeadId(row),
+    SLUG: row.slug ?? "",
+    UTM_SOURCE: utms["utm_source"] ?? "",
+    UTM_MEDIUM: utms["utm_medium"] ?? "",
+    UTM_CAMPAIGN: campaign,
+    UTM_CONTENT: utms["utm_content"] ?? "",
+    UTM_TERM: utms["utm_term"] ?? "",
+  };
+}
+
+/** Índice de la fila 1 viva: nombre normalizado → primera columna (izquierda). */
+function goiPruebaColumnIndex(live: string[]): Map<string, number> {
+  const index = new Map<string, number>();
+  live.forEach((name, i) => {
+    const key = columnNameKey(name);
+    // Manda la primera aparición del nombre: un bloque de cabecera duplicado a la
+    // derecha no puede escribir la fila dos veces.
+    if (key.length > 0 && !index.has(key)) index.set(key, i);
+  });
+  return index;
+}
+
+/** Columnas que la app aporta y que la fila 1 viva no declara. */
+function missingGoiPruebaColumns(live: string[]): string[] {
+  const index = goiPruebaColumnIndex(live);
+  return GOI_PRUEBA_OWNED_COLUMNS.filter((name) => !index.has(columnNameKey(name)));
+}
+
+/** Fila del ancho vivo, con cada valor bajo el nombre de su columna. */
+function alignGoiPruebaRow(live: string[], cells: Record<string, string>): string[] {
+  const index = goiPruebaColumnIndex(live);
+  const outRow = live.map(() => "");
+  for (const [name, value] of Object.entries(cells)) {
+    const column = index.get(columnNameKey(name));
+    if (column !== undefined) outRow[column] = value;
+  }
+  return outRow;
+}
+
+/**
+ * Escritura best-effort en la pestaña legible: UNA lectura de la fila 1 (no se
+ * leen datos: nada de barridos de 2.000 filas) y UN append acotado a
+ * `'LEADS_PRUEBA'!A:<ancho vivo>`.
+ *
+ * Sin dedup por ID a propósito: el presupuesto es una lectura + una escritura, y
+ * el reintento seguro (ID determinista) ya lo sostiene `LEADS`. Si la fila 1 no
+ * declara alguna columna que la app aporta, se corta con
+ * `sheets_header_mismatch` en vez de escribir una fila incompleta.
+ */
+async function appendGoiPrueba(ctx: GoiWriteCtx, row: LeadRow, fechaISO: string): Promise<void> {
+  const tab = GOI_SHEET_TAB_PRUEBA;
+  const live = await getTabHeaderRow({ ...ctx, tab });
+  const missing = missingGoiPruebaColumns(live);
+  if (missing.length > 0) {
+    throw new Error(`sheets_header_mismatch:${tab} missing (${missing.join(", ")})`);
+  }
+  const outRow = alignGoiPruebaRow(live, goiPruebaCells(row, fechaISO));
+  await appendValuesRow({
+    ...ctx,
+    tab,
+    row: outRow,
+    range: `${a1Tab(tab)}!A:${toColLetters(live.length)}`,
+  });
+}
+
 // Fetch seam for tests: inject a mock so unit tests never hit real network.
-export type GoFetch = FetchLike;export function setGoiFetch(fn: FetchLike | undefined): void {
+export type GoFetch = FetchLike;
+
+export function setGoiFetch(fn: FetchLike | undefined): void {
   setSheetsFetch(fn);
 }
 export function resetGoiFetch(): void {
@@ -433,6 +721,13 @@ export const goiAdapter: LeadAdapter = {
       await appendGoiIngesta({ fetchFn, accessToken, sheetId }, row, fechaISO);
     } catch (err) {
       console.warn("goi_leads_ingesta_error", err);
+    }
+    // Y, después de `LEADS`, la pestaña legible de la clínica: si esta falla,
+    // la red de seguridad ya tiene la fila y el fallo se ve en el log.
+    try {
+      await appendGoiPrueba({ fetchFn, accessToken, sheetId }, row, fechaISO);
+    } catch (err) {
+      console.warn("goi_leads_prueba_error", err);
     }
     return undefined;
   },
