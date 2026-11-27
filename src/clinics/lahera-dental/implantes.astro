@@ -27,44 +27,75 @@ const phoneHref = phone ? `tel:+${phone.replace(/\D/g, "")}` : "";
 // Situaciones que la clínica puso en su guion de campaña.
 const situaciones = [
   {
-    titulo: "Miedo al sentarte a la mesa:",
+    icono: "🍽️",
+    titulo: "Evitas alimentos",
     texto:
       "Evitas comer pan, carne o patatas bravas, cortas todo en trozos pequeños o masticas siempre por el mismo lado por miedo a que se mueva la prótesis o te moleste.",
   },
   {
-    titulo: "Inseguridad y el “runrún” constante:",
+    icono: "💭",
+    titulo: "El runrún constante",
     texto:
       "Te preocupa que noten que llevas un diente postizo o que te falta una pieza, tanto en el trabajo como con amigos o al empezar una relación, tengas la edad que tengas.",
   },
   {
-    titulo: "Cambios en la expresión de tu rostro:",
+    icono: "🙂",
+    titulo: "Cambios en tu rostro",
     texto:
       "Notas que al faltar dientes el hueso se reduce, los labios se hunden, las mejillas pierden volumen y tu rostro parece más envejecido de lo que debería.",
   },
   {
-    titulo: "Cansado de soluciones provisionales:",
+    icono: "🦷",
+    titulo: "Prótesis que baila o se sale",
     texto:
       "No quieres seguir dependiendo cada día de prótesis de quitar y poner que se mueven; buscas una solución fija que se vea y se sienta como tus dientes naturales.",
+  },
+];
+
+const resenas = [
+  {
+    nombre: "Fina M.",
+    texto:
+      "Excelentes profesionales. Estar en manos de Toni es una gran garantía. Su hijo se hará un gran profesional como el padre, hace la limpieza de higiene bucal como nadie. El trato es cercano, lo que hace perder el miedo.",
+  },
+  {
+    nombre: "Vicente M.",
+    texto:
+      "Siempre he tenido terror a los dentistas, pero desde mi primera experiencia hace más de seis años en la clínica Lahera Dental todo ha cambiado. Son unos profesionales excelentes, con un trato súper familiar, siempre solucionándote de la mejor forma cualquier problema bucodental. Los recomiendo a todo el mundo.",
+  },
+  {
+    nombre: "Jose T.",
+    texto:
+      "Solo puedo decir lo maravilloso que es todo el personal de la clínica. Grandes profesionales y mejores personas. Siempre acudo a limpiezas y revisiones periódicas y todo perfecto. Me han extraído dos muelas del juicio, una de ellas muy cerca del nervio, y gracias a la extraordinaria habilidad de Toni la extracción fue perfecta, sin rozar el nervio. Después siguieron el postoperatorio muy pendientes de mi evolución. La mejor clínica de Valencia, y he probado unas cuantas hasta conocerlos.",
+  },
+  {
+    nombre: "Amparo N.",
+    texto:
+      "Fui a la clínica del Dr. Lahera aconsejada por una amiga que confiaba completamente en él. Yo iba aterrada, pues tenía problemas importantes en la boca y se tenían que extraer todos los dientes y colocar muchos implantes. El trabajo, la profesionalidad, la dedicación y la eficacia han sido excelentes. El dolor fue mínimo y muy controlado y, sobre todo, tanto el trato como la calidez humana han sido y siguen siendo muy cercanos y admirables. Estoy en la primera fase del tratamiento y llevo una maravilla de prótesis provisional, muy festejada por todos. Sigo sin dolor y a la espera de la definitiva, que como dice el doctor será espectacular. No tengo ninguna duda de que son lo mejor de lo mejor: transmiten una gran confianza y confío en ellos plenamente. Muchas gracias por todo.",
   },
 ];
 
 // Los tres pasos de la primera cita.
 const pasos = [
   {
-    titulo: "Te escuchamos y valoramos tu boca en profundidad",
+    titulo: "Vienes, te revisamos y te escuchamos",
     texto:
-      "Queremos saber qué te preocupa y cómo es tu día a día. Realizamos las pruebas necesarias para estudiar el estado real de tus encías y del hueso que va a sostener tus nuevos dientes.",
+      "Valoramos tu boca con calma, escuchamos qué te preocupa y entendemos qué necesitas recuperar para sentirte bien en tu día a día.",
   },
   {
-    titulo: "Plan claro y opciones de pago a tu medida",
+    titulo: "Si hace falta, profundizamos con más pruebas",
     texto:
-      "Te explicamos con claridad qué opciones tienes, cómo será cada paso del tratamiento y nuestras opciones de pago adaptadas a cada paciente para que puedas dar el paso con tranquilidad.",
+      "Si necesitamos conocer mejor el estado de tus dientes, encías o hueso, te pediremos pruebas más completas. Aquí no damos ningún paso sin tener la certeza clínica necesaria de que será lo mejor para ti.",
   },
   {
-    titulo: "Dientes fijos y cómodos (incluso en una sola sesión)",
+    titulo: "Buscamos la mejor solución para ti",
     texto:
-      "La intervención no duele y, en pacientes que cumplen las condiciones necesarias, podemos colocar los implantes y unos dientes provisionales fijos en una sola sesión para que vuelvas a comer y sonreír sin esperas.",
-    destacado: true,
+      "Después te proponemos las opciones que mejor encajan con tu caso, con tu vida y con tu salud. Te explicamos cada alternativa con claridad para que puedas decidir con tranquilidad.",
+  },
+  {
+    titulo: "Y entonces empezamos",
+    texto:
+      "Cuando tenemos claro el camino y tú te sientes seguro con la decisión, empezamos el tratamiento siguiendo el plan acordado contigo.",
   },
 ];
 ---
@@ -78,16 +109,13 @@ const pasos = [
   bodyClass="bg-[#F8FAFC] text-slate-800 antialiased"
   fontsHref="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
 >
-  <main id="formulario-cita" class="hero-teal-gradient px-4 pb-14 pt-8 text-white sm:px-6 sm:pb-16 sm:pt-12">
+  <main id="formulario-cita" class="hero-teal-gradient px-[30px] pb-[30px] pt-5 text-white sm:px-8 sm:pb-16 sm:pt-12">
     <div class="mx-auto max-w-lg">
       <div class="rounded-3xl border border-white/15 bg-white p-5 text-slate-800 shadow-form sm:p-8">
         <div id="form-header" class="mb-6 text-center">
-          <h1 class="font-display text-2xl font-extrabold leading-tight tracking-tight text-[#133B5C] sm:text-[28px]">
-            Recupera tus dientes fijos y vuelve a comer, hablar y sonreír sin miedo
+          <h1 class="font-display text-[21px] font-extrabold leading-tight tracking-tight text-black sm:text-[28px]">
+            Recupera tus dientes fijos y vuelve a comer, hablar y sonreír completos
           </h1>
-          <p class="mt-2.5 text-sm leading-relaxed text-slate-600">
-            Primera cita de valoración gratuita en Carlet para estudiar tu caso y darte una solución definitiva.
-          </p>
         </div>
 
         <LeadForm
@@ -96,7 +124,7 @@ const pasos = [
           instanceId="lahera-impl"
           submitLabel="Solicitar mi valoración gratuita"
           namePlaceholder="Tu nombre"
-          phonePlaceholder="600 000 000"
+          phonePlaceholder="Tu teléfono"
           emailPlaceholder="Tu correo electrónico (opcional)"
           consentPurpose="informarte sobre tu primera cita de valoración gratuita en Carlet"
         />
@@ -106,24 +134,28 @@ const pasos = [
 
   <section class="border-b border-slate-200/70 bg-white px-4 py-12 sm:px-6 sm:py-16">
     <div class="mx-auto max-w-2xl">
-      <h2 class="font-display text-2xl font-extrabold leading-tight tracking-tight text-[#133B5C] sm:text-3xl">
-        ¿Te resulta familiar alguna de estas situaciones?
+      <h2 class="font-display text-2xl font-extrabold leading-tight tracking-tight text-[#944e9f] sm:text-3xl">
+        Cuando tus dientes te hacen sufrir: si te faltan dientes o algo en tu boca te genera dolor y molestias
       </h2>
-      <p class="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base">
-        Cuando falta uno o varios dientes, te acostumbras tanto a adaptar tu día a día que quizá ya ni te das
-        cuenta de todo a lo que estás renunciando:
-      </p>
 
-      <ul class="mt-7 space-y-5">
+      <ul class="mt-7">
         {
-          situaciones.map((situacion) => (
-            <li class="flex items-start gap-3.5">
-              <span class="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-[#1E6B7B]/10 text-xs font-bold text-[#1E6B7B]">
-                ✓
+          situaciones.map((situacion, indice) => (
+            <li
+              class:list={[
+                "flex items-start gap-4 py-5",
+                indice > 0 && "border-t border-[#944e9f]/20",
+              ]}
+            >
+              <span class="mt-0.5 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-[#944e9f]/10 text-base" aria-hidden="true">
+                {situacion.icono}
               </span>
-              <p class="text-sm leading-relaxed text-slate-700 sm:text-base">
-                <strong class="text-[#133B5C]">{situacion.titulo}</strong> {situacion.texto}
-              </p>
+              <div>
+                <h3 class="font-display text-lg font-extrabold leading-tight text-[#944e9f] sm:text-xl">
+                  {situacion.titulo}
+                </h3>
+                <p class="mt-2 text-base leading-relaxed text-slate-700">{situacion.texto}</p>
+              </div>
             </li>
           ))
         }
@@ -131,31 +163,132 @@ const pasos = [
     </div>
   </section>
 
+  <section class="border-b border-slate-200/70 bg-[#FBF7FC] px-[25px] py-12 sm:px-8 sm:py-16" aria-labelledby="familia-lahera-title">
+    <div class="mx-auto max-w-4xl">
+      <div class="grid items-center gap-7 lg:grid-cols-[1.08fr_0.92fr] lg:gap-10">
+        <div class="space-y-5">
+          <figure class="overflow-hidden rounded-3xl border border-[#944e9f]/15 bg-white shadow-[0_18px_50px_rgba(148,78,159,0.15)]">
+            <img
+              src="/images/lahera-dental/equipo-lahera-dental.png"
+              alt="Equipo de Lahera Dental en su clínica de Carlet"
+              width="1456"
+              height="1086"
+              loading="lazy"
+              decoding="async"
+              class="aspect-[4/3] h-auto w-full object-cover"
+            />
+          </figure>
+
+          <div class="rounded-3xl border border-[#944e9f]/15 bg-white p-5 shadow-[0_16px_40px_rgba(148,78,159,0.12)] sm:p-6">
+            <h3 class="font-display text-xl font-extrabold leading-tight text-slate-950 sm:text-2xl">
+              Da el primer paso para volver a sonreír
+            </h3>
+            <p class="mb-5 mt-2 text-sm leading-relaxed text-slate-600">
+              Déjanos tus datos y te llamamos para valorar tu caso sin compromiso.
+            </p>
+            <LeadForm
+              clinic={clinic}
+              slug={slug}
+              instanceId="lahera-familia"
+              submitLabel="Solicitar mi valoración gratuita"
+              namePlaceholder="Tu nombre"
+              phonePlaceholder="Tu teléfono"
+              emailPlaceholder="Tu correo electrónico (opcional)"
+              consentPurpose="informarte sobre tu primera cita de valoración gratuita en Carlet"
+            />
+          </div>
+        </div>
+
+        <div>
+          <p class="font-display text-xs font-extrabold uppercase tracking-[0.18em] text-[#944e9f]">
+            Lahera Dental · 12 años
+          </p>
+          <h2 id="familia-lahera-title" class="mt-2 font-display text-[35px] font-extrabold leading-tight tracking-tight text-slate-950 sm:text-[40px]">
+            La clínica familiar de los vecinos de Carlet
+          </h2>
+          <div class="mt-6">
+            <div class="flex flex-wrap items-center gap-x-4 gap-y-1">
+              <span class="text-[28px] leading-none tracking-[0.08em] text-[#F5B800] sm:text-[32px]" aria-label="5 de 5 estrellas">★★★★★</span>
+              <span class="font-display text-[24px] font-black leading-tight text-[#944e9f] sm:text-[28px]">5 estrellas en Google</span>
+            </div>
+            <p class="mt-4 text-lg font-bold leading-relaxed text-slate-950">
+              En Google nuestros pacientes nos puntúan con 5 estrellas.
+            </p>
+            <p class="mt-2 text-base leading-relaxed text-slate-700">
+              Y si echas un vistazo rápido, vas a encontrar comentarios como estos:
+            </p>
+            <div class="mt-5 h-1 w-20 rounded-full bg-[#944e9f]" aria-hidden="true"></div>
+          </div>
+        </div>
+      </div>
+
+      <div class="mt-8 space-y-4 sm:space-y-5" aria-label="Reseñas de pacientes de Lahera Dental">
+        {
+          resenas.map((resena) => (
+            <article class="rounded-3xl border border-[#944e9f]/15 bg-white p-5 shadow-sm sm:p-6">
+              <div class="flex items-center justify-between gap-3">
+                <p class="font-display text-base font-extrabold text-[#944e9f]">{resena.nombre}</p>
+                <span class="text-sm tracking-[0.06em] text-[#F5B800]" aria-label="5 de 5 estrellas">★★★★★</span>
+              </div>
+              <p class="mt-4 text-base leading-relaxed text-slate-700">“{resena.texto}”</p>
+            </article>
+          ))
+        }
+      </div>
+
+      <div class="mt-6 rounded-3xl border border-[#944e9f]/15 bg-white p-5 shadow-[0_16px_40px_rgba(148,78,159,0.12)] sm:p-7">
+        <div class="mx-auto max-w-xl">
+          <h3 class="font-display text-2xl font-extrabold leading-tight text-slate-950 sm:text-3xl">
+            ¿Quieres que valoremos tu caso?
+          </h3>
+          <p class="mb-5 mt-2 text-base leading-relaxed text-slate-600">
+            Cuéntanos cómo podemos ayudarte y te llamamos sin compromiso.
+          </p>
+          <LeadForm
+            clinic={clinic}
+            slug={slug}
+            instanceId="lahera-resenas"
+            submitLabel="Solicitar mi valoración gratuita"
+            namePlaceholder="Tu nombre"
+            phonePlaceholder="Tu teléfono"
+            emailPlaceholder="Tu correo electrónico (opcional)"
+            consentPurpose="informarte sobre tu primera cita de valoración gratuita en Carlet"
+          />
+        </div>
+      </div>
+    </div>
+  </section>
+
   <section class="border-b border-slate-200/70 bg-[#F8FAFC] px-4 py-12 sm:px-6 sm:py-16">
     <div class="mx-auto max-w-2xl">
-      <h2 class="font-display text-2xl font-extrabold leading-tight tracking-tight text-[#133B5C] sm:text-3xl">
-        Así te ayudamos a recuperar tu boca (sin compromiso)
+      <h2 class="font-display text-2xl font-extrabold leading-tight tracking-tight text-[#944e9f] sm:text-3xl">
+        ¿Cómo es una primera visita en clínica Lahera Dental?
       </h2>
-      <p class="mt-3 text-sm leading-relaxed text-slate-600 sm:text-base">
-        El proceso es mucho más sencillo de lo que piensas. Antes de empezar cualquier tratamiento, necesitamos
-        conocer bien tu caso y lo que hay debajo de tus encías:
+      <p class="mt-3 text-base leading-relaxed text-slate-600">
+        La primera visita sirve para conocerte, valorar tu boca y encontrar contigo la solución que mejor encaja
+        con tu caso, tu vida y tu salud:
       </p>
 
-      <div class="mt-8 space-y-6">
+      <div class="mt-8">
         {
           pasos.map((paso, indice) => (
-            <div class="flex items-start gap-4">
+            <div
+              class:list={[
+                "flex items-start gap-4 py-5",
+                indice > 0 && "border-t border-[#944e9f]/20",
+              ]}
+            >
               <div
                 class:list={[
                   "mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl font-display text-sm font-bold text-white",
-                  paso.destacado ? "bg-[#1E6B7B]" : "bg-[#133B5C]",
+                  "bg-[#944e9f]",
                 ]}
               >
                 {indice + 1}
               </div>
               <div>
-                <h3 class="font-display text-base font-bold text-[#133B5C] sm:text-lg">{paso.titulo}</h3>
-                <p class="mt-1 text-sm leading-relaxed text-slate-600">{paso.texto}</p>
+                <h3 class="font-display text-base font-bold text-[#944e9f] sm:text-lg">{paso.titulo}</h3>
+                <p class="mt-2 text-base leading-relaxed text-slate-600">{paso.texto}</p>
               </div>
             </div>
           ))
@@ -164,57 +297,106 @@ const pasos = [
     </div>
   </section>
 
-  <section class="bg-white pt-12 sm:pt-16">
-    <div class="mx-auto max-w-2xl px-4 pb-12 sm:px-6 sm:pb-14">
-      <div class="space-y-4 rounded-3xl border border-slate-200/80 bg-[#F4F8FA] p-6 sm:p-8">
-        <span class="inline-block font-display text-xs font-bold uppercase tracking-wider text-[#1E6B7B]">
-          Quién te atenderá en Carlet
-        </span>
-        <p class="text-sm leading-relaxed text-slate-700 sm:text-base">
-          Tu caso será valorado por el <strong class="text-[#133B5C]">Dr. José Antonio Lahera</strong>, implantólogo
-          y cirujano maxilofacial con <strong>38 años de experiencia</strong> ayudando a pacientes que han perdido
-          dientes a volver a comer con tranquilidad, junto al
-          <strong class="text-[#133B5C]">Dr. Carlos Antonio Lahera</strong>, odontólogo especializado en
-          implantología, prótesis dental y cirugía oral, enfocado en escuchar cada caso y planificar tratamientos
-          individualizados y naturales.
-        </p>
+  <section class="bg-black">
+    <div class="px-[25px] py-12 text-white sm:px-8 sm:py-16">
+      <div class="mx-auto grid max-w-4xl items-center gap-7 md:grid-cols-[0.8fr_1.2fr] md:gap-10">
+        <figure class="overflow-hidden rounded-3xl border border-white/15 bg-slate-900 shadow-[0_20px_55px_rgba(0,0,0,0.45)]">
+          <img
+            src="/images/lahera-dental/carlos-antonio-lahera.png"
+            alt="Carlos Antonio Lahera Jiménez, implantólogo de Lahera Dental"
+            width="540"
+            height="717"
+            loading="lazy"
+            decoding="async"
+            class="h-auto w-full object-cover object-center"
+          />
+        </figure>
+        <div>
+          <p class="font-display text-xs font-extrabold uppercase tracking-[0.2em] text-white/60">
+            Quién te atenderá en Carlet
+          </p>
+          <h2 class="mt-3 font-display text-[34px] font-extrabold leading-tight tracking-tight text-white sm:text-[42px]">
+            Carlos Antonio Lahera Jiménez
+          </h2>
+          <p class="mt-5 text-lg font-semibold leading-relaxed text-white/85 sm:text-xl">
+            Odontólogo, implantólogo y especialista en rehabilitación oral desde 2022, con más de 11 años de
+            experiencia en el sector dental.
+          </p>
+          <p class="mt-4 text-base leading-relaxed text-white/70 sm:text-lg">
+            Comenzó su trayectoria como higienista dental, una experiencia que hoy le aporta una visión completa y
+            cercana de cada fase del cuidado del paciente.
+          </p>
+        </div>
+      </div>
+
+      <div class="mx-auto mt-12 grid max-w-4xl items-center gap-7 border-t border-white/15 pt-12 md:grid-cols-[1.2fr_0.8fr] md:gap-10">
+        <figure class="overflow-hidden rounded-3xl border border-white/15 bg-slate-900 shadow-[0_20px_55px_rgba(0,0,0,0.45)] md:order-2">
+          <img
+            src="/images/lahera-dental/jose-antonio-lahera-valdes.png"
+            alt="José Antonio Lahera Valdés, odontólogo e implantólogo con estudios en cirugía maxilofacial"
+            width="640"
+            height="731"
+            loading="lazy"
+            decoding="async"
+            class="aspect-[4/5] h-auto w-full object-cover object-center"
+          />
+        </figure>
+        <div class="md:order-1">
+          <p class="font-display text-xs font-extrabold uppercase tracking-[0.2em] text-[#D8A0DF]">
+            Si tu caso requiere una intervención quirúrgica
+          </p>
+          <h2 class="mt-3 font-display text-[34px] font-extrabold leading-tight tracking-tight text-white sm:text-[42px]">
+            José Antonio Lahera Valdés
+          </h2>
+          <p class="mt-5 text-lg font-semibold leading-relaxed text-white/85 sm:text-xl">
+            Conocerás al Dr. José Antonio, odontólogo e implantólogo con estudios en cirugía maxilofacial y 38 años
+            de experiencia.
+          </p>
+          <p class="mt-4 text-base leading-relaxed text-white/70 sm:text-lg">
+            Su formación le aporta una visión especialmente valiosa para estudiar los casos que necesitan una
+            intervención quirúrgica, planificar cada paso con detalle y coordinarlo con el resto del tratamiento.
+          </p>
+        </div>
       </div>
     </div>
 
-    <div class="hero-teal-gradient px-4 py-12 text-white sm:px-6 sm:py-16">
-      <div class="mx-auto max-w-2xl space-y-4 text-center">
-        <span class="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3.5 py-1 text-xs font-semibold text-teal-100">
-          Campaña Fin de Año · Plazas limitadas hasta el 31 de diciembre
-        </span>
-        <h2 class="font-display text-2xl font-extrabold leading-tight tracking-tight text-white sm:text-3xl">
-          No acabes otro año igual. Apúntate hasta el 31 de diciembre y aprovecha nuestras condiciones especiales.
-        </h2>
-        <p class="text-sm text-teal-100/90 sm:text-base">
-          Ven a visitarnos y empieza el próximo año disfrutando de las comidas y reuniones sin estar pendiente de
-          tus dientes.
-        </p>
-        <p class="text-sm font-semibold text-teal-200">📍 Estamos en Carlet, justo arriba del banco Caixa Popular.</p>
-        <div class="pt-3">
-          <a
-            href="#formulario-cita"
-            class="inline-flex items-center justify-center gap-2 rounded-2xl bg-[#E06D53] px-8 py-4 font-display text-base font-bold text-white shadow-lg shadow-black/25 transition-all hover:bg-[#C95A41] sm:text-lg"
-          >
-            <span>Reservar mi primera cita gratuita</span>
-            <svg class="h-5 w-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path
-                stroke-linecap="round"
-                stroke-linejoin="round"
-                stroke-width="2.5"
-                d="M5 10l7-7m0 0l7 7m-7-7v18"></path>
-            </svg>
-          </a>
+    <div class="hero-teal-gradient px-[25px] py-12 text-white sm:px-8 sm:py-16">
+      <div class="mx-auto grid max-w-4xl items-start gap-8 lg:grid-cols-[0.9fr_1.1fr] lg:gap-10">
+        <div class="space-y-5 text-left">
+          <span class="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-4 py-2 text-sm font-bold leading-relaxed text-white">
+            Plazas limitadas hasta el 31 de diciembre
+          </span>
+          <h2 class="font-display text-[32px] font-extrabold leading-[1.08] tracking-tight text-white sm:text-[40px]">
+            <span class="block">No acabes otro año igual</span>
+            <span class="mt-3 block">Aprovecha nuestras condiciones especiales</span>
+          </h2>
+          <p class="text-lg leading-relaxed text-white/90">
+            Ven a visitarnos y empieza el próximo año disfrutando de las comidas y reuniones sin estar pendiente de
+            tus dientes.
+          </p>
+          <p class="text-base font-bold leading-relaxed text-white sm:text-lg">
+            📍 Estamos en Carlet, justo arriba del banco Caixa Popular.
+          </p>
+        </div>
+
+        <div class="rounded-3xl bg-white p-5 text-left text-slate-800 shadow-[0_18px_45px_rgba(0,0,0,0.2)] sm:p-7">
+          <LeadForm
+            clinic={clinic}
+            slug={slug}
+            instanceId="lahera-final"
+            submitLabel="Solicitar mi valoración gratuita"
+            namePlaceholder="Tu nombre"
+            phonePlaceholder="Tu teléfono"
+            emailPlaceholder="Tu correo electrónico (opcional)"
+            consentPurpose="informarte sobre tu primera cita de valoración gratuita en Carlet"
+          />
         </div>
       </div>
     </div>
   </section>
 
   <footer class="space-y-1.5 border-t border-slate-200/80 bg-[#F8FAFC] px-4 py-8 text-center text-xs text-slate-500">
-    <p class="font-semibold text-[#133B5C]">Clínica Lahera Dental · Carlet (Valencia)</p>
+    <p class="font-semibold text-[#944e9f]">Clínica Lahera Dental · Carlet (Valencia)</p>
     {address ? <p>{address}</p> : null}
     {phone ? (
       <p>
@@ -229,12 +411,130 @@ const pasos = [
     </p>
   </footer>
 
+  <a
+    id="lahera-whatsapp-float"
+    href="https://wa.me/34619181532?text=Hola%2C%20quiero%20pedir%20informaci%C3%B3n%20sobre%20implantes%20dentales"
+    target="_blank"
+    rel="noopener noreferrer"
+    data-clinic={clinic}
+    data-slug={slug}
+    aria-label="Hablar con Lahera Dental por WhatsApp"
+    class="pointer-events-none fixed bottom-5 left-4 z-50 inline-flex translate-y-3 items-center gap-2 rounded-full bg-[#25D366] px-4 py-3 font-display text-sm font-extrabold text-white opacity-0 shadow-[0_12px_30px_rgba(37,211,102,0.38)] transition duration-300 hover:bg-[#1fb958] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#25D366] sm:bottom-6 sm:left-6 sm:text-base"
+  >
+    <svg class="h-6 w-6 shrink-0" viewBox="0 0 32 32" fill="currentColor" aria-hidden="true">
+      <path d="M16.03 3.2A12.7 12.7 0 0 0 5.1 22.36L3.2 28.8l6.6-1.84A12.79 12.79 0 1 0 16.03 3.2Zm0 2.55a10.23 10.23 0 0 1 8.86 15.34 10.2 10.2 0 0 1-14.2 3.72l-.47-.28-3.92 1.1 1.12-3.81-.31-.49A10.22 10.22 0 0 1 16.03 5.75Zm-5.22 4.53c-.25 0-.65.1-.99.47-.34.37-1.3 1.27-1.3 3.1s1.33 3.6 1.52 3.85c.18.25 2.62 4 6.35 5.61.89.39 1.58.62 2.12.79.89.28 1.7.24 2.34.15.71-.11 2.19-.9 2.5-1.76.31-.87.31-1.61.22-1.77-.09-.15-.34-.25-.71-.43-.37-.19-2.19-1.08-2.53-1.21-.34-.12-.59-.18-.84.19-.25.37-.96 1.21-1.18 1.46-.22.25-.43.28-.8.09-.37-.18-1.57-.58-2.99-1.85-1.1-.98-1.85-2.2-2.07-2.57-.22-.37-.02-.57.16-.75.17-.17.37-.43.56-.65.18-.21.24-.37.37-.62.12-.25.06-.47-.03-.65-.09-.19-.84-2.02-1.15-2.76-.3-.73-.61-.63-.84-.64h-.71Z" />
+    </svg>
+    <span>WhatsApp</span>
+  </a>
+
+  <script is:inline>
+    (function () {
+      var button = document.getElementById("lahera-whatsapp-float");
+      var formSection = document.getElementById("formulario-cita");
+      var familyForm = document.getElementById("kp-lead-lahera-familia-form");
+      var reviewsForm = document.getElementById("kp-lead-lahera-resenas-form");
+      var finalForm = document.getElementById("kp-lead-lahera-final-form");
+      if (!button || !formSection || !familyForm || !reviewsForm || !finalForm || button.dataset.visibilityBound === "true") return;
+      button.dataset.visibilityBound = "true";
+      var visibleTargets = new Set();
+
+      function setVisible(visible) {
+        button.classList.toggle("pointer-events-none", !visible);
+        button.classList.toggle("opacity-0", !visible);
+        button.classList.toggle("translate-y-3", !visible);
+        button.classList.toggle("opacity-100", visible);
+        button.classList.toggle("translate-y-0", visible);
+      }
+
+      var observer = new IntersectionObserver(
+        function (entries) {
+          entries.forEach(function (entry) {
+            if (entry.isIntersecting) visibleTargets.add(entry.target);
+            else visibleTargets.delete(entry.target);
+          });
+          setVisible(visibleTargets.size === 0 && window.scrollY > formSection.offsetTop);
+        },
+        { threshold: 0 },
+      );
+
+      observer.observe(formSection);
+      observer.observe(familyForm);
+      observer.observe(reviewsForm);
+      observer.observe(finalForm);
+    })();
+  </script>
+
   <style>
     .hero-teal-gradient {
-      background:
-        radial-gradient(circle at 18% 12%, rgba(45, 212, 191, 0.16) 0%, transparent 45%),
-        radial-gradient(circle at 85% 88%, rgba(20, 184, 166, 0.14) 0%, transparent 50%),
-        linear-gradient(135deg, #06282a 0%, #0d4c4e 55%, #126668 100%);
+      background: #944e9f;
     }
+
+    :global(form[id^="kp-lead-lahera-"] > button[data-kp-lead-submit]) {
+      position: relative;
+      isolation: isolate;
+      overflow: hidden;
+      background: #ffdd57 !important;
+      color: #161627 !important;
+      padding-right: 10px;
+      padding-left: 10px;
+      font-size: 17.2px;
+      font-weight: 800;
+      box-shadow: 0 12px 28px rgba(148, 78, 159, 0.28);
+      animation: lahera-cta-pulse 2s ease-in-out infinite;
+    }
+
+    :global(form[id^="kp-lead-lahera-"] > button[data-kp-lead-submit]:hover) {
+      background: #ffe676 !important;
+    }
+
+    :global(form[id^="kp-lead-lahera-"] [data-kp-contact-step] > :not([hidden]) ~ :not([hidden])) {
+      margin-top: 8px !important;
+      margin-bottom: 0 !important;
+    }
+
+    :global(form[id^="kp-lead-lahera-"] > button[data-kp-lead-submit]::after) {
+      position: absolute;
+      z-index: -1;
+      top: -35%;
+      bottom: -35%;
+      left: -45%;
+      width: 28%;
+      content: "";
+      pointer-events: none;
+      transform: skewX(-22deg);
+      background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.78), transparent);
+      animation: lahera-cta-shine 2.8s ease-in-out infinite;
+    }
+
+    @keyframes lahera-cta-pulse {
+      0%,
+      100% {
+        transform: scale(1);
+        box-shadow: 0 12px 28px rgba(148, 78, 159, 0.28);
+      }
+      50% {
+        transform: scale(1.025);
+        box-shadow: 0 16px 34px rgba(148, 78, 159, 0.4);
+      }
+    }
+
+    @keyframes lahera-cta-shine {
+      0%,
+      52% {
+        left: -45%;
+      }
+      78%,
+      100% {
+        left: 125%;
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      :global(form[id^="kp-lead-lahera-"] > button[data-kp-lead-submit]),
+      :global(form[id^="kp-lead-lahera-"] > button[data-kp-lead-submit]::after) {
+        animation: none;
+      }
+    }
+
   </style>
 </LandingLayout>

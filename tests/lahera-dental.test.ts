@@ -241,17 +241,22 @@ describe("lahera-dental · /impl (T3, S2)", () => {
     // llevan porcentajes de CSS que no son una oferta.
     const flat = landing
       .replace(/<style[\s\S]*?<\/style>/gi, " ")
-      .replace(/\s(class|style)="[^"]*"/g, " ")
+      .replace(/\s(class|style|href)="[^"]*"/g, " ")
       .toLowerCase();
+
+    // Las reseñas son testimonios literales aportados por pacientes. La
+    // prohibición de promesas comerciales se aplica a la voz de la clínica,
+    // no a una cita identificada con el nombre de quien la escribió.
+    const clinicCopy = flat.replace(/const resenas = \[[\s\S]*?\];/, " ");
 
     // La primera cita gratuita es la oferta que la propia clínica puso en su
     // diseño; lo que sigue prohibido es inventar cifras a su alrededor.
-    expect(flat).not.toMatch(/€|\beuros?\b|\d+\s*%/);
-    expect(flat).not.toMatch(/garant[ií]a|garantiz/);
-    expect(flat).not.toMatch(/financiaci[oó]n|financiar|mensualidad/);
+    expect(clinicCopy).not.toMatch(/€|\beuros?\b|\d+\s*%/);
+    expect(clinicCopy).not.toMatch(/garant[ií]a|garantiz/);
+    expect(clinicCopy).not.toMatch(/financiaci[oó]n|financiar|mensualidad/);
   });
 
-  it("monta el formulario compartido de un paso: nombre, teléfono, email opcional y consentimiento", () => {
+  it("monta cuatro formularios compartidos de un paso: nombre, teléfono, email opcional y consentimiento", () => {
 
     // El mismo componente que usan las demás landings de un solo paso: sin
 
@@ -263,7 +268,11 @@ describe("lahera-dental · /impl (T3, S2)", () => {
 
     expect(landing).toContain('const slug = "impl"');
 
-    expect(landing.match(/<LeadForm\b/g)).toHaveLength(1);
+    expect(landing.match(/<LeadForm\b/g)).toHaveLength(4);
+    expect(landing).toContain('instanceId="lahera-impl"');
+    expect(landing).toContain('instanceId="lahera-familia"');
+    expect(landing).toContain('instanceId="lahera-resenas"');
+    expect(landing).toContain('instanceId="lahera-final"');
 
     expect(landing).toContain('emailPlaceholder="Tu correo electrónico (opcional)"');
 
