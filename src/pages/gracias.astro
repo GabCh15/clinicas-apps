@@ -417,26 +417,46 @@ const bodyClass = isDentalara
                 ? "Te llamaremos lo antes posible para confirmar tu cita y resolver cualquier duda sobre tu valoración."
                 : "Te llamaremos lo antes posible para confirmar vuestra valoración y resolver cualquier duda sobre tu valoración."}
             </p>
-            <p class="rounded-2xl border border-[#E8C75B] bg-[#FFF8DD] px-4 py-4 font-medium text-[#4A3A14] shadow-sm">
-              Recuerda que haremos tres intentos de llamada, pero no podemos insistir más porque hay más gente esperando.
+            {isLaheraDental ? null : (
+              <p class="rounded-2xl border border-[#E8C75B] bg-[#FFF8DD] px-4 py-4 font-medium text-[#4A3A14] shadow-sm">
+                Recuerda que haremos tres intentos de llamada, pero no podemos insistir más porque hay más gente esperando.
+              </p>
+            )}
+            <p>
+              {isLaheraDental
+                ? "Si quieres asegurar tu cita, escríbenos ahora por WhatsApp."
+                : "Si quieres asegurar vuestra cita, escríbenos ahora por WhatsApp."}
             </p>
-            <p>Si quieres asegurar vuestra cita, escríbenos ahora por WhatsApp.</p>
           </div>
           {config.whatsapp ? (
-            <button
-              type="button"
-              data-kp-whatsapp-selector-open
-              aria-haspopup="dialog"
-              aria-controls="kp-whatsapp-selector"
-              class="mx-auto mt-9 inline-flex min-h-[60px] w-full max-w-[420px] items-center justify-center rounded-full bg-[#25D366] px-6 py-4 text-[0.92rem] font-bold uppercase tracking-[0.07em] text-white shadow-[0_14px_32px_rgba(37,211,102,0.28)] transition-colors hover:bg-[#1EBE5D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#25D366]"
-            >
-              Escribir por WhatsApp
-            </button>
+            isLaheraDental ? (
+              // Lahera tiene una sola sede: el botón va directo a su WhatsApp,
+              // sin preguntar nada.
+              <a
+                href={`https://wa.me/${config.whatsapp}?text=${encodeURIComponent("Hola, acabo de pedir mi primera cita en Clínica Laheradental")}`}
+                target="_blank"
+                rel="noopener noreferrer"
+                data-testid="thanks-lahera-whatsapp"
+                class="mx-auto mt-9 inline-flex min-h-[60px] w-full max-w-[420px] items-center justify-center rounded-full bg-[#25D366] px-6 py-4 text-[0.92rem] font-bold uppercase tracking-[0.07em] text-white shadow-[0_14px_32px_rgba(37,211,102,0.28)] transition-colors hover:bg-[#1EBE5D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#25D366]"
+              >
+                Escribir por WhatsApp
+              </a>
+            ) : (
+              <button
+                type="button"
+                data-kp-whatsapp-selector-open
+                aria-haspopup="dialog"
+                aria-controls="kp-whatsapp-selector"
+                class="mx-auto mt-9 inline-flex min-h-[60px] w-full max-w-[420px] items-center justify-center rounded-full bg-[#25D366] px-6 py-4 text-[0.92rem] font-bold uppercase tracking-[0.07em] text-white shadow-[0_14px_32px_rgba(37,211,102,0.28)] transition-colors hover:bg-[#1EBE5D] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#25D366]"
+              >
+                Escribir por WhatsApp
+              </button>
+            )
           ) : null}
         </div>
       </div>
 
-      {config.whatsapp ? (
+      {config.whatsapp && !isLaheraDental ? (
         <dialog
           id="kp-whatsapp-selector"
           data-kp-whatsapp-selector

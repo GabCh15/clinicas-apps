@@ -58,6 +58,10 @@ const home = read(HOME);
 
 const privacyPage = read(PRIVACY_PAGE);
 
+const GRACIAS = "src/pages/gracias.astro";
+
+const gracias = read(GRACIAS);
+
 const controller = PRIVACY_CONTROLLERS[CLINIC];
 
 /** Clínicas ajenas: su NAP no puede aparecer en ninguna página de Laheradental. */
@@ -309,6 +313,21 @@ describe("lahera-dental · /impl (T3, S2)", () => {
 
     expect(landing).toContain("Carlet");
 
+  });
+
+  it("la tarjeta de gracias es la de KP pero sólo con lo de Lahera", () => {
+    // El diseño se comparte; el contenido propio de KP queda detrás de su
+    // condición, y Lahera recibe un enlace directo a su único WhatsApp.
+    expect(gracias).toContain('data-clinic={isLaheraDental ? "lahera-dental" : "kp-dental"}');
+    expect(gracias).toMatch(/config\.whatsapp && !isLaheraDental/);
+    expect(gracias).toContain("https://wa.me/${config.whatsapp}");
+    expect(gracias).toContain('data-testid="thanks-lahera-whatsapp"');
+    // Las sedes y los teléfonos de KP no se le ofrecen a un paciente de Carlet.
+    const rama = gracias.slice(
+      gracias.indexOf("isKpDental || isLaheraDental ? ("),
+      gracias.indexOf(") : isGeneric ? ("),
+    );
+    expect(rama).toMatch(/isLaheraDental \? null/);
   });
 
   it("no menciona ninguna otra clínica ni sus datos", () => {
