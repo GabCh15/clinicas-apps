@@ -38,6 +38,22 @@ export default {
           "sans-serif",
         ],
         serif: ['"Playfair Display"', "ui-serif", "Georgia", "Cambria", "Times New Roman", "Times", "serif"],
+        // Titulares de la landing de implantes de Laheradental: el mismo
+        // Jakarta que el resto, pero nombrado como lo pide el diseño aprobado.
+        display: [
+          '"Plus Jakarta Sans"',
+          "ui-sans-serif",
+          "system-ui",
+          "-apple-system",
+          "Segoe UI",
+          "Roboto",
+          "Helvetica Neue",
+          "Arial",
+          "sans-serif",
+        ],
+      },
+      boxShadow: {
+        form: "0 25px 50px -12px rgba(4, 24, 26, 0.45)",
       },
     },
   },
