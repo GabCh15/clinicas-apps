@@ -1,0 +1,34 @@
+# Contrato de la clínica: lo que el ejecutor nunca debe adivinar.
+#
+# Cada valor está verificado contra la API de Meta o contra la ficha pública de
+# la clínica. Si falta uno, se deja como null con su motivo; nunca se rellena a
+# ojo.
+
+version: 1
+slug: lahera-dental
+nombre: Clínica Laheradental
+# S17 · CLÍNICA del nombre derivado de la campaña.
+nombre_corto: LAHERA
+nif: null # motivo: no verificado contra el registro; no se inventa
+
+meta:
+  cuenta: act_1666583078313270 # CD LAHERA · activa y verificada en la API
+  pagina: "1408977995636927" # Lahera dental - carlet
+  # Instagram de la página, verificado en la API: 17841408088808025. No se
+  # guarda como campo propio: no hay código que lo lea del contrato.
+  pixel: "2169345287310750" # Pixel Lahera Dental, el propio de la clínica
+  dominio: lahera-dental.publiparadentistas.com
+
+sedes:
+  carlet:
+    nombre: Carlet
+    # NAP publicado por la clínica (laheradental.com y su ficha), el mismo que
+    # figura en src/lib/privacy.ts. Cierra el texto principal de cada anuncio.
+    direccion: "Avgda. Bolero de Carlet, 1 · Piso 1, Pta 2 · 46240 Carlet (Valencia)"
+    telefono: "619 181 532"
+    whatsapp: "+34 619 181 532"
+    landing: /impl
+    # coordenadas: se omiten a propósito. No hay ninguna fuente verificada del
+    # centro de Carlet y no se inventan números: el ejecutor sólo las necesita
+    # para la geografía por radio (CONTRATO_SEDE_SIN_COORDENADAS si se piden),
+    # y esta campaña usa geografía por ciudad, que resuelve Meta.

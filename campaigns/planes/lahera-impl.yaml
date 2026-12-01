@@ -1,0 +1,124 @@
+# Plan de campaña · Clínica Laheradental · Carlet · implantes
+#
+# Un plan declara SÓLO lo variable (S13): sede de la campaña, estructura de
+# presupuesto, número de conjuntos, reparto de anuncios, presupuesto, geografía,
+# vídeos, ángulo y los textos de cada anuncio. Lo demás vive en el estándar
+# (campaigns/estandar.yaml) y el ejecutor no lo reinterpreta (S14): si algo no
+# encaja, el validador lo rechaza.
+#
+# La sede es de la campaña (S15): manda para todo el plan — la geografía sale de
+# sus coordenadas, el creativo apunta a su landing y el texto principal cierra
+# con su dirección.
+#
+#   node scripts/campana.mjs campaigns/planes/lahera-impl.yaml --dry-run
+#
+# ─────────────────────────────────────────────────────────────────────────────
+# BORRADOR: dos puntos del pedido todavía no se pueden representar con el
+# esquema actual. Están marcados abajo con PENDIENTE y no se pierden de vista.
+#
+# 1 · GEOGRAFÍA POR SEIS MUNICIPIOS. El pedido es Carlet + Benimodo + La Alcudia
+#     + Guadasuar + Masalavés + Montortal (área dibujada por el dueño alrededor
+#     de Carlet). El plan sólo admite UN objeto de geolocalización por conjunto
+#     y, en `tipo: ciudad`, UNA sola ciudad (`clave`/`nombre`/`pais`/
+#     `radio_millas`); payload.mjs arma `cities: [ … ]` con una entrada. No hay
+#     campo para una lista. Hasta que el esquema lo admita (o el dueño elija la
+#     alternativa), abajo va la más próxima: Carlet con un radio que cubre los
+#     seis municipios, con la clave de cada uno anotada al lado.
+#
+# 2 · EXCLUSIÓN DE UNA LISTA DE CLIENTES (17 personas). El esquema del plan no
+#     tiene ninguna clave de audiencias: `conjuntos[]` admite sólo
+#     `geolocalizacion` y `anuncios`, y el payload no manda
+#     `excluded_custom_audiences` ni el ejecutor crea audiencias. Por eso, hoy,
+#     la exclusión no se puede declarar ni ejecutar. El pedido de origen está
+#     anotado abajo para no perderlo.
+# ─────────────────────────────────────────────────────────────────────────────
+
+version: 1
+clinica: lahera-dental # -> campaigns/clinicas/lahera-dental.yaml
+sede: carlet # S15 · una campaña por sede; de acá salen geo, landing y texto
+canal: LANDING # S17 · el CANAL del nombre derivado
+
+# S1 · CBO: el presupuesto va en la campaña, no en el conjunto.
+estructura: CBO
+presupuesto_campana:
+  tipo: diario
+  importe: 60 # €/día en la campaña
+  moneda: EUR
+
+conjuntos:
+  - # S17 · el nombre del conjunto se deriva: LAHERA | IMPLANTES | 01
+    # S10 · la geografía no está estandarizada: la define el plan.
+    #
+    # PENDIENTE · los seis municipios del pedido, con su clave de Meta
+    # (adgeolocation, ES), para cuando el esquema admita una lista de ciudades:
+    #   Carlet      676278
+    #   Benimodo    674306
+    #   La Alcudia  671553
+    #   Guadasuar   684874
+    #   Masalavés   689612
+    #   Montortal   690738   (Meta la devuelve como subcity, no como city)
+    #
+    # Provisional: Carlet como ciudad y 19 mi (~30 km) de radio, que alcanza los
+    # seis términos municipales. Es la forma que el esquema acepta hoy; no es el
+    # área exacta que dibujó el dueño.
+    geolocalizacion:
+      tipo: ciudad
+      clave: "676278" # Carlet (ES)
+      nombre: Carlet
+      pais: ES
+      radio_millas: 10 # ~30 km: cubre los seis municipios del pedido
+    anuncios:
+      # Un anuncio por vídeo, tres ángulos distintos (S7). Los textos salen de
+      # la transcripción de cada vídeo (S7/S8) y sólo prometen lo que la landing
+      # sostiene: la primera cita gratuita.
+      - video: V1
+        # El vídeo no está subido a la cuenta todavía: se sube al ejecutar y
+        # Meta devuelve el video_id (ver nota al final del archivo).
+        video_id: "1669092304712222" # subido a la cuenta CD LAHERA
+        angulo: diente-perdido
+        titulo: Cuando escondes que te falta un diente
+        texto_principal: |-
+          Te has acostumbrado a hablar sin abrir mucho la boca y a mirar cómo sonríes delante de los demás, en el trabajo o con los amigos. Llevas tanto tiempo disimulando que ya casi no te acuerdas de lo que era sonreír sin pensar en ello.
+
+          En Clínica Laheradental miramos cómo está tu boca y te explicamos qué opciones tienes para dejar de esconder nada. La primera cita es gratuita y en ella hacemos las pruebas que necesitamos para decirte qué encaja en tu caso: los implantes se ven y se sienten como tus propios dientes.
+
+          Estamos en Carlet, justo arriba del banco Caixa Popular:
+          Avgda. Bolero de Carlet, 1 · Piso 1, Pta 2 · 46240 Carlet (Valencia)
+      - video: V3
+        video_id: "4558751774435904" # subido a la cuenta CD LAHERA
+        angulo: proceso-sencillo
+        titulo: El proceso, paso a paso y sin sorpresas
+        texto_principal: |-
+          Da la impresión de que ponerse implantes es un lío de citas, pruebas y meses sin saber muy bien qué va a pasar con tus dientes. Casi siempre es más sencillo de lo que parece, y se entiende mejor cuando alguien te lo explica mirando tu caso concreto.
+
+          En la primera cita, que es gratuita, te preguntamos qué te preocupa y qué te gustaría cambiar. Después miramos cómo está tu boca y te contamos qué opciones tienes, cómo sería el tratamiento y cuánto tiempo te llevaría. Y si los implantes no son la solución para ti, también te lo decimos.
+
+          Clínica Laheradental, en Carlet, justo arriba del banco Caixa Popular:
+          Avgda. Bolero de Carlet, 1 · Piso 1, Pta 2 · 46240 Carlet (Valencia)
+      - video: V6
+        video_id: "1436788351770936" # subido a la cuenta CD LAHERA
+        angulo: comer-con-normalidad
+        titulo: Volver a comer sin hacer cuentas
+        texto_principal: |-
+          Antes de pedir en un restaurante ya estás pensando si podrás con ello. Cortas el pan en trozos pequeños, dejas las patatas bravas en el plato y masticas siempre por el mismo lado para que la prótesis no se mueva.
+
+          Comer no debería costar tanta planificación. En los casos que cumplen las condiciones necesarias, colocamos los implantes y unos dientes provisionales fijos en una sola sesión, con un tratamiento adaptado a cada boca. Lo vemos contigo en la clínica y te decimos qué se puede hacer en tu caso.
+
+          Estamos en Carlet, justo arriba del banco Caixa Popular:
+          Avgda. Bolero de Carlet, 1 · Piso 1, Pta 2 · 46240 Carlet (Valencia)
+
+# PENDIENTE · exclusión de la lista de clientes (17 personas), pedida por el
+# dueño y todavía sin sitio en el esquema. Cuando exista la clave, va a nivel de
+# conjunto y como audiencia personalizada excluida, nunca como inclusión (el
+# dueño retiró las inclusiones):
+#
+#   audiencias_excluidas:
+#     - audiencia: lahera-exclusiones-17
+#       archivo: C:/Users/GabCh/Work/GentleAI/.tmp/lahera-exclusiones.csv
+#       cabecera: email,phone,fn,ln,zip,country
+#       filas: 17
+#
+# Nota sobre los vídeos: los tres archivos existen en
+# C:/Users/GabCh/Work/GentleAI/.tmp/lahera-videos/ (V1.mp4, V3.mp4, V6.mp4).
+# Sin `video_id`, `--execute` los sube a la cuenta antes de crear nada y usa el
+# id que devuelve Meta; el vídeo no se puede referenciar por nombre.

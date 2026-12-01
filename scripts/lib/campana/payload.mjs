@@ -164,6 +164,15 @@ export function construirPayload({ plan, estandar, contrato, fecha = new Date() 
       ...(noVacio(evento.custom_event_str) ? { custom_event_str: evento.custom_event_str } : {}),
       smart_pse_enabled: evento.smart_pse_enabled === true,
     };
+    // DSA · desde que Meta lo exige en la Unión Europea, el conjunto tiene que
+    // declarar quién se promociona y quién paga. Sin esto la API responde 100
+    // con el subcódigo 3858081 y no crea nada. Los dos nombres salen del
+    // contrato de la clínica, nunca de una cadena escrita a mano acá.
+    const anunciante = aTexto(contrato.nombre);
+    if (noVacio(anunciante)) {
+      adset.dsa_beneficiary = anunciante;
+      adset.dsa_payor = anunciante;
+    }
     adset.multi_advertiser_ads_opted_out = !conjuntoEstandar.anuncios_multianunciante;
     adset.anuncios = conjunto.anuncios.map((anuncio) => {
       return {

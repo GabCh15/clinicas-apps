@@ -166,6 +166,10 @@ export function clienteMeta({
         targeting: JSON.stringify(conjunto.targeting),
         promoted_object: JSON.stringify(conjunto.promoted_object),
         multi_advertiser_ads_opted_out: conjunto.multi_advertiser_ads_opted_out,
+        // DSA · sin estos dos, Meta rechaza el conjunto en la Unión Europea
+        // (código 100, subcódigo 3858081). Van sólo si el payload los trae.
+        ...(conjunto.dsa_beneficiary ? { dsa_beneficiary: conjunto.dsa_beneficiary } : {}),
+        ...(conjunto.dsa_payor ? { dsa_payor: conjunto.dsa_payor } : {}),
         // S10 · la geografía viaja dentro de targeting: no se reescribe acá.
       });
       return idDe(cuerpo, "el conjunto");

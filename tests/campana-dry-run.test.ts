@@ -119,6 +119,8 @@ describe("payload en seco · campaña", () => {
             custom_event_str: "user_lead",
             smart_pse_enabled: false,
           },
+          dsa_beneficiary: "CLINICA DENTAL KP SL",
+          dsa_payor: "CLINICA DENTAL KP SL",
           multi_advertiser_ads_opted_out: true,
           anuncios: [
             {
@@ -324,6 +326,8 @@ describe("plan espejo de la campaña viva de GOI", () => {
           custom_event_str: "user_lead",
           smart_pse_enabled: false,
         },
+        dsa_beneficiary: "Clínica Dental Goi",
+        dsa_payor: "Clínica Dental Goi",
         multi_advertiser_ads_opted_out: true,
         anuncios: [
           {
