@@ -55,7 +55,7 @@ export const MARCAS_CLINICA: Record<string, { emoji: string; code: string }> = {
   "trinidad-fonolla": { emoji: "🟡", code: "TF" },
   "barbara-lizaur": { emoji: "🟤", code: "BL" },
   "kp-dental": { emoji: "⚫", code: "KP" },
-  "lahera-dental": { emoji: "🟢", code: "LD" },
+  "lahera-dental": { emoji: "🔶", code: "LH" },
 };
 
 export function nombreClinica(clinic: string): string {
