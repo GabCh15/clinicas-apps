@@ -109,13 +109,27 @@ const pasos = [
   bodyClass="bg-[#F8FAFC] text-slate-800 antialiased"
   fontsHref="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Plus+Jakarta+Sans:wght@600;700;800&display=swap"
 >
-  <main id="formulario-cita" class="hero-teal-gradient px-[30px] pb-[30px] pt-5 text-white sm:px-8 sm:pb-16 sm:pt-12">
-    <div class="mx-auto max-w-lg">
+  <main id="formulario-cita" class="hero-teal-gradient text-white">
+    <div id="lahera-campaign-banner" class="bg-[#56245e] px-2 py-1.5" hidden>
+      <div class="flex flex-col items-center justify-center gap-1 text-center text-xs leading-4 sm:flex-row sm:gap-3">
+        <p>
+          <strong class="block font-extrabold sm:inline">Vecino de Carlet y alrededores,</strong>
+          <span class="block text-[11px] sm:inline sm:text-xs">
+            aprovecha los beneficios hasta el <strong class="whitespace-nowrap font-extrabold text-[#ffdd57]">31 de diciembre</strong>
+          </span>
+        </p>
+        <span id="lahera-campaign-countdown" role="timer" class="min-w-[7rem] whitespace-nowrap rounded-full bg-black/25 px-2.5 text-[11px] font-extrabold tabular-nums text-[#ffdd57]"></span>
+      </div>
+    </div>
+    <div class="mx-auto box-content max-w-lg px-[30px] pb-[30px] pt-5 sm:px-8 sm:pb-16 sm:pt-12">
       <div class="rounded-3xl border border-white/15 bg-white p-5 text-slate-800 shadow-form sm:p-8">
         <div id="form-header" class="mb-6 text-center">
           <h1 class="font-display text-[18px] font-extrabold leading-tight tracking-tight text-black sm:text-[28px]">
             Recupera tus dientes fijos y vuelve a comer, hablar y sonreír sin complejos
           </h1>
+          <p class="mt-2 text-pretty text-sm leading-snug text-slate-700">
+            Deja tus datos y consigue tu valoración gratuita
+          </p>
         </div>
 
         <LeadForm
@@ -131,6 +145,79 @@ const pasos = [
       </div>
     </div>
   </main>
+
+  <section aria-labelledby="lahera-beneficios-title" class="border-b border-[#944e9f]/15 bg-[#f8f2f9] px-5 py-7 sm:px-8 sm:py-10">
+    <div class="mx-auto max-w-lg">
+      <h2 id="lahera-beneficios-title" class="font-display text-xl font-extrabold leading-snug tracking-tight text-slate-950 sm:text-2xl">
+        Si empiezas tu tratamiento antes del <span class="whitespace-nowrap text-[#853e90]">31 de diciembre</span>…
+      </h2>
+      <ul role="list" class="mt-5 space-y-3">
+        <li class="flex items-center justify-between gap-3 rounded-2xl border border-[#944e9f]/15 bg-white p-3.5 sm:p-4">
+          <strong class="text-sm font-bold leading-snug text-slate-950 sm:text-base">Valoración gratuita con radiografía incluida</strong>
+          <p class="shrink-0 text-right text-xs text-slate-600">
+            Valorada en <strong class="block whitespace-nowrap font-display text-[28px] font-extrabold leading-tight text-[#6d3077]">60 €</strong>
+          </p>
+        </li>
+        <li class="rounded-2xl border border-[#e6bd3c] bg-[#fff4cb] p-3.5 sm:p-4">
+          <div class="flex items-center justify-between gap-3">
+            <div class="min-w-0">
+              <strong class="block text-base font-extrabold leading-snug text-slate-950">Irrigador dental</strong>
+              <p class="mt-1.5 inline-flex rounded-full bg-[#ffdd57] px-2.5 py-1 text-[10px] font-extrabold leading-tight text-slate-950 sm:text-xs">
+                Solo para las 15 primeras personas
+              </p>
+            </div>
+            <p class="shrink-0 text-right text-xs text-slate-700">
+              Valorado en <strong class="block whitespace-nowrap font-display text-[34px] font-extrabold leading-none text-[#56245e]">100 €</strong>
+            </p>
+          </div>
+        </li>
+        <li class="flex items-center justify-between gap-3 rounded-2xl border border-[#944e9f]/15 bg-white p-3.5 sm:p-4">
+          <strong class="text-sm font-bold leading-snug text-slate-950 sm:text-base">Primera higiene con Air Flow</strong>
+          <p class="shrink-0 text-right text-xs text-slate-600">
+            Valorada en <strong class="block whitespace-nowrap font-display text-[28px] font-extrabold leading-tight text-[#6d3077]">65 €</strong>
+          </p>
+        </li>
+        <li class="flex items-center justify-between gap-3 rounded-2xl border border-[#944e9f]/15 bg-white p-3.5 sm:p-4">
+          <strong class="text-sm font-bold leading-snug text-slate-950 sm:text-base">Primera revisión de mantenimiento de tus implantes</strong>
+          <span class="shrink-0 rounded-full bg-[#f3e7f5] px-2.5 py-1 text-xs font-extrabold text-[#6d3077]">Incluida</span>
+        </li>
+      </ul>
+      <button
+        id="lahera-beneficios-open"
+        type="button"
+        aria-haspopup="dialog"
+        aria-controls="lahera-beneficios-dialog"
+        class="lahera-cta mt-5 flex w-full items-center justify-center rounded-full py-4 text-center uppercase tracking-wide"
+      >
+        Quiero mi valoración gratuita
+      </button>
+
+      <dialog
+        id="lahera-beneficios-dialog"
+        aria-labelledby="lahera-beneficios-dialog-title"
+        class="m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-3xl bg-white p-5 text-slate-800 shadow-form backdrop:bg-slate-950/65 sm:p-7"
+      >
+        <div class="mb-4 flex items-start justify-between gap-3">
+          <h2 id="lahera-beneficios-dialog-title" class="pt-2 font-display text-xl font-extrabold leading-tight text-slate-950">
+            Consigue tu valoración gratuita
+          </h2>
+          <button type="button" id="lahera-beneficios-close" aria-label="Cerrar formulario" autofocus class="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#f3e7f5] text-2xl leading-none text-[#56245e] hover:bg-[#ead6ee]">
+            <span aria-hidden="true">×</span>
+          </button>
+        </div>
+        <LeadForm
+          clinic={clinic}
+          slug={slug}
+          instanceId="lahera-beneficios"
+          submitLabel="Quiero visitaros"
+          namePlaceholder="Tu nombre"
+          phonePlaceholder="Tu teléfono"
+          emailPlaceholder="Tu correo electrónico (opcional)"
+          consentPurpose="informarte sobre tu primera cita de valoración gratuita en Carlet"
+        />
+      </dialog>
+    </div>
+  </section>
 
   <section class="border-b border-slate-200/70 bg-white px-4 py-12 sm:px-6 sm:py-16">
     <div class="mx-auto max-w-2xl">
@@ -436,6 +523,47 @@ const pasos = [
     <span>WhatsApp</span>
   </a>
 
+  <script>
+    const benefitsDialog = document.querySelector<HTMLDialogElement>("#lahera-beneficios-dialog");
+    if (benefitsDialog) {
+      document.getElementById("lahera-beneficios-open")?.addEventListener("click", () => {
+        benefitsDialog.showModal();
+      });
+      document.getElementById("lahera-beneficios-close")?.addEventListener("click", () => {
+        benefitsDialog.close();
+      });
+    }
+
+    const banner = document.getElementById("lahera-campaign-banner");
+    const countdown = document.getElementById("lahera-campaign-countdown");
+    // The campaign includes all of 31 December in Carlet (CET, UTC+01:00).
+    const deadline = Date.parse("2027-01-01T00:00:00+01:00");
+
+    function updateCountdown() {
+      if (!banner || !countdown) return false;
+      const remaining = Math.ceil((deadline - Date.now()) / 1000);
+      if (remaining <= 0) {
+        banner.hidden = true;
+        return false;
+      }
+
+      const days = Math.floor(remaining / 86400);
+      const hours = Math.floor((remaining % 86400) / 3600);
+      const minutes = Math.floor((remaining % 3600) / 60);
+      const seconds = remaining % 60;
+      const pad = (value: number) => String(value).padStart(2, "0");
+      countdown.textContent = `${days} d ${pad(hours)} h ${pad(minutes)} min ${pad(seconds)} s`;
+      banner.hidden = false;
+      return true;
+    }
+
+    if (updateCountdown()) {
+      const interval = window.setInterval(() => {
+        if (!updateCountdown()) window.clearInterval(interval);
+      }, 1000);
+    }
+  </script>
+
   <script is:inline>
     (function () {
       var button = document.getElementById("lahera-whatsapp-float");
@@ -485,6 +613,11 @@ const pasos = [
       background: #944e9f;
     }
 
+    :global(body:has(#lahera-beneficios-dialog[open])) {
+      overflow: hidden;
+    }
+
+    .lahera-cta,
     :global(form[id^="kp-lead-lahera-"] > button[data-kp-lead-submit]) {
       position: relative;
       isolation: isolate;
@@ -499,6 +632,7 @@ const pasos = [
       animation: lahera-cta-pulse 2s ease-in-out infinite;
     }
 
+    .lahera-cta:hover,
     :global(form[id^="kp-lead-lahera-"] > button[data-kp-lead-submit]:hover) {
       background: #ffe676 !important;
     }
@@ -510,8 +644,10 @@ const pasos = [
 
     :global(form[id^="kp-lead-lahera-"] [data-kp-contact-step] input:not([type="hidden"])) {
       border-radius: 10px;
+      padding-block: 9px;
     }
 
+    .lahera-cta::after,
     :global(form[id^="kp-lead-lahera-"] > button[data-kp-lead-submit]::after) {
       position: absolute;
       z-index: -1;
@@ -550,6 +686,8 @@ const pasos = [
     }
 
     @media (prefers-reduced-motion: reduce) {
+      .lahera-cta,
+      .lahera-cta::after,
       :global(form[id^="kp-lead-lahera-"] > button[data-kp-lead-submit]),
       :global(form[id^="kp-lead-lahera-"] > button[data-kp-lead-submit]::after) {
         animation: none;

@@ -236,7 +236,7 @@ describe("lahera-dental · /impl (T3, S2)", () => {
 
   });
 
-  it("no publica precios, garantías ni porcentajes: la gratuidad es la de la clínica", () => {
+  it("solo publica los importes de los beneficios indicados para la campaña", () => {
     // Sólo se mira el texto que lee el paciente: los degradados del diseño
     // llevan porcentajes de CSS que no son una oferta.
     const flat = landing
@@ -249,14 +249,20 @@ describe("lahera-dental · /impl (T3, S2)", () => {
     // no a una cita identificada con el nombre de quien la escribió.
     const clinicCopy = flat.replace(/const resenas = \[[\s\S]*?\];/, " ");
 
-    // La primera cita gratuita es la oferta que la propia clínica puso en su
-    // diseño; lo que sigue prohibido es inventar cifras a su alrededor.
-    expect(clinicCopy).not.toMatch(/€|\beuros?\b|\d+\s*%/);
+    // Los importes de la campaña son valoraciones de beneficios, no precios
+    // de tratamiento. La excepción solo aplica a estos importes en el bloque.
+    const copyWithoutBenefitValues = clinicCopy.replace(
+      /<section\s+aria-labelledby="lahera-beneficios-title"[\s\S]*?<\/section>/,
+      (benefits) => benefits
+        .replace(/<\/?strong\s*>/g, " ")
+        .replace(/(?:valorada en\s+(?:60|65)|valorado en\s+100) €/g, " "),
+    );
+    expect(copyWithoutBenefitValues).not.toMatch(/€|\beuros?\b|\d+\s*%/);
     expect(clinicCopy).not.toMatch(/garant[ií]a|garantiz/);
     expect(clinicCopy).not.toMatch(/financiaci[oó]n|financiar|mensualidad/);
   });
 
-  it("monta cuatro formularios compartidos de un paso: nombre, teléfono, email opcional y consentimiento", () => {
+  it("monta cinco formularios compartidos de un paso: nombre, teléfono, email opcional y consentimiento", () => {
 
     // El mismo componente que usan las demás landings de un solo paso: sin
 
@@ -268,8 +274,9 @@ describe("lahera-dental · /impl (T3, S2)", () => {
 
     expect(landing).toContain('const slug = "impl"');
 
-    expect(landing.match(/<LeadForm\b/g)).toHaveLength(4);
+    expect(landing.match(/<LeadForm\b/g)).toHaveLength(5);
     expect(landing).toContain('instanceId="lahera-impl"');
+    expect(landing).toContain('instanceId="lahera-beneficios"');
     expect(landing).toContain('instanceId="lahera-familia"');
     expect(landing).toContain('instanceId="lahera-resenas"');
     expect(landing).toContain('instanceId="lahera-final"');
