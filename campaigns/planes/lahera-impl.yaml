@@ -76,8 +76,11 @@ conjuntos:
         - lat: 39.18703
           lon: -0.47636
           radio_km: 2     # foco al este de Guadassuar
-      # Un radio no distingue términos municipales: excluimos por nombre todo
-      # lo que el dueño dejó fuera del área, para que no llegue gente de fuera.
+      # Un radio no distingue términos municipales: excluimos por nombre los
+      # municipios que caen dentro de los pines y no son del área. Los que
+      # quedan fuera de los pines no se listan: desde ahí no llega el anuncio.
+      # El límite de Meta son 25 ubicaciones por segmentación, así que esto se
+      # mantiene magro: 3 pines + 16 comunidades + 6 municipios = 25.
       excluir:
         - clave: "671735"
           nombre: Alfarp
@@ -96,15 +99,6 @@ conjuntos:
           pais: ES
         - clave: "2684621"
           nombre: Alcira
-          pais: ES
-        - clave: "697663"
-          nombre: Silla
-          pais: ES
-        - clave: "2684600"
-          nombre: Almussafes
-          pais: ES
-        - clave: "2894187"
-          nombre: Torrent
           pais: ES
       # Provincias enteras fuera, como KP: todo el país menos la Comunidad
       # Valenciana. Un radio de 10 km atrae a quien está de paso por la A-7;
