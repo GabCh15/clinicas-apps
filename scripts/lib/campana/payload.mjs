@@ -50,6 +50,17 @@ function plataformasDeApi(estandar) {
  * S10 · la geografía sale del plan, y la sede que la ancla es la de la campaña
  * (S15): el conjunto sólo aporta el tipo y el radio.
  */
+function ciudadesDeApi(lista) {
+  return lista.map((ciudad) => {
+    const entrada = { key: aTexto(ciudad.clave), name: ciudad.nombre, country: ciudad.pais };
+    if (ciudad.radio_millas !== undefined) {
+      entrada.radius = ciudad.radio_millas;
+      entrada.distance_unit = "mile";
+    }
+    return entrada;
+  });
+}
+
 function geoDeApi(geo, contrato, sedeDeCampana) {
   // S10 · ciudad de Meta: la clave y el radio en millas los declara el plan; acá
   // sólo se traducen al shape de la API (es lo que devuelve la campaña viva).
@@ -69,16 +80,7 @@ function geoDeApi(geo, contrato, sedeDeCampana) {
   // Varios municipios: una entrada por ciudad. Sin radio_millas no se manda
   // radio, y Meta usa el término municipal de cada una.
   if (geo.tipo === "ciudades") {
-    return {
-      cities: geo.ciudades.map((ciudad) => {
-        const entrada = { key: aTexto(ciudad.clave), name: ciudad.nombre, country: ciudad.pais };
-        if (ciudad.radio_millas !== undefined) {
-          entrada.radius = ciudad.radio_millas;
-          entrada.distance_unit = "mile";
-        }
-        return entrada;
-      }),
-    };
+    return { cities: ciudadesDeApi(geo.ciudades) };
   }
   const unidad = GEO_API[geo.tipo];
   if (!unidad) throw new Error(`geolocalización "${geo.tipo}" sin traducción a la API`);
@@ -167,6 +169,12 @@ export function construirPayload({ plan, estandar, contrato, fecha = new Date() 
       geo_locations: geoDeApi(conjunto.geolocalizacion, contrato, sede),
             targeting_automation: { advantage_audience: conjuntoEstandar.ventaja_publico ? 1 : 0 },
     };
+    // Los municipios que el dueño deja fuera se excluyen por nombre: un radio
+    // no distingue términos, y sin esto entra quien vive al otro lado de la
+    // linde aunque el área dibujada lo dejara fuera.
+    if (Array.isArray(conjunto.geolocalizacion.excluir) && conjunto.geolocalizacion.excluir.length > 0) {
+      adset.targeting.excluded_geo_locations = { cities: ciudadesDeApi(conjunto.geolocalizacion.excluir) };
+    }
     // S2 · el evento va dentro de promoted_object, no como string suelto. El
     // píxel siempre sale del contrato (el estándar no lo escribe a mano).
     const evento = esObjeto(conjuntoEstandar.promoted_object)

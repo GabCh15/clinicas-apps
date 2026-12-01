@@ -28,6 +28,10 @@ sedes:
     telefono: "619 181 532"
     whatsapp: "+34 619 181 532"
     landing: /impl
+    # Centro de la clínica (Avinguda del Bolero, 1), verificado con el
+    # geocodificador de OpenStreetMap: es desde acá donde se mide el radio del
+    # conjunto. No es el centro del municipio.
+    coordenadas: { lat: 39.2219471, lon: -0.5203821 }
     # coordenadas: se omiten a propósito. No hay ninguna fuente verificada del
     # centro de Carlet y no se inventan números: el ejecutor sólo las necesita
     # para la geografía por radio (CONTRATO_SEDE_SIN_COORDENADAS si se piden),

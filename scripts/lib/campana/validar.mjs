@@ -35,6 +35,7 @@ const CLAVES_GEO = [
   "pais",
   "radio_millas",
   "ciudades",
+  "excluir",
 ];
 /** Una entrada de `ciudades`: la misma forma que una ciudad suelta. */
 const CLAVES_CIUDAD = ["clave", "nombre", "pais", "radio_millas"];
@@ -116,7 +117,7 @@ const TIPOS_GEO = ["radio", "ciudad", "ciudades"];
  * (S14: no se ignoran en silencio, se rechazan).
  */
 const CAMPOS_GEO = {
-  radio: ["radio_km"],
+  radio: ["radio_km", "excluir"],
   ciudad: ["clave", "nombre", "pais", "radio_millas"],
   // Varios municipios en un mismo conjunto: cada entrada se traduce a una
   // ciudad de Meta. Sin radio, Meta usa el término municipal, que es lo que
@@ -322,10 +323,12 @@ function validarGeolocalizacion(geo, ruta, sedeDeCampana, error) {
         `radio_km ${geo.radio_km}: tiene que ser un número mayor que 0`,
       );
     }
+    if (geo.excluir !== undefined) validarListaCiudades(geo.excluir, ruta, "excluir", error);
     return;
   }
   if (tipo === "ciudades") {
-    validarCiudades(geo, ruta, error);
+    validarListaCiudades(geo.ciudades, ruta, "ciudades", error);
+    if (geo.excluir !== undefined) validarListaCiudades(geo.excluir, ruta, "excluir", error);
     return;
   }
   // tipo ciudad · Meta segmenta por clave de ciudad con su propio radio.
@@ -369,17 +372,17 @@ function validarGeolocalizacion(geo, ruta, sedeDeCampana, error) {
  * dueño dejó fuera. Cada entrada exige su clave de Meta; el radio en millas es
  * opcional y, si falta, Meta usa el término municipal.
  */
-function validarCiudades(geo, ruta, error) {
-  if (!Array.isArray(geo.ciudades) || geo.ciudades.length === 0) {
+function validarListaCiudades(lista, ruta, campo, error) {
+  if (!Array.isArray(lista) || lista.length === 0) {
     error(
       "GEOLOCALIZACION_INVALIDA",
-      `${ruta}.ciudades`,
-      "la geografía por municipios necesita al menos una ciudad",
+      `${ruta}.${campo}`,
+      `"${campo}" necesita al menos una ciudad`,
     );
     return;
   }
-  geo.ciudades.forEach((ciudad, i) => {
-    const sub = `${ruta}.ciudades[${i}]`;
+  lista.forEach((ciudad, i) => {
+    const sub = `${ruta}.${campo}[${i}]`;
     if (!esObjeto(ciudad)) {
       error("GEOLOCALIZACION_INVALIDA", sub, "cada ciudad es un objeto");
       return;

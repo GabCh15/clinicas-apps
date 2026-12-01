@@ -743,3 +743,33 @@ describe("validador del plan · varios municipios en un conjunto", () => {
     expect(mezclada.map((e: any) => e.codigo)).toContain("CAMPO_DESCONOCIDO");
   });
 });
+
+describe("validador del plan · exclusiones geográficas", () => {
+  // Un radio no distingue términos municipales: lo que el dueño deja fuera se
+  // excluye por nombre o entra igual.
+  it("acepta un radio con municipios excluidos", () => {
+    const plan = planValido();
+    plan.conjuntos[0].geolocalizacion = {
+      tipo: "radio",
+      radio_km: 10,
+      excluir: [{ clave: "2684621", nombre: "Alcira", pais: "ES" }],
+    };
+    expect(validar(plan)).toEqual([]);
+  });
+
+  it("rechaza una exclusión sin clave de Meta", () => {
+    const plan = planValido();
+    plan.conjuntos[0].geolocalizacion = {
+      tipo: "radio",
+      radio_km: 10,
+      excluir: [{ nombre: "Alcira", pais: "ES" }],
+    };
+    expect(validar(plan).map((e: any) => e.codigo)).toContain("GEOLOCALIZACION_INVALIDA");
+  });
+
+  it("una lista de exclusión vacía no se acepta en silencio", () => {
+    const plan = planValido();
+    plan.conjuntos[0].geolocalizacion = { tipo: "radio", radio_km: 10, excluir: [] };
+    expect(validar(plan).map((e: any) => e.codigo)).toContain("GEOLOCALIZACION_INVALIDA");
+  });
+});

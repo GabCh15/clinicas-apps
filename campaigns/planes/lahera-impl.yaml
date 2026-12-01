@@ -62,28 +62,39 @@ conjuntos:
     # seis términos municipales. Es la forma que el esquema acepta hoy; no es el
     # área exacta que dibujó el dueño.
     geolocalizacion:
-      tipo: ciudades
-      # Los municipios que quedan dentro del área que dibujó el dueño. Sin
-      # radio: Meta usa el término municipal de cada uno, que es el área real
-      # y no un círculo alrededor de la sede.
-      ciudades:
-        - clave: "676278"
-          nombre: Carlet
+      # Radio sobre la clínica, como KP: el área se mide desde la puerta, no
+      # desde el ayuntamiento. 10 km cubre los seis pueblos del área dibujada.
+      tipo: radio
+      radio_km: 10
+      # Un radio no distingue términos municipales: excluimos por nombre todo
+      # lo que el dueño dejó fuera del área, para que no llegue gente de fuera.
+      excluir:
+        - clave: "671735"
+          nombre: Alfarp
           pais: ES
-        - clave: "674306"
-          nombre: Benimodo
+        - clave: "679492"
+          nombre: Catadau
           pais: ES
-        - clave: "671553"
-          nombre: La Alcudia
+        - clave: "688330"
+          nombre: Llombay
           pais: ES
-        - clave: "684874"
-          nombre: Guadasuar
+        - clave: "671773"
+          nombre: Alginet
           pais: ES
-        - clave: "690738"
-          nombre: Montortal
+        - clave: "674289"
+          nombre: Benifayó
           pais: ES
-        - clave: "689612"
-          nombre: Masalavés
+        - clave: "2684621"
+          nombre: Alcira
+          pais: ES
+        - clave: "697663"
+          nombre: Silla
+          pais: ES
+        - clave: "2684600"
+          nombre: Almussafes
+          pais: ES
+        - clave: "2894187"
+          nombre: Torrent
           pais: ES
     anuncios:
       # Un anuncio por vídeo, tres ángulos distintos (S7). Los textos salen de
