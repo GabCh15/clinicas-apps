@@ -66,6 +66,20 @@ function geoDeApi(geo, contrato, sedeDeCampana) {
       ],
     };
   }
+  // Varios municipios: una entrada por ciudad. Sin radio_millas no se manda
+  // radio, y Meta usa el término municipal de cada una.
+  if (geo.tipo === "ciudades") {
+    return {
+      cities: geo.ciudades.map((ciudad) => {
+        const entrada = { key: aTexto(ciudad.clave), name: ciudad.nombre, country: ciudad.pais };
+        if (ciudad.radio_millas !== undefined) {
+          entrada.radius = ciudad.radio_millas;
+          entrada.distance_unit = "mile";
+        }
+        return entrada;
+      }),
+    };
+  }
   const unidad = GEO_API[geo.tipo];
   if (!unidad) throw new Error(`geolocalización "${geo.tipo}" sin traducción a la API`);
   const sede = esObjeto(contrato.sedes) ? contrato.sedes[sedeDeCampana] : undefined;

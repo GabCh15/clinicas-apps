@@ -705,3 +705,41 @@ describe("validador del plan · sin red ni entorno", () => {
     }
   });
 });
+
+describe("validador del plan · varios municipios en un conjunto", () => {
+  // El área que dibuja el dueño no es un círculo: son términos municipales.
+  // Antes sólo se podía aproximar con un radio desde la sede, que se lleva por
+  // delante lo que quedó fuera del área.
+  function conCiudades(ciudades: any): any {
+    const plan = planValido();
+    plan.conjuntos[0].geolocalizacion = { tipo: "ciudades", ciudades };
+    return plan;
+  }
+
+  it("acepta una lista de municipios con su clave de Meta", () => {
+    const plan = conCiudades([
+      { clave: "676278", nombre: "Carlet", pais: "ES" },
+      { clave: "674306", nombre: "Benimodo", pais: "ES" },
+    ]);
+    expect(validar(plan)).toEqual([]);
+  });
+
+  it("rechaza un municipio sin clave, sin nombre o con país inválido", () => {
+    const sinClave = validar(conCiudades([{ nombre: "Carlet", pais: "ES" }]));
+    expect(sinClave.map((e: any) => e.codigo)).toContain("GEOLOCALIZACION_INVALIDA");
+
+    const sinNombre = validar(conCiudades([{ clave: "676278", pais: "ES" }]));
+    expect(sinNombre.map((e: any) => e.codigo)).toContain("GEOLOCALIZACION_INVALIDA");
+
+    const paisMalo = validar(conCiudades([{ clave: "676278", nombre: "Carlet", pais: "ESP" }]));
+    expect(paisMalo.map((e: any) => e.codigo)).toContain("GEOLOCALIZACION_INVALIDA");
+  });
+
+  it("rechaza la lista vacía y el campo que no es de este tipo", () => {
+    const vacia = validar(conCiudades([]));
+    expect(vacia.map((e: any) => e.codigo)).toContain("GEOLOCALIZACION_INVALIDA");
+
+    const mezclada = validar(conCiudades([{ clave: "676278", nombre: "Carlet", pais: "ES", radio_km: 10 }]));
+    expect(mezclada.map((e: any) => e.codigo)).toContain("CAMPO_DESCONOCIDO");
+  });
+});

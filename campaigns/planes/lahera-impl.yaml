@@ -62,11 +62,29 @@ conjuntos:
     # seis términos municipales. Es la forma que el esquema acepta hoy; no es el
     # área exacta que dibujó el dueño.
     geolocalizacion:
-      tipo: ciudad
-      clave: "676278" # Carlet (ES)
-      nombre: Carlet
-      pais: ES
-      radio_millas: 10 # ~30 km: cubre los seis municipios del pedido
+      tipo: ciudades
+      # Los municipios que quedan dentro del área que dibujó el dueño. Sin
+      # radio: Meta usa el término municipal de cada uno, que es el área real
+      # y no un círculo alrededor de la sede.
+      ciudades:
+        - clave: "676278"
+          nombre: Carlet
+          pais: ES
+        - clave: "674306"
+          nombre: Benimodo
+          pais: ES
+        - clave: "671553"
+          nombre: La Alcudia
+          pais: ES
+        - clave: "684874"
+          nombre: Guadasuar
+          pais: ES
+        - clave: "690738"
+          nombre: Montortal
+          pais: ES
+        - clave: "689612"
+          nombre: Masalavés
+          pais: ES
     anuncios:
       # Un anuncio por vídeo, tres ángulos distintos (S7). Los textos salen de
       # la transcripción de cada vídeo (S7/S8) y sólo prometen lo que la landing

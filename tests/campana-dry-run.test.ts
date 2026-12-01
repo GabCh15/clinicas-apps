@@ -810,3 +810,21 @@ describe("CLI scripts/campana.mjs", () => {
     expect(salida.stdout).toBe("");
   });
 });
+
+describe("payload en seco · varios municipios", () => {
+  it("traduce cada municipio a una ciudad de Meta y no inventa radios", async () => {
+    const plan = planCbo();
+    plan.conjuntos[0].geolocalizacion = {
+      tipo: "ciudades",
+      ciudades: [
+        { clave: "676278", nombre: "Carlet", pais: "ES" },
+        { clave: "689612", nombre: "Masalavés", pais: "ES", radio_millas: 10 },
+      ],
+    };
+    const payload = construirPayload({ plan, estandar: ESTANDAR, contrato: CONTRATO, fecha: NOVIEMBRE_2026 });
+    const cities = payload.conjuntos[0].targeting.geo_locations.cities;
+    // Sin radio declarado no viaja radio: Meta usa el término municipal.
+    expect(cities[0]).toEqual({ key: "676278", name: "Carlet", country: "ES" });
+    expect(cities[1]).toEqual({ key: "689612", name: "Masalavés", country: "ES", radius: 10, distance_unit: "mile" });
+  });
+});

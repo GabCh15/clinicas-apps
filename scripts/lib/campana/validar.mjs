@@ -34,7 +34,10 @@ const CLAVES_GEO = [
   "nombre",
   "pais",
   "radio_millas",
+  "ciudades",
 ];
+/** Una entrada de `ciudades`: la misma forma que una ciudad suelta. */
+const CLAVES_CIUDAD = ["clave", "nombre", "pais", "radio_millas"];
 const CLAVES_ANUNCIO = [
   "video",
   "video_id",
@@ -106,7 +109,7 @@ const NOMBRE_EN_CONJUNTO =
   "el nombre del conjunto se deriva (S17): sacá \"nombre\" del conjunto, se compone con la clínica, la sede, el motivo y el número del conjunto";
 
 /** Tipos de geolocalización con traducción definida a la API. */
-const TIPOS_GEO = ["radio", "ciudad"];
+const TIPOS_GEO = ["radio", "ciudad", "ciudades"];
 
 /**
  * Campos propios de cada tipo de geografía: los de un tipo no aplican al otro
@@ -115,6 +118,10 @@ const TIPOS_GEO = ["radio", "ciudad"];
 const CAMPOS_GEO = {
   radio: ["radio_km"],
   ciudad: ["clave", "nombre", "pais", "radio_millas"],
+  // Varios municipios en un mismo conjunto: cada entrada se traduce a una
+  // ciudad de Meta. Sin radio, Meta usa el término municipal, que es lo que
+  // dibuja un área de pueblos y no un círculo.
+  ciudades: ["ciudades"],
 };
 
 function revisarClaves(objeto, ruta, permitidas, error, mensajeDeNombre) {
@@ -317,6 +324,10 @@ function validarGeolocalizacion(geo, ruta, sedeDeCampana, error) {
     }
     return;
   }
+  if (tipo === "ciudades") {
+    validarCiudades(geo, ruta, error);
+    return;
+  }
   // tipo ciudad · Meta segmenta por clave de ciudad con su propio radio.
   if (!noVacio(geo.clave)) {
     error(
@@ -350,6 +361,56 @@ function validarGeolocalizacion(geo, ruta, sedeDeCampana, error) {
       `radio_millas ${geo.radio_millas}: tiene que ser un número mayor que 0`,
     );
   }
+}
+
+/**
+ * Varios municipios en un conjunto. Sin esto, un área de pueblos sólo se podía
+ * aproximar con un círculo desde la sede, que se lleva por delante lo que el
+ * dueño dejó fuera. Cada entrada exige su clave de Meta; el radio en millas es
+ * opcional y, si falta, Meta usa el término municipal.
+ */
+function validarCiudades(geo, ruta, error) {
+  if (!Array.isArray(geo.ciudades) || geo.ciudades.length === 0) {
+    error(
+      "GEOLOCALIZACION_INVALIDA",
+      `${ruta}.ciudades`,
+      "la geografía por municipios necesita al menos una ciudad",
+    );
+    return;
+  }
+  geo.ciudades.forEach((ciudad, i) => {
+    const sub = `${ruta}.ciudades[${i}]`;
+    if (!esObjeto(ciudad)) {
+      error("GEOLOCALIZACION_INVALIDA", sub, "cada ciudad es un objeto");
+      return;
+    }
+    revisarClaves(ciudad, sub, CLAVES_CIUDAD, error);
+    if (!noVacio(ciudad.clave)) {
+      error("GEOLOCALIZACION_INVALIDA", `${sub}.clave`, "falta la clave de ciudad de Meta");
+    }
+    if (!noVacio(ciudad.nombre)) {
+      error("GEOLOCALIZACION_INVALIDA", `${sub}.nombre`, "falta el nombre de la ciudad");
+    }
+    if (typeof ciudad.pais !== "string" || ciudad.pais.trim().length !== 2) {
+      error(
+        "GEOLOCALIZACION_INVALIDA",
+        `${sub}.pais`,
+        `pais ${ciudad.pais}: el código ISO-3166 de dos letras (ES)`,
+      );
+    }
+    if (
+      ciudad.radio_millas !== undefined &&
+      (typeof ciudad.radio_millas !== "number" ||
+        !Number.isFinite(ciudad.radio_millas) ||
+        ciudad.radio_millas <= 0)
+    ) {
+      error(
+        "GEOLOCALIZACION_INVALIDA",
+        `${sub}.radio_millas`,
+        `radio_millas ${ciudad.radio_millas}: tiene que ser un número mayor que 0`,
+      );
+    }
+  });
 }
 
 function validarPresupuesto(presupuesto, ruta, error) {

@@ -75,7 +75,9 @@ export function formatearTexto(payload, { plan, derivado } = {}) {
     }
     for (const ciudad of targeting.geo_locations.cities ?? []) {
       lineas.push(
-        `    geo_locations: ciudad ${ciudad.name} (${ciudad.key}, ${ciudad.country}) · radio: ${ciudad.radius} mi (${ciudad.distance_unit})`,
+        ciudad.radius === undefined
+          ? `    geo_locations: municipio ${ciudad.name} (${ciudad.key}, ${ciudad.country}) · término municipal`
+          : `    geo_locations: ciudad ${ciudad.name} (${ciudad.key}, ${ciudad.country}) · radio: ${ciudad.radius} mi (${ciudad.distance_unit})`,
       );
     }
     lineas.push(
