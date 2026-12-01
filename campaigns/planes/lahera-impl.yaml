@@ -62,10 +62,20 @@ conjuntos:
     # seis términos municipales. Es la forma que el esquema acepta hoy; no es el
     # área exacta que dibujó el dueño.
     geolocalizacion:
-      # Radio sobre la clínica, como KP: el área se mide desde la puerta, no
-      # desde el ayuntamiento. 10 km cubre los seis pueblos del área dibujada.
-      tipo: radio
-      radio_km: 10
+      # Los tres pines que el dueño dejó puestos en la interfaz: Carlet con 5 km
+      # y dos focos de 2 km hacia Guadassuar. El plan refleja lo que hay en la
+      # cuenta; si se cambian allí, se cambian acá.
+      tipo: radios
+      puntos:
+        - lat: 39.221947
+          lon: -0.520382
+          radio_km: 5     # Carlet, desde la clínica
+        - lat: 39.171727
+          lon: -0.51816
+          radio_km: 2     # Guadassuar
+        - lat: 39.18703
+          lon: -0.47636
+          radio_km: 2     # foco al este de Guadassuar
       # Un radio no distingue términos municipales: excluimos por nombre todo
       # lo que el dueño dejó fuera del área, para que no llegue gente de fuera.
       excluir:
@@ -95,6 +105,58 @@ conjuntos:
           pais: ES
         - clave: "2894187"
           nombre: Torrent
+          pais: ES
+      # Provincias enteras fuera, como KP: todo el país menos la Comunidad
+      # Valenciana. Un radio de 10 km atrae a quien está de paso por la A-7;
+      # este cerrojo deja pasar sólo a quien vive en la comunidad de la sede.
+      excluir_regiones:
+        - clave: "1017"
+          nombre: Balearic Islands
+          pais: ES
+        - clave: "1018"
+          nombre: La Rioja
+          pais: ES
+        - clave: "1019"
+          nombre: Comunidad de Madrid
+          pais: ES
+        - clave: "1020"
+          nombre: Region of Murcia
+          pais: ES
+        - clave: "1021"
+          nombre: Navarra
+          pais: ES
+        - clave: "1022"
+          nombre: Principality of Asturias
+          pais: ES
+        - clave: "1023"
+          nombre: Cantabria
+          pais: ES
+        - clave: "1024"
+          nombre: Andalusia
+          pais: ES
+        - clave: "1025"
+          nombre: Aragón
+          pais: ES
+        - clave: "1026"
+          nombre: Islas Canarias
+          pais: ES
+        - clave: "1027"
+          nombre: Castilla-La Mancha
+          pais: ES
+        - clave: "1028"
+          nombre: Castilla y Leon
+          pais: ES
+        - clave: "1029"
+          nombre: Cataluña
+          pais: ES
+        - clave: "1030"
+          nombre: Extremadura
+          pais: ES
+        - clave: "1031"
+          nombre: Galicia
+          pais: ES
+        - clave: "1032"
+          nombre: País Vasco
           pais: ES
     anuncios:
       # Un anuncio por vídeo, tres ángulos distintos (S7). Los textos salen de

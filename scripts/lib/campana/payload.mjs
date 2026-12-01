@@ -79,6 +79,16 @@ function geoDeApi(geo, contrato, sedeDeCampana) {
   }
   // Varios municipios: una entrada por ciudad. Sin radio_millas no se manda
   // radio, y Meta usa el término municipal de cada una.
+  if (geo.tipo === "radios") {
+    return {
+      custom_locations: geo.puntos.map((punto) => ({
+        latitude: punto.lat,
+        longitude: punto.lon,
+        radius: punto.radio_km,
+        distance_unit: "kilometer",
+      })),
+    };
+  }
   if (geo.tipo === "ciudades") {
     return { cities: ciudadesDeApi(geo.ciudades) };
   }
@@ -172,8 +182,22 @@ export function construirPayload({ plan, estandar, contrato, fecha = new Date() 
     // Los municipios que el dueño deja fuera se excluyen por nombre: un radio
     // no distingue términos, y sin esto entra quien vive al otro lado de la
     // linde aunque el área dibujada lo dejara fuera.
-    if (Array.isArray(conjunto.geolocalizacion.excluir) && conjunto.geolocalizacion.excluir.length > 0) {
-      adset.targeting.excluded_geo_locations = { cities: ciudadesDeApi(conjunto.geolocalizacion.excluir) };
+    const excluir = conjunto.geolocalizacion.excluir;
+    const excluirRegiones = conjunto.geolocalizacion.excluir_regiones;
+    if (Array.isArray(excluir) || Array.isArray(excluirRegiones)) {
+      adset.targeting.excluded_geo_locations = {};
+      if (Array.isArray(excluir) && excluir.length > 0) {
+        adset.targeting.excluded_geo_locations.cities = ciudadesDeApi(excluir);
+      }
+      // Provincias enteras: es como se cierra el país alrededor de la sede.
+      // Sin esto, un radio de 10 km deja entrar a quien está de paso.
+      if (Array.isArray(excluirRegiones) && excluirRegiones.length > 0) {
+        adset.targeting.excluded_geo_locations.regions = excluirRegiones.map((region) => ({
+          key: aTexto(region.clave),
+          name: region.nombre,
+          country: region.pais,
+        }));
+      }
     }
     // S2 · el evento va dentro de promoted_object, no como string suelto. El
     // píxel siempre sale del contrato (el estándar no lo escribe a mano).

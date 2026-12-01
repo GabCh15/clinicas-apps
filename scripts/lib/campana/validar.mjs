@@ -36,6 +36,8 @@ const CLAVES_GEO = [
   "radio_millas",
   "ciudades",
   "excluir",
+  "excluir_regiones",
+  "puntos",
 ];
 /** Una entrada de `ciudades`: la misma forma que una ciudad suelta. */
 const CLAVES_CIUDAD = ["clave", "nombre", "pais", "radio_millas"];
@@ -110,19 +112,21 @@ const NOMBRE_EN_CONJUNTO =
   "el nombre del conjunto se deriva (S17): sacá \"nombre\" del conjunto, se compone con la clínica, la sede, el motivo y el número del conjunto";
 
 /** Tipos de geolocalización con traducción definida a la API. */
-const TIPOS_GEO = ["radio", "ciudad", "ciudades"];
+const TIPOS_GEO = ["radio", "ciudad", "ciudades", "radios"];
 
 /**
  * Campos propios de cada tipo de geografía: los de un tipo no aplican al otro
  * (S14: no se ignoran en silencio, se rechazan).
  */
 const CAMPOS_GEO = {
-  radio: ["radio_km", "excluir"],
+  radio: ["radio_km", "excluir", "excluir_regiones"],
   ciudad: ["clave", "nombre", "pais", "radio_millas"],
   // Varios municipios en un mismo conjunto: cada entrada se traduce a una
   // ciudad de Meta. Sin radio, Meta usa el término municipal, que es lo que
   // dibuja un área de pueblos y no un círculo.
   ciudades: ["ciudades"],
+  // Varios pines con su radio: es cómo se dibuja un área con la interfaz.
+  radios: ["puntos", "excluir", "excluir_regiones"],
 };
 
 function revisarClaves(objeto, ruta, permitidas, error, mensajeDeNombre) {
@@ -289,8 +293,10 @@ function validarGeolocalizacion(geo, ruta, sedeDeCampana, error) {
   }
   const tipo = geo.tipo;
   // Los campos del otro tipo no se ignoran: se rechazan (S14).
+  const COMPARTIDAS = ["excluir", "excluir_regiones"];
   for (const otro of TIPOS_GEO.filter((t) => t !== tipo)) {
     for (const clave of CAMPOS_GEO[otro]) {
+      if (COMPARTIDAS.includes(clave)) continue;
       if (geo[clave] !== undefined) {
         error(
           "GEOLOCALIZACION_INVALIDA",
@@ -324,11 +330,44 @@ function validarGeolocalizacion(geo, ruta, sedeDeCampana, error) {
       );
     }
     if (geo.excluir !== undefined) validarListaCiudades(geo.excluir, ruta, "excluir", error);
+    if (geo.excluir_regiones !== undefined) {
+      validarListaCiudades(geo.excluir_regiones, ruta, "excluir_regiones", error);
+    }
+    return;
+  }
+  if (tipo === "radios") {
+    if (!Array.isArray(geo.puntos) || geo.puntos.length === 0) {
+      error(
+        "GEOLOCALIZACION_INVALIDA",
+        `${ruta}.puntos`,
+        "la geografía por pines necesita al menos un punto",
+      );
+    } else {
+      geo.puntos.forEach((punto, i) => {
+        const sub = `${ruta}.puntos[${i}]`;
+        const okLat = typeof punto?.lat === "number" && punto.lat >= -90 && punto.lat <= 90;
+        const okLon = typeof punto?.lon === "number" && punto.lon >= -180 && punto.lon <= 180;
+        const okRadio = typeof punto?.radio_km === "number" && Number.isFinite(punto.radio_km) && punto.radio_km > 0;
+        if (!okLat || !okLon) {
+          error("GEOLOCALIZACION_INVALIDA", sub, "cada punto necesita lat y lon numéricos");
+        }
+        if (!okRadio) {
+          error("GEOLOCALIZACION_INVALIDA", `${sub}.radio_km`, "cada punto necesita su radio en km");
+        }
+      });
+    }
+    if (geo.excluir !== undefined) validarListaCiudades(geo.excluir, ruta, "excluir", error);
+    if (geo.excluir_regiones !== undefined) {
+      validarListaCiudades(geo.excluir_regiones, ruta, "excluir_regiones", error);
+    }
     return;
   }
   if (tipo === "ciudades") {
     validarListaCiudades(geo.ciudades, ruta, "ciudades", error);
     if (geo.excluir !== undefined) validarListaCiudades(geo.excluir, ruta, "excluir", error);
+    if (geo.excluir_regiones !== undefined) {
+      validarListaCiudades(geo.excluir_regiones, ruta, "excluir_regiones", error);
+    }
     return;
   }
   // tipo ciudad · Meta segmenta por clave de ciudad con su propio radio.

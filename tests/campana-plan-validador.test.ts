@@ -773,3 +773,28 @@ describe("validador del plan · exclusiones geográficas", () => {
     expect(validar(plan).map((e: any) => e.codigo)).toContain("GEOLOCALIZACION_INVALIDA");
   });
 });
+
+describe("validador del plan · pines sueltos y provincias excluidas", () => {
+  it("acepta varios pines con su radio y provincias excluidas", () => {
+    const plan = planValido();
+    plan.conjuntos[0].geolocalizacion = {
+      tipo: "radios",
+      puntos: [
+        { lat: 39.2219, lon: -0.5204, radio_km: 5 },
+        { lat: 39.1717, lon: -0.5182, radio_km: 2 },
+      ],
+      excluir_regiones: [{ clave: "1019", nombre: "Comunidad de Madrid", pais: "ES" }],
+    };
+    expect(validar(plan)).toEqual([]);
+  });
+
+  it("rechaza un punto sin radio o con coordenadas fuera de rango", () => {
+    const plan = planValido();
+    plan.conjuntos[0].geolocalizacion = {
+      tipo: "radios",
+      puntos: [{ lat: 120, lon: -0.52, radio_km: 0 }],
+    };
+    const codigos = validar(plan).map((e: any) => e.codigo);
+    expect(codigos.filter((c: string) => c === "GEOLOCALIZACION_INVALIDA").length).toBeGreaterThanOrEqual(2);
+  });
+});
