@@ -88,7 +88,7 @@ export function formatearTexto(payload, { plan, derivado } = {}) {
     }
     lineas.push(`  promoted_object: smart_pse_enabled: ${conjunto.promoted_object.smart_pse_enabled}`);
     lineas.push(
-      `  anuncios multianunciante: ${conjunto.multi_advertiser_ads_opted_out ? "desactivado" : "activado"}`,
+      `  anuncios multianunciante: ${conjunto.anuncios?.[0]?.multi_advertiser_ads_opted_out ? "desactivado" : "activado"}`,
     );
     lineas.push(`  anuncios: ${conjunto.anuncios.length}`);
     conjunto.anuncios.forEach((anuncio, j) => {

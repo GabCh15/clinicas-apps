@@ -8,8 +8,9 @@ const payload = readFileSync("scripts/lib/campana/payload.mjs", "utf8");
 describe("Estándar · los dos interruptores de Meta que no se pueden dejar al azar", () => {
   it("anuncios multianunciante queda declarado en fuera y forzado al crear el conjunto", () => {
     expect(estandar).toMatch(/anuncios_multianunciante: false/);
-    expect(payload).toContain("multi_advertiser_ads_opted_out = !conjuntoEstandar.anuncios_multianunciante");
-    expect(meta).toContain("multi_advertiser_ads_opted_out: conjunto.multi_advertiser_ads_opted_out");
+    // Vive en el anuncio: en el conjunto Meta devuelve éxito y lo ignora.
+    expect(payload).toContain("multi_advertiser_ads_opted_out: multianuncianteApagado");
+    expect(meta).toContain("multi_advertiser_ads_opted_out: anuncio.multi_advertiser_ads_opted_out");
   });
 
   it("el estándar avisa de que el campo es de solo escritura", () => {

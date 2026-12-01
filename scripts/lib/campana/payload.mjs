@@ -219,11 +219,13 @@ export function construirPayload({ plan, estandar, contrato, fecha = new Date() 
       adset.dsa_beneficiary = anunciante;
       adset.dsa_payor = anunciante;
     }
-    adset.multi_advertiser_ads_opted_out = !conjuntoEstandar.anuncios_multianunciante;
+    // El interruptor es del anuncio (§2.1): se fuerza en cada uno al crearlo.
+    const multianuncianteApagado = !conjuntoEstandar.anuncios_multianunciante;
     adset.anuncios = conjunto.anuncios.map((anuncio) => {
       return {
         nombre: nombreDeAnuncio(nombre, anuncio.angulo),
         angulo: anuncio.angulo,
+        multi_advertiser_ads_opted_out: multianuncianteApagado,
         video: anuncio.video,
         // T4 · el vídeo: `video_id` cuando ya está en la biblioteca de la
         // cuenta; `video_archivo` cuando hay que subirlo al ejecutar (en seco

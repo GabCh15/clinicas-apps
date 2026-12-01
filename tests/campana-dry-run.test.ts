@@ -121,11 +121,11 @@ describe("payload en seco · campaña", () => {
           },
           dsa_beneficiary: "CLINICA DENTAL KP SL",
           dsa_payor: "CLINICA DENTAL KP SL",
-          multi_advertiser_ads_opted_out: true,
           anuncios: [
             {
               nombre: "KP | MORATALAZ | IMPLANTES | 01 · precio",
               angulo: "precio",
+              multi_advertiser_ads_opted_out: true,
               video: "video-1",
               titulo: "Implantes dentales en Moratalaz",
               texto_principal: `Implantes a medida para tu caso. ${DIRECCION_MORATALAZ}`,
@@ -226,7 +226,7 @@ describe("payload en seco · plan de ejemplo real (kp-moratalaz)", () => {
         custom_event_str: "user_lead",
         smart_pse_enabled: false,
       });
-      expect(conjunto.multi_advertiser_ads_opted_out).toBe(true);
+      expect(conjunto.anuncios.every((a: any) => a.multi_advertiser_ads_opted_out)).toBe(true);
       // Meta devuelve UNDEFINED para conversiones en el sitio web (S2/S14).
       expect(conjunto.destination_type).toBe("UNDEFINED");
       expect(conjunto.optimization_goal).toBe("OFFSITE_CONVERSIONS");
@@ -328,11 +328,11 @@ describe("plan espejo de la campaña viva de GOI", () => {
         },
         dsa_beneficiary: "Clínica Dental Goi",
         dsa_payor: "Clínica Dental Goi",
-        multi_advertiser_ads_opted_out: true,
         anuncios: [
           {
             nombre: `GOI | ALINEADORES | 0${i + 1} · ${i === 0 ? "alineadores-invisibles" : "dientes-sin-brackets"}`,
             angulo: i === 0 ? "alineadores-invisibles" : "dientes-sin-brackets",
+            multi_advertiser_ads_opted_out: true,
             video: clave,
             video_id: PLAN_GOI.conjuntos[i].anuncios[0].video_id,
             titulo: PLAN_GOI.conjuntos[i].anuncios[0].titulo,

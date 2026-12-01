@@ -165,7 +165,6 @@ export function clienteMeta({
         // S2/S3/S4/S9 · el targeting va tal cual el payload en seco (S14).
         targeting: JSON.stringify(conjunto.targeting),
         promoted_object: JSON.stringify(conjunto.promoted_object),
-        multi_advertiser_ads_opted_out: conjunto.multi_advertiser_ads_opted_out,
         // DSA · sin estos dos, Meta rechaza el conjunto en la Unión Europea
         // (código 100, subcódigo 3858081). Van sólo si el payload los trae.
         ...(conjunto.dsa_beneficiary ? { dsa_beneficiary: conjunto.dsa_beneficiary } : {}),
@@ -247,6 +246,10 @@ export function clienteMeta({
         adset_id: conjuntoId,
         status: anuncio.status,
         creative: JSON.stringify({ creative_id: creativoId }),
+        // El interruptor de anuncios multianunciante vive en el ANUNCIO, no en
+        // el conjunto: mandarlo en el conjunto devuelve éxito y Meta lo ignora,
+        // así que el anuncio salía con el valor por defecto (encendido).
+        multi_advertiser_ads_opted_out: anuncio.multi_advertiser_ads_opted_out,
       });
       return idDe(cuerpo, "el anuncio");
     },
