@@ -1,7 +1,7 @@
 import { calificaParaMeta } from "./_lib/calificacion";
 import type { Env, LeadAdapter, LeadRow } from "./adapters/base";
 import { isDentalaraImplantesSlug } from "./adapters/dentalara";
-import { isFadesCarmonaTwoStep, validateLead, type LeadInput } from "./_lib/validate";
+import { isBarbaraNavidad, isFadesCarmonaTwoStep, validateLead, type LeadInput } from "./_lib/validate";
 import {
   DEFAULT_NOTIFY_FROM,
   DEFAULT_NOTIFY_TO,
@@ -82,6 +82,7 @@ export async function handleLeadRequest(
   if (!v.ok) return { status: 400, json: { ok: false, error: v.error } };
   if (v.spam) return { status: 200, json: { ok: true, redirect: redirectFor(body.clinic, body.edad, body.slug, body.hijo) } };
   const row: LeadRow = v.row;
+  const isNavidad = isBarbaraNavidad(row.clinic, row.slug);
   const isLaheraImpl = row.clinic === "lahera-dental" && row.slug === "impl";
   const isLaheraQuestions = isLaheraImpl && row.step === 2 && Boolean(row.lead_id);
   if (isLaheraQuestions) {
@@ -171,7 +172,16 @@ export async function handleLeadRequest(
   // agradecimiento que no incluye el píxel, así que Meta no recibe la señal.
   const esMoratalazPaso2 =
     body.clinic === "kp-dental" && (row.slug ?? body.slug) === "moratalaz" && row.step === 2;
-  if (esMoratalazPaso2 && !calificaParaMeta(row)) redirect = GRACIAS_SIN_CONVERSION;
+  if ((esMoratalazPaso2 || (isNavidad && row.step === 2)) && !calificaParaMeta(row)) {
+    redirect = GRACIAS_SIN_CONVERSION;
+  }
+  if (isNavidad) {
+    if (row.step === 2) return { status: 200, json: { ok: true, redirect } };
+    if (!persistedId) return { status: 500, json: { ok: false, error: "missing_lead_id" } };
+    const questionsPath = "/navidad-preguntas";
+    await notifyLead(env, row, body.clinic, questionsPath, opts.fetchFn);
+    return { status: 200, json: { ok: true, lead_id: persistedId, redirect: questionsPath } };
+  }
   const isPeques =
     body.clinic === "sanchez-arranz" &&
     body.edad === "6-o-menos" &&

@@ -2,6 +2,7 @@ import type { Env, LeadAdapter, LeadRow } from "./base";
 import { buildCreateTabRequest } from "../_lib/sheetAdmin";
 import { campaignLabel } from "../_lib/campanas";
 import { clinicSheet, requiredIngestaHeader } from "../_lib/sheetContract";
+import { isBarbaraNavidad } from "../_lib/validate";
 import { formatKpCampaignDate } from "./kp-dental";
 import {
   a1Tab,
@@ -87,7 +88,9 @@ export const formatBarbaraLizaurDate = formatKpCampaignDate;
 export function leadRowToAppendValues(row: LeadRow, fechaISO = new Date().toISOString()): string[] {
   return [
     formatBarbaraLizaurDate(fechaISO),
-    row.horario ?? "",
+    isBarbaraNavidad(row.clinic, row.slug)
+      ? `Navidad · Pendiente de responder [${resolveBarbaraLizaurLeadId(row)}]`
+      : row.horario ?? "",
     row.nombre,
     row.telefono,
     row.email ?? "",
@@ -360,6 +363,37 @@ export function resetBarbaraLizaurFetch(): void {
   resetSheetsFetch();
 }
 
+// La hoja de trabajo no tiene columna ID. La referencia se conserva en la
+// columna de motivo para localizar la misma fila incluso si se reordena la hoja.
+async function updateNavidadLead(ctx: BarbaraWriteCtx, row: LeadRow, id: string): Promise<boolean> {
+  const tab = SHEET_TAB_BARBARA_LIZAUR;
+  const { header, rows } = await readTabGrid({ ...ctx, tab });
+  if (!header.some((name) => name.trim())) return false;
+  const [reason, name, phone, email] = BARBARA_LIZAUR_SHEET_HEADER.slice(1).map(
+    (column) => header.findIndex((value) => columnNameKey(value) === columnNameKey(column)),
+  );
+  if ([reason, name, phone, email].includes(-1)) {
+    throw new Error("sheets_header_mismatch:navidad");
+  }
+  const marker = `[${id}]`;
+  const index = rows.findIndex((cells) =>
+    cells[reason]?.endsWith(marker) && cells[name] === row.nombre &&
+    (cells[phone] ?? "").replace(/\D/g, "") === row.telefono.replace(/\D/g, "") &&
+    (cells[email] ?? "") === (row.email ?? ""),
+  );
+  if (index < 0) return false;
+  if (row.step === 2) {
+    const column = toColLetters(reason + 1);
+    await updateRangeValues({
+      ...ctx,
+      range: `${a1Tab(tab)}!${column}${index + 2}`,
+      values: [[`Navidad · ${row.situacion ?? "Preguntas completadas"} ${marker}`]],
+      valueInputOption: "RAW",
+    });
+  }
+  return true;
+}
+
 interface ServiceAccount {
   client_email?: unknown;
   private_key?: unknown;
@@ -382,16 +416,22 @@ function serviceAccountFrom(env: Env): { clientEmail: string; privateKey: string
 }
 
 export const barbaraLizaurAdapter: LeadAdapter = {
-  async persistLead(row: LeadRow, env: Env): Promise<void> {
+  async persistLead(row: LeadRow, env: Env) {
+    const navidad = isBarbaraNavidad(row.clinic, row.slug);
+    const id = resolveBarbaraLizaurLeadId(row);
     // Explicit local/dev stub: SHEETS_MOCK=1 never touches Google.
     // Production Pages projects MUST NOT set this variable.
-    if (env.SHEETS_MOCK === "1") return undefined;
+    if (env.SHEETS_MOCK === "1") return navidad ? { id, mocked: true } : undefined;
     const sheetId = BARBARA_LIZAUR_SHEET_ID_DEFAULT;
     const sa = serviceAccountFrom(env);
     const tab = SHEET_TAB_BARBARA_LIZAUR;
     const fetchFn = resolveSheetsFetch();
     const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);
     const accessToken = await requestAccessToken(fetchFn, jwt);
+    if (navidad) {
+      if (await updateNavidadLead({ fetchFn, accessToken, sheetId }, row, id)) return { id };
+      if (row.step === 2) throw new Error("lead_not_found");
+    }
     // MISMA fecha en la cola y en la ingesta (un lead = un instante).
     const fechaISO = new Date().toISOString();
     // Pestaña del dueño: es la fuente de verdad. Si falla, el lead se pierde y
@@ -412,6 +452,6 @@ export const barbaraLizaurAdapter: LeadAdapter = {
     } catch (err) {
       console.warn(BARBARA_LIZAUR_INGESTA_LOG_KEY, err);
     }
-    return undefined;
+    return navidad ? { id } : undefined;
   },
 };

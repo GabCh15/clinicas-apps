@@ -41,7 +41,7 @@ export const SANCHEZ_ONLY_SLUGS = [
 export const GOI_SANCHEZ_SHARED_SLUGS = ["estetica"] as const;
 
 /** Rutas exclusivas del despliegue de Clínica Dental Goi. */
-export const GOI_ONLY_SLUGS = ["alineadores", "navidad"] as const;
+export const GOI_ONLY_SLUGS = ["alineadores"] as const;
 
 /** Rutas exclusivas del despliegue de KP Dental (una por sede). */
 export const KP_DENTAL_ONLY_SLUGS = ["moratalaz", "av-asturias"] as const;
@@ -95,11 +95,11 @@ export const DENTALARA_SHARED_SLUGS = ["implantes"] as const;
  * `av-asturias`, `navidad`, `alineadores`, `profesion`, `reclutamiento-*`,
  * `gracias-trinidad-fonolla`), por eso cada slug sigue listado aunque su página
  * sea la que lo sirve. Las clínicas sin landings propias de slug
- * (`template`, `doctor-touron`, `barbara-lizaur`) tienen la lista vacía: sus
+ * (`template`, `doctor-touron`) tienen la lista vacía: sus
  * rutas son páginas dedicadas con su propio gate.
  */
 export const SLUGS_BY_CLINIC: Record<AllowedClinic, readonly string[]> = {
-  goi: [...GOI_SANCHEZ_SHARED_SLUGS, ...GOI_ONLY_SLUGS],
+  goi: [...GOI_SANCHEZ_SHARED_SLUGS, ...GOI_ONLY_SLUGS, "navidad"],
   "sanchez-arranz": [...SANCHEZ_ONLY_SLUGS, ...GOI_SANCHEZ_SHARED_SLUGS],
   "kp-dental": [...KP_DENTAL_ONLY_SLUGS],
   fades: [...FADES_ONLY_SLUGS],
@@ -109,7 +109,7 @@ export const SLUGS_BY_CLINIC: Record<AllowedClinic, readonly string[]> = {
   dentalara: [...DENTALARA_ONLY_SLUGS],
   template: [],
   "doctor-touron": [],
-  "barbara-lizaur": [],
+  "barbara-lizaur": ["navidad", "navidad-preguntas"],
 };
 
 /** Slugs que la clínica publica; vacío si la clínica no tiene landings de slug. */

@@ -21,6 +21,7 @@ interface Props {
   financingQuestions?: boolean;
   /** Ruta del segundo paso cuando las preguntas de financiación están activas. */
   financingPath?: string;
+  financingStorageKey?: string;
   /** Segundo paso de Lahera, tras guardar los datos de contacto. */
   contactNextPath?: string;
   /** Si los tres campos están vacíos, el submit abre este WhatsApp. */
@@ -43,6 +44,7 @@ const {
   errorPhoneOnly = false,
   financingQuestions = false,
   financingPath = "/moratalaz-financiacion",
+  financingStorageKey = "kp_moratalaz_contact",
   contactNextPath,
   emptySubmitWhatsapp,
 } = Astro.props;
@@ -63,6 +65,7 @@ const inputCls =
   data-financing-questions={financingQuestions ? "true" : undefined}
   data-financing-path={financingQuestions ? financingPath : undefined}
   data-contact-next-path={contactNextPath}
+  data-financing-storage-key={financingQuestions ? financingStorageKey : undefined}
   data-empty-submit-whatsapp={emptySubmitWhatsapp}
   data-name-required={nameRequired ? "true" : "false"}
   data-error-phone-only={errorPhoneOnly ? "true" : "false"}
@@ -473,7 +476,7 @@ const inputCls =
             nombre, telefono, email, consent, hp: contacto.hp, query: contacto.query, lead_id: leadId,
           };
           if (contactNextPath) saveLaheraContact(draft);
-          else sessionStorage.setItem("kp_moratalaz_contact", JSON.stringify(draft));
+          else sessionStorage.setItem(form.dataset.financingStorageKey ?? "kp_moratalaz_contact", JSON.stringify(draft));
         };
         ocupado(true);
         try {
@@ -514,7 +517,9 @@ const inputCls =
           // completa por ID, sin buscarla por el móvil.
           let leadId: string | undefined;
           try { leadId = ((await res.json()) as { lead_id?: string }).lead_id; } catch { /* sin cuerpo */ }
-          if (contactNextPath && !leadId) throw new Error("missing_lead_id");
+          if ((contactNextPath || contacto.clinic === "barbara-lizaur" && contacto.slug === "navidad") && !leadId) {
+            throw new Error("missing_lead_id");
+          }
           guardarContacto(leadId);
         } catch {
           showError("No hemos podido guardar tus datos. Revisa tu conexión e inténtalo otra vez.", "nombre");

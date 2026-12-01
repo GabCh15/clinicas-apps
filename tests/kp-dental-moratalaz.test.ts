@@ -55,7 +55,8 @@ describe("KP Dental /moratalaz", () => {
     expect(form).toContain('financingPath = "/moratalaz-financiacion"');
     expect(form).toContain('form.dataset.financingPath ?? "/moratalaz-financiacion"');
     expect(page).not.toContain("financingPath:");
-    expect(form).toContain('sessionStorage.setItem("kp_moratalaz_contact"');
+    expect(form).toContain('financingStorageKey = "kp_moratalaz_contact"');
+    expect(form).toContain('sessionStorage.setItem(form.dataset.financingStorageKey ?? "kp_moratalaz_contact"');
     expect(financing).toContain("Queremos ayudarte a recuperar tus dientes");
     expect(form).not.toContain("kp-financing-eyebrow");
     expect(financing).toContain("Recuperar tus dientes puede ser una inversión importante.");

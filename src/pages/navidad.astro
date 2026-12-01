@@ -1,6 +1,7 @@
 ---
 export const prerender = false;
 
+import BarbaraLizaurNavidad from "../clinics/barbara-lizaur/navidad.astro";
 import FormLeadKp from "../components/FormLeadKp.astro";
 import { getClinicConfig, isSlugAllowed } from "../config/clinic";
 import LandingLayout from "../layouts/LandingLayout.astro";
@@ -69,6 +70,7 @@ const reviewGroups = Array.from(
 );
 ---
 
+{clinic === "barbara-lizaur" ? <BarbaraLizaurNavidad /> : (
 <LandingLayout
   title="Valoración dental en Ciudad Real | Clínica Dental Goi"
   description="Déjanos tu teléfono y el equipo de Clínica Dental Goi te llamará para valorar tu caso y darte cita."
@@ -235,6 +237,7 @@ const reviewGroups = Array.from(
     </a>
   </div>
 </LandingLayout>
+)}
 
 <script>
   const setupVecinoWhatsapp = () => {

@@ -31,6 +31,7 @@ import {
 } from "../functions/api/adapters/barbara-lizaur";
 import { updateRangeValues, type FetchLike } from "../functions/api/adapters/sheets";
 import type { Env, LeadRow } from "../functions/api/adapters/base";
+import { handleLeadRequest } from "../functions/api/lead";
 
 const SHEET_ID = "1tRX9rQcv_PAuEDti8ulGhbRnqq0JSPW1qVld-7KXqF0";
 const CAMPAIGN_TAB = "LEADS_IMPLANTES";
@@ -237,8 +238,10 @@ function fakeSheets(tabs: Record<string, FakeTab>) {
       calls.push({ kind: "values-put", tab, range, valueInputOption: option, body, url: decoded });
       // Google real: escribir en una pestaña inexistente devuelve 400.
       if (!sheet) return new Response("Unable to parse range", { status: 400 });
-      const first = Number(/[A-Z]+(\d+)/.exec(range)?.[1] ?? "1");
-      body.values.forEach((values, offset) => writeCells(sheet, first + offset, 0, values));
+      const start = /^([A-Z]+)(\d+)/.exec(range);
+      const first = Number(start?.[2] ?? "1");
+      const column = [...(start?.[1] ?? "A")].reduce((n, letter) => n * 26 + letter.charCodeAt(0) - 64, 0) - 1;
+      body.values.forEach((values, offset) => writeCells(sheet, first + offset, column, values));
       return Response.json({});
     }
 
@@ -299,6 +302,39 @@ afterEach(() => {
   resetBarbaraLizaurFetch();
   vi.useRealTimers();
   vi.restoreAllMocks();
+});
+
+it("Navidad guarda el contacto y completa la misma fila antes de elegir el gracias", async () => {
+  const tabs = liveTabs();
+  fakeSheets(tabs);
+  const env = { GOOGLE_SA_JSON: await makeSaJson() };
+  const contact = { ...LEAD, slug: "navidad", step: 1 };
+  const initialRows = tabs[CAMPAIGN_TAB].rows.length;
+
+  const first = await handleLeadRequest(contact, env, barbaraLizaurAdapter);
+  expect(first).toMatchObject({ status: 200, json: { ok: true, redirect: "/navidad-preguntas", lead_id: expect.any(String) } });
+  const leadId = String(first.json.lead_id);
+  expect(tabs[CAMPAIGN_TAB].rows).toHaveLength(initialRows + 1);
+  expect(tabs[CAMPAIGN_TAB].rows.at(-1)?.[1]).toContain("Pendiente de responder");
+
+  const second = { ...contact, step: 2, lead_id: leadId, forma_pago: "mensualidades", nomina: "si" };
+  const incomplete = await handleLeadRequest(second, env, barbaraLizaurAdapter);
+  expect(incomplete.status).toBe(400);
+
+  const scenarios = [
+    ["menos-150", "/gracias-financiacion?lead_ok=1"],
+    ["150-400", "/gracias?lead_ok=1"],
+  ];
+  for (const [cuota, redirect] of scenarios) {
+    const result = await handleLeadRequest(
+      { ...second, cuota_mensual: cuota, situacion: `Cuota: ${cuota}` },
+      env,
+      barbaraLizaurAdapter,
+    );
+    expect(result).toEqual({ status: 200, json: { ok: true, redirect } });
+    expect(tabs[CAMPAIGN_TAB].rows).toHaveLength(initialRows + 1);
+    expect(tabs[CAMPAIGN_TAB].rows.at(-1)?.[1]).toContain(`Cuota: ${cuota}`);
+  }
 });
 
 describe("Bárbara Lizaur · la cola de campaña se alinea con la hoja viva", () => {

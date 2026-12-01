@@ -35,6 +35,10 @@ export function isFadesCarmonaTwoStep(clinic: string | undefined, slug: string |
   return clinic === "fades" && (slug ?? "").trim() === "carmona";
 }
 
+export function isBarbaraNavidad(clinic: string | undefined, slug: string | undefined): boolean {
+  return clinic === "barbara-lizaur" && slug === "navidad";
+}
+
 export interface LeadInput {
   clinic: string;
   nombre: string;
@@ -141,6 +145,7 @@ export function validateLead(input: LeadInput): ValidateResult {
   // solo paso de KP: nombre, teléfono y email opcional. Su pestaña admite la
   // columna HORARIO vacía, por lo que no se inventa una franja al usuario.
   const isBarbaraLizaurImplantes = input.clinic === "barbara-lizaur" && slugEarly === "implantes";
+  const isNavidad = isBarbaraNavidad(input.clinic, slugEarly);
   // La landing de implantes de Doctor Tourón (`/impl`) replica el formulario de
   // un solo paso: nombre, teléfono y email. No pregunta horario, así que no se
   // le puede exigir; su pestaña admite la columna vacía.
@@ -183,6 +188,7 @@ export function validateLead(input: LeadInput): ValidateResult {
     !isGoiPhoneOnlyCampaign &&
     !isKpSedeLanding &&
     !isBarbaraLizaurImplantes &&
+    !isNavidad &&
     !isTouronImplantes &&
     !isLaheraImpl &&
     !(isPatientTwoStep && step === 1)
@@ -227,7 +233,10 @@ export function validateLead(input: LeadInput): ValidateResult {
     isKpMoratalazDosPasos && step === 2 && typeof input.lead_id === "string"
       ? input.lead_id.trim()
       : "";
-  if (isKpMoratalazDosPasos && step === 2) {
+  if (isNavidad && step === 2 && !/^bl-[0-9a-f]{16}$/.test(input.lead_id ?? "")) {
+    return { ok: false, error: "missing_lead_id" };
+  }
+  if ((isKpMoratalazDosPasos || isNavidad) && step === 2) {
     if (!formaPago) return { ok: false, error: "invalid_forma_pago" };
     if (formaPago === "mensualidades" && !nomina) return { ok: false, error: "invalid_nomina" };
     if (formaPago === "mensualidades" && !cuota) return { ok: false, error: "invalid_cuota_mensual" };
@@ -286,7 +295,10 @@ export function validateLead(input: LeadInput): ValidateResult {
   if (typeof input.fbc === "string" && input.fbc) row.fbc = input.fbc;
   if (typeof input.fbp === "string" && input.fbp) row.fbp = input.fbp;
   if (typeof input.lead_id === "string" && input.lead_id) row.lead_id = input.lead_id;
-  if (typeof input.step === "number" && Number.isFinite(input.step)) row.step = input.step;
+  if (isNavidad) {
+    row.step = step === 2 ? 2 : 1;
+    if (row.step === 1) delete row.lead_id;
+  } else if (typeof input.step === "number" && Number.isFinite(input.step)) row.step = input.step;
   if (typeof input.estado === "string" && input.estado) row.estado = input.estado;
   if (input.test === true) row.test = true;
   return { ok: true, spam, row };
