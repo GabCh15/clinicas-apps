@@ -82,6 +82,21 @@ export async function handleLeadRequest(
   if (!v.ok) return { status: 400, json: { ok: false, error: v.error } };
   if (v.spam) return { status: 200, json: { ok: true, redirect: redirectFor(body.clinic, body.edad, body.slug, body.hijo) } };
   const row: LeadRow = v.row;
+  const isLaheraImpl = row.clinic === "lahera-dental" && row.slug === "impl";
+  const isLaheraQuestions = isLaheraImpl && row.step === 2 && Boolean(row.lead_id);
+  if (isLaheraQuestions) {
+    const objective = row.situacion?.split(" · ", 1)[0];
+    if (!row.forma_pago && objective !== "Prefiere quedarse aquí") {
+      return { status: 400, json: { ok: false, error: "invalid_forma_pago" } };
+    }
+    if (row.forma_pago === "mensualidades" && (!row.nomina || !row.cuota_mensual)) {
+      return { status: 400, json: { ok: false, error: !row.nomina ? "invalid_nomina" : "invalid_cuota_mensual" } };
+    }
+    if (row.forma_pago !== "mensualidades") {
+      delete row.nomina;
+      delete row.cuota_mensual;
+    }
+  }
   // Errores con código útil en vez de 500 genérico:
   // - lead_not_found → 404 (paso 2 con ID desconocido)
   // - fallos upstream de Google (red, permisos, tab) → 502 con el código.
@@ -141,6 +156,16 @@ export async function handleLeadRequest(
   // sin ?id= y el mini-form cae al modo legacy (localStorage + éxito,
   // sin POST).
   let redirect = redirectFor(body.clinic, body.edad, row.slug ?? body.slug, row.hijo ?? body.hijo);
+  if (isLaheraQuestions) {
+    const cannotVisit = row.situacion?.endsWith(" · Carlet: No puedo acercarme");
+    const questionsRedirect = !cannotVisit && calificaParaMeta(row) ? redirect : GRACIAS_SIN_CONVERSION;
+    return { status: 200, json: { ok: true, redirect: questionsRedirect } };
+  }
+  if (isLaheraImpl && row.step === 1) {
+    if (!persistedId) return { status: 500, json: { ok: false, error: "missing_lead_id" } };
+    await notifyLead(env, row, body.clinic, redirect, opts.fetchFn);
+    return { status: 200, json: { ok: true, lead_id: persistedId } };
+  }
   // Moratalaz, paso 2: el lead se guarda siempre, pero `user_lead` solo debe
   // contar cuando puede pagarlo. Quien no califica aterriza en una página de
   // agradecimiento que no incluye el píxel, así que Meta no recibe la señal.

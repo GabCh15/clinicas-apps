@@ -262,7 +262,7 @@ describe("lahera-dental · /impl (T3, S2)", () => {
     expect(clinicCopy).not.toMatch(/financiaci[oó]n|financiar|mensualidad/);
   });
 
-  it("monta cinco formularios compartidos de un paso: nombre, teléfono, email opcional y consentimiento", () => {
+  it("monta cinco formularios de contacto que continúan en la página de preguntas", () => {
 
     // El mismo componente que usan las demás landings de un solo paso: sin
 
@@ -287,8 +287,8 @@ describe("lahera-dental · /impl (T3, S2)", () => {
 
     expect(landing).toMatch(/consentPurpose="[^"]*valoración gratuita[^"]*"/);
 
-    // Un solo paso, sin preguntas cerradas de financiación.
-
+    expect(landing.match(/contactNextPath=\{LAHERA_QUESTIONS_PATH\}/g)).toHaveLength(5);
+    // Las preguntas cerradas están en su propia página.
     expect(landing).not.toMatch(/financingQuestions/);
 
     // Nada de salud ni texto libre.

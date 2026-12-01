@@ -2,6 +2,7 @@
 export const prerender = false;
 
 import LeadForm from "../../components/FormLeadKp.astro";
+import { LAHERA_QUESTIONS_PATH } from "../../lib/lahera-questions";
 import LandingLayout from "../../layouts/LandingLayout.astro";
 import { getClinicConfig } from "../../config/clinic";
 import { PRIVACY_CONTROLLERS } from "../../lib/privacy";
@@ -151,6 +152,7 @@ const pasos = [
           clinic={clinic}
           slug={slug}
           instanceId="lahera-impl"
+          contactNextPath={LAHERA_QUESTIONS_PATH}
           submitLabel="Quiero visitaros"
           namePlaceholder="Tu nombre"
           phonePlaceholder="Tu teléfono"
@@ -227,6 +229,7 @@ const pasos = [
           clinic={clinic}
           slug={slug}
           instanceId="lahera-beneficios"
+          contactNextPath={LAHERA_QUESTIONS_PATH}
           submitLabel="Quiero visitaros"
           namePlaceholder="Tu nombre"
           phonePlaceholder="Tu teléfono"
@@ -303,6 +306,7 @@ const pasos = [
               clinic={clinic}
               slug={slug}
               instanceId="lahera-familia"
+              contactNextPath={LAHERA_QUESTIONS_PATH}
               submitLabel="Quiero visitaros"
               namePlaceholder="Tu nombre"
               phonePlaceholder="Tu teléfono"
@@ -361,6 +365,7 @@ const pasos = [
             clinic={clinic}
             slug={slug}
             instanceId="lahera-resenas"
+            contactNextPath={LAHERA_QUESTIONS_PATH}
             submitLabel="Quiero visitaros"
             namePlaceholder="Tu nombre"
             phonePlaceholder="Tu teléfono"
@@ -497,6 +502,7 @@ const pasos = [
             clinic={clinic}
             slug={slug}
             instanceId="lahera-final"
+            contactNextPath={LAHERA_QUESTIONS_PATH}
             submitLabel="Quiero visitaros"
             namePlaceholder="Tu nombre"
             phonePlaceholder="Tu teléfono"

@@ -23,8 +23,8 @@
  * motivo la app tampoco crea la pestaña: su cabecera es de la clínica.
  *
  * Presupuesto: una lectura de la fila 1 + un append (dos peticiones a Sheets y,
- * como mucho, tres contando el token). Nada de barridos de 2.000 filas ni de
- * upsert por ID: un lead = una fila nueva.
+ * como mucho, tres contando el token). El paso de preguntas busca el ID del
+ * alta y solo actualiza DETALLE en esa misma fila.
  *
  * El ID de la hoja NO se inventa: es el que entregó el dueño. Si la constante se
  * queda vacía, el alta se NIEGA aquí en voz alta y el guardarraíl va antes del
@@ -33,7 +33,7 @@
  */
 import { campaignLabel } from "../_lib/campanas";
 import { ingestaId } from "../_lib/ingestaCanonica";
-import type { Env, LeadAdapter, LeadRow } from "./base";
+import type { Env, LeadAdapter, LeadRow, PersistResult } from "./base";
 import { formatKpCampaignDate } from "./kp-dental";
 import { goiLeadDetail, goiPhoneCell, goiWhatsappCell, resolveGoiCampaign } from "./goi";
 import {
@@ -41,12 +41,14 @@ import {
   appendValuesRow,
   columnNameKey,
   createServiceAccountJwt,
+  findRowIndexById,
   getTabHeaderRow,
   requestAccessToken,
   resolveSheetsFetch,
   resetSheetsFetch,
   setSheetsFetch,
   toColLetters,
+  updateRangeValues,
   type FetchLike,
 } from "./sheets";
 
@@ -138,6 +140,7 @@ export const LAHERA_DENTAL_INITIAL_STATUS = "NUEVO";
 
 /** Prefijo del ID estable del lead (mismo patrón que `tf`). */
 export const LAHERA_DENTAL_INGESTA_PREFIX = "ld";
+const QUESTIONS_ID = /^ld-q-[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
 
 /**
  * Servicio legible de cada landing de la clínica (`QUÉ PIDE`).
@@ -301,11 +304,15 @@ export async function persistLaheraDentalLead(
   row: LeadRow,
   env: Env,
   sheetId: string,
-): Promise<void> {
+): Promise<void | PersistResult> {
   const id = laheraDentalSheetId(sheetId);
+  const isContactStep = row.slug === "impl" && row.step === 1;
+  const isQuestionsStep = row.slug === "impl" && row.step === 2 && Boolean(row.lead_id);
+  const leadId = isContactStep ? `ld-q-${crypto.randomUUID()}` : row.lead_id;
+  if (isQuestionsStep && !QUESTIONS_ID.test(leadId ?? "")) throw new Error("lead_not_found");
   // Explicit local/dev stub: SHEETS_MOCK=1 never touches Google.
   // Production Pages projects MUST NOT set this variable.
-  if (env.SHEETS_MOCK === "1") return undefined;
+  if (env.SHEETS_MOCK === "1") return isContactStep ? { id: leadId, mocked: true } : undefined;
   const sa = serviceAccountFrom(env);
   const fetchFn = resolveSheetsFetch();
   const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);
@@ -317,7 +324,25 @@ export async function persistLaheraDentalLead(
   if (missing.length > 0) {
     throw new Error(`sheets_header_mismatch:${tab} missing (${missing.join(", ")})`);
   }
-  const outRow = alignLaheraRow(live, laheraDentalCells(row, fechaISO));
+  if (isQuestionsStep && leadId) {
+    const columns = laheraColumnIndex(live);
+    const idColumn = toColLetters(columns.get("ID")! + 1);
+    const detailColumn = toColLetters(columns.get("DETALLE")! + 1);
+    const sheetRow = await findRowIndexById({ fetchFn, accessToken, sheetId: id, tab, idColumn, leadId });
+    if (sheetRow === null) throw new Error("lead_not_found");
+    await updateRangeValues({
+      fetchFn,
+      accessToken,
+      sheetId: id,
+      range: `${a1Tab(tab)}!${detailColumn}${sheetRow}`,
+      values: [[laheraLeadDetail(row)]],
+      valueInputOption: "RAW",
+    });
+    return { id: leadId };
+  }
+  const cells = laheraDentalCells(row, fechaISO);
+  if (isContactStep && leadId) cells.ID = leadId;
+  const outRow = alignLaheraRow(live, cells);
   // Rango acotado al ancho vivo: con el tab entero Sheets detectaba la tabla
   // sobre toda la hoja y podía arrancar la fila fuera de la columna A.
   await appendValuesRow({
@@ -328,11 +353,11 @@ export async function persistLaheraDentalLead(
     row: outRow,
     range: `${a1Tab(tab)}!A:${toColLetters(live.length)}`,
   });
-  return undefined;
+  return isContactStep ? { id: leadId } : undefined;
 }
 
 export const laheraDentalAdapter: LeadAdapter = {
-  async persistLead(row: LeadRow, env: Env): Promise<void> {
+  async persistLead(row: LeadRow, env: Env): Promise<void | PersistResult> {
     // Sin hoja configurada no hay destino: se lanza antes de tocar nada para que
     // el lead no se pierda en silencio.
     const sheetId = laheraDentalSheetId();

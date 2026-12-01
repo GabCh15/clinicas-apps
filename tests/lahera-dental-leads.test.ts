@@ -28,6 +28,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { parse as parseYaml } from "yaml";
 import { validateLead } from "../functions/api/_lib/validate";
+import { handleLeadRequest } from "../functions/api/lead";
 import { campaignLabel } from "../functions/api/_lib/campanas";
 import {
   LAHERA_DENTAL_OWNED_COLUMNS,
@@ -42,7 +43,7 @@ import {
 } from "../functions/api/adapters/lahera-dental";
 import { ADAPTERS } from "../functions/api/adapters/registry";
 import type { LeadRow } from "../functions/api/adapters/base";
-import type { FetchLike } from "../functions/api/adapters/sheets";
+import { toColLetters, type FetchLike } from "../functions/api/adapters/sheets";
 
 const root = join(__dirname, "..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
@@ -101,7 +102,7 @@ function fakeSheets(tabs: Record<string, FakeTab>) {
     return key ? tabs[key] : undefined;
   };
 
-  const writeCells = (sheet: FakeTab, sheetRow: number, values: string[]) => {
+  const writeCells = (sheet: FakeTab, sheetRow: number, values: string[], startColumn = 0) => {
     if (sheetRow === 1) {
       sheet.header = [...values];
       return;
@@ -109,7 +110,7 @@ function fakeSheets(tabs: Record<string, FakeTab>) {
     while (sheet.rows.length < sheetRow - 1) sheet.rows.push([]);
     const row = sheet.rows[sheetRow - 2];
     values.forEach((value, index) => {
-      row[index] = value;
+      row[startColumn + index] = value;
     });
   };
 
@@ -147,13 +148,20 @@ function fakeSheets(tabs: Record<string, FakeTab>) {
       const body = JSON.parse(String(init?.body)) as { values: string[][] };
       calls.push({ kind: "values-put", sheetId, tab, range, body, url: decoded });
       if (!sheet) return new Response("Unable to parse range", { status: 400 });
-      const first = Number(/[A-Z]+(\d+)/.exec(range)?.[1] ?? "1");
-      body.values.forEach((values, offset) => writeCells(sheet, first + offset, values));
+      const start = /^([A-Z]+)(\d+)/.exec(range);
+      const first = Number(start?.[2] ?? "1");
+      const startColumn = sheet.header.findIndex((_, index) => toColLetters(index + 1) === start?.[1]);
+      body.values.forEach((values, offset) => writeCells(sheet, first + offset, values, Math.max(startColumn, 0)));
       return Response.json({});
     }
 
     calls.push({ kind: "values-get", sheetId, tab, range, url: decoded });
     if (!sheet) return new Response("Unable to parse range", { status: 400 });
+    const column = /^([A-Z]+):\1$/.exec(range)?.[1];
+    if (column) {
+      const index = sheet.header.findIndex((_, i) => toColLetters(i + 1) === column);
+      return Response.json({ values: [sheet.header, ...sheet.rows].map((row) => [row[index] ?? ""]) });
+    }
     return Response.json({ values: sheet.header.length > 0 ? [sheet.header] : [] });
   };
 
@@ -317,6 +325,69 @@ function cellsByColumn(header: string[], row: string[]): Record<string, string> 
 }
 
 describe("lahera-dental · adaptador de leads (T6, S4)", () => {
+  it.each([
+    ["pago-unico", undefined, "Vivo en Carlet", "/gracias?lead_ok=1"],
+    ["mensualidades", "150-400", "Puedo acercarme", "/gracias?lead_ok=1"],
+    ["mensualidades", "mas-400", "Vivo en Carlet", "/gracias?lead_ok=1"],
+    ["mensualidades", "menos-150", "Vivo en Carlet", "/gracias-financiacion?lead_ok=1"],
+    ["ahora-no", undefined, "Puedo acercarme", "/gracias-financiacion?lead_ok=1"],
+    [undefined, undefined, "Vivo en Carlet", "/gracias-financiacion?lead_ok=1"],
+    ["pago-unico", undefined, "No puedo acercarme", "/gracias-financiacion?lead_ok=1"],
+    ["mensualidades", "150-400", "No puedo acercarme", "/gracias-financiacion?lead_ok=1"],
+    ["mensualidades", "mas-400", "No puedo acercarme", "/gracias-financiacion?lead_ok=1"],
+  ])("redirige según la forma de pago %s, la cuota %s y Carlet: %s", async (payment, installment, location, redirect) => {
+    const result = await handleLeadRequest({
+      ...LEAD,
+      step: 2,
+      lead_id: "ld-q-12345678-1234-1234-1234-123456789abc",
+      situacion: `${payment ? "Quiere recuperar sus dientes" : "Prefiere quedarse aquí"} · Carlet: ${location}`,
+      forma_pago: payment,
+      nomina: payment === "mensualidades" ? "no" : undefined,
+      cuota_mensual: installment,
+    }, { SHEETS_MOCK: "1" }, laheraDentalAdapter);
+    expect(result).toEqual({ status: 200, json: { ok: true, redirect } });
+  });
+
+  it("guarda el contacto y completa la misma fila al responder, conservando el trabajo de la clínica", async () => {
+    const header = [...LIVE_HEADER].reverse();
+    const fake = liveLaheraSheet(header);
+    const env = { GOOGLE_SA_JSON: await makeSaJson() };
+    const first = await handleLeadRequest({ ...LEAD, step: 1 }, env, laheraDentalAdapter);
+    expect(first.status).toBe(200);
+    expect(first.json).not.toHaveProperty("redirect");
+    const leadId = first.json.lead_id as string;
+    expect(leadId).toMatch(/^ld-q-/);
+    const [row] = fake.tabs[SHEET_TAB_LAHERA_DENTAL].rows;
+    row[header.indexOf("OBSERVACIONES")] = "Ya llamada";
+    const incomplete = await handleLeadRequest({
+      ...LEAD, step: 2, lead_id: leadId, forma_pago: "mensualidades",
+    }, env, laheraDentalAdapter);
+    expect(incomplete.status).toBe(400);
+
+    const second = {
+      ...LEAD,
+      step: 2,
+      lead_id: leadId,
+      situacion: "Quiere recuperar sus dientes · Carlet: Puedo acercarme",
+      forma_pago: "mensualidades",
+      nomina: "si",
+      cuota_mensual: "150-400",
+    };
+    const result = await handleLeadRequest(second, env, laheraDentalAdapter);
+    expect(result.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
+    // Reenviar después de perder la respuesta de red no crea otra fila.
+    await handleLeadRequest(second, env, laheraDentalAdapter);
+    expect(fake.calls.filter((call) => call.kind === "values-append")).toHaveLength(1);
+    expect(fake.tabs[SHEET_TAB_LAHERA_DENTAL].rows).toHaveLength(1);
+    const cells = cellsByColumn(header, row);
+    expect(cells["DETALLE"]).toContain("Forma de pago: Mensualidades");
+    expect(cells["DETALLE"]).toContain("Carlet: Puedo acercarme");
+    expect(cells["DETALLE"]).toContain("Nómina: sí");
+    expect(cells["DETALLE"]).toContain("150-400 €/mes");
+    expect(cells["OBSERVACIONES"]).toBe("Ya llamada");
+    expect(cells["ID"]).toBe(leadId);
+  });
+
   it("lleva el ID de la hoja entregada y sigue negándose en voz alta sin ID", async () => {
     expect(LAHERA_DENTAL_SHEET_ID).toBe("1uVF-k7fEGRcvWmUTMK9o6HusdmPIPn61Sntg7wEop-o");
     expect(laheraDentalSheetId()).toBe(LAHERA_DENTAL_SHEET_ID);

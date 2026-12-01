@@ -45,6 +45,15 @@ const questions = [
       { value: "mas-400", label: "Más de 400 € al mes" },
     ],
   },
+  {
+    name: "cercania_carlet",
+    title: "Estamos en Carlet, ¿vives en Carlet o puedes acercarte?",
+    options: [
+      { value: "Vivo en Carlet", label: "Sí, vivo en Carlet" },
+      { value: "Puedo acercarme", label: "Sí, puedo acercarme" },
+      { value: "No puedo acercarme", label: "No puedo acercarme" },
+    ],
+  },
 ];
 ---
 
@@ -70,7 +79,7 @@ const questions = [
         </p>
       </header>
 
-      <div id="lahera-payment-preview" class="bg-white px-5 py-6 sm:rounded-b-3xl sm:border sm:border-[#944e9f]/20 sm:px-8">
+      <div id="lahera-payment-questions" class="bg-white px-5 py-6 sm:rounded-b-3xl sm:border sm:border-[#944e9f]/20 sm:px-8">
         <p class="bg-red-700 px-4 py-3 font-sans text-base font-light leading-relaxed text-white">
           <strong class="font-extrabold">Recuperar tus dientes puede suponer una inversión importante</strong>,
           <strong class="font-extrabold">por eso disponemos de pagos fraccionados</strong>.
@@ -120,10 +129,10 @@ const questions = [
           ))}
         </div>
 
-        <button type="button" data-preview-finish hidden class="mt-6 w-full rounded-full bg-[#ffdd57] px-4 py-3.5 text-center font-display font-extrabold text-[#161627] hover:bg-[#ffe676]">
-          Finalizar vista previa
+        <button type="button" data-questions-submit hidden class="mt-6 w-full rounded-full bg-[#ffdd57] px-4 py-3.5 text-center font-display font-extrabold text-[#161627] hover:bg-[#ffe676] disabled:cursor-wait disabled:opacity-70">
+          Enviar respuestas
         </button>
-        <p data-preview-status role="status" class="mt-4 text-center text-sm font-semibold text-[#56245e] empty:hidden"></p>
+        <p data-questions-status role="status" class="mt-4 text-center text-sm font-semibold text-[#56245e] empty:hidden"></p>
         <a href="/impl#formulario-cita" class="mt-5 block text-center text-sm font-bold text-[#56245e] underline underline-offset-4">Volver atrás</a>
       </div>
     </main>
@@ -188,12 +197,18 @@ const questions = [
 </style>
 
 <script>
-  const preview = document.querySelector<HTMLElement>("#lahera-payment-preview");
-  if (preview) {
-    const finish = preview.querySelector<HTMLButtonElement>("[data-preview-finish]");
-    const status = preview.querySelector<HTMLElement>("[data-preview-status]");
+  import { buildLeadPayload, leadErrorMessage } from "../lib/lead";
+  import { clearLaheraContact, readLaheraContact } from "../lib/lahera-questions";
+
+  const container = document.querySelector<HTMLElement>("#lahera-payment-questions");
+  const contact = readLaheraContact();
+  if (!contact?.lead_id) {
+    window.location.replace("/impl#formulario-cita");
+  } else if (container) {
+    const finish = container.querySelector<HTMLButtonElement>("[data-questions-submit]");
+    const status = container.querySelector<HTMLElement>("[data-questions-status]");
     const questions = new Map(
-      Array.from(preview.querySelectorAll<HTMLFieldSetElement>("[data-question]"), (question) => [
+      Array.from(container.querySelectorAll<HTMLFieldSetElement>("[data-question]"), (question) => [
         question.dataset.question,
         question,
       ]),
@@ -221,15 +236,59 @@ const questions = [
       showQuestion("nomina", wantsInstallments);
       showQuestion("cuota_mensual", wantsInstallments && Boolean(answer("nomina")));
 
-      const canFinish = objective === "me-quedo" ||
+      const readyForLocation = objective === "me-quedo" ||
         (wantsTreatment && Boolean(payment) && (!wantsInstallments || Boolean(answer("cuota_mensual"))));
-      if (finish) finish.hidden = !canFinish;
+      showQuestion("cercania_carlet", readyForLocation);
+      if (finish) finish.hidden = !readyForLocation || !answer("cercania_carlet");
       if (status) status.textContent = "";
     }
 
-    preview.addEventListener("change", updateQuestions);
-    finish?.addEventListener("click", () => {
-      if (status) status.textContent = "Has completado la vista previa.";
+    container.addEventListener("change", updateQuestions);
+    finish?.addEventListener("click", async () => {
+      if (finish.hidden || finish.disabled) return;
+      const wantsTreatment = answer("objetivo") === "recuperar";
+      const payment = wantsTreatment ? answer("forma_pago") : undefined;
+      const installments = payment === "mensualidades";
+      const location = answer("cercania_carlet");
+      if (!location) return;
+      const objective = wantsTreatment ? "Quiere recuperar sus dientes" : "Prefiere quedarse aquí";
+      const payload = buildLeadPayload({
+        ...contact,
+        clinic: "lahera-dental",
+        slug: "impl",
+        step: 2,
+        situacion: `${objective} · Carlet: ${location}`,
+        forma_pago: payment,
+        nomina: installments ? answer("nomina") : undefined,
+        cuota_mensual: installments ? answer("cuota_mensual") : undefined,
+        cookieHeader: document.cookie,
+      });
+
+      finish.disabled = true;
+      finish.textContent = "Enviando…";
+      questions.forEach((question) => { question.disabled = true; });
+      if (status) status.textContent = "";
+      try {
+        const response = await fetch("/api/lead", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ...payload, lead_id: contact.lead_id }),
+        });
+        const result = await response.json() as { ok?: boolean; redirect?: string; error?: string };
+        if (result.error === "lead_not_found") {
+          clearLaheraContact();
+          if (status) status.textContent = "Vuelve al formulario para continuar con tu solicitud.";
+          return;
+        }
+        if (!response.ok || !result.ok) throw new Error(leadErrorMessage(result.error));
+        clearLaheraContact();
+        window.location.href = result.redirect ?? "/gracias?lead_ok=1";
+      } catch (error) {
+        finish.disabled = false;
+        finish.textContent = "Enviar respuestas";
+        updateQuestions();
+        if (status) status.textContent = error instanceof Error ? error.message : "Inténtalo de nuevo.";
+      }
     });
     updateQuestions();
   }
