@@ -62,47 +62,38 @@ conjuntos:
     # seis términos municipales. Es la forma que el esquema acepta hoy; no es el
     # área exacta que dibujó el dueño.
     geolocalizacion:
-      # Los tres pines que el dueño dejó puestos en la interfaz: Carlet con 5 km
-      # y dos focos de 2 km hacia Guadassuar. El plan refleja lo que hay en la
-      # cuenta; si se cambian allí, se cambian acá.
+      # Lo que el dueño dejó publicado: seis pines, uno por núcleo, más Llombay
+      # y 15 comunidades excluidas. Medido con la API: 49.300–58.000 personas.
+      #
+      # PENDIENTE DE ESQUEMA · en la cuenta hay además dos círculos excluidos
+      # (15 km al sur y 30 km al norte) que este archivo no puede declarar: el
+      # plan sólo sabe excluir municipios y comunidades. Se mantienen en la
+      # interfaz; si algún día se recrea la campaña desde el plan, hay que
+      # volver a ponerlos a mano.
       tipo: radios
       puntos:
-        - lat: 39.221947
-          lon: -0.520382
-          radio_km: 5     # Carlet, desde la clínica
-        - lat: 39.171727
-          lon: -0.51816
-          radio_km: 2     # Guadassuar
-        - lat: 39.18703
-          lon: -0.47636
-          radio_km: 2     # foco al este de Guadassuar
-      # Un radio no distingue términos municipales: excluimos por nombre los
-      # municipios que caen dentro de los pines y no son del área. Los que
-      # quedan fuera de los pines no se listan: desde ahí no llega el anuncio.
-      # El límite de Meta son 25 ubicaciones por segmentación, así que esto se
-      # mantiene magro: 3 pines + 16 comunidades + 6 municipios = 25.
+        - lat: 39.222147
+          lon: -0.524254
+          radio_km: 5.5    # Carlet
+        - lat: 39.19142
+          lon: -0.492754
+          radio_km: 2.5    # L'Alcúdia
+        - lat: 39.149233
+          lon: -0.526314
+          radio_km: 2      # sur de Guadassuar
+        - lat: 39.20193
+          lon: -0.434303
+          radio_km: 2      # hacia Alginet
+        - lat: 39.26655
+          lon: -0.467091
+          radio_km: 2      # Benimodo / Alginet norte
+        - lat: 39.275853
+          lon: -0.573864
+          radio_km: 2.4    # Catadau
       excluir:
-        - clave: "671735"
-          nombre: Alfarp
-          pais: ES
-        - clave: "679492"
-          nombre: Catadau
-          pais: ES
         - clave: "688330"
           nombre: Llombay
           pais: ES
-        - clave: "671773"
-          nombre: Alginet
-          pais: ES
-        - clave: "674289"
-          nombre: Benifayó
-          pais: ES
-        - clave: "2684621"
-          nombre: Alcira
-          pais: ES
-      # Provincias enteras fuera, como KP: todo el país menos la Comunidad
-      # Valenciana. Un radio de 10 km atrae a quien está de paso por la A-7;
-      # este cerrojo deja pasar sólo a quien vive en la comunidad de la sede.
       excluir_regiones:
         - clave: "1017"
           nombre: Balearic Islands
@@ -130,9 +121,6 @@ conjuntos:
           pais: ES
         - clave: "1025"
           nombre: Aragón
-          pais: ES
-        - clave: "1026"
-          nombre: Islas Canarias
           pais: ES
         - clave: "1027"
           nombre: Castilla-La Mancha
