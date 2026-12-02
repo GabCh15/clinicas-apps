@@ -246,6 +246,17 @@ export function barbaraLizaurIngestaCells(
  * (`ID`, `SLUG` y los cinco UTMs). Las columnas de la clínica no aparecen aquí:
  * no escribirlas es lo que las deja intactas.
  */
+/**
+ * Enlace de WhatsApp de la fila, con el número del propio paciente. La hoja de
+ * la clínica ya usa esta fórmula fila a fila; la app la replica al crear.
+ * Sintaxis con comas: es la que entiende la API, no la del locale de la hoja.
+ */
+export function barbaraLizaurWhatsappFormula(telefono: string): string {
+  const digitos = String(telefono ?? "").replace(/\D/g, "");
+  const numero = digitos.startsWith("34") ? digitos : "34" + digitos;
+  return `=HYPERLINK("https://wa.me/${numero}","ENLACE WHATSAPP")`;
+}
+
 export function barbaraLizaurLeadsCells(
   row: LeadRow,
   fechaISO = new Date().toISOString(),
@@ -425,6 +436,25 @@ async function appendBarbaraLizaurLeads(
     values: [outRow],
     valueInputOption: "RAW",
   });
+
+  // El enlace de WhatsApp es una FÓRMULA: con RAW quedaría como texto muerto,
+  // así que va en una escritura aparte con USER_ENTERED. Es best-effort: si
+  // falla, el lead ya está guardado y no se pierde nada.
+  const indiceEnlace = header.findIndex(
+    (columna) => barbaraLizaurColumnKey(columna) === "ENLACE WHATSAPP",
+  );
+  if (indiceEnlace >= 0 && String(row.telefono ?? "").replace(/\D/g, "").length >= 9) {
+    try {
+      await updateRangeValues({
+        ...ctx,
+        range: `${a1Tab(tab)}!${toColLetters(indiceEnlace + 1)}${targetRow}`,
+        values: [[barbaraLizaurWhatsappFormula(String(row.telefono))]],
+        valueInputOption: "USER_ENTERED",
+      });
+    } catch (err) {
+      console.warn(BARBARA_LIZAUR_INGESTA_LOG_KEY, err);
+    }
+  }
 }
 
 // Fetch seam for tests: inject a mock so unit tests never hit real network.

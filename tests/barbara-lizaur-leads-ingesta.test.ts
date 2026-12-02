@@ -349,6 +349,7 @@ it("Navidad guarda el contacto y completa la misma fila antes de elegir el graci
   }
 });
 
+import { barbaraLizaurWhatsappFormula } from "../functions/api/adapters/barbara-lizaur";
 describe("Bárbara Lizaur · la fila de LEADS se alinea por NOMBRE en la hoja viva", () => {
   it("el vocabulario viejo sigue declarado: los alias lo traducen a la fila 1 viva", () => {
     expect([...BARBARA_LIZAUR_SHEET_HEADER]).toEqual([
@@ -397,7 +398,13 @@ describe("Bárbara Lizaur · la fila de LEADS se alinea por NOMBRE en la hoja vi
     // UNA fila completa en UNA petición: no hay escrituras por columna, así que
     // ningún rango de una columna de la clínica aparece.
     const escrituras = calls.filter((call) => call.kind === "values-put" || call.kind === "values-append");
-    expect(escrituras.map((call) => `${call.tab}!${call.range}`)).toEqual([`${INGESTA_TAB}!A2:AH2`]);
+    // La fila entera en una petición, más la celda del enlace de WhatsApp (que
+    // necesita USER_ENTERED para ser fórmula viva). Nada de una escritura por
+    // columna de la clínica.
+    expect(escrituras.map((call) => `${call.tab}!${call.range}`)).toEqual([
+      `${INGESTA_TAB}!A2:AH2`,
+      `${INGESTA_TAB}!M2`,
+    ]);
     expect(tabs[INGESTA_TAB].rows).toHaveLength(1);
     // La pestaña histórica no recibe ni una llamada.
     expect(calls.every((call) => call.tab !== CAMPAIGN_TAB)).toBe(true);
@@ -429,7 +436,9 @@ describe("Bárbara Lizaur · una sola pestaña LEADS", () => {
     const escrituras = calls.filter(
       (call) => call.kind === "values-put" && call.tab === INGESTA_TAB,
     );
-    expect(escrituras).toHaveLength(1);
+    // Dos: la fila en RAW (el +34 sobrevive) y el enlace en USER_ENTERED.
+    expect(escrituras).toHaveLength(2);
+    expect(escrituras[0].valueInputOption).toBe("RAW");
     // RAW: la hoja guarda el string, no reinterpreta `+34…` como número/fórmula.
     expect(escrituras[0].valueInputOption).toBe("RAW");
     expect(tabs[INGESTA_TAB].rows[0][colIndex("TELEFONO")]).toBe("+34667257944");
@@ -566,5 +575,17 @@ describe("BL · la fila de Navidad dice qué respondió el paciente", () => {
 
   it("sin respuesta no inventa", () => {
     expect(resumenNavidad({} as never)).toBe("Preguntas completadas");
+  });
+});
+
+describe("BL · el enlace de WhatsApp se escribe como fórmula", () => {
+  it("lleva el número del paciente, con comas (sintaxis de la API)", () => {
+    expect(barbaraLizaurWhatsappFormula("+34667257944")).toBe(
+      `=HYPERLINK("https://wa.me/34667257944","ENLACE WHATSAPP")`,
+    );
+  });
+
+  it("un móvil de nueve cifras se completa con el 34", () => {
+    expect(barbaraLizaurWhatsappFormula("667257944")).toContain("wa.me/34667257944");
   });
 });
