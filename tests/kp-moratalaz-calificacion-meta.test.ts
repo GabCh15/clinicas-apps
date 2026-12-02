@@ -1,7 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { calificaParaMeta } from "../functions/api/_lib/calificacion";
-import { esPaso2ConCalificacion, GRACIAS_SIN_CONVERSION } from "../functions/api/lead";
+import {
+  esPaso2ConCalificacion,
+  GRACIAS_SIN_CONVERSION,
+  sedeKpConFinanciacion,
+} from "../functions/api/lead";
 
 const pixelManager = readFileSync("src/components/PixelManager.astro", "utf8");
 const paginaSinConversion = readFileSync("src/pages/gracias-financiacion.astro", "utf8");
@@ -86,5 +90,19 @@ describe("KP · el filtro del paso 2 vale para las dos sedes", () => {
   it("otra clínica o cualquier otro slug no heredan la regla", () => {
     expect(esPaso2ConCalificacion("goi", "av-asturias", 2)).toBe(false);
     expect(esPaso2ConCalificacion("kp-dental", "impl", 2)).toBe(false);
+  });
+});
+
+describe("KP · el paso 1 devuelve el id en las dos sedes", () => {
+  // Sin ese id, el paso 2 no encuentra la fila que dejó el paso 1 y el flujo
+  // muere con lead_not_found, que es lo que pasaba en Av. de Asturias.
+  it("cualquier sede con financiación devuelve su id en el paso 1", () => {
+    expect(sedeKpConFinanciacion("kp-dental", "moratalaz")).toBe(true);
+    expect(sedeKpConFinanciacion("kp-dental", "av-asturias")).toBe(true);
+  });
+
+  it("otra clínica u otro slug no entran en el flujo de dos pasos", () => {
+    expect(sedeKpConFinanciacion("kp-dental", "impl")).toBe(false);
+    expect(sedeKpConFinanciacion("goi", "av-asturias")).toBe(false);
   });
 });

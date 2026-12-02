@@ -47,12 +47,17 @@ const SEDES_KP_PASO2 = new Set(["moratalaz", "av-asturias"]);
  * económico decide si el lead dispara `user_lead`. Vale para las dos sedes: la
  * pregunta de financiación y el criterio son los mismos.
  */
+export function sedeKpConFinanciacion(clinic: string, slug: string): boolean {
+  return clinic === "kp-dental" && SEDES_KP_PASO2.has(slug);
+}
+
+/** ¿Este envío es el segundo paso de una sede de KP? */
 export function esPaso2ConCalificacion(
   clinic: string,
   slug: string,
   step: number | undefined,
 ): boolean {
-  return clinic === "kp-dental" && SEDES_KP_PASO2.has(slug) && step === 2;
+  return sedeKpConFinanciacion(clinic, slug) && step === 2;
 }
 export const GRACIAS_SIN_CONVERSION = "/gracias-financiacion?lead_ok=1";
 
@@ -213,11 +218,12 @@ export async function handleLeadRequest(
     return { status: 200, json: { ok: true, redirect: finalRedirect } };
   }
   await notifyLead(env, row, body.clinic, redirect, opts.fetchFn);
-  // Moratalaz (KP) en dos pasos: el paso 1 guarda el contacto, avisa como
-  // siempre y devuelve el ID de esa fila; el paso 2 lo reenvía para completarla.
-  const esMoratalazPaso1 =
-    body.clinic === "kp-dental" && (row.slug ?? body.slug) === "moratalaz" && (row.step ?? 1) === 1;
-  if (esMoratalazPaso1) {
+  // KP en dos pasos: el paso 1 guarda el contacto, avisa como siempre y
+  // devuelve el ID de esa fila; el paso 2 lo reenvía para completarla. Vale
+  // para cualquier sede con financiación, no sólo Moratalaz.
+  const esPaso1Kp =
+    sedeKpConFinanciacion(body.clinic, row.slug ?? body.slug ?? "") && (row.step ?? 1) === 1;
+  if (esPaso1Kp) {
     const leadId = persistedId ?? row.lead_id ?? "";
     return { status: 200, json: leadId ? { ok: true, redirect, lead_id: leadId } : { ok: true, redirect } };
   }
