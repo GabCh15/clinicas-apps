@@ -258,6 +258,17 @@ export function barbaraLizaurWhatsappFormula(telefono: string): string {
   return `=HYPERLINK("https://wa.me/${numero}";"ENLACE WHATSAPP")`;
 }
 
+/** Pestaña de respaldo: misma forma que `LEADS`, solo lo que trae el lead. */
+export const BARBARA_LIZAUR_LEADS_BACKUP = "LEADS_BACKUP";
+
+/** Las columnas del respaldo: las de la app, nunca las de la clínica. */
+export function respaldoBarbaraLizaurCells(
+  row: LeadRow,
+  fechaISO = new Date().toISOString(),
+): Record<string, string> {
+  return barbaraLizaurLeadsCells(row, fechaISO);
+}
+
 export function barbaraLizaurLeadsCells(
   row: LeadRow,
   fechaISO = new Date().toISOString(),
@@ -463,6 +474,45 @@ async function appendBarbaraLizaurLeads(
     } catch (err) {
       console.warn(BARBARA_LIZAUR_INGESTA_LOG_KEY, err);
     }
+  }
+
+  await escribirRespaldoBarbaraLizaur(ctx, row, fechaISO);
+}
+
+/**
+ * Red de seguridad: cada lead se copia a `LEADS_BACKUP` tal como llega, sin las
+ * columnas de la clínica. Si alguien borra una fila de `LEADS`, la copia sigue
+ * ahí con lo que sabíamos al entrar.
+ *
+ * Best-effort a propósito: un fallo del respaldo no puede costar el alta. Si la
+ * pestaña no existe se avisa y se sigue.
+ */
+async function escribirRespaldoBarbaraLizaur(
+  ctx: BarbaraWriteCtx,
+  row: LeadRow,
+  fechaISO: string,
+): Promise<void> {
+  try {
+    // Lectura sin efectos: el respaldo nunca crea la pestaña. Si no está, se
+    // avisa y el alta sigue igual.
+    const { header: live, rows } = await readTabGrid({ ...ctx, tab: BARBARA_LIZAUR_LEADS_BACKUP });
+    if (live.length === 0 || !live.some((c) => c.trim())) {
+      console.warn(`${BARBARA_LIZAUR_INGESTA_LOG_KEY}_backup`, "la pestaña de respaldo no tiene cabecera");
+      return;
+    }
+    const celdas = respaldoBarbaraLizaurCells(row, fechaISO);
+    const indiceId = live.findIndex((c) => barbaraLizaurColumnKey(c) === "ID");
+    if (indiceId >= 0 && rows.some((otra) => (otra[indiceId] ?? "") === celdas.ID)) return;
+    const outRow = alignIngestaRow(live, celdas);
+    const targetRow = rows.length + 2;
+    await updateRangeValues({
+      ...ctx,
+      range: `${a1Tab(BARBARA_LIZAUR_LEADS_BACKUP)}!A${targetRow}:${toColLetters(live.length)}${targetRow}`,
+      values: [outRow],
+      valueInputOption: "RAW",
+    });
+  } catch (err) {
+    console.warn(`${BARBARA_LIZAUR_INGESTA_LOG_KEY}_backup`, err);
   }
 }
 

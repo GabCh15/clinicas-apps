@@ -593,3 +593,35 @@ describe("BL · el enlace de WhatsApp se escribe como fórmula", () => {
     expect(barbaraLizaurWhatsappFormula("667257944")).toContain("wa.me/34667257944");
   });
 });
+
+describe("BL · el respaldo guarda lo que llega, no lo que pone la clínica", () => {
+  it("copia la fila a LEADS_BACKUP con las columnas de la app", async () => {
+    const tabs = liveTabs();
+    tabs["LEADS_BACKUP"] = { header: [...LEADS_HEADER], rows: [] };
+    fakeSheets(tabs);
+    vi.useFakeTimers({ now: new Date(FECHA) });
+
+    await barbaraLizaurAdapter.persistLead(LEAD, await sheetEnv());
+
+    const respaldo = tabs["LEADS_BACKUP"].rows;
+    expect(respaldo).toHaveLength(1);
+    expect(respaldo[0][LEADS_HEADER.indexOf("NOMBRE")]).toBe(LEAD.nombre);
+    expect(respaldo[0][LEADS_HEADER.indexOf("ID")]).toMatch(/^bl-[0-9a-f]{16}$/);
+    // Nada de lo que escribe la clínica llega al respaldo.
+    for (const nombre of CLINIC_COLUMNS) {
+      expect(respaldo[0][LEADS_HEADER.indexOf(nombre)] ?? "").toBe("");
+    }
+  });
+
+  it("si la pestaña no existe, el lead entra igual", async () => {
+    const tabs = liveTabs();
+    delete tabs["LEADS_BACKUP"];
+    fakeSheets(tabs);
+    vi.useFakeTimers({ now: new Date(FECHA) });
+
+    await barbaraLizaurAdapter.persistLead(LEAD, await sheetEnv());
+
+    expect(tabs[INGESTA_TAB].rows).toHaveLength(1);
+    expect(tabs["LEADS_BACKUP"]).toBeUndefined();
+  });
+});
