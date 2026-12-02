@@ -1,8 +1,13 @@
 # Plan de campaña · KP Dental · Av. de Asturias · escalamiento vertical
 #
 # ABO: el presupuesto va en el conjunto, uno solo, para poder subirlo sin tocar
-# la estructura. Geografía y exclusiones copiadas de la campaña viva de esta
-# sede: dos radios de 8 km sobre Tetuán y todas las comunidades menos Madrid.
+# la estructura. El público es el mismo que el del conjunto de Moratalaz: dos
+# radios de 8 km y 16 comunidades excluidas. La edad (35) la fija el dueño para
+# esta campaña y no viene del estándar.
+#
+# La audiencia de leads repetidos que también excluye Moratalaz no se puede
+# declarar acá: el plan no tiene clave de audiencias. Está aplicada en la
+# cuenta y se pierde si se recrea la campaña desde este archivo.
 #
 #   node scripts/campana.mjs campaigns/planes/kp-av-asturias-escala.yaml --dry-run
 
