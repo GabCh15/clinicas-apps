@@ -280,7 +280,11 @@ export function barbaraLizaurLeadsCells(
     // `MOTIVO DE CONSULTA` es de la clínica y la app no la escribe. Lo que sí
     // sabemos —la jornada que pidió el paciente— va a `DETALLE`, una línea por
     // dato y con etiqueta, para que se lea de un vistazo.
-    DETALLE: motivo ? `Horario de llamada: ${motivo}` : "",
+    DETALLE: motivo
+      ? isBarbaraNavidad(row.clinic, row.slug)
+        ? `Estado: ${motivo}`
+        : `Horario de llamada: ${motivo}`
+      : "",
     NOMBRE: nombre,
     TELEFONO: telefono,
     EMAIL: email,
