@@ -106,3 +106,38 @@ describe("KP · el paso 1 devuelve el id en las dos sedes", () => {
     expect(sedeKpConFinanciacion("goi", "av-asturias")).toBe(false);
   });
 });
+
+describe("KP · un solo aviso por lead en el flujo de dos pasos", () => {
+  it("el paso 2 completa la fila y NO vuelve a mandar el email", async () => {
+    const enviados: string[] = [];
+    const fetchFn = (async (url: string | URL | Request) => {
+      const u = String(url);
+      if (u.includes("brevo")) enviados.push(u);
+      return new Response(JSON.stringify({ ok: true }), { status: 201, headers: { "content-type": "application/json" } });
+    }) as unknown as typeof fetch;
+
+    const env = {
+      BREVO_API_KEY: "x",
+      NOTIFY_FROM: "a@b.es",
+      CLINIC_NOTIFY_TO: "clinica@b.es",
+    } as never;
+
+    const { handleLeadRequest } = await import("../functions/api/lead");
+    const { kpDentalAdapter } = await import("../functions/api/adapters/kp-dental");
+
+    const paso2 = {
+      clinic: "kp-dental",
+      slug: "av-asturias",
+      nombre: "Ana",
+      telefono: "+34600111222",
+      consent: true,
+      step: 2,
+      forma_pago: "mensualidades",
+      nomina: "si",
+      cuota_mensual: "150-400",
+      lead_id: "kp-0000000000000001",
+    };
+    await handleLeadRequest(paso2 as never, env, kpDentalAdapter, { fetchFn } as never);
+    expect(enviados).toHaveLength(0);
+  });
+});

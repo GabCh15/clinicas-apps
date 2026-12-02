@@ -217,7 +217,12 @@ export async function handleLeadRequest(
     await notifyLead(env, row, body.clinic, finalRedirect, opts.fetchFn);
     return { status: 200, json: { ok: true, redirect: finalRedirect } };
   }
-  await notifyLead(env, row, body.clinic, redirect, opts.fetchFn);
+  // Un aviso por lead, no dos. El paso 2 de KP sólo completa la fila que ya
+  // existe: la clínica recibió el contacto en el paso 1 y el asunto es el
+  // mismo, así que el segundo email parece un duplicado.
+  if (!esPaso2Kp) {
+    await notifyLead(env, row, body.clinic, redirect, opts.fetchFn);
+  }
   // KP en dos pasos: el paso 1 guarda el contacto, avisa como siempre y
   // devuelve el ID de esa fila; el paso 2 lo reenvía para completarla. Vale
   // para cualquier sede con financiación, no sólo Moratalaz.
