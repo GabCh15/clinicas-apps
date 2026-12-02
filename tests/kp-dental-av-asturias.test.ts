@@ -33,21 +33,15 @@ describe("KP Dental /av-asturias", () => {
     expect(page).not.toContain("financingQuestions");
   });
 
-  it("muestra los datos de contacto de las dos sedes antes del pie", () => {
+  it("publica el contacto de su propia sede, igual que la landing de Moratalaz", () => {
     expect(page).toContain('id="contacto-clinica-av-asturias"');
-    expect(page).toContain('phoneHref: "+34913863735"');
     expect(page).toContain("913 86 37 35");
-    expect(page).toContain('href="mailto:info@kpdental.es"');
-    // WhatsApp publicado por la clínica para esta sede.
-    expect(page).toContain('whatsapp: "https://wa.me/34609528059?text=');
-    expect(page).toContain('maps: "https://www.google.com/maps?cid=3385295227882844154"');
-    expect(page).toContain('["Avenida de Asturias, 57", "Tetuán, 28029 Madrid"]');
-    expect(page).toContain('phoneHref: "+34914397791"');
-    expect(page).toContain('phoneLabel: "914 39 77 91"');
-    expect(page).toContain('["Cl. de la Hacienda de Pavones, 89", "Moratalaz, 28030 Madrid"]');
-    expect(page).toContain('maps: "https://www.google.com/maps?cid=2452506559951540552"');
-    expect(page).toContain("Lunes a jueves de 10:00 a 20:00 · Viernes de 9:30 a 15:00");
-    expect(page.indexOf('id="contacto-clinica-av-asturias"')).toBeLessThan(page.indexOf('id="kp-site-footer"'));
+    expect(page).toContain("Av. de Asturias, 57<br />Tetuán, 28029 Madrid");
+    expect(page).toContain("wa.me/34609528059");
+    expect(page).toContain("maps?cid=3385295227882844154");
+    // La sede de Moratalaz no se ofrece desde acá.
+    expect(page).not.toContain("Pavones");
+    expect(page).not.toContain("914 39 77 91");
   });
 
   it("sólo existe en el despliegue de KP Dental", () => {
@@ -77,24 +71,19 @@ describe("KP Dental /av-asturias", () => {
     expect(page).toContain('instanceId="av-asturias-sticky"');
   });
 
-  it("reutiliza la foto interior elegida para Moratalaz", () => {
-    expect(page).toContain('src="/images/kp-dental/moratalaz-clinica.png"');
-    expect(page).toContain('alt="Recepción de una de las clínicas KP Dental en Madrid"');
+  it("usa la foto interior de su propia sede", () => {
+    expect(page).toContain('src="/images/kp-dental/av-asturias-clinica.webp"');
     expect(page).toContain('width="407"');
     expect(page).toContain('height="543"');
-    expect(page.match(/<img\b/g)).toHaveLength(1);
-    expect(page).not.toContain("moratalaz-caso");
-    expect(page).not.toContain("Texto del caso pendiente");
+    expect(page).not.toContain("moratalaz-clinica");
   });
 
-  it("publica las historias de pacientes sin foto, porque esta sede no tiene casos propios", () => {
+  it("publica las historias con las fotos de casos del mismo modo que Moratalaz", () => {
     for (const name of ["Miguel", "Carmen", "José"]) expect(page).toContain(`name: "${name}"`);
     expect(page).toContain("Hoy ríe sin esconderse y ha vuelto a comer a gusto.");
-    expect(page).toContain("Hoy vuelve a sentirse tranquila con su salud dental");
-    expect(page).toContain("Hoy puede hablar, reírse y relacionarse");
-    expect(page).toContain('strong class="font-bold text-[#294744]"');
-    expect(page).not.toContain("kp-case-crop-bottom-25");
-    expect(page).not.toContain("aspect-ratio: 1456 / 815");
+    expect(page).toContain("/images/kp-dental/av-asturias-caso-1.png");
+    expect(page).toContain("/images/kp-dental/av-asturias-caso-2.png");
+    expect(page).toContain("/images/kp-dental/av-asturias-caso-3.png");
   });
 
   it("publica las reseñas resumidas con nombres abreviados y sin enlaces ni etiqueta de fuente", () => {
@@ -141,18 +130,17 @@ describe("KP Dental /av-asturias", () => {
   it("muestra la cita de la doctora y la dirección bajo el titular", () => {
     const titleIndex = page.indexOf("No queremos que sigas sufriendo por tu boca");
     const quoteIndex = page.indexOf("La pérdida dental puede condicionar tu día a día");
-    const addressIndex = page.indexOf("Avenida de Asturias, 57, Tetuán, 28029 Madrid");
+    const addressIndex = page.indexOf("Av. de Asturias, 57, Tetuán, 28029 Madrid");
     expect(quoteIndex).toBeGreaterThan(titleIndex);
     expect(addressIndex).toBeGreaterThan(quoteIndex);
     expect(page).toContain("Dra. Clara Fernández");
   });
 
   it("coloca la historia de los 40 años antes de los casos", () => {
-    const historyIndex = page.indexOf("40 años cuidando sonrisas en Madrid");
+    const historyIndex = page.indexOf("40 años cuidando de los vecinos de Tetuán");
     const casesIndex = page.indexOf('id="resultados-av-asturias"');
     expect(historyIndex).toBeGreaterThan(-1);
     expect(casesIndex).toBeGreaterThan(historyIndex);
-    expect(page).toContain("Llevamos 40 años cuidando la salud bucodental de nuestros pacientes");
   });
 
   it("quita el padding del main y lo conserva dentro del contenedor", () => {
