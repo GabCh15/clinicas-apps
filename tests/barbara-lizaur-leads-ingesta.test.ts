@@ -485,23 +485,23 @@ describe("Bárbara Lizaur · una sola pestaña LEADS", () => {
     expect(conId[INGESTA_TAB].rows[0][colIndex("ID")]).toBe("L-42");
   });
 
-  it("una cabecera sin TELEFONO corta con `sheets_header_mismatch` y no escribe nada", async () => {
+  it("una cabecera sin TELEFONO igual guarda el lead: el resto de columnas entra", async () => {
     const header = LEADS_HEADER.filter((name) => name !== "TELEFONO");
     const tabs = { ...liveTabs(), [INGESTA_TAB]: { header, rows: [] } };
     const fake = fakeSheets(tabs);
     vi.useFakeTimers({ now: new Date(FECHA) });
 
-    // Corta en vez de escribir el móvil en la columna de al lado.
-    await expect(
-      barbaraLizaurAdapter.persistLead(LEAD, await sheetEnv()),
-    ).rejects.toThrow("sheets_header_mismatch:LEADS missing (TELEFONO)");
+    // Perder la columna no puede costar el paciente: se escribe todo lo que la
+    // hoja declara y el aviso queda en el log.
+    await barbaraLizaurAdapter.persistLead(LEAD, await sheetEnv());
 
-    // Nada escrito en ninguna pestaña: ni fila, ni cabecera, ni la histórica.
-    expect(
-      fake.calls.some((call) => call.kind === "values-put" || call.kind === "values-append"),
-    ).toBe(false);
-    expect(tabs[INGESTA_TAB].header).toEqual(header);
-    expect(tabs[INGESTA_TAB].rows).toHaveLength(0);
+    expect(tabs[INGESTA_TAB].rows).toHaveLength(1);
+    const fila = tabs[INGESTA_TAB].rows[0];
+    expect(fila[header.indexOf("NOMBRE")]).toBe(LEAD.nombre);
+    expect(fila[header.indexOf("EMAIL")]).toBe(LEAD.email);
+    expect(fila[header.indexOf("ID")]).toMatch(/^bl-[0-9a-f]{16}$/);
+    // Y el móvil no se cuela en la celda de al lado.
+    expect(fila).not.toContain(LEAD.telefono);
     expect(tabs[CAMPAIGN_TAB].rows).toHaveLength(0);
   });
 });

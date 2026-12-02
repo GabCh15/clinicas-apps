@@ -131,7 +131,7 @@ export function leadRowToAppendValues(row: LeadRow, fechaISO = new Date().toISOS
   return [
     formatBarbaraLizaurDate(fechaISO),
     isBarbaraNavidad(row.clinic, row.slug)
-      ? `Navidad · Pendiente de responder [${resolveBarbaraLizaurLeadId(row)}]`
+      ? "Pendiente de responder"
       : row.horario ?? "",
     row.nombre,
     row.telefono,
@@ -405,8 +405,11 @@ async function appendBarbaraLizaurLeads(
   if (live.length > 0) {
     const present = new Set(header.map(barbaraLizaurColumnKey));
     const missing = BARBARA_LIZAUR_LEADS_REQUIRED.filter((name) => !present.has(name));
+    // Un nombre que falta NO puede tirar el lead entero: se escribe todo lo que
+    // la hoja declare y se avisa de lo que no. Perder la atribución es malo;
+    // perder el paciente es peor.
     if (missing.length > 0) {
-      throw new Error(`sheets_header_mismatch:${tab} missing (${missing.join(", ")})`);
+      console.warn(`${BARBARA_LIZAUR_INGESTA_LOG_KEY}_columnas_faltantes`, missing.join(", "));
     }
     const idIndex = header.findIndex((column) => barbaraLizaurColumnKey(column) === "ID");
     if (idIndex >= 0 && rows.some((other) => (other[idIndex] ?? "") === cells.ID)) return;
@@ -500,27 +503,32 @@ async function updateNavidadLead(ctx: BarbaraWriteCtx, row: LeadRow, id: string)
   const tab = SHEET_TAB_BARBARA_LIZAUR;
   const { header, rows } = await readTabGrid({ ...ctx, tab });
   if (!header.some((name) => name.trim())) return false;
-  // El marcador vive en `DETALLE` porque `MOTIVO DE CONSULTA` es de la clínica:
-  // la app no escribe ahí ni para encontrar su propia fila.
   const buscar = (nombre: string) =>
     header.findIndex((value) => barbaraLizaurColumnKey(value) === barbaraLizaurColumnKey(nombre));
-  const [reason, name, phone, email] = ["DETALLE", "NOMBRE", "TELEFONO", "EMAIL"].map(buscar);
-  if ([reason, name, phone, email].includes(-1)) {
-    throw new Error("sheets_header_mismatch:navidad");
+  // La fila se busca por la columna `ID`, que es para lo que existe. El marcador
+  // `[bl-…]` que se metía en `DETALLE` era un apaño de cuando la hoja no tenía
+  // dónde guardar el id; ahora eso es ruido en la celda que lee la clínica.
+  const [iId, reason, name, phone, email] = ["ID", "DETALLE", "NOMBRE", "TELEFONO", "EMAIL"].map(buscar);
+  if ([reason, name, phone].includes(-1)) {
+    console.warn(`${BARBARA_LIZAUR_INGESTA_LOG_KEY}_navidad_columnas`, "faltan columnas para completar el paso 2");
+    return false;
   }
-  const marker = `[${id}]`;
-  const index = rows.findIndex((cells) =>
-    cells[reason]?.endsWith(marker) && cells[name] === row.nombre &&
-    (cells[phone] ?? "").replace(/\D/g, "") === row.telefono.replace(/\D/g, "") &&
-    (cells[email] ?? "") === (row.email ?? ""),
-  );
+  const digitos = (v: string) => String(v ?? "").replace(/\D/g, "");
+  const index = rows.findIndex((cells) => {
+    const mismoId = iId >= 0 && (cells[iId] ?? "").trim() === id;
+    const mismoPaciente =
+      cells[name] === row.nombre &&
+      digitos(cells[phone] ?? "") === digitos(row.telefono) &&
+      (email < 0 || (cells[email] ?? "") === (row.email ?? ""));
+    return mismoId || mismoPaciente;
+  });
   if (index < 0) return false;
   if (row.step === 2) {
     const column = toColLetters(reason + 1);
     await updateRangeValues({
       ...ctx,
       range: `${a1Tab(tab)}!${column}${index + 2}`,
-      values: [[`Navidad · ${resumenNavidad(row)} ${marker}`]],
+      values: [[resumenNavidad(row)]],
       valueInputOption: "RAW",
     });
   }
