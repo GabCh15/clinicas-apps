@@ -27,7 +27,7 @@ import {
   barbaraLizaurAdapter,
   leadRowToAppendValues,
   resetBarbaraLizaurFetch,
-  setBarbaraLizaurFetch,
+  setBarbaraLizaurFetch, resumenNavidad,
 } from "../functions/api/adapters/barbara-lizaur";
 import { updateRangeValues, type FetchLike } from "../functions/api/adapters/sheets";
 import type { Env, LeadRow } from "../functions/api/adapters/base";
@@ -559,5 +559,28 @@ describe("Bárbara Lizaur · PRESERVE", () => {
     });
     expect(seen).toHaveLength(1);
     expect(seen[0]).toContain("valueInputOption=USER_ENTERED");
+  });
+});
+
+describe("BL · la fila de Navidad dice qué respondió el paciente", () => {
+  // Antes la columna de motivo decía sólo «Preguntas completadas»: el paso 2
+  // manda campos cerrados y la clínica se quedaba sin saber si el paciente
+  // podía pagar, que es justo para lo que existe el segundo paso.
+  it("mensualidades con nómina y cuota", () => {
+    expect(
+      resumenNavidad({ forma_pago: "mensualidades", nomina: "si", cuota_mensual: "150-400" } as never),
+    ).toBe("Mensualidades · con nómina o aval · 150-400 €/mes");
+  });
+
+  it("pago único", () => {
+    expect(resumenNavidad({ forma_pago: "pago-unico" } as never)).toBe("Pago único");
+  });
+
+  it("ahora no puede", () => {
+    expect(resumenNavidad({ forma_pago: "ahora-no" } as never)).toBe("Ahora no puede");
+  });
+
+  it("sin respuesta no inventa", () => {
+    expect(resumenNavidad({} as never)).toBe("Preguntas completadas");
   });
 });

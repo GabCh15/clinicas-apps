@@ -365,6 +365,28 @@ export function resetBarbaraLizaurFetch(): void {
 
 // La hoja de trabajo no tiene columna ID. La referencia se conserva en la
 // columna de motivo para localizar la misma fila incluso si se reordena la hoja.
+/**
+ * La fila de la clínica tiene que decir QUÉ respondió el paciente, no que
+ * respondió. El paso 2 manda campos cerrados (forma de pago, nómina, cuota) y
+ * no una frase: sin esto la hoja sólo decía «Preguntas completadas» y la
+ * clínica no podía ver si el paciente calificaba.
+ */
+export function resumenNavidad(row: LeadRow): string {
+  const partes: string[] = [];
+  if (row.forma_pago === "pago-unico") partes.push("Pago único");
+  else if (row.forma_pago === "ahora-no") partes.push("Ahora no puede");
+  else if (row.forma_pago === "mensualidades") {
+    partes.push("Mensualidades");
+    if (row.nomina === "si") partes.push("con nómina o aval");
+    else if (row.nomina === "no") partes.push("sin nómina ni aval");
+    if (row.cuota_mensual === "menos-150") partes.push("hasta 150 €/mes");
+    else if (row.cuota_mensual === "150-400") partes.push("150-400 €/mes");
+    else if (row.cuota_mensual === "mas-400") partes.push("más de 400 €/mes");
+  }
+  if (row.situacion) partes.push(row.situacion);
+  return partes.length ? partes.join(" · ") : "Preguntas completadas";
+}
+
 async function updateNavidadLead(ctx: BarbaraWriteCtx, row: LeadRow, id: string): Promise<boolean> {
   const tab = SHEET_TAB_BARBARA_LIZAUR;
   const { header, rows } = await readTabGrid({ ...ctx, tab });
@@ -387,7 +409,7 @@ async function updateNavidadLead(ctx: BarbaraWriteCtx, row: LeadRow, id: string)
     await updateRangeValues({
       ...ctx,
       range: `${a1Tab(tab)}!${column}${index + 2}`,
-      values: [[`Navidad · ${row.situacion ?? "Preguntas completadas"} ${marker}`]],
+      values: [[`Navidad · ${resumenNavidad(row)} ${marker}`]],
       valueInputOption: "RAW",
     });
   }
