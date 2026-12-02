@@ -249,12 +249,13 @@ export function barbaraLizaurIngestaCells(
 /**
  * Enlace de WhatsApp de la fila, con el número del propio paciente. La hoja de
  * la clínica ya usa esta fórmula fila a fila; la app la replica al crear.
- * Sintaxis con comas: es la que entiende la API, no la del locale de la hoja.
+ * Separador `;`: la hoja está en locale español. Con coma la fórmula entra y
+ * queda como `#ERROR!`, que es peor que no tener enlace porque parece roto.
  */
 export function barbaraLizaurWhatsappFormula(telefono: string): string {
   const digitos = String(telefono ?? "").replace(/\D/g, "");
   const numero = digitos.startsWith("34") ? digitos : "34" + digitos;
-  return `=HYPERLINK("https://wa.me/${numero}","ENLACE WHATSAPP")`;
+  return `=HYPERLINK("https://wa.me/${numero}";"ENLACE WHATSAPP")`;
 }
 
 export function barbaraLizaurLeadsCells(
@@ -265,7 +266,10 @@ export function barbaraLizaurLeadsCells(
   const technical = barbaraLizaurIngestaCells(row, fechaISO);
   return {
     FECHA: fecha,
-    "MOTIVO DE CONSULTA": motivo,
+    // `MOTIVO DE CONSULTA` es de la clínica y la app no la escribe. Lo que sí
+    // sabemos —la jornada que pidió el paciente y el resumen de la valoración—
+    // es detalle, y va a `DETALLE`.
+    DETALLE: motivo,
     NOMBRE: nombre,
     TELEFONO: telefono,
     EMAIL: email,
@@ -494,10 +498,11 @@ async function updateNavidadLead(ctx: BarbaraWriteCtx, row: LeadRow, id: string)
   const tab = SHEET_TAB_BARBARA_LIZAUR;
   const { header, rows } = await readTabGrid({ ...ctx, tab });
   if (!header.some((name) => name.trim())) return false;
-  const [reason, name, phone, email] = BARBARA_LIZAUR_SHEET_HEADER.slice(1).map(
-    (column) =>
-      header.findIndex((value) => barbaraLizaurColumnKey(value) === barbaraLizaurColumnKey(column)),
-  );
+  // El marcador vive en `DETALLE` porque `MOTIVO DE CONSULTA` es de la clínica:
+  // la app no escribe ahí ni para encontrar su propia fila.
+  const buscar = (nombre: string) =>
+    header.findIndex((value) => barbaraLizaurColumnKey(value) === barbaraLizaurColumnKey(nombre));
+  const [reason, name, phone, email] = ["DETALLE", "NOMBRE", "TELEFONO", "EMAIL"].map(buscar);
   if ([reason, name, phone, email].includes(-1)) {
     throw new Error("sheets_header_mismatch:navidad");
   }

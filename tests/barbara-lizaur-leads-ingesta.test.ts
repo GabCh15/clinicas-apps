@@ -326,8 +326,10 @@ it("Navidad guarda el contacto y completa la misma fila antes de elegir el graci
   expect(first).toMatchObject({ status: 200, json: { ok: true, redirect: "/navidad-preguntas", lead_id: expect.any(String) } });
   const leadId = String(first.json.lead_id);
   expect(tabs[INGESTA_TAB].rows).toHaveLength(initialRows + 1);
-  // El marcador del paso 2 vive en `MOTIVO DE CONSULTA` (columna B), la misma pestaña.
-  expect(tabs[INGESTA_TAB].rows.at(-1)?.[1]).toContain("Pendiente de responder");
+  // El marcador del paso 2 vive en `DETALLE` (columna H): `MOTIVO DE CONSULTA`
+  // es de la clínica y la app no escribe ahí.
+  const colDetalle = tabs[INGESTA_TAB].header.indexOf("DETALLE");
+  expect(tabs[INGESTA_TAB].rows.at(-1)?.[colDetalle]).toContain("Pendiente de responder");
 
   const second = { ...contact, step: 2, lead_id: leadId, forma_pago: "mensualidades", nomina: "si" };
   const incomplete = await handleLeadRequest(second, env, barbaraLizaurAdapter);
@@ -345,7 +347,7 @@ it("Navidad guarda el contacto y completa la misma fila antes de elegir el graci
     );
     expect(result).toEqual({ status: 200, json: { ok: true, redirect } });
     expect(tabs[INGESTA_TAB].rows).toHaveLength(initialRows + 1);
-    expect(tabs[INGESTA_TAB].rows.at(-1)?.[1]).toContain(`Cuota: ${cuota}`);
+    expect(tabs[INGESTA_TAB].rows.at(-1)?.[colDetalle]).toContain(`Cuota: ${cuota}`);
   }
 });
 
@@ -579,9 +581,9 @@ describe("BL · la fila de Navidad dice qué respondió el paciente", () => {
 });
 
 describe("BL · el enlace de WhatsApp se escribe como fórmula", () => {
-  it("lleva el número del paciente, con comas (sintaxis de la API)", () => {
+  it("lleva el número del paciente, con punto y coma (locale de la hoja)", () => {
     expect(barbaraLizaurWhatsappFormula("+34667257944")).toBe(
-      `=HYPERLINK("https://wa.me/34667257944","ENLACE WHATSAPP")`,
+      `=HYPERLINK("https://wa.me/34667257944";"ENLACE WHATSAPP")`,
     );
   });
 
