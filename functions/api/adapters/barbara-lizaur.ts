@@ -258,6 +258,64 @@ export function barbaraLizaurWhatsappFormula(telefono: string): string {
   return `=HYPERLINK("https://wa.me/${numero}";"ENLACE WHATSAPP")`;
 }
 
+/**
+ * Escribe SOLO las columnas de la app en la fila nueva, agrupando las que son
+ * contiguas. Nunca la fila entera: eso pisaría la fórmula del enlace de WhatsApp
+ * y las columnas de la clínica.
+ */
+async function escribirColumnasPropias(
+  ctx: BarbaraWriteCtx,
+  tab: string,
+  targetRow: number,
+  header: string[],
+  cells: Record<string, string>,
+): Promise<void> {
+  const claves = new Set(Object.keys(cells).map(barbaraLizaurColumnKey));
+  const indices = header
+    .map((columna, indice) => ({ indice, propia: claves.has(barbaraLizaurColumnKey(columna)) }))
+    .filter((x) => x.propia)
+    .map((x) => x.indice);
+  if (!indices.length) return;
+
+  const outRow = alignIngestaRow(header, cells);
+  const tramos: number[][] = [];
+  for (const indice of indices) {
+    const ultimo = tramos.at(-1);
+    if (ultimo && indice === ultimo.at(-1)! + 1) ultimo.push(indice);
+    else tramos.push([indice]);
+  }
+  for (const tramo of tramos) {
+    const desde = tramo[0];
+    const hasta = tramo.at(-1)!;
+    await updateRangeValues({
+      ...ctx,
+      range: `${a1Tab(tab)}!${toColLetters(desde + 1)}${targetRow}:${toColLetters(hasta + 1)}${targetRow}`,
+      values: [outRow.slice(desde, hasta + 1)],
+      valueInputOption: "RAW",
+    });
+  }
+}
+
+/** Varias celdas en UNA petición: menos cuota y menos ventanas a medias. */
+async function batchUpdateValues(
+  ctx: BarbaraWriteCtx,
+  data: Array<{ range: string; values: string[][] }>,
+  valueInputOption: "RAW" | "USER_ENTERED",
+): Promise<void> {
+  const res = await ctx.fetchFn(
+    `https://sheets.googleapis.com/v4/spreadsheets/${ctx.sheetId}/values:batchUpdate`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${ctx.accessToken}`, "content-type": "application/json" },
+      body: JSON.stringify({ valueInputOption, data }),
+    },
+  );
+  if (!res.ok) {
+    const texto = await res.text();
+    throw new Error(`sheets_update_failed:${res.status}:${texto.slice(0, 160)}`);
+  }
+}
+
 /** Pestaña de respaldo: misma forma que `LEADS`, solo lo que trae el lead. */
 export const BARBARA_LIZAUR_LEADS_BACKUP = "LEADS_BACKUP";
 
@@ -467,20 +525,19 @@ async function appendBarbaraLizaurLeads(
   const width = toColLetters(header.length);
   const outRow = alignIngestaRow(header, cells);
   const targetRow = ingestaTargetRow(rows, header);
-  // Pestaña recién creada (o con la fila 1 vacía): cabecera y fila en UNA
-  // escritura, así el alta cuesta lo mismo que en una pestaña ya viva.
-  if (live.length === 0 && targetRow === 2) {
-    await updateRangeValues({
-      ...ctx,
-      range: `${a1Tab(tab)}!A1:${width}2`,
-      values: [[...header], outRow],
-      valueInputOption: "RAW",
-    });
-    return;
-  }
+
+  // Solo se escribe lo que la app sabe. La fila entera NO: pisaría la fórmula
+  // del enlace de WhatsApp y las columnas de la clínica con celdas vacías.
+  const soloMias = header
+    .map((columna, indice) => ({ columna, indice }))
+    .filter(({ columna }) => Object.keys(cells).some((k) => barbaraLizaurColumnKey(k) === barbaraLizaurColumnKey(columna)))
+    .map(({ indice }) => ({
+      range: `${a1Tab(tab)}!${toColLetters(indice + 1)}${targetRow}`,
+      values: [[outRow[indice] ?? ""]],
+    }));
+
+  // Pestaña recién creada (o con la fila 1 vacía): cabecera primero.
   if (live.length === 0) {
-    // Fila 1 vacía pero con datos debajo: primero la cabecera, y la fila nueva
-    // va DEBAJO de lo que ya hay (nunca encima de una fila con contenido).
     await updateRangeValues({
       ...ctx,
       range: `${a1Tab(tab)}!A1:${width}1`,
@@ -488,12 +545,7 @@ async function appendBarbaraLizaurLeads(
       valueInputOption: "RAW",
     });
   }
-  await updateRangeValues({
-    ...ctx,
-    range: `${a1Tab(tab)}!A${targetRow}:${width}${targetRow}`,
-    values: [outRow],
-    valueInputOption: "RAW",
-  });
+  await escribirColumnasPropias(ctx, tab, targetRow, header, cells);
 
   // El enlace de WhatsApp lo pone la propia hoja: una fórmula por fila que
   // siempre está ahí. La app no la escribe, así no la pisa ni la duplica.
