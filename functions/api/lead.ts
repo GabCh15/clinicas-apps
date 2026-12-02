@@ -220,7 +220,7 @@ export async function handleLeadRequest(
   // Un aviso por lead, no dos. El paso 2 de KP sólo completa la fila que ya
   // existe: la clínica recibió el contacto en el paso 1 y el asunto es el
   // mismo, así que el segundo email parece un duplicado.
-  if (!esPaso2Kp) {
+  if (avisarPorLead(body.clinic, row.slug ?? body.slug ?? "", row.step)) {
     await notifyLead(env, row, body.clinic, redirect, opts.fetchFn);
   }
   // KP en dos pasos: el paso 1 guarda el contacto, avisa como siempre y
@@ -233,6 +233,17 @@ export async function handleLeadRequest(
     return { status: 200, json: leadId ? { ok: true, redirect, lead_id: leadId } : { ok: true, redirect } };
   }
   return { status: 200, json: { ok: true, redirect } };
+}
+
+/**
+ * ¿Este paso manda el email de la clínica?
+ *
+ * Regla: un aviso por lead. El paso 2 de una sede con financiación sólo completa
+ * la fila que el paso 1 ya avisó, y llegaba con el mismo asunto, así que la
+ * clínica veía dos correos del mismo paciente.
+ */
+export function avisarPorLead(clinic: string, slug: string, step: number | undefined): boolean {
+  return !esPaso2ConCalificacion(clinic, slug, step);
 }
 
 /**

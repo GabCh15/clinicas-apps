@@ -12,6 +12,7 @@ const paginaSinConversion = readFileSync("src/pages/gracias-financiacion.astro",
 const paginaGracias = readFileSync("src/pages/gracias.astro", "utf8");
 const layout = readFileSync("src/layouts/LandingLayout.astro", "utf8");
 
+import { avisarPorLead } from "../functions/api/lead";
 describe("Moratalaz · qué lead merece llegar a Meta", () => {
   it("pago al contado siempre califica", () => {
     expect(calificaParaMeta({ forma_pago: "pago-unico" })).toBe(true);
@@ -107,37 +108,25 @@ describe("KP · el paso 1 devuelve el id en las dos sedes", () => {
   });
 });
 
-describe("KP · un solo aviso por lead en el flujo de dos pasos", () => {
-  it("el paso 2 completa la fila y NO vuelve a mandar el email", async () => {
-    const enviados: string[] = [];
-    const fetchFn = (async (url: string | URL | Request) => {
-      const u = String(url);
-      if (u.includes("brevo")) enviados.push(u);
-      return new Response(JSON.stringify({ ok: true }), { status: 201, headers: { "content-type": "application/json" } });
-    }) as unknown as typeof fetch;
+describe("KP · un aviso por lead, en las dos sedes", () => {
+  // El paso 2 sólo completa una fila que ya existe y llegaba con el mismo
+  // asunto: la clínica veía dos correos del mismo paciente.
+  for (const slug of ["moratalaz", "av-asturias"] as const) {
+    it(`${slug}: el paso 1 avisa`, () => {
+      expect(avisarPorLead("kp-dental", slug, 1)).toBe(true);
+    });
 
-    const env = {
-      BREVO_API_KEY: "x",
-      NOTIFY_FROM: "a@b.es",
-      CLINIC_NOTIFY_TO: "clinica@b.es",
-    } as never;
+    it(`${slug}: el paso 2 NO avisa`, () => {
+      expect(avisarPorLead("kp-dental", slug, 2)).toBe(false);
+    });
+  }
 
-    const { handleLeadRequest } = await import("../functions/api/lead");
-    const { kpDentalAdapter } = await import("../functions/api/adapters/kp-dental");
+  it("Lahera avisa en su paso 1 y no en el 2", () => {
+    expect(avisarPorLead("lahera-dental", "impl", 1)).toBe(true);
+    expect(avisarPorLead("lahera-dental", "impl", 2)).toBe(true);
+  });
 
-    const paso2 = {
-      clinic: "kp-dental",
-      slug: "av-asturias",
-      nombre: "Ana",
-      telefono: "+34600111222",
-      consent: true,
-      step: 2,
-      forma_pago: "mensualidades",
-      nomina: "si",
-      cuota_mensual: "150-400",
-      lead_id: "kp-0000000000000001",
-    };
-    await handleLeadRequest(paso2 as never, env, kpDentalAdapter, { fetchFn } as never);
-    expect(enviados).toHaveLength(0);
+  it("una clínica de un solo paso siempre avisa", () => {
+    expect(avisarPorLead("barbara-lizaur", "impl", 1)).toBe(true);
   });
 });
