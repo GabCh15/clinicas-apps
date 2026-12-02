@@ -33,10 +33,45 @@ escribe una sola vez.
 ## Dos clases de pestaña
 
 **Pestaña de campaña** (`LEADS_IMPLANTES`, una por campaña): es la vista de la
-clínica. Los valores se escriben legibles.
+clínica. Los valores se escriben legibles. Queda **congelada como histórico**
+cuando la clínica pasa al estándar.
 
 **Pestaña consolidada** (`LEADS`): es la cola técnica. Ahí da igual la
 legibilidad; mandan los datos crudos.
+
+## El estándar: una sola `LEADS` por clínica (decisión del 2/12/2026)
+
+Cada clínica tiene **una única pestaña de leads**, llamada `LEADS`, con las 34
+columnas del bloque estándar (las mismas que hoy tienen GOI, Sánchez, Fades,
+Trinidad, Dentalara, Bárbara y KP en su `LEADS_PRUEBA`). Las pestañas por
+campaña no se borran: se dejan congeladas como histórico y dejan de recibir
+filas.
+
+**Las columnas propias de una clínica no se agregan a la cabecera: van a
+`DETALLE`.** Ahí se escribe una línea por dato, con etiqueta:
+
+```
+Horario de llamada: Tarde
+Forma de pago: Mensualidades
+Nómina o aval: Sí
+Cuota: 150-400 €/mes
+```
+
+Así la cabecera es la misma en todas las clínicas y lo particular no se pierde:
+se lee en una celda. `DETALLE` es de la app; `MOTIVO DE CONSULTA` es de la
+clínica y la app no la escribe nunca.
+
+Estado de la migración:
+
+| Clínica | Estado |
+| --- | --- |
+| Bárbara Lizaur | migrada (`LEADS` de 34 columnas, campaña congelada) |
+| Lahera | migrada de origen |
+| GOI | a medias: conviven `LEADS` técnica y `LEADS_PRUEBA` |
+| resto | pendiente, con su `LEADS` canónica de 12 columnas |
+
+Nadie migra de golpe: cada clínica pasa cuando su campaña arranca con el
+estándar.
 
 ## Qué escribe el código en una pestaña de campaña
 
