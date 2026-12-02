@@ -76,6 +76,9 @@ export const BARBARA_LIZAUR_COLUMN_ALIASES: Record<string, string> = {
   "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA": "MOTIVO DE CONSULTA",
   "MÓVIL": "TELEFONO",
   "CONTACTO WHATSAPP": "ENLACE WHATSAPP",
+  // La columna pasó de llamarse QUÉ PIDE a ORIGEN el 2/12/2026. Las dos caen en
+  // la misma clave, así que la app escribe igual con el nombre viejo o el nuevo.
+  "QUÉ PIDE": "ORIGEN",
 };
 
 /**
@@ -100,7 +103,7 @@ export const SHEET_TAB_BARBARA_LIZAUR = "LEADS";
  * cuando la pestaña nace por código; con la hoja viva manda su fila 1.
  */
 export const BARBARA_LIZAUR_LEADS_HEADER = [
-  "FECHA", "MOTIVO DE CONSULTA", "NOMBRE", "TELEFONO", "EMAIL", "QUÉ PIDE", "CAMPAÑA",
+  "FECHA", "MOTIVO DE CONSULTA", "NOMBRE", "TELEFONO", "EMAIL", "ORIGEN", "CAMPAÑA",
   "DETALLE", "INTENTO DE CONTACTO #1", "INTENTO DE CONTACTO #2", "INTENTO DE CONTACTO #3",
   "INTENTO DE CONTACTO #4", "ENLACE WHATSAPP", "FECHA CITA", "¿AGENDADO?",
   "RECORDATORIO DE ASISTENCIA 24H", "RECORDATORIO DE ASISTENCIA 3H", "¿ACUDIÓ?",
@@ -364,7 +367,7 @@ export function barbaraLizaurLeadsCells(
     EMAIL: email,
     // Lo que el paciente venía buscando y de qué anuncio vino: es la
     // atribución que antes sólo vivía en la pestaña técnica.
-    "QUÉ PIDE": barbaraLizaurQuePide(row),
+    ORIGEN: barbaraLizaurQuePide(row),
     "CAMPAÑA": technical["CAMPAÑA"],
     // `ESTADO` NO se escribe: la hoja tiene desplegable estricto y `NUEVO` no
     // está entre sus opciones, así que Google descarta el valor en silencio.
