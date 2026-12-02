@@ -402,13 +402,8 @@ describe("Bárbara Lizaur · la fila de LEADS se alinea por NOMBRE en la hoja vi
     // UNA fila completa en UNA petición: no hay escrituras por columna, así que
     // ningún rango de una columna de la clínica aparece.
     const escrituras = calls.filter((call) => call.kind === "values-put" || call.kind === "values-append");
-    // La fila entera en una petición, más la celda del enlace de WhatsApp (que
-    // necesita USER_ENTERED para ser fórmula viva). Nada de una escritura por
-    // columna de la clínica.
-    expect(escrituras.map((call) => `${call.tab}!${call.range}`)).toEqual([
-      `${INGESTA_TAB}!A2:AH2`,
-      `${INGESTA_TAB}!M2`,
-    ]);
+    // La fila entera en UNA petición. El enlace de WhatsApp lo pone la hoja.
+    expect(escrituras.map((call) => `${call.tab}!${call.range}`)).toEqual([`${INGESTA_TAB}!A2:AH2`]);
     expect(tabs[INGESTA_TAB].rows).toHaveLength(1);
     // La pestaña histórica no recibe ni una llamada.
     expect(calls.every((call) => call.tab !== CAMPAIGN_TAB)).toBe(true);
@@ -440,8 +435,8 @@ describe("Bárbara Lizaur · una sola pestaña LEADS", () => {
     const escrituras = calls.filter(
       (call) => call.kind === "values-put" && call.tab === INGESTA_TAB,
     );
-    // Dos: la fila en RAW (el +34 sobrevive) y el enlace en USER_ENTERED.
-    expect(escrituras).toHaveLength(2);
+    // Una: la fila en RAW (el +34 sobrevive).
+    expect(escrituras).toHaveLength(1);
     expect(escrituras[0].valueInputOption).toBe("RAW");
     // RAW: la hoja guarda el string, no reinterpreta `+34…` como número/fórmula.
     expect(escrituras[0].valueInputOption).toBe("RAW");

@@ -461,24 +461,8 @@ async function appendBarbaraLizaurLeads(
     valueInputOption: "RAW",
   });
 
-  // El enlace de WhatsApp es una FÓRMULA: con RAW quedaría como texto muerto,
-  // así que va en una escritura aparte con USER_ENTERED. Es best-effort: si
-  // falla, el lead ya está guardado y no se pierde nada.
-  const indiceEnlace = header.findIndex(
-    (columna) => barbaraLizaurColumnKey(columna) === "ENLACE WHATSAPP",
-  );
-  if (indiceEnlace >= 0 && String(row.telefono ?? "").replace(/\D/g, "").length >= 9) {
-    try {
-      await updateRangeValues({
-        ...ctx,
-        range: `${a1Tab(tab)}!${toColLetters(indiceEnlace + 1)}${targetRow}`,
-        values: [[barbaraLizaurWhatsappFormula(String(row.telefono))]],
-        valueInputOption: "USER_ENTERED",
-      });
-    } catch (err) {
-      console.warn(BARBARA_LIZAUR_INGESTA_LOG_KEY, err);
-    }
-  }
+  // El enlace de WhatsApp lo pone la propia hoja: una fórmula por fila que
+  // siempre está ahí. La app no la escribe, así no la pisa ni la duplica.
 
   await escribirRespaldoBarbaraLizaur(ctx, row, fechaISO);
 }
