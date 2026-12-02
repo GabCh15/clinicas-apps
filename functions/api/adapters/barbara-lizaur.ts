@@ -405,12 +405,30 @@ function alignIngestaRow(live: string[], cells: Record<string, string>): string[
 }
 
 /** Primera fila libre: la última OCUPADA (fila 2 en adelante) más uno. */
-function ingestaTargetRow(rows: string[][]): number {
-  let last = 1;
+/**
+ * Fila donde va el lead nuevo: debajo de la última que tiene NOMBRE.
+ *
+ * No vale «debajo de la última con algo»: la columna del enlace de WhatsApp es
+ * una fórmula replicada hasta el final de la hoja, así que la última fila con
+ * contenido es la 1048 y escribir debajo sale de la grilla (400
+ * INVALID_ARGUMENT). El nombre sí dice dónde acaba la gente de verdad.
+ */
+function ingestaTargetRow(rows: string[][], header: string[]): number {
+  const indiceNombre = header.findIndex(
+    (columna) => barbaraLizaurColumnKey(columna) === barbaraLizaurColumnKey("NOMBRE"),
+  );
+  if (indiceNombre < 0) {
+    let last = 1;
+    rows.forEach((cells, index) => {
+      if (cells.some((cell) => (cell ?? "").trim() !== "")) last = index + 2;
+    });
+    return Math.max(last + 1, 2);
+  }
+  let ultima = 1;
   rows.forEach((cells, index) => {
-    if (cells.some((cell) => (cell ?? "").trim() !== "")) last = index + 2;
+    if (String(cells[indiceNombre] ?? "").trim() !== "") ultima = index + 2;
   });
-  return Math.max(last + 1, 2);
+  return Math.max(ultima + 1, 2);
 }
 
 /**
@@ -448,7 +466,7 @@ async function appendBarbaraLizaurLeads(
 
   const width = toColLetters(header.length);
   const outRow = alignIngestaRow(header, cells);
-  const targetRow = ingestaTargetRow(rows);
+  const targetRow = ingestaTargetRow(rows, header);
   // Pestaña recién creada (o con la fila 1 vacía): cabecera y fila en UNA
   // escritura, así el alta cuesta lo mismo que en una pestaña ya viva.
   if (live.length === 0 && targetRow === 2) {
