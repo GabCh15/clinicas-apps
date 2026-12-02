@@ -38,6 +38,22 @@ export function clearRateLimit(): void {
  * existe solo para eso, y `PixelManager` no la tiene entre sus rutas de
  * conversión, así que Meta no recibe nada.
  */
+
+/** Sedes de KP cuyo paso 2 decide si el lead puede pagar antes de tocar el píxel. */
+const SEDES_KP_PASO2 = new Set(["moratalaz", "av-asturias"]);
+
+/**
+ * ¿Este envío es el segundo paso de una sede de KP? Sólo entonces el criterio
+ * económico decide si el lead dispara `user_lead`. Vale para las dos sedes: la
+ * pregunta de financiación y el criterio son los mismos.
+ */
+export function esPaso2ConCalificacion(
+  clinic: string,
+  slug: string,
+  step: number | undefined,
+): boolean {
+  return clinic === "kp-dental" && SEDES_KP_PASO2.has(slug) && step === 2;
+}
 export const GRACIAS_SIN_CONVERSION = "/gracias-financiacion?lead_ok=1";
 
 export function redirectFor(clinic: string, edad?: string, slug?: string, hijo?: string): string {
@@ -167,12 +183,17 @@ export async function handleLeadRequest(
     await notifyLead(env, row, body.clinic, redirect, opts.fetchFn);
     return { status: 200, json: { ok: true, lead_id: persistedId } };
   }
-  // Moratalaz, paso 2: el lead se guarda siempre, pero `user_lead` solo debe
-  // contar cuando puede pagarlo. Quien no califica aterriza en una página de
+  // Paso 2 de KP: el lead se guarda siempre, pero `user_lead` solo debe contar
+  // cuando puede pagarlo. Quien no califica aterriza en una página de
   // agradecimiento que no incluye el píxel, así que Meta no recibe la señal.
-  const esMoratalazPaso2 =
-    body.clinic === "kp-dental" && (row.slug ?? body.slug) === "moratalaz" && row.step === 2;
-  if ((esMoratalazPaso2 || (isNavidad && row.step === 2)) && !calificaParaMeta(row)) {
+  // La regla es de las dos sedes: la pregunta de financiación es la misma y el
+  // criterio económico también.
+  const esPaso2Kp = esPaso2ConCalificacion(
+    body.clinic,
+    row.slug ?? body.slug ?? "",
+    row.step,
+  );
+  if ((esPaso2Kp || (isNavidad && row.step === 2)) && !calificaParaMeta(row)) {
     redirect = GRACIAS_SIN_CONVERSION;
   }
   if (isNavidad) {

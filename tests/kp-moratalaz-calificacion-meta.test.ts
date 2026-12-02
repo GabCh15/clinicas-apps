@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { calificaParaMeta } from "../functions/api/_lib/calificacion";
-import { GRACIAS_SIN_CONVERSION } from "../functions/api/lead";
+import { esPaso2ConCalificacion, GRACIAS_SIN_CONVERSION } from "../functions/api/lead";
 
 const pixelManager = readFileSync("src/components/PixelManager.astro", "utf8");
 const paginaSinConversion = readFileSync("src/pages/gracias-financiacion.astro", "utf8");
@@ -69,5 +69,22 @@ describe("Moratalaz · el navegador no elige el destino", () => {
   it("la página de financiación también", () => {
     expect(paginaFinanciacion).toContain("window.location.href = body.redirect");
     expect(paginaFinanciacion).not.toContain('"/gracias-2?lead_ok=1"');
+  });
+});
+
+describe("KP · el filtro del paso 2 vale para las dos sedes", () => {
+  it("Moratalaz y Av. de Asturias deciden con el criterio económico", () => {
+    expect(esPaso2ConCalificacion("kp-dental", "moratalaz", 2)).toBe(true);
+    expect(esPaso2ConCalificacion("kp-dental", "av-asturias", 2)).toBe(true);
+  });
+
+  it("el primer paso nunca filtra: el lead se guarda y avisa", () => {
+    expect(esPaso2ConCalificacion("kp-dental", "moratalaz", 1)).toBe(false);
+    expect(esPaso2ConCalificacion("kp-dental", "av-asturias", 1)).toBe(false);
+  });
+
+  it("otra clínica o cualquier otro slug no heredan la regla", () => {
+    expect(esPaso2ConCalificacion("goi", "av-asturias", 2)).toBe(false);
+    expect(esPaso2ConCalificacion("kp-dental", "impl", 2)).toBe(false);
   });
 });
