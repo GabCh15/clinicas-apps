@@ -351,7 +351,7 @@ it("Navidad guarda el contacto y completa la misma fila antes de elegir el graci
   }
 });
 
-import { barbaraLizaurWhatsappFormula } from "../functions/api/adapters/barbara-lizaur";
+import { barbaraLizaurQuePide, barbaraLizaurWhatsappFormula } from "../functions/api/adapters/barbara-lizaur";
 describe("Bárbara Lizaur · la fila de LEADS se alinea por NOMBRE en la hoja viva", () => {
   it("el vocabulario viejo sigue declarado: los alias lo traducen a la fila 1 viva", () => {
     expect([...BARBARA_LIZAUR_SHEET_HEADER]).toEqual([
@@ -618,5 +618,19 @@ describe("BL · el respaldo guarda lo que llega, no lo que pone la clínica", ()
 
     expect(tabs[INGESTA_TAB].rows).toHaveLength(1);
     expect(tabs["LEADS_BACKUP"]).toBeUndefined();
+  });
+});
+
+describe("BL · QUÉ PIDE sale del slug cuando el formulario no lo pregunta", () => {
+  it("la landing de implantes deja el servicio puesto", () => {
+    expect(barbaraLizaurQuePide({ slug: "impl" } as never)).toBe("Implantes");
+  });
+
+  it("Navidad lo suyo", () => {
+    expect(barbaraLizaurQuePide({ slug: "navidad" } as never)).toBe("Navidad");
+  });
+
+  it("si el paciente lo respondió, manda su respuesta", () => {
+    expect(barbaraLizaurQuePide({ slug: "preguntas", situacion: "Ortodoncia" } as never)).toBe("Ortodoncia");
   });
 });

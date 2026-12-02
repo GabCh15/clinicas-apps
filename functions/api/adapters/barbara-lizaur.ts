@@ -269,6 +269,22 @@ export function respaldoBarbaraLizaurCells(
   return barbaraLizaurLeadsCells(row, fechaISO);
 }
 
+/**
+ * Qué pide el paciente, derivado de la ruta cuando el formulario no lo pregunta.
+ * El slug ya dice a qué vino: no es una respuesta del paciente, es el servicio
+ * que la landing ofrece, y eso es mejor que una celda vacía.
+ */
+export function barbaraLizaurQuePide(row: LeadRow): string {
+  const servicio: Record<string, string> = {
+    impl: "Implantes",
+    implantes: "Implantes",
+    navidad: "Navidad",
+  };
+  const delSlug = servicio[String(row.slug ?? "").trim()];
+  if (delSlug) return delSlug;
+  return row.situacion ?? "";
+}
+
 export function barbaraLizaurLeadsCells(
   row: LeadRow,
   fechaISO = new Date().toISOString(),
@@ -290,7 +306,7 @@ export function barbaraLizaurLeadsCells(
     EMAIL: email,
     // Lo que el paciente venía buscando y de qué anuncio vino: es la
     // atribución que antes sólo vivía en la pestaña técnica.
-    "QUÉ PIDE": row.situacion ?? "",
+    "QUÉ PIDE": barbaraLizaurQuePide(row),
     "CAMPAÑA": technical["CAMPAÑA"],
     // `ESTADO` NO se escribe: la hoja tiene desplegable estricto y `NUEVO` no
     // está entre sus opciones, así que Google descarta el valor en silencio.
