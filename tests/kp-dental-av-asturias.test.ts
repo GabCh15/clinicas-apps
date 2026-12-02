@@ -472,3 +472,37 @@ describe("S21 · la columna de la fecha se reconoce por nombre, sin adivinar", (
     expect(tieneColumnaDeFecha(["DÍA", "NOMBRE"])).toBe(false);
   });
 });
+
+describe("KP · la financiación se guarda en las dos sedes", () => {
+  // kpCampaignCells filtraba por slug "moratalaz": la pestaña de Asturias ya
+  // tenía las columnas, pero el paso 2 escribía el resto de la fila y dejaba
+  // FORMA DE PAGO, NÓMINA y CUOTA MENSUAL en blanco.
+  const fila = {
+    nombre: "Prueba",
+    telefono: "+34600111222",
+    email: "a@b.es",
+    consent: true as const,
+    slug: "av-asturias",
+    forma_pago: "mensualidades",
+    nomina: "si",
+    cuota_mensual: "150-400",
+  };
+
+  it("la sede de Asturias guarda forma de pago, nómina y cuota", () => {
+    const celdas = kpCampaignCells(fila as never, "2026-12-02T10:00:00.000Z");
+    expect(celdas["FORMA DE PAGO"]).toBe("Mensualidades");
+    expect(celdas["NÓMINA"]).toBe("Sí");
+    expect(celdas["CUOTA MENSUAL"]).toContain("150");
+  });
+
+  it("Moratalaz sigue guardándolas igual", () => {
+    const celdas = kpCampaignCells({ ...fila, slug: "moratalaz" } as never, "2026-12-02T10:00:00.000Z");
+    expect(celdas["FORMA DE PAGO"]).toBe("Mensualidades");
+    expect(celdas["NÓMINA"]).toBe("Sí");
+  });
+
+  it("una sede sin segundo paso no las inventa", () => {
+    const celdas = kpCampaignCells({ ...fila, slug: "impl" } as never, "2026-12-02T10:00:00.000Z");
+    expect(celdas["FORMA DE PAGO"]).toBeUndefined();
+  });
+});

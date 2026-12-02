@@ -69,6 +69,13 @@ export const KP_SHEET_TAB_MORATALAZ = "🟩 LEADS_MORATALAZ";
 /** Pestaña de campaña de la sede de Av. de Asturias (`/av-asturias`). Nombre EXACTO del Sheet. */
 export const KP_SHEET_TAB_AVASTURIAS = "⭕ LEADS_AVASTURIAS";
 
+/**
+ * Sedes de KP con segundo paso de financiación. Sus pestañas llevan las
+ * columnas FORMA DE PAGO, NÓMINA y CUOTA MENSUAL, y el paso 1 devuelve el id
+ * para que el paso 2 complete esa misma fila.
+ */
+export const KP_SEDES_CON_FINANCIACION = new Set(["moratalaz", "av-asturias"]);
+
 /** Pestaña de campaña declarada por slug: sólo las sedes se mueven de `LEADS_IMPLANTES`. */
 export const KP_TAB_BY_SLUG: Readonly<Record<string, string>> = {
   moratalaz: KP_SHEET_TAB_MORATALAZ,
@@ -299,10 +306,11 @@ export function kpCampaignCells(
   if (row.slug === "moratalaz" && row.situacion) {
     cells["HORARIO PARA LLAMAR / MOTIVO DE CONSULTA"] = row.situacion;
   }
-  // Financiación de Moratalaz: cada respuesta cerrada en su columna, para poder
-  // contar «cuántos tienen nómina» sin leer una frase. Si la columna no existe
-  // en la fila 1 viva, el escritor la descarta: nunca desplaza otras celdas.
-  if (row.slug === "moratalaz") {
+  // Financiación de las sedes de KP que tienen el segundo paso: cada respuesta
+  // cerrada en su columna, para poder contar «cuántos tienen nómina» sin leer
+  // una frase. Si la columna no existe en la fila 1 viva, el escritor la
+  // descarta: nunca desplaza otras celdas.
+  if (KP_SEDES_CON_FINANCIACION.has(row.slug ?? "")) {
     if (row.forma_pago) cells["FORMA DE PAGO"] = FORMA_PAGO_LABEL[row.forma_pago] ?? row.forma_pago;
     if (row.nomina) cells["NÓMINA"] = row.nomina === "si" ? "Sí" : "No";
     if (row.cuota_mensual) cells["CUOTA MENSUAL"] = CUOTA_LABEL[row.cuota_mensual] ?? row.cuota_mensual;
