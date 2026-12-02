@@ -277,7 +277,9 @@ export function barbaraLizaurLeadsCells(
     // atribución que antes sólo vivía en la pestaña técnica.
     "QUÉ PIDE": row.situacion ?? "",
     "CAMPAÑA": technical["CAMPAÑA"],
-    ESTADO: "NUEVO",
+    // `ESTADO` NO se escribe: la hoja tiene desplegable estricto y `NUEVO` no
+    // está entre sus opciones, así que Google descarta el valor en silencio.
+    // El estado lo pone la clínica cuando empieza a trabajar la fila.
     ID: technical.ID,
     SLUG: technical.SLUG,
     UTM_SOURCE: technical.UTM_SOURCE,

@@ -386,7 +386,9 @@ describe("Bárbara Lizaur · la fila de LEADS se alinea por NOMBRE en la hoja vi
     // `MÓVIL` → `TELEFONO`, con el `+` intacto.
     expect(nueva[colIndex("TELEFONO")]).toBe(LEAD.telefono);
     expect(nueva[colIndex("EMAIL")]).toBe(LEAD.email);
-    expect(nueva[colIndex("ESTADO")]).toBe("NUEVO");
+    // El desplegable de la hoja no admite NUEVO: escribirlo es perderlo, así
+    // que la app no toca el estado. Lo pone la clínica.
+    expect(nueva[colIndex("ESTADO")]).toBe("");
     // El bloque técnico que antes llenaba la ingesta viaja en la misma fila.
     expect(nueva[colIndex("ID")]).toMatch(/^bl-[0-9a-f]{16}$/);
     expect(nueva[colIndex("SLUG")]).toBe("implantes");
