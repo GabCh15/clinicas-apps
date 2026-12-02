@@ -29,8 +29,17 @@ describe("KP Dental /av-asturias", () => {
     );
   });
 
-  it("no muestra las preguntas de financiación exclusivas de Moratalaz", () => {
-    expect(page).not.toContain("financingQuestions");
+  it("tiene el mismo segundo paso de financiación que Moratalaz, con su propia sede", () => {
+    expect(page).toContain("financingQuestions: true");
+    expect(page).toContain('financingPath: "/av-asturias-financiacion"');
+    // La clave de sesión es por sede: si no, Asturias leería el borrador de
+    // Moratalaz y el segundo paso no encontraría al paciente.
+    expect(page).toContain('financingStorageKey: "kp_av-asturias_contact"');
+    const paso = read("src/pages/av-asturias-financiacion.astro");
+    expect(paso).toContain('slug="av-asturias"');
+    expect(paso).toContain('storageKey="kp_av-asturias_contact"');
+    expect(paso).toContain('volverA="/av-asturias#contacto"');
+    expect(paso).not.toContain("moratalaz");
   });
 
   it("publica el contacto de su propia sede, igual que la landing de Moratalaz", () => {

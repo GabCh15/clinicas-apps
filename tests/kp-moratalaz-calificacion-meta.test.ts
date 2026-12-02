@@ -54,7 +54,10 @@ describe("Moratalaz · página de gracias sin conversión", () => {
 
 describe("Moratalaz · el navegador no elige el destino", () => {
   const formKp = readFileSync("src/components/FormLeadKp.astro", "utf8");
-  const paginaFinanciacion = readFileSync("src/pages/moratalaz-financiacion.astro", "utf8");
+  // El segundo paso vive en el componente que comparten las dos sedes.
+  const paginaFinanciacion =
+    readFileSync("src/components/FinanciacionKp.astro", "utf8") +
+    readFileSync("src/pages/moratalaz-financiacion.astro", "utf8");
 
   it("el formulario de KP obedece el redirect del servidor", () => {
     expect(formKp).toContain("window.location.href = body.redirect");

@@ -1,0 +1,29 @@
+---
+export const prerender = false;
+
+import FinanciacionKp from "../components/FinanciacionKp.astro";
+import { getClinicConfig } from "../config/clinic";
+import LandingLayout from "../layouts/LandingLayout.astro";
+import "../styles/kp-dental-palette.css";
+
+const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+if (clinic !== "kp-dental") {
+  return new Response("Not found", { status: 404 });
+}
+const config = getClinicConfig(clinic);
+---
+
+<LandingLayout
+  title="Opciones de tratamiento | KP Dental Av. de Asturias"
+  description="Cuéntanos cómo podemos ayudarte a recuperar tus dientes."
+  clinic={clinic}
+  pixelId={config.pixelId}
+  bleed
+  fontsHref="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap"
+>
+  <FinanciacionKp
+    slug="av-asturias"
+    storageKey="kp_av-asturias_contact"
+    volverA="/av-asturias#contacto"
+  />
+
