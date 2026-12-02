@@ -17,6 +17,9 @@ export const CAMPAIGN_LABELS: Record<string, string> = {
   // Every entry here is a verified id -> name pair; a campaign missing from this
   // map falls back to its raw id on purpose.
   "120250968945410277": "BL | IMPLANTES | CBO 70 | NOV2026",
+  // Campaña de Navidad de BL: creada para la landing /navidad (verificada en
+  // la cuenta act_2481806949006088 el 2/12/2026).
+  "120251239052370277": "BL | NAVIDAD | CBO 70 | DIC2026",
   "120251572661840329": "DENTALARA | IMP | CP - Landing Page | IMPLANTES CBO 3 ads | OCT2026",
   "120251226246140329": "DENTALARA | RRHH | COMERCIAL | ABO 10€",
   "120251226242300329": "DENTALARA | RRHH | TCAE | ABO 10€",
