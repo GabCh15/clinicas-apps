@@ -267,9 +267,9 @@ export function barbaraLizaurLeadsCells(
   return {
     FECHA: fecha,
     // `MOTIVO DE CONSULTA` es de la clínica y la app no la escribe. Lo que sí
-    // sabemos —la jornada que pidió el paciente y el resumen de la valoración—
-    // es detalle, y va a `DETALLE`.
-    DETALLE: motivo,
+    // sabemos —la jornada que pidió el paciente— va a `DETALLE`, una línea por
+    // dato y con etiqueta, para que se lea de un vistazo.
+    DETALLE: motivo ? `Horario de llamada: ${motivo}` : "",
     NOMBRE: nombre,
     TELEFONO: telefono,
     EMAIL: email,
@@ -481,19 +481,19 @@ export function resetBarbaraLizaurFetch(): void {
  * clínica no podía ver si el paciente calificaba.
  */
 export function resumenNavidad(row: LeadRow): string {
-  const partes: string[] = [];
-  if (row.forma_pago === "pago-unico") partes.push("Pago único");
-  else if (row.forma_pago === "ahora-no") partes.push("Ahora no puede");
+  const lineas: string[] = [];
+  if (row.forma_pago === "pago-unico") lineas.push("Forma de pago: Pago único");
+  else if (row.forma_pago === "ahora-no") lineas.push("Forma de pago: Ahora no puede");
   else if (row.forma_pago === "mensualidades") {
-    partes.push("Mensualidades");
-    if (row.nomina === "si") partes.push("con nómina o aval");
-    else if (row.nomina === "no") partes.push("sin nómina ni aval");
-    if (row.cuota_mensual === "menos-150") partes.push("hasta 150 €/mes");
-    else if (row.cuota_mensual === "150-400") partes.push("150-400 €/mes");
-    else if (row.cuota_mensual === "mas-400") partes.push("más de 400 €/mes");
+    lineas.push("Forma de pago: Mensualidades");
+    if (row.nomina === "si") lineas.push("Nómina o aval: Sí");
+    else if (row.nomina === "no") lineas.push("Nómina o aval: No");
+    if (row.cuota_mensual === "menos-150") lineas.push("Cuota: hasta 150 €/mes");
+    else if (row.cuota_mensual === "150-400") lineas.push("Cuota: 150-400 €/mes");
+    else if (row.cuota_mensual === "mas-400") lineas.push("Cuota: más de 400 €/mes");
   }
-  if (row.situacion) partes.push(row.situacion);
-  return partes.length ? partes.join(" · ") : "Preguntas completadas";
+  if (row.situacion) lineas.push(`Comentario: ${row.situacion}`);
+  return lineas.length ? lineas.join("\n") : "Preguntas completadas";
 }
 
 async function updateNavidadLead(ctx: BarbaraWriteCtx, row: LeadRow, id: string): Promise<boolean> {

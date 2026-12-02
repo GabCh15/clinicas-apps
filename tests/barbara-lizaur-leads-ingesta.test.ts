@@ -566,15 +566,15 @@ describe("BL · la fila de Navidad dice qué respondió el paciente", () => {
   it("mensualidades con nómina y cuota", () => {
     expect(
       resumenNavidad({ forma_pago: "mensualidades", nomina: "si", cuota_mensual: "150-400" } as never),
-    ).toBe("Mensualidades · con nómina o aval · 150-400 €/mes");
+    ).toBe("Forma de pago: Mensualidades\nNómina o aval: Sí\nCuota: 150-400 €/mes");
   });
 
   it("pago único", () => {
-    expect(resumenNavidad({ forma_pago: "pago-unico" } as never)).toBe("Pago único");
+    expect(resumenNavidad({ forma_pago: "pago-unico" } as never)).toBe("Forma de pago: Pago único");
   });
 
   it("ahora no puede", () => {
-    expect(resumenNavidad({ forma_pago: "ahora-no" } as never)).toBe("Ahora no puede");
+    expect(resumenNavidad({ forma_pago: "ahora-no" } as never)).toBe("Forma de pago: Ahora no puede");
   });
 
   it("sin respuesta no inventa", () => {
