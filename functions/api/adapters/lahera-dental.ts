@@ -35,7 +35,7 @@ import { campaignLabel } from "../_lib/campanas";
 import { ingestaId } from "../_lib/ingestaCanonica";
 import type { Env, LeadAdapter, LeadRow, PersistResult } from "./base";
 import { formatKpCampaignDate } from "./kp-dental";
-import { goiLeadDetail, goiPhoneCell, goiWhatsappCell, resolveGoiCampaign } from "./goi";
+import { goiLeadDetail, goiPhoneCell, resolveGoiCampaign } from "./goi";
 import {
   a1Tab,
   appendValuesRow,
@@ -217,9 +217,8 @@ export function laheraDentalCells(
     "QUÉ PIDE": laheraDentalServiceLabel(row.slug),
     CAMPAÑA: campaignLabel(campaign),
     DETALLE: laheraLeadDetail(row),
-    // La celda muestra la frase y lleva la URL detrás: la clínica lee «Enlace
-    // WhatsApp», no un enlace crudo de treinta caracteres.
-    "ENLACE WHATSAPP": goiWhatsappCell(row.telefono),
+    // El enlace de WhatsApp no lo escribe la app: la hoja lo tiene como fórmula
+    // por fila, siempre presente. Tocar esa columna es pisar lo de la clínica.
     ESTADO: LAHERA_DENTAL_INITIAL_STATUS,
     // Mismo generador que la consolidada de la casa: `ld-` + 16 hex.
     ID: ingestaId(LAHERA_DENTAL_INGESTA_PREFIX, row, fechaISO),
