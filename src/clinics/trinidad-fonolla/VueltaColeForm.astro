@@ -26,21 +26,12 @@ const fields = [
         </span>
       </p>
     ))}
+    {/* Consentimiento implícito en el envío: NO es una casilla. Regla del repo
+        (docs/formularios.md): el formulario declara qué se acepta al enviar y el
+        envío mismo es la aceptación. */}
     <p id={`tf-${instanceId}-privacy`} class="tf-privacy-notice">
-      <label class="tf-consent">
-        <input
-          id={`tf-${instanceId}-consent`}
-          name="consent"
-          type="checkbox"
-          value="on"
-          required
-          class="tf-consent-box"
-        />
-        <span>
-          Acepto la <a href="/privacidad" target="_blank" rel="noopener">política de privacidad</a> y que me
-          contactéis para informarme sobre la revisión de ortodoncia de mi peque.
-        </span>
-      </label>
+      Al enviar aceptas la <a href="/privacidad" target="_blank" rel="noopener">política de privacidad</a> y
+      que te contactemos para informarte sobre la revisión de ortodoncia de tu peque.
     </p>
     <div hidden>
       <input type="text" name="hp" tabindex="-1" autocomplete="off" aria-label="Dejar vacío" />
@@ -63,14 +54,9 @@ const fields = [
     if (!submit || !error || submit.disabled) return;
 
     const data = new FormData(form);
-    // The checkbox is the consent: it is `required`, and this guard covers a
-    // form sent without native validation (autofill, older browser).
-    const consent = data.get("consent") === "on";
-    if (!consent) {
-      error.textContent = leadErrorMessage("invalid_consent");
-      error.hidden = false;
-      return;
-    }
+    // El envío ES la aceptación: no hay casilla que marcar. El aviso de arriba
+    // declara qué se acepta al enviar (regla del repo, docs/formularios.md).
+    const consent = true;
 
     const payload = buildLeadPayload({
       clinic: "trinidad-fonolla",
@@ -108,18 +94,5 @@ const fields = [
 </script>
 
 <style>
-  .tf-consent {
-    display: flex;
-    align-items: flex-start;
-    gap: .5rem;
-    text-align: left;
-  }
 
-  .tf-consent-box {
-    flex-shrink: 0;
-    width: 18px;
-    height: 18px;
-    margin-top: .2em;
-    accent-color: var(--tf-green);
-  }
 </style>

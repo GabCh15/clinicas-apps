@@ -719,13 +719,12 @@ describe("formulario de la landing de Trinidad Fonollá", () => {
     }
   });
 
-  it("el consentimiento es una casilla obligatoria que enlaza a /privacidad", () => {
-    expect(formSource).toContain('name="consent"');
-    expect(formSource).toMatch(/type="checkbox"[\s\S]{0,200}required/);
+  it("el consentimiento es «al enviar aceptas», sin casilla", () => {
+    // Regla del repo (docs/formularios.md): el acto de enviar ES la aceptación.
+    expect(formSource).not.toContain('name="consent"');
+    expect(formSource).not.toContain('type="checkbox"');
+    expect(formSource).toContain("Al enviar aceptas");
     expect(formSource).toContain('href="/privacidad"');
-    // La casilla es la fuente del consentimiento, no una constante del script.
-    expect(formSource).toContain('data.get("consent") === "on"');
-    expect(formSource).not.toContain("consent: true");
   });
 
   it("el aviso de privacidad habla de ortodoncia y no de implantes", () => {
