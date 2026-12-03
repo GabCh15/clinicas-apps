@@ -438,10 +438,10 @@ describe("run_pool(): paralelo con techo, sin fail-fast", () => {
 
   it("los techos del script son 4 builds y 3 despliegues, y se pueden bajar por entorno", () => {
     const script = readFileSync(join(ROOT, SCRIPT_REL), "utf8");
-    // El paralelismo se ata a los núcleos: cuatro builds en un runner de 2 vCPU
-    // tardan más que dos (medido en el run 47164602110).
-    expect(script).toContain('nproc');
-    expect(script).toMatch(/BUILD_JOBS="\$\{BUILD_JOBS:-\$DEFAULT_BUILD_JOBS\}"/);
+    // Los builds van en serie por defecto: compilar es CPU y el runner tiene 2
+    // vCPU (medido: 57,9 s en serie contra 74,2 s con dos y 81,8 s con cuatro).
+    expect(script).toContain('BUILD_JOBS="${BUILD_JOBS:-1}"');
+    expect(script).not.toContain('nproc');
     expect(script).toContain('DEPLOY_JOBS="${DEPLOY_JOBS:-3}"');
     expect(script).toMatch(/run_pool "\$BUILD_JOBS" build build_one/);
     expect(script).toMatch(/run_pool "\$DEPLOY_JOBS" deploy deploy_one/);
