@@ -1,13 +1,19 @@
 ---
 import PixelManager from "../components/PixelManager.astro";
+import { PRIVACY_CONTROLLERS } from "../lib/privacy";
 import WhatsAppTracking from "../components/WhatsAppTracking.astro";
 import DoctorTouronThanks from "../components/DoctorTouronThanks.astro";
 import { ViewTransitions } from "astro:transitions";
 import "../styles/global.css";
 
 interface Props {
-  title: string;
-  description: string;
+  /**
+   * Metadatos: NO se escriben por landing. La landing no compite en buscadores
+   * (todas van con noindex), así que el título y la descripción se derivan del
+   * nombre de la clínica en un solo sitio.
+   */
+  title?: string;
+  description?: string;
   clinic: string;
   pixelId: string;
   /** Replica fiel de LP original: sin contenedor estrecho (secciones full-bleed). */
@@ -17,7 +23,11 @@ interface Props {
   /** Hoja de Google Fonts de la página (se sirve en <head> con preconnect + display=swap). */
   fontsHref?: string;
 }
-const { title, description, clinic, pixelId, bleed = false, bodyClass, fontsHref } = Astro.props;
+const { clinic, pixelId, bleed = false, bodyClass, fontsHref } = Astro.props;
+const nombreClinica = PRIVACY_CONTROLLERS[clinic]?.name ?? "Clínica dental";
+const title = Astro.props.title ?? nombreClinica;
+const description =
+  Astro.props.description ?? `Pide tu cita en ${nombreClinica}. Déjanos tus datos y te llamamos.`;
 const isDoctorTouronThanks = clinic === "doctor-touron" && Astro.url.pathname === "/gracias";
 const pageTitle = isDoctorTouronThanks
   ? "TKP – Implantes | Clínica Dental Doctor Tourón en Vilagarcía de Arousa, Pontevedra"
