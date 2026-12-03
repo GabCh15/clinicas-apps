@@ -15,6 +15,7 @@
 #   gh workflow run ops.yml -f tarea=estado
 #   gh workflow run ops.yml -f tarea=logs -f servicio=clinica-kp-dental
 #   gh workflow run ops.yml -f tarea=caddy-sync
+#   gh workflow run ops.yml -f tarea=caddy-sync-force
 #   gh workflow run ops.yml -f tarea=otros-deploy-key
 #   gh workflow run ops.yml -f tarea=dns-list
 #   gh workflow run ops.yml -f tarea=dns-set -f servicio=barbara-lizaur
@@ -42,6 +43,7 @@ on:
           - caddy-reload
           - caddyfile
           - caddy-sync
+          - caddy-sync-force
           - caddy-panel
           - panel-key
           - panel-deploy-user
@@ -130,6 +132,12 @@ jobs:
             caddy-sync)
               # Corre en el runner: compara el Caddyfile del repo con el del VPS.
               bash scripts/ops/caddy-sync.sh ;;
+            caddy-sync-force)
+              # Corre en el runner: lo mismo, pero aceptando borrar hosts. Sólo
+              # si todos los que desaparecen son `prueba-*` y después de
+              # imprimirlos: es la limpieza de los hosts de prueba de la
+              # migración al VPS, no una puerta abierta a borrar producción.
+              bash scripts/ops/caddy-sync-force.sh ;;
             caddy-panel)
               $SSH 'bash -s' < scripts/ops/caddy-panel.sh ;;
             panel-key)

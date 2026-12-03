@@ -37,12 +37,10 @@
 #   `/api/*` goes to 127.0.0.1:3012 (`laurachvs.service`, same split as the
 #   Fades form). Both hosts serve the same build, so they share one block.
 #
-#   prueba-*.publiparadentistas.com — test hostnames kept until T9. They point
-#   at the same upstreams as their production counterparts and exist only to
-#   compare Cloudflare against the VPS without touching DNS.
-#   `prueba-dns` is the DNS probe host; it deliberately proxies the kp-dental
-#   upstream and must stay declared here or `caddy-sync` refuses to run (it
-#   never deletes a host the server serves and the repo does not declare).
+#   prueba-goi-seo.publiparadentistas.com — el único host `prueba-*` que queda:
+#   el sitio SEO estático nuevo de GOI, expuesto a propósito SIN indexar (ver su
+#   bloque al final). Los hosts de prueba de la migración ya no se declaran aquí;
+#   `caddy-sync-force` es la tarea que los borra del servidor avisando cuáles son.
 #
 #   `:80` (plain HTTP, no host) — diagnostic fallback serving the static tree at
 #   `/srv/clinicas/www`. Every host above answers a plain-HTTP request with a 308
@@ -103,8 +101,8 @@ panel.publiparadentistas.com {
 	reverse_proxy 127.0.0.1:3010
 }
 
-# Shared by clinicafades.es and its test hostname `prueba-fades-seo`: one body,
-# so the two can never drift.
+# Cuerpo del sitio SEO de Fades: lo importa clinicafades.es (y sólo él). El
+# snippet se queda porque son 17 reglas legacy documentadas una a una.
 (fades_seo) {
 	encode zstd gzip
 	root * /srv/otros/fades/dist
@@ -156,82 +154,6 @@ publiparadentistas.com, www.publiparadentistas.com {
 	# rewrites an `/api/*` request: Caddy runs `try_files` before `handle`, so a
 	# top-level one would turn `/api/candidatura` into
 	# `/api/candidatura/index.html` and the Node route would answer 404.
-	handle {
-		try_files {path} {path}/ {path}.html {path}/index.html
-		file_server
-	}
-}
-
-# ---------------------------------------------------------------------------
-# Test hostnames, kept until T9 removes them
-# ---------------------------------------------------------------------------
-
-prueba-goi.publiparadentistas.com {
-	encode zstd gzip
-	reverse_proxy 127.0.0.1:3001
-}
-
-prueba-sanchez-arranz.publiparadentistas.com {
-	encode zstd gzip
-	reverse_proxy 127.0.0.1:3002
-}
-
-prueba-dentalara.publiparadentistas.com {
-	encode zstd gzip
-	reverse_proxy 127.0.0.1:3003
-}
-
-prueba-doctor-touron.publiparadentistas.com {
-	encode zstd gzip
-	reverse_proxy 127.0.0.1:3004
-}
-
-prueba-fades.publiparadentistas.com {
-	encode zstd gzip
-	reverse_proxy 127.0.0.1:3005
-}
-
-prueba-barbara-lizaur.publiparadentistas.com {
-	encode zstd gzip
-	reverse_proxy 127.0.0.1:3006
-}
-
-prueba-trinidad-fonolla.publiparadentistas.com {
-	encode zstd gzip
-	reverse_proxy 127.0.0.1:3007
-}
-
-prueba-kp-dental.publiparadentistas.com {
-	encode zstd gzip
-	reverse_proxy 127.0.0.1:3008
-}
-
-# DNS probe host: same upstream as prueba-kp-dental, kept so the anti-deletion
-# guard in `caddy-sync` (and T9) can remove it deliberately instead of by
-# accident.
-prueba-dns.publiparadentistas.com {
-	encode zstd gzip
-	reverse_proxy 127.0.0.1:3008
-}
-
-prueba-panel.publiparadentistas.com {
-	encode zstd gzip
-	reverse_proxy 127.0.0.1:3010
-}
-
-prueba-fades-seo.publiparadentistas.com {
-	import fades_seo
-}
-
-prueba-laurachvs.publiparadentistas.com {
-	encode zstd gzip
-	root * /srv/otros/laurachvs/dist/client
-	# Same split as the production hosts: the Node build is the one the
-	# laurachvs deploy workflow verifies here (`/api/candidatura` → 400 on an
-	# empty payload), so `/api/*` has to reach 127.0.0.1:3012.
-	handle /api/* {
-		reverse_proxy 127.0.0.1:3012
-	}
 	handle {
 		try_files {path} {path}/ {path}.html {path}/index.html
 		file_server
