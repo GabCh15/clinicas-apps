@@ -73,6 +73,8 @@ export interface NotifyArgs {
   row: LeadRow;
   clinic: string;
   redirect: string;
+  /** Respuestas del cuestionario, cuando el paso 2 las manda. */
+  detalles?: string[];
 }
 
 export type NotifyResult = { sent: true } | { sent: false; reason: string };
@@ -363,10 +365,10 @@ async function postBrevoEmail(args: BrevoEmailArgs): Promise<NotifyResult> {
 }
 
 async function deliverLeadNotification(args: NotifyArgs): Promise<NotifyResult> {
-  const { fetchFn, apiKey, from, to, row, clinic, redirect } = args;
+  const { fetchFn, apiKey, from, to, row, clinic, redirect, detalles } = args;
   // Asunto y texto siguen siendo los de siempre (los tests los fijan); el HTML
   // es la capa de diseño y viaja en el mismo envío.
-  const html = renderLeadEmail({ clinic, row, redirect, esPrueba: row.test === true }).html;
+  const html = renderLeadEmail({ clinic, row, redirect, detalles, esPrueba: row.test === true }).html;
   return postBrevoEmail({
     fetchFn,
     apiKey,

@@ -106,6 +106,8 @@ export interface LeadEmailInput {
   redirect?: string;
   /** Lead de prueba: se marca en el cuerpo, no solo en el asunto. */
   esPrueba?: boolean;
+  /** Respuestas del cuestionario: el paso 2 completa un lead que ya avisó. */
+  detalles?: string[];
 }
 
 export interface LeadEmail {
@@ -133,7 +135,7 @@ function fila(label: string, valor: string, opciones: { html?: boolean; fuerte?:
  * Renderiza el aviso. Puro: mismas entradas, mismo HTML; sin red ni fecha oculta.
  */
 export function renderLeadEmail(input: LeadEmailInput): LeadEmail {
-  const { clinic, row, redirect, esPrueba } = input;
+  const { clinic, row, redirect, esPrueba, detalles } = input;
   const clinica = nombreClinica(clinic);
   const marca = MARCAS_CLINICA[clinic] ?? { emoji: "⚪", code: clinic.slice(0, 3).toUpperCase() };
   const servicio = SERVICIO_POR_LANDING[clinic]?.[String(row.slug ?? "").trim()] ?? legibleSlug(row.slug);
@@ -155,6 +157,9 @@ export function renderLeadEmail(input: LeadEmailInput): LeadEmail {
     email ? fila("Email", escaparHtml(email), { html: true }) : "",
     fila("Le interesa", servicio),
     campana ? fila("Campaña", campana) : "",
+    ...(detalles?.length
+      ? [fila("Cuestionario", detalles.map((linea) => escaparHtml(linea)).join("<br>"), { html: true })]
+      : []),
   ]
     .filter(Boolean)
     .join("\n");

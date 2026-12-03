@@ -163,4 +163,15 @@ describe("Correo de lead · la campaña se lee por su nombre", () => {
     expect(html).not.toContain(">Sonrisa<");
     expect(subject).toContain("Ortodoncia");
   });
+
+  it("el aviso del paso 2 trae las respuestas del cuestionario", () => {
+    const { html } = renderLeadEmail({
+      clinic: "trinidad-fonolla",
+      row: { nombre: "Ana", telefono: "+34600111222", slug: "sonrisa", step: 2 } as never,
+      detalles: ["Dientes movidos: Sí", "Respiración: No"],
+    });
+    expect(html).toContain("Cuestionario");
+    expect(html).toContain("Dientes movidos: Sí");
+    expect(html).toContain("Respiración: No");
+  });
 });
