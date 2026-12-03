@@ -102,11 +102,11 @@ jobs:
             if git cat-file -e "${BASE}^{commit}" 2>/dev/null; then base="$BASE"; fi
           fi
           if [ -z "$base" ]; then
-            base="$(git rev-parse --verify HEAD~1 2>/dev/null || true)"
-            [ -n "$base" ] && echo "Sin la base del evento: se compara contra HEAD~1 (sólo el último commit)."
-          fi
-          if [ -z "$base" ]; then
-            echo "Sin commit anterior con el que comparar: se despliegan las nueve."
+            # Sin base verificable (dispatch, primer push, force-push) no se
+            # adivina con HEAD~1: ese atajo fue el que hizo que un despliegue
+            # manual de las nueve terminara en NONE porque el último commit
+            # sólo tocaba scripts.
+            echo "Sin base verificable del evento: se despliegan las nueve."
             echo "clinicas=ALL" >> "$GITHUB_OUTPUT"
             exit 0
           fi
