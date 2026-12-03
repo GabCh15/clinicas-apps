@@ -580,7 +580,10 @@ export function resumenNavidad(row: LeadRow): string {
     for (const trozo of String(row.situacion).split(/\s*·\s*/)) {
       const limpio = trozo.trim();
       if (!limpio || yaDicho.has(limpio.toLowerCase())) continue;
-      lineas.push(`Comentario: ${limpio}`);
+      // Si el formulario ya mandó «Pregunta: respuesta», se respeta tal cual.
+      // Solo se etiqueta como comentario lo que venga suelto.
+      const yaEtiquetado = /^[^:]{2,40}:\s*\S/.test(limpio);
+      lineas.push(yaEtiquetado ? limpio : `Comentario: ${limpio}`);
     }
   }
   return lineas.length ? lineas.join("\n") : "Preguntas completadas";
