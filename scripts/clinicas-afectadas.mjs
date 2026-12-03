@@ -23,7 +23,7 @@
  * Todo lo demás lo comparten las nueve (`src/layouts/**`, `src/components/**`,
  * `src/pages/api/**`, `functions/**`, `package*.json`, `astro.config.mjs`…) y
  * significa `ALL`. Lo que no cambia el sitio (`tests/**`, `docs/**`,
- * `.github/**`, `.tmp/**` y cualquier `*.md`) se ignora: si el push **sólo**
+ * `.github/**`, `.tmp/**`, `scripts/**` y cualquier `*.md`) se ignora: si el push **sólo**
  * trae eso, la respuesta es `NONE`.
  *
  * El slug se resuelve con las fuentes reales del repo, no con una copia:
@@ -59,7 +59,7 @@ const CLINIC_CONFIG = "src/config/clinic.ts";
 const LANDINGS = "src/landings/registry.ts";
 
 /** Rutas que no cambian lo que sirve ninguna clínica. */
-const IGNORABLES = [/^(?:tests|docs|\.github|\.tmp)\//, /\.md$/i];
+const IGNORABLES = [/^(?:tests|docs|\.github|\.tmp|scripts)\//, /\.md$/i];
 
 function warn(mensaje) {
   process.stderr.write(`clinicas-afectadas: ${mensaje}\n`);
@@ -370,7 +370,7 @@ function decidir(archivos, ctx) {
     return { valor: "ALL", motivo: `${compartidos} archivo(s) compartidos por las nueve clínicas` };
   }
   if (atribuibles === 0) {
-    return { valor: "NONE", motivo: "el push sólo toca tests, docs o workflows" };
+    return { valor: "NONE", motivo: "el push sólo toca tests, docs, workflows o scripts" };
   }
   const ordenadas = ctx.clinics.filter((c) => clinicas.has(c));
   return { valor: ordenadas, motivo: null };

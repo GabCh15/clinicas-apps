@@ -132,7 +132,11 @@ CLINICS=(goi sanchez-arranz dentalara doctor-touron fades barbara-lizaur trinida
 # 2 núcleos; con más procesos no se gana tiempo, sólo contención). Despliegues:
 # 3 (cada uno es un rsync + un reinicio + una sonda, y el servidor es el mismo
 # para las nueve). Se pueden bajar por entorno sin tocar el script.
-BUILD_JOBS="${BUILD_JOBS:-4}"
+# Paralelismo atado a los núcleos: en un runner de 2 vCPU, cuatro builds a la
+# vez tardan más en total que dos (medido: 81,8 s contra 57,9 s en serie).
+DEFAULT_BUILD_JOBS="$(nproc 2>/dev/null || echo 2)"
+if [ "$DEFAULT_BUILD_JOBS" -gt 4 ] 2>/dev/null; then DEFAULT_BUILD_JOBS=4; fi
+BUILD_JOBS="${BUILD_JOBS:-$DEFAULT_BUILD_JOBS}"
 DEPLOY_JOBS="${DEPLOY_JOBS:-3}"
 
 DRY_RUN=0
