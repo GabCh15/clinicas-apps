@@ -76,7 +76,7 @@ const singleChoice = [
               <label class:list={["tf-choice", { "tf-choice-with-image": option.image }]}>
                 {option.image && (
                   <img
-                    src={`/img/trinidad-fonolla/vuelta-cole/${option.image.file}`}
+                    src={`/img/trinidad-fonolla/preguntas/${option.image.file}`}
                     width={option.image.width}
                     height={option.image.height}
                     alt=""
@@ -301,8 +301,14 @@ const singleChoice = [
 
   .tf-choice:hover { border-color: var(--tf-green); }
   .tf-choice input { flex-shrink: 0; accent-color: var(--tf-green); }
+  .tf-choices-images > .tf-choice { border-radius: 12px; }
   .tf-choices-images > .tf-choice:not(.tf-choice-with-image) { justify-self: center; }
-  .tf-choice-with-image { display: block; width: 100%; padding: 0; overflow: hidden; border-radius: 12px; }
+  .tf-choices-images > .tf-choice:has(input[value="otra"]) { font-size: 1.0625rem; }
+  .tf-choices-images > .tf-choice:has(input[value="nada"]) {
+    grid-column: 1 / -1;
+    width: 100%;
+  }
+  .tf-choice-with-image { display: block; width: 100%; padding: 0; overflow: hidden; }
   .tf-choice img { width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; }
   .tf-choice-text { display: flex; align-items: flex-start; gap: 8px; }
   .tf-choice-with-image .tf-choice-text { padding: 9px; }
