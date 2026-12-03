@@ -1,0 +1,83 @@
+---
+interface Props {
+  instanceId: string;
+}
+
+const { instanceId } = Astro.props;
+const fields = [
+  { name: "nombre", type: "text", label: "Tu nombre", placeholder: "Tu nombre", maxlength: 120, autocomplete: "name" },
+  { name: "hijo", type: "text", label: "Nombre y edad de tu peque", placeholder: "Nombre y edad de tu peque (Ej. Lucía 13 años)", maxlength: 120, autocomplete: "off" },
+  { name: "telefono", type: "tel", label: "Tu teléfono", placeholder: "Tu teléfono", maxlength: 40, autocomplete: "tel" },
+  { name: "email", type: "email", label: "Tu email", placeholder: "Tu email", maxlength: 254, autocomplete: "email" },
+];
+---
+
+<div class="tf-form">
+  <form method="post" action="/api/lead" data-tf-lead aria-label="Formulario de contacto">
+    {fields.map((field) => (
+      <p>
+        <span class="tf-lead-form-control-wrap">
+          <label class="sr-only" for={`tf-${instanceId}-${field.name}`}>{field.label}</label>
+          <input id={`tf-${instanceId}-${field.name}`} name={field.name} type={field.type}
+            placeholder={field.placeholder} maxlength={field.maxlength} autocomplete={field.autocomplete} required />
+        </span>
+      </p>
+    ))}
+    <p id={`tf-${instanceId}-privacy`} class="tf-privacy-notice">
+      Al continuar aceptas la <a href="/privacidad" target="_blank" rel="noopener">política de privacidad</a> y que te contactemos para informarte sobre implantes dentales.
+    </p>
+    <div hidden>
+      <input type="text" name="hp" tabindex="-1" autocomplete="off" aria-label="Dejar vacío" />
+    </div>
+    <p><input type="submit" value="Solicitar revisión gratuita" aria-describedby={`tf-${instanceId}-privacy`} /></p>
+    <div role="alert" data-tf-error hidden></div>
+  </form>
+</div>
+
+<script>
+  import { buildLeadPayload, leadErrorMessage } from "../../lib/lead";
+
+  document.addEventListener("submit", async (event) => {
+    const form = event.target;
+    if (!(form instanceof HTMLFormElement) || !form.matches("[data-tf-lead]")) return;
+    event.preventDefault();
+
+    const submit = form.querySelector<HTMLInputElement>('input[type="submit"]');
+    const error = form.querySelector<HTMLElement>("[data-tf-error]");
+    if (!submit || !error || submit.disabled) return;
+
+    const data = new FormData(form);
+    const payload = buildLeadPayload({
+      clinic: "trinidad-fonolla",
+      slug: "vuelta-cole",
+      nombre: String(data.get("nombre") ?? ""),
+      hijo: String(data.get("hijo") ?? ""),
+      telefono: String(data.get("telefono") ?? ""),
+      email: String(data.get("email") ?? ""),
+      consent: true,
+      hp: String(data.get("hp") ?? ""),
+      query: window.location.search,
+      cookieHeader: document.cookie,
+    });
+
+    error.hidden = true;
+    submit.disabled = true;
+    try {
+      const response = await fetch(form.action, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      const result = await response.json() as { ok?: boolean; redirect?: string; error?: string };
+      if (response.ok && result.ok && result.redirect) {
+        window.location.assign(result.redirect);
+        return;
+      }
+      error.textContent = leadErrorMessage(result.error);
+    } catch {
+      error.textContent = "No se pudo enviar el formulario. Inténtalo de nuevo.";
+    }
+    error.hidden = false;
+    submit.disabled = false;
+  });
+</script>

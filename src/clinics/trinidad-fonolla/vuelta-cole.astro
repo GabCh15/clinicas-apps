@@ -1,39 +1,633 @@
 ---
-export const prerender = false;
-
-import FormLead from "../../components/FormLead.astro";
 import LandingLayout from "../../layouts/LandingLayout.astro";
 import { getClinicConfig } from "../../config/clinic";
+import VueltaColeForm from "./VueltaColeForm.astro";
+import VueltaColeDrawer from "./VueltaColeDrawer.astro";
+import "./theme.css";
+import "./vuelta-cole.css";
 
 const clinic = "trinidad-fonolla";
-const config = getClinicConfig(clinic);
-
-// TODO(Codex): replace with the clinic's real WhatsApp number + prefilled text.
-// Keep the wa.me/<number>?text=<encoded> shape; no real number ships in _template.
-const WA_LINK = "https://wa.me/34000000000?text=TODO";
+const { pixelId } = getClinicConfig(clinic);
 ---
 
 <LandingLayout
-  title="Clínica Trinidad Fonollá"
-  description="Datos de contacto y atención de Clínica Trinidad Fonollá."
+  title="Vuelta cole – Clínica Dental Trinidad Fonollá"
+  description="Jornada de Vuelta al Cole en Córdoba. Revisión del desarrollo de los dientes y la mordida a partir de 10 años."
   clinic={clinic}
-  pixelId={config.pixelId}
+  pixelId={pixelId}
+  fontsHref="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&display=swap"
   bleed
 >
-  <div>
-    <!-- TODO(Codex): HERO — headline + subheadline + registration form. -->
-    <section id="formulario">
-      <div>
-        <!-- TODO(Codex): hero copy (no real copy ships in _template). -->
-        {/* NOTE: FormLead real props are only clinic + submitLabel (no slug
-           prop) — it posts nombre/telefono/email/horario/consent. If the
-           clinic needs a slug-attributed lead, extend FormLead first. */}
-        <FormLead clinic={clinic} />
+  <div class="tf-vuelta-cole">
+
+    <!-- =================================================
+         AVISO SUPERIOR
+         ================================================= -->
+
+    <div class="tf-scope-alert">
+      No tenemos PADI ni tratamos caries
+    </div>
+
+    <!-- =================================================
+         FORMULARIO SUPERIOR
+         ================================================= -->
+
+    <section class="tf-form-intro" data-tf-form-section>
+
+      <div class="tf-container">
+
+        <div class="tf-form-intro-inner">
+
+          <span class="tf-eyebrow">
+            CÓRDOBA · A PARTIR DE 10 AÑOS
+          </span>
+
+          <h2>Somos especialistas en ortodoncia</h2>
+
+          <p class="tf-lead">
+            Queremos acercar a las familias la salud en el desarrollo de los dientes y la mordida de sus hijos
+          </p>
+
+          <div class="tf-shortcode-space">
+
+            <VueltaColeForm instanceId="1" />
+
+          </div>
+
+        </div>
+
       </div>
+
     </section>
 
-    <!-- TODO(Codex): SEÑALES — warning-sign cards (image + title + text). -->
-    <!-- TODO(Codex): CUIDADOS — care-kit / september / visit sections. -->
-    <!-- TODO(Codex): CTAs — repeat form anchors + WhatsApp float (WA_LINK). -->
+    <!-- =================================================
+         HERO
+         ================================================= -->
+
+    <section class="tf-hero">
+
+      <div class="tf-container tf-hero-inner">
+
+        <span class="tf-eyebrow">
+          Revisión del desarrollo de su boca
+        </span>
+
+        <h1>
+          ¿Sus dientes están saliendo torcidos o parece que no tienen suficiente espacio?
+        </h1>
+
+        <p class="tf-lead tf-hero-opening">
+          No hace falta esperar a que el problema sea más evidente.
+        </p>
+
+        <p class="tf-hero-highlight">
+          Durante estos años todavía están ocurriendo cambios importantes en sus dientes,
+          sus huesos maxilares y su mordida.
+        </p>
+
+        <p class="tf-lead tf-hero-followup">
+          Revisarlos a tiempo nos permite saber si todo está evolucionando correctamente
+          o si conviene actuar.
+        </p>
+
+        <a href="#tf-form-2" class="tf-btn">
+          Quiero que me llaméis
+        </a>
+
+      </div>
+
+    </section>
+
+    <!-- =================================================
+         FOTO EQUIPO
+         ================================================= -->
+
+    <section class="tf-team-photo-section">
+
+      <div class="tf-container">
+
+        <div class="tf-team-photo-wrap">
+
+          <img decoding="async" src="/img/trinidad-fonolla/vuelta-cole/Equipo-Trinidad-Fonolla.png" alt="Equipo de Clínica Trinidad Fonollá" width="1080" height="1350" loading="lazy" />
+
+        </div>
+
+      </div>
+
+    </section>
+
+    <!-- =================================================
+         SEÑALES
+         ================================================= -->
+
+    <section class="tf-section tf-signals">
+
+      <div class="tf-container">
+
+        <div class="tf-signals-header">
+
+          <span class="tf-eyebrow">
+            Fíjate en estas señales
+          </span>
+
+          <h2>
+            Hay cambios que puedes empezar a detectar tú mismo en casa
+          </h2>
+
+          <p class="tf-lead">
+            No necesitas saber exactamente qué problema tiene.
+            Hay ciertos cambios que pueden indicar que merece la pena comprobar
+            cómo se están desarrollando sus dientes, sus huesos maxilares y su mordida.
+          </p>
+
+        </div>
+
+        <div class="tf-signals-grid">
+
+          <article class="tf-signal-card">
+
+            <div class="tf-signal-image">
+
+              <img decoding="async" src="/img/trinidad-fonolla/vuelta-cole/1.png" alt="Dientes definitivos saliendo torcidos" width="1493" height="1054" loading="lazy" />
+
+            </div>
+
+            <div class="tf-signal-content">
+
+              <h3>
+                Sus dientes definitivos están saliendo torcidos
+              </h3>
+
+              <p>
+                A veces un diente sale ligeramente girado y encuentra su espacio.
+                Otras veces puede ser una señal de que no hay suficiente sitio
+                para que los dientes se coloquen correctamente.
+              </p>
+
+              <a href="#tf-form-2" class="tf-signal-btn">
+                Revisa esta señal →
+              </a>
+
+            </div>
+
+          </article>
+
+          <article class="tf-signal-card">
+
+            <div class="tf-signal-image">
+
+              <img decoding="async" src="/img/trinidad-fonolla/vuelta-cole/6.jpg" alt="Falta de espacio y apiñamiento dental" width="1188" height="800" loading="lazy" />
+
+            </div>
+
+            <div class="tf-signal-content">
+
+              <h3>
+                Los dientes empiezan a amontonarse
+              </h3>
+
+              <p>
+                Cuando ves varios dientes cada vez más juntos o superpuestos,
+                puede existir una falta de espacio que convenga valorar antes de que avance.
+              </p>
+
+              <a href="#tf-form-2" class="tf-signal-btn">
+                Revisa esta señal →
+              </a>
+
+            </div>
+
+          </article>
+
+          <article class="tf-signal-card">
+
+            <div class="tf-signal-image">
+
+              <img decoding="async" src="/img/trinidad-fonolla/vuelta-cole/3.png" alt="Mordida que no encaja correctamente" width="342" height="205" loading="lazy" />
+
+            </div>
+
+            <div class="tf-signal-content">
+
+              <h3>
+                Al cerrar la boca, los dientes no encajan
+              </h3>
+
+              <p>
+                Dientes de abajo por delante de los superiores, una mordida abierta
+                o una forma de cerrar que parece extraña son algunas de las situaciones
+                que podemos valorar.
+              </p>
+
+              <a href="#tf-form-2" class="tf-signal-btn">
+                Revisa esta señal →
+              </a>
+
+            </div>
+
+          </article>
+
+          <article class="tf-signal-card">
+
+            <div class="tf-signal-image">
+
+              <img decoding="async" src="/img/trinidad-fonolla/vuelta-cole/4.png" alt="Respiración oral" width="416" height="357" loading="lazy" />
+
+            </div>
+
+            <div class="tf-signal-content">
+
+              <h3>
+                Respira habitualmente por la boca
+              </h3>
+
+              <p>
+                Dormir con la boca abierta o respirar frecuentemente por ella
+                es una señal que merece la pena comentar.
+                Podemos valorar si está influyendo en el desarrollo de su boca.
+              </p>
+
+              <a href="#tf-form-2" class="tf-signal-btn">
+                Revisa esta señal →
+              </a>
+
+            </div>
+
+          </article>
+
+          <article class="tf-signal-card">
+
+            <div class="tf-signal-image">
+
+              <img decoding="async" src="/img/trinidad-fonolla/vuelta-cole/5.jpg" alt="Dientes con falta de espacio" width="294" height="171" loading="lazy" />
+
+            </div>
+
+            <div class="tf-signal-content">
+
+              <h3>
+                Hay dientes que parecen no tener sitio para salir o colocarse
+              </h3>
+
+              <p>
+                Cuando un diente aparece fuera de su posición o parece que no tiene espacio suficiente,
+                merece la pena comprobar cómo está evolucionando el conjunto de la boca.
+              </p>
+
+              <a href="#tf-form-2" class="tf-signal-btn">
+                Revisa esta señal →
+              </a>
+
+            </div>
+
+          </article>
+
+          <article class="tf-signal-card">
+
+            <div class="tf-signal-image">
+
+              <img decoding="async" src="/img/trinidad-fonolla/vuelta-cole/2.jpg" alt="Joven incómodo con su sonrisa" width="1200" height="590" loading="lazy" />
+
+            </div>
+
+            <div class="tf-signal-content">
+
+              <h3>
+                Evita sonreír o empieza a sentirse incómodo con sus dientes
+              </h3>
+
+              <p>
+                También puede ocurrir que el primer cambio que notes no esté en su boca,
+                sino en su comportamiento.
+                Si comienza a taparse al sonreír o evita enseñar los dientes,
+                es un buen momento para averiguar qué está ocurriendo.
+              </p>
+
+              <a href="#tf-form-2" class="tf-signal-btn">
+                Revisa esta señal →
+              </a>
+
+            </div>
+
+          </article>
+
+        </div>
+
+        <div class="tf-signal-final">
+
+          <h3>
+            Ver una de estas señales solo significa una cosa
+          </h3>
+
+          <p>
+            Que tenemos una buena razón para revisarlo
+            y saber si debemos intervenir, esperar
+            o simplemente seguir observando su desarrollo.
+          </p>
+
+        </div>
+
+      </div>
+
+    </section>
+
+    <!-- =================================================
+         REVIEWS
+         ================================================= -->
+
+    <section class="tf-section-small tf-reviews">
+
+      <div class="tf-container tf-center">
+
+        <span class="tf-eyebrow">
+          Opiniones de pacientes
+        </span>
+
+        <h2>
+          Familias que ya han confiado en nosotros
+        </h2>
+
+        <div class="tf-reviews-grid">
+
+          <div class="tf-review-item">
+
+            <img decoding="async" src="/img/trinidad-fonolla/vuelta-cole/reviews.png" alt="Opinión de una familia sobre Clínica Trinidad Fonollá" width="1000" height="1000" loading="lazy" />
+
+          </div>
+
+          <div class="tf-review-item">
+
+            <img decoding="async" src="/img/trinidad-fonolla/vuelta-cole/reviews-2.png" alt="Opinión de una familia sobre Clínica Trinidad Fonollá" width="1000" height="1000" loading="lazy" />
+
+          </div>
+
+        </div>
+
+      </div>
+
+    </section>
+
+    <!-- =================================================
+         FORMULARIO INTERMEDIO
+         ================================================= -->
+
+    <section id="tf-form-2" class="tf-section-small tf-form-band" data-tf-form-section>
+
+      <div class="tf-container tf-center">
+
+        <span class="tf-eyebrow">
+          Valoración a partir de 10 años
+        </span>
+
+        <h2>
+          ¿Has reconocido alguna de estas señales?
+        </h2>
+
+        <p class="tf-lead">
+          Si tiene 10 años o más, no necesitas esperar a que el cambio sea más evidente.
+          Déjanos tus datos y nuestro equipo te contactará para reservar una valoración.
+        </p>
+
+        <div class="tf-shortcode-space">
+
+            <VueltaColeForm instanceId="2" />
+
+        </div>
+
+      </div>
+
+    </section>
+
+    <!-- =================================================
+         JORNADA
+         ================================================= -->
+
+    <section class="tf-section tf-jornada">
+
+      <div class="tf-container">
+
+        <div class="tf-jornada-header">
+
+          <span class="tf-eyebrow">
+            Diciembre 2026
+          </span>
+
+          <h2>
+            Nuestro propósito para 2027: cuidar de la salud dental y el desarrollo de los niños y adolescentes de Córdoba
+          </h2>
+
+          <p class="tf-lead">
+            Durante la adolescencia, nuestros hijos pasan por una etapa de cambios importantes en el desarrollo de sus dientes y su mordida.
+          </p>
+
+          <p class="tf-lead tf-jornada-followup">
+            Y queremos que las familias de Córdoba tengan la tranquilidad de saber que todo está evolucionando como debería.
+          </p>
+
+        </div>
+
+        <div class="tf-copy" style="margin-top:35px;">
+
+          <h3>
+            En la revisión comprobaremos:
+          </h3>
+
+        </div>
+
+        <ul class="tf-check-list">
+
+          <li>Cómo están saliendo y colocándose sus dientes definitivos.</li>
+          <li>Si tienen espacio suficiente.</li>
+          <li>Cómo están creciendo sus huesos maxilares.</li>
+          <li>Cómo encajan los dientes de arriba y de abajo.</li>
+          <li>Cómo está evolucionando su mordida.</li>
+          <li>Si existe alguna señal que convenga controlar.</li>
+
+        </ul>
+
+        <div class="tf-question-box">
+
+          <p>
+            Y, sobre todo, responderemos a la pregunta que probablemente te ha traído hasta aquí:
+          </p>
+
+          <h3>
+            ¿Tenemos que hacer algo o podemos esperar?
+          </h3>
+
+          <p>
+            No todos los adolescentes necesitan tratamiento.
+          </p>
+
+          <p>
+            A veces lo correcto es actuar.<br />
+            A veces lo correcto es controlar.<br />
+            Y otras veces simplemente podemos decirte que todo está evolucionando correctamente.
+          </p>
+
+          <a href="#tf-form-3" class="tf-btn">
+            Reservar su revisión gratuita
+          </a>
+
+        </div>
+
+      </div>
+
+    </section>
+
+    <!-- =================================================
+         FORMULARIO FINAL
+         ================================================= -->
+
+    <section id="tf-form-3" class="tf-section-small tf-final-form" data-tf-form-section>
+
+      <div class="tf-container tf-center">
+
+        <span class="tf-eyebrow">
+          Jornada Vuelta al Cole · A partir de 10 años
+        </span>
+
+        <h2>
+          Reserva su revisión
+        </h2>
+
+        <p class="tf-lead">
+          Déjanos tus datos y te contactaremos para encontrar el mejor momento para venir a vernos.
+        </p>
+
+        <div class="tf-shortcode-space">
+
+            <VueltaColeForm instanceId="3" />
+
+        </div>
+
+      </div>
+
+    </section>
+
+    <!-- =================================================
+         AUTORIDAD
+         ================================================= -->
+
+    <section class="tf-section tf-authority-section">
+
+      <div class="tf-container tf-authority">
+
+        <div>
+
+          <span class="tf-eyebrow">
+            Clínica Trinidad Fonollá
+          </span>
+
+          <h2>
+            Sus dientes y su mordida siguen desarrollándose. Merece que los miremos como un conjunto.
+          </h2>
+
+          <p>
+            En Clínica Trinidad Fonollá no nos fijamos únicamente
+            en si un diente está recto o torcido.
+          </p>
+
+          <p>
+            Estudiamos cómo están creciendo los huesos maxilares,
+            cómo están saliendo y colocándose los dientes,
+            cuánto espacio tienen y cómo encajan al morder.
+          </p>
+
+          <p>
+            Porque nuestro objetivo no es conseguir simplemente dientes alineados.
+          </p>
+
+          <p>
+            Es conseguir una boca que funcione correctamente
+            y una sonrisa con la que pueda sentirse cómodo.
+          </p>
+
+          <div class="tf-authority-label">
+            Clínica Trinidad Fonollá<br />
+            Especialistas en ortodoncia en Córdoba
+          </div>
+
+        </div>
+
+        <div class="tf-authority-image">
+
+          <img decoding="async" src="/img/trinidad-fonolla/vuelta-cole/8.png" alt="Equipo de Clínica Trinidad Fonollá en Córdoba" width="1000" height="1000" loading="lazy" />
+
+        </div>
+
+      </div>
+
+    </section>
+
+    <!-- =================================================
+         CTA FINAL
+         ================================================= -->
+
+    <section class="tf-section tf-final-cta">
+
+      <div class="tf-container tf-center">
+
+        <span class="tf-eyebrow">
+          Podemos empezar por revisarlo
+        </span>
+
+        <h2>
+          Si algo en sus dientes te ha hecho pensar “¿esto será normal?”,
+          podemos empezar por comprobarlo.
+        </h2>
+
+        <p class="tf-lead">
+          A partir de 10 años.<br />
+          No necesitas saber qué está ocurriendo antes de venir.
+        </p>
+
+        <a href="#tf-form-3" class="tf-btn tf-btn-yellow">
+          Quiero pedir su revisión
+        </a>
+
+      </div>
+
+    </section>
+
+    <!-- =================================================
+         FOOTER
+         ================================================= -->
+
+    <footer class="tf-footer">
+
+      <div class="tf-container">
+
+        <strong>
+          Clínica Trinidad Fonollá
+        </strong>
+
+        <br />
+
+        Córdoba
+
+        <br /><br />
+
+        <a href="#">
+          Aviso legal
+        </a>
+
+        ·
+
+        <a href="#">
+          Política de privacidad
+        </a>
+
+        ·
+
+        <a href="#">
+          Política de cookies
+        </a>
+
+      </div>
+
+    </footer>
+
+    <VueltaColeDrawer />
   </div>
 </LandingLayout>

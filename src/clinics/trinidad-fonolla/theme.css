@@ -1,0 +1,18 @@
+:is(.tf-vuelta-cole, .tf-thanks) {
+  --tf-green: #066A1F;
+  --tf-green-dark: #045718;
+  --tf-green-soft: #F1F8F2;
+  --tf-blue: #00BFC2;
+  --tf-yellow: #FFB700;
+  --tf-red: #CA2002;
+  --tf-orange: #FB7928;
+  --tf-orange-dark: #E9681D;
+  --tf-white: #FFFFFF;
+  --tf-bg: #FCFCF8;
+  --tf-text: #171D19;
+  --tf-muted: #58615B;
+  --tf-border: #D9E1DB;
+  --tf-highlight: #FFF8E6;
+  --tf-body-font: "Quicksand", sans-serif;
+  --tf-heading-font: "Valley Sans", sans-serif;
+}

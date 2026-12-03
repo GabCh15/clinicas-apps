@@ -1,0 +1,346 @@
+---
+import LandingLayout from "../../layouts/LandingLayout.astro";
+import { breathingOptions, habitOptions, signalOptions, teethOptions } from "../../lib/trinidad-questionnaire";
+import "./theme.css";
+
+interface Props {
+  pending: boolean;
+  answers: FormData;
+  invalidAnswers: boolean;
+}
+
+const { pending, answers, invalidAnswers } = Astro.props;
+const singleChoice = [
+  { name: "dientes", label: "¿Has notado los dientes de tu peque movidos?", options: teethOptions },
+  { name: "respiracion", label: "¿Tu hijo respira por la boca?", options: breathingOptions },
+];
+---
+
+<LandingLayout
+  title="Completa tu solicitud · Clínica Trinidad Fonollá"
+  description="Cuéntanos qué has notado para completar tu solicitud de valoración."
+  clinic="trinidad-fonolla"
+  pixelId=""
+  fontsHref="https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&display=swap"
+  bleed
+>
+  <main class="tf-thanks tf-questionnaire">
+    <header class="tf-questionnaire-intro">
+      <p class="tf-padi">NO TENEMOS PADI</p>
+      <h1>Somos expertos en ortodoncia</h1>
+      <p class="tf-caries">no hacemos caries</p>
+      <div class="tf-questionnaire-welcome">
+        <p><strong>Enhorabuena por haber llegado hasta aquí.</strong> El desarrollo facial de tus hijos puede influir en su futuro: respirar y descansar mejor, rendir más durante el día, evitar el desgaste dental y mantener una buena higiene.</p>
+      </div>
+    </header>
+
+    <div class="tf-questionnaire-card">
+      <form method="post">
+        <div class="tf-questionnaire-progress" data-progress hidden>
+          <progress aria-label="Progreso del cuestionario"></progress>
+        </div>
+
+        {singleChoice.map(({ name, label, options }) => (
+          <fieldset data-question data-auto-next>
+            <legend tabindex="-1">{label}</legend>
+            <p>Marca la opción correspondiente.</p>
+            <div class="tf-choices">
+              {options.map((option) => (
+                <label class="tf-choice">
+                  <input type="radio" name={name} value={option.value} checked={answers.get(name) === option.value} />
+                  <span>{option.label}</span>
+                </label>
+              ))}
+            </div>
+          </fieldset>
+        ))}
+
+        <fieldset data-question data-exclusive="ninguno">
+          <legend tabindex="-1">¿Tu hijo hace alguna de estas cosas?</legend>
+          <p>Marca todas las que correspondan.</p>
+          <div class="tf-choices">
+            {habitOptions.map((option) => (
+              <label class="tf-choice">
+                <input type="checkbox" name="habitos" value={option.value} checked={answers.getAll("habitos").includes(option.value)} />
+                <span>{option.label}</span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        <fieldset data-question data-exclusive="nada">
+          <legend tabindex="-1">¿Has notado alguna de estas cosas en tu peque?</legend>
+          <p>Marca todas las que correspondan.</p>
+          <div class="tf-choices tf-choices-images">
+            {signalOptions.map((option) => (
+              <label class:list={["tf-choice", { "tf-choice-with-image": option.image }]}>
+                {option.image && (
+                  <img
+                    src={`/img/trinidad-fonolla/vuelta-cole/${option.image.file}`}
+                    width={option.image.width}
+                    height={option.image.height}
+                    alt=""
+                    loading="lazy"
+                  />
+                )}
+                <span class="tf-choice-text">
+                  <input type="checkbox" name="senales" value={option.value} checked={answers.getAll("senales").includes(option.value)} />
+                  <span>{option.label}</span>
+                </span>
+              </label>
+            ))}
+          </div>
+        </fieldset>
+
+        {invalidAnswers && <p class="tf-questionnaire-error" role="alert">No se han podido leer algunas respuestas. Revisa las opciones y vuelve a enviarlas.</p>}
+        <div class="tf-questionnaire-actions">
+          <button type="button" class="tf-questionnaire-back" data-question-back hidden>Anterior</button>
+          <button type="button" class="tf-questionnaire-next" data-question-next hidden>Siguiente <span aria-hidden="true">→</span></button>
+          <button type="submit" class="tf-questionnaire-next">Siguiente <span aria-hidden="true">→</span></button>
+        </div>
+      </form>
+    </div>
+    {!pending && (
+      <p class="tf-questionnaire-start">
+        Para continuar, <a href="/sonrisa/">envíanos primero tus datos de contacto</a>.
+      </p>
+    )}
+  </main>
+</LandingLayout>
+
+<script>
+  const initialized = new WeakSet<HTMLFormElement>();
+
+  function initializeQuestionnaire() {
+    const form = document.querySelector<HTMLFormElement>(".tf-questionnaire form");
+    if (!form || initialized.has(form)) return;
+    const steps = [...form.querySelectorAll<HTMLFieldSetElement>("[data-question]")];
+    const progress = form.querySelector<HTMLElement>("[data-progress]");
+    const bar = form.querySelector("progress");
+    const back = form.querySelector<HTMLButtonElement>("[data-question-back]");
+    const next = form.querySelector<HTMLButtonElement>("[data-question-next]");
+    const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+    if (!steps.length || !progress || !bar || !back || !next || !submit) return;
+    initialized.add(form);
+
+    const last = steps.length - 1;
+    let active = 0;
+    progress.hidden = false;
+    bar.max = steps.length;
+
+    function showStep(index: number, focus = true) {
+      active = index;
+      steps.forEach((step, position) => { step.hidden = position !== index; });
+      bar!.value = index + 1;
+      bar!.setAttribute("aria-valuetext", `Pregunta ${index + 1} de ${steps.length}`);
+      back!.hidden = index === 0;
+      next!.hidden = index === last;
+      submit!.hidden = index !== last;
+      if (focus) {
+        steps[index].querySelector("legend")?.focus({ preventScroll: true });
+        progress!.scrollIntoView({ block: "nearest" });
+      }
+    }
+
+    function advance() {
+      if (active < last) showStep(active + 1);
+    }
+
+    form.addEventListener("change", (event) => {
+      const input = event.target;
+      if (!(input instanceof HTMLInputElement) || !input.checked) return;
+      const step = steps[active];
+      if (!step.contains(input)) return;
+      const exclusive = step.dataset.exclusive;
+      if (exclusive) {
+        for (const option of step.querySelectorAll<HTMLInputElement>("input:checked")) {
+          if (option !== input && (input.value === exclusive || option.value === exclusive)) option.checked = false;
+        }
+      }
+      if (step.hasAttribute("data-auto-next")) advance();
+    });
+
+    back.addEventListener("click", () => { if (active > 0) showStep(active - 1); });
+    next.addEventListener("click", advance);
+    form.addEventListener("submit", (event) => {
+      if (active < last) {
+        event.preventDefault();
+        advance();
+      }
+    });
+
+    showStep(0, false);
+  }
+
+  document.addEventListener("astro:page-load", initializeQuestionnaire);
+  initializeQuestionnaire();
+</script>
+
+<style>
+  .tf-questionnaire {
+    min-height: 100svh;
+    padding: 0 clamp(16px, 4vw, 36px) 48px;
+    background: linear-gradient(180deg, var(--tf-green-soft), var(--tf-bg) 420px);
+    color: var(--tf-text);
+    font-family: var(--tf-body-font);
+  }
+
+  .tf-questionnaire-intro {
+    max-width: 700px;
+    margin: 0 auto 16px;
+    text-align: center;
+  }
+
+  .tf-padi {
+    margin: 0 calc(-1 * clamp(16px, 4vw, 36px)) 26px;
+    padding: 9px 16px;
+    border-bottom: 1px solid rgb(202 32 2 / 16%);
+    background: #fff3ef;
+    color: var(--tf-red);
+    font-weight: 700;
+    font-size: .9rem;
+  }
+
+  .tf-caries {
+    margin-top: 5px;
+    color: var(--tf-red);
+    font-size: .875rem;
+    font-weight: 500;
+  }
+
+  .tf-questionnaire-welcome {
+    max-width: 64ch;
+    margin: 17px auto 0;
+    color: var(--tf-muted);
+    font-size: 1rem;
+    line-height: 1.5;
+  }
+
+  .tf-questionnaire-welcome strong { color: var(--tf-text); }
+
+  .tf-questionnaire-card {
+    max-width: 25.5rem;
+    margin: 0 auto;
+    padding: 18px clamp(12px, 3vw, 20px);
+    border: 1px solid var(--tf-orange);
+    border-radius: 16px;
+    background: var(--tf-white);
+    box-shadow: 0 5px 16px rgb(4 87 24 / 6%);
+  }
+
+  .tf-questionnaire-progress {
+    width: 76px;
+    margin: 0 auto 15px;
+  }
+
+  progress {
+    display: block;
+    width: 100%;
+    height: 4px;
+    overflow: hidden;
+    border: 0;
+    border-radius: 999px;
+    background: var(--tf-green-soft);
+    accent-color: var(--tf-green);
+  }
+
+  progress::-webkit-progress-bar { background: var(--tf-green-soft); }
+  progress::-webkit-progress-value { background: var(--tf-green); border-radius: 999px; }
+  progress::-moz-progress-bar { background: var(--tf-green); border-radius: 999px; }
+
+  h1, legend {
+    color: var(--tf-green);
+    font-family: var(--tf-heading-font);
+    font-weight: 700;
+  }
+
+  h1 { font-size: clamp(26px, 5vw, 40px); line-height: 1.12; text-wrap: balance; }
+  legend { margin: 0 auto 7px; font-size: 1.125rem; line-height: 1.2; text-align: center; text-wrap: balance; }
+  fieldset { min-width: 0; margin-bottom: 16px; }
+  fieldset > p { margin-bottom: 12px; color: var(--tf-muted); font-size: .85rem; text-align: center; }
+
+  .tf-questionnaire-start {
+    max-width: 25.5rem;
+    margin: 10px auto 0;
+    color: var(--tf-muted);
+    font-size: .875rem;
+    text-align: center;
+  }
+
+  .tf-questionnaire-start a { color: var(--tf-green); text-decoration: underline; }
+  .tf-choices { display: flex; flex-wrap: wrap; justify-content: center; gap: 6px; }
+  .tf-choices-images { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  .tf-choice {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 6px;
+    width: fit-content;
+    min-width: min(78.5px, 100%);
+    max-width: 100%;
+    min-height: 44px;
+    padding: 6px 10px;
+    border: 1px solid var(--tf-border);
+    border-radius: 38px;
+    background: var(--tf-bg);
+    font-size: .875rem;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  .tf-choice:has(input:checked) {
+    border-color: var(--tf-green);
+    background: var(--tf-green-soft);
+  }
+
+  .tf-choice:has(input:focus-visible) {
+    outline: 2px solid var(--tf-green);
+    outline-offset: 2px;
+  }
+
+  .tf-choice:hover { border-color: var(--tf-green); }
+  .tf-choice input { flex-shrink: 0; accent-color: var(--tf-green); }
+  .tf-choices-images > .tf-choice:not(.tf-choice-with-image) { justify-self: center; }
+  .tf-choice-with-image { display: block; width: 100%; padding: 0; overflow: hidden; border-radius: 12px; }
+  .tf-choice img { width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; }
+  .tf-choice-text { display: flex; align-items: flex-start; gap: 8px; }
+  .tf-choice-with-image .tf-choice-text { padding: 9px; }
+  .tf-choice-text input { margin-top: .2em; }
+  .tf-questionnaire-error { margin-top: 8px; color: #A52614; }
+
+  .tf-questionnaire-actions {
+    display: flex;
+    justify-content: center;
+    gap: 7px;
+  }
+
+  .tf-questionnaire-actions button {
+    min-height: 44px;
+    padding: 5px 15px;
+    border: 1px solid var(--tf-green);
+    border-radius: 999px;
+    background: var(--tf-green);
+    color: var(--tf-white);
+    font-size: .875rem;
+    font-weight: 700;
+  }
+
+  .tf-questionnaire-actions button:hover { background: var(--tf-green-dark); }
+  .tf-questionnaire-actions .tf-questionnaire-next {
+    border-color: var(--tf-orange);
+    background: var(--tf-orange);
+    color: var(--tf-text);
+  }
+  .tf-questionnaire-actions .tf-questionnaire-next span { margin-inline-start: .25em; }
+  .tf-questionnaire-actions .tf-questionnaire-next:hover {
+    border-color: var(--tf-orange-dark);
+    background: var(--tf-orange-dark);
+  }
+  .tf-questionnaire-actions .tf-questionnaire-back { background: var(--tf-white); color: var(--tf-green); }
+  .tf-questionnaire-actions .tf-questionnaire-back:hover { background: var(--tf-green-soft); }
+
+  @media (min-width: 640px) {
+    .tf-choices-images { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  }
+</style>
