@@ -18,10 +18,14 @@
 #      segundos en vez de un build entero, y ese hash decide si hay que instalar
 #      y subir las dependencias de producción.
 #   2. `npm ci` (dependencias completas, para poder compilar).
-#   3. Builds en paralelo (BUILD_JOBS=4): `DEPLOY_TARGET=node CLINIC=<slug>` con
-#      su propio `--outDir` fuera del repo, porque dos builds no pueden escribir
-#      el mismo `./dist` a la vez. Cuatro y no nueve: el runner tiene 2 núcleos y
-#      con más procesos no se gana tiempo, sólo contención.
+#   3. Un solo build para las clínicas del run (spec S1): `DEPLOY_TARGET=node`
+#      con `CLINIC` AUSENTE del entorno (`env -u CLINIC`) y un `--outDir` fuera
+#      del repo. Ese único artefacto se reparte a cada clínica como su propio
+#      `dist`, así que los pasos 4 y 5 —y la reversión— no cambian. Con
+#      `--per-clinic` (spec S5) vuelve el build por clínica de antes:
+#      `DEPLOY_TARGET=node CLINIC=<slug>`, uno por clínica, cada uno con su
+#      propio `--outDir` porque dos builds no pueden escribir el mismo `./dist`
+#      a la vez.
 #   4. `npm ci --omit=dev` en un directorio aparte: dependencias de producción.
 #      SÓLO si el manifiesto cambió en alguna clínica; si no, no se instala ni se
 #      sube nada (el caso normal de un cambio de página).
@@ -38,6 +42,17 @@
 #      responde 200 por su host, primero por HTTPS con `--resolve` a la IP del
 #      VPS y, si no hay TLS todavía, por HTTP con la cabecera `Host`. Un 308 en
 #      ese camino http se reporta como «TLS pendiente», no como fallo.
+#
+# Por qué el build compartido va SIN `CLINIC` (spec S3, L3/L6): mientras el
+# valor esté en el entorno, Vite lo inyecta en `import.meta.env` y queda
+# horneado en el artefacto. Con un `dist` compartido ese valor sería el de UNA
+# clínica y las otras ocho servirían su HTML, su píxel y su WhatsApp, mientras
+# los endpoints —que leen `process.env`— escribirían en la hoja correcta. La
+# precedencia de `src/lib/clinic-env.ts` hace que el `process.env` del servicio
+# gane, pero un valor horneado seguiría siendo el fallback de un servicio sin
+# `CLINIC` en su EnvironmentFile: la única forma de que no pueda ganar nunca es
+# que no esté. `SHARED_BUILD=1` convierte esa contaminación —incluida la de un
+# `.env*` del proyecto— en un fallo visible del build en vez de un aviso.
 #
 # Qué NO se paraleliza y por qué: el swap de `dist/` en el servidor (rename
 # atómico, reinicio del unit y sonda) sigue siendo una operación por clínica y en
@@ -92,7 +107,16 @@
 # el build completo anterior o el build completo nuevo.
 #
 # Uso:
-#   scripts/deploy-vps.sh [--dry-run] [--clinic SLUG]... [--skip-install] [--skip-build]
+#   scripts/deploy-vps.sh [--dry-run] [--clinic SLUG]... [--per-clinic] [--skip-install] [--skip-build]
+#
+# Modo de build (specs S1 y S5):
+#   por defecto   un solo build para todas las clínicas del run, con `CLINIC`
+#                 AUSENTE del entorno; el mismo `dist` se reparte a cada clínica
+#                 (cada una conserva su rsync, su swap atómico, su `dist.prev`,
+#                 su reinicio y su sonda).
+#   --per-clinic  una compilación por clínica, con `CLINIC=<slug>`, como antes.
+#                 Es la reversión: si el artefacto compartido diera problemas se
+#                 vuelve atrás sin cambiar código.
 #
 # Entorno (los tres primeros son secrets del repo):
 #   VPS_HOST           IP o nombre del servidor            (obligatorio)
@@ -135,7 +159,9 @@ CLINICS=(goi sanchez-arranz dentalara doctor-touron fades barbara-lizaur trinida
 # Los builds van EN SERIE por defecto: compilar es CPU y los runners son de 2
 # vCPU, así que paralelizar empeora el total. Medido en el mismo cambio, nueve
 # clínicas: 57,9 s en serie, 74,2 s con dos a la vez, 81,8 s con cuatro. En una
-# máquina con más núcleos, BUILD_JOBS=N lo aprovecha.
+# máquina con más núcleos, BUILD_JOBS=N lo aprovecha. `BUILD_JOBS` sólo aplica a
+# `--per-clinic`: en modo compartido hay un único build, así que no hay nada que
+# repartir entre procesos.
 BUILD_JOBS="${BUILD_JOBS:-1}"
 DEPLOY_JOBS="${DEPLOY_JOBS:-3}"
 
@@ -143,6 +169,11 @@ DRY_RUN=0
 DO_INSTALL=1
 DO_BUILD=1
 SELECTED=()
+
+# Cómo se compila (specs S1 y S5): `shared` (por defecto) es UN build para todas
+# las clínicas del run; `per-clinic` (`--per-clinic`) es el camino de antes, una
+# compilación por clínica, que se conserva como reversión.
+BUILD_MODE=shared
 
 # Estado compartido por las funciones: directorios temporales del run, hash del
 # manifiesto, el script que corre en el servidor y las clínicas que fallaron (con
@@ -164,6 +195,7 @@ usage() {
 while (($#)); do
   case "$1" in
     --dry-run) DRY_RUN=1 ;;
+    --per-clinic) BUILD_MODE=per-clinic ;;
     --skip-install) DO_INSTALL=0 ;;
     --skip-build) DO_BUILD=0 ;;
     --clinic)
@@ -597,9 +629,10 @@ REMOTE
 
 # --- 1. Compilar ------------------------------------------------------------
 
-# Un build de una clínica. Se le pasa el techo de concurrencia (run_pool), que
-# garantiza que nunca hay más de BUILD_JOBS a la vez. El `dist` va a un
-# directorio propio: dos builds en el mismo `./dist` se pisarían.
+# Un build de una clínica, sólo en modo `--per-clinic` (spec S5). Se le pasa el
+# techo de concurrencia (run_pool), que garantiza que nunca hay más de
+# BUILD_JOBS a la vez. El `dist` va a un directorio propio: dos builds en el
+# mismo `./dist` se pisarían.
 build_one() {
   local slug="$1"
   local out="$WORK/out-$slug"
@@ -619,6 +652,45 @@ build_one() {
     return 1
   fi
   mv "$built" "$WORK/dist-$slug"
+}
+
+# El build compartido: UNA compilación para todas las clínicas del run
+# (spec S1). El artefacto resultante es el mismo para las nueve —los bundles de
+# cliente y los assets no dependen de la clínica; lo único por clínica es el HTML,
+# que ahora se renderiza por request con el `CLINIC` de cada servicio (S2)—.
+#
+# `env -u CLINIC` es el requisito operativo, no cosmético (L3/L6): si `CLINIC`
+# está presente, Vite la inyecta en `import.meta.env` y ese valor queda horneado
+# en el artefacto, que es exactamente lo que un `dist` compartido no puede
+# llevar. `SHARED_BUILD=1` además hace que la contaminación —también la que
+# venga de un `.env*` del proyecto— rompa el build en vez de avisar.
+build_shared() {
+  local out="$WORK/out-shared" built slug
+  log '==> build único (DEPLOY_TARGET=node, CLINIC ausente)'
+  mkdir -p "$out"
+  # `astro build --outDir` y no `npm run build`: el build escribe fuera del repo
+  # (el adapter resuelve `node_modules` por $WORK/node_modules, ver main) y nos
+  # ahorramos el arranque de npm.
+  if ! env -u CLINIC DEPLOY_TARGET=node SHARED_BUILD=1 \
+    "$ROOT_DIR/node_modules/.bin/astro" build --outDir "$out"; then
+    log 'ERROR: el build compartido falló'
+    return 1
+  fi
+  built="$out/dist"
+  [[ -d "$built" ]] || built="$out"
+  if [[ ! -f "$built/server/entry.mjs" ]]; then
+    log 'ERROR: el build compartido no generó server/entry.mjs'
+    return 1
+  fi
+  mv "$built" "$WORK/dist-shared"
+  # Reparto: un `dist` por clínica a partir del MISMO artefacto, por hardlink (no
+  # symlinks y no un `dist` compartido en el servidor). Cada clínica conserva su
+  # rsync, su swap atómico, su `dist.prev`, su reinicio y su sonda, así que el
+  # aislamiento y la reversión quedan como estaban. En disco ocupa un build, no
+  # nueve.
+  for slug in "${TARGETS[@]}"; do
+    cp -al "$WORK/dist-shared" "$WORK/dist-$slug"
+  done
 }
 
 prod_deps() {
@@ -721,6 +793,14 @@ main() {
   mkdir -p "$LOG_DIR"
   trap 'close_master; rm -rf "$WORK" ${SOCK_DIR:+"$SOCK_DIR"}' EXIT
 
+  # Aviso de modo (specs S1 y S5), como primera línea del run: cuántos builds va
+  # a haber y con qué se compilan. Es lo que se mira cuando el run tarda.
+  if [[ "$BUILD_MODE" == shared ]]; then
+    log "==> modo compartido: un solo build (DEPLOY_TARGET=node, CLINIC ausente) para ${#TARGETS[@]} clínica(s); el mismo dist se reparte a cada una (swap atómico, reinicio y sonda por clínica)"
+  else
+    log "==> modo por clínica (--per-clinic): un build por clínica (DEPLOY_TARGET=node, CLINIC=<slug>) para las ${#TARGETS[@]} clínica(s) del run"
+  fi
+
   if ((DRY_RUN)); then
     log '==> DRY RUN: no se compila, no se conecta y no se toca el servidor'
     VPS_ZONE="$(resolve_zone)" || true
@@ -759,12 +839,18 @@ main() {
     done
   fi
 
-  # 2. Builds, BUILD_JOBS a la vez.
+  # 2. Build. Por defecto UNA compilación para todas las clínicas del run
+  #    (`build_shared`, spec S1); con `--per-clinic`, una por clínica como antes.
   if ((DRY_RUN)); then
     log '==> npm ci (dependencias completas, para compilar)'
-    for slug in "${TARGETS[@]}"; do
-      log "==> build $slug (DEPLOY_TARGET=node)  ->  dist/server/entry.mjs"
-    done
+    if [[ "$BUILD_MODE" == shared ]]; then
+      log '==> build único (DEPLOY_TARGET=node, CLINIC ausente)  ->  dist/server/entry.mjs'
+      log "==> reparto del mismo dist a ${#TARGETS[@]} clínica(s) (copias por hardlink en \$WORK)"
+    else
+      for slug in "${TARGETS[@]}"; do
+        log "==> build $slug (DEPLOY_TARGET=node)  ->  dist/server/entry.mjs"
+      done
+    fi
   else
     if ((DO_INSTALL)); then
       log '==> npm ci (dependencias completas, para compilar)'
@@ -772,9 +858,19 @@ main() {
     fi
     [[ -x "$ROOT_DIR/node_modules/.bin/astro" ]] ||
       die 'faltan las dependencias: no existe node_modules/.bin/astro (corre npm ci)'
-    log "==> builds en paralelo ($BUILD_JOBS a la vez)"
-    run_pool "$BUILD_JOBS" build build_one "${TARGETS[@]}"
-    collect_phase build
+    if [[ "$BUILD_MODE" == shared ]]; then
+      if ! build_shared; then
+        # Un solo build para todas: si falla no hay nada que desplegar. Se marca
+        # la fase de cada clínica para que el resumen lo diga y el run salga en
+        # rojo, igual que cuando fallaba el build de algunas.
+        for slug in "${TARGETS[@]}"; do FAILED_CLINIC[$slug]=build; done
+        log '==> ERROR: el build compartido falló; no se despliega ninguna clínica'
+      fi
+    else
+      log "==> builds en paralelo ($BUILD_JOBS a la vez)"
+      run_pool "$BUILD_JOBS" build build_one "${TARGETS[@]}"
+      collect_phase build
+    fi
   fi
 
   # 3. Dependencias de producción, sólo si el manifiesto cambió.
