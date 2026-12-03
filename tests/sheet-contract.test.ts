@@ -379,8 +379,9 @@ describe("sheet contract · registro de clínicas", () => {
     }
   });
 
-  it("trinidad-fonolla queda marcada con su pestaña inexistente", () => {
-    expect(clinicSheet("trinidad-fonolla")?.brokenTab).toBe("LEADS_IMPLANTES");
+  it("trinidad-fonolla resuelve su ingesta por LEADS y no declara ninguna pestaña rota", () => {
+    expect(clinicSheet("trinidad-fonolla")?.ingestaTab).toBe("LEADS");
+    expect(clinicSheet("trinidad-fonolla")).not.toHaveProperty("brokenTab");
   });
 
   it("clinicSheet no inventa clínicas", () => {

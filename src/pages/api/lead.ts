@@ -1,11 +1,6 @@
 import type { APIRoute } from "astro";
 import { handleLeadRequest } from "../../../functions/api/lead";
 import { adapterFor } from "../../../functions/api/adapters/registry";
-import {
-  TRINIDAD_QUESTIONS_COOKIE,
-  TRINIDAD_QUESTIONS_COOKIE_PATH,
-  TRINIDAD_QUESTIONS_PATH,
-} from "../../lib/trinidad-questionnaire";
 
 export const prerender = false;
 
@@ -89,7 +84,7 @@ export function isTestRequest(request: Request): boolean {
   }
 }
 
-export const POST: APIRoute = async ({ request, locals, clientAddress, cookies }) => {
+export const POST: APIRoute = async ({ request, locals, clientAddress }) => {
   let body: unknown;
   try {
     body = await request.json();
@@ -113,14 +108,5 @@ export const POST: APIRoute = async ({ request, locals, clientAddress, cookies }
   );
   // La escritura dentalara ya lleva valores+formato en UN solo
   // batchUpdate ("a la primera"): no hay tarea diferida que drenar.
-  if (result.status === 200 && result.json.redirect === TRINIDAD_QUESTIONS_PATH) {
-    cookies.set(TRINIDAD_QUESTIONS_COOKIE, "1", {
-      path: TRINIDAD_QUESTIONS_COOKIE_PATH,
-      maxAge: 30 * 60,
-      httpOnly: true,
-      sameSite: "lax",
-      secure: new URL(request.url).protocol === "https:",
-    });
-  }
   return Response.json(result.json, { status: result.status });
 };

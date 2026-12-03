@@ -5,10 +5,12 @@ interface Props {
 
 const { instanceId } = Astro.props;
 const fields = [
-  { name: "nombre", type: "text", label: "Tu nombre", placeholder: "Tu nombre", maxlength: 120, autocomplete: "name" },
-  { name: "hijo", type: "text", label: "Nombre y edad de tu peque", placeholder: "Nombre y edad de tu peque (Ej. Lucía 13 años)", maxlength: 120, autocomplete: "off" },
-  { name: "telefono", type: "tel", label: "Tu teléfono", placeholder: "Tu teléfono", maxlength: 40, autocomplete: "tel" },
-  { name: "email", type: "email", label: "Tu email", placeholder: "Tu email", maxlength: 254, autocomplete: "email" },
+  { name: "nombre", type: "text", label: "Tu nombre", placeholder: "Tu nombre", maxlength: 120, autocomplete: "name", required: true },
+  { name: "hijo", type: "text", label: "Nombre y edad de tu peque", placeholder: "Nombre y edad de tu peque (Ej. Lucía 13 años)", maxlength: 120, autocomplete: "off", required: true },
+  { name: "telefono", type: "tel", label: "Tu teléfono", placeholder: "Tu teléfono", maxlength: 40, autocomplete: "tel", required: true },
+  // Email optional for patients (RGPD): the server accepts the signup without
+  // it, so the field cannot block the form.
+  { name: "email", type: "email", label: "Tu email", placeholder: "Tu email", maxlength: 254, autocomplete: "email", required: false },
 ];
 ---
 
@@ -19,12 +21,26 @@ const fields = [
         <span class="tf-lead-form-control-wrap">
           <label class="sr-only" for={`tf-${instanceId}-${field.name}`}>{field.label}</label>
           <input id={`tf-${instanceId}-${field.name}`} name={field.name} type={field.type}
-            placeholder={field.placeholder} maxlength={field.maxlength} autocomplete={field.autocomplete} required />
+            placeholder={field.placeholder} maxlength={field.maxlength} autocomplete={field.autocomplete}
+            {...(field.required ? { required: true } : {})} />
         </span>
       </p>
     ))}
     <p id={`tf-${instanceId}-privacy`} class="tf-privacy-notice">
-      Al continuar aceptas la <a href="/privacidad" target="_blank" rel="noopener">política de privacidad</a> y que te contactemos para informarte sobre implantes dentales.
+      <label class="tf-consent">
+        <input
+          id={`tf-${instanceId}-consent`}
+          name="consent"
+          type="checkbox"
+          value="on"
+          required
+          class="tf-consent-box"
+        />
+        <span>
+          Acepto la <a href="/privacidad" target="_blank" rel="noopener">política de privacidad</a> y que me
+          contactéis para informarme sobre la revisión de ortodoncia de mi peque.
+        </span>
+      </label>
     </p>
     <div hidden>
       <input type="text" name="hp" tabindex="-1" autocomplete="off" aria-label="Dejar vacío" />
@@ -47,6 +63,15 @@ const fields = [
     if (!submit || !error || submit.disabled) return;
 
     const data = new FormData(form);
+    // The checkbox is the consent: it is `required`, and this guard covers a
+    // form sent without native validation (autofill, older browser).
+    const consent = data.get("consent") === "on";
+    if (!consent) {
+      error.textContent = leadErrorMessage("invalid_consent");
+      error.hidden = false;
+      return;
+    }
+
     const payload = buildLeadPayload({
       clinic: "trinidad-fonolla",
       slug: "vuelta-cole",
@@ -54,7 +79,7 @@ const fields = [
       hijo: String(data.get("hijo") ?? ""),
       telefono: String(data.get("telefono") ?? ""),
       email: String(data.get("email") ?? ""),
-      consent: true,
+      consent,
       hp: String(data.get("hp") ?? ""),
       query: window.location.search,
       cookieHeader: document.cookie,
@@ -81,3 +106,20 @@ const fields = [
     submit.disabled = false;
   });
 </script>
+
+<style>
+  .tf-consent {
+    display: flex;
+    align-items: flex-start;
+    gap: .5rem;
+    text-align: left;
+  }
+
+  .tf-consent-box {
+    flex-shrink: 0;
+    width: 18px;
+    height: 18px;
+    margin-top: .2em;
+    accent-color: var(--tf-green);
+  }
+</style>

@@ -4,12 +4,7 @@ export const prerender = false;
 import LaheraPreguntas from "../clinics/lahera-dental/Preguntas.astro";
 import TrinidadPreguntas from "../clinics/trinidad-fonolla/Preguntas.astro";
 import { isSlugAllowed } from "../config/clinic";
-import { GRACIAS_SIN_CONVERSION } from "../../functions/api/lead";
-import {
-  trinidadQuestionnaireOutcome,
-  TRINIDAD_QUESTIONS_COOKIE,
-  TRINIDAD_QUESTIONS_COOKIE_PATH,
-} from "../lib/trinidad-questionnaire";
+import { TRINIDAD_QUESTIONS_LEAD_ID_PARAM } from "../lib/trinidad-questionnaire";
 
 const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
 const isTrinidad = isSlugAllowed(clinic, "preguntas");
@@ -19,34 +14,118 @@ if (clinic !== "lahera-dental" && !isTrinidad) {
 
 Astro.response.headers.set("X-Robots-Tag", "noindex, nofollow");
 
-const pending = isTrinidad && Astro.cookies.get(TRINIDAD_QUESTIONS_COOKIE)?.value === "1";
-let answers = new FormData();
-let invalidAnswers = false;
+/**
+ * Continuity of the questionnaire is the ROW ID, not a cookie.
+ *
+ * Step 1 stores the family in `LEADS` and puts that row's id in this page's
+ * URL. The questionnaire sends it back with the answers, so an expired or
+ * missing cookie can no longer drop them in silence: without an id the family
+ * is told on screen to start over.
+ */
+const leadId = isTrinidad
+  ? (Astro.url.searchParams.get(TRINIDAD_QUESTIONS_LEAD_ID_PARAM) ?? "").trim()
+  : "";
+const pending = isTrinidad && leadId.length > 0;
+const answers = new FormData();
 if (isTrinidad) {
   Astro.response.headers.set("Cache-Control", "no-store");
-  if (Astro.request.method === "POST") {
-    if (!pending) return Astro.redirect("/sonrisa/", 303);
-    try {
-      answers = await Astro.request.formData();
-    } catch {
-      return new Response("Solicitud no válida", { status: 400 });
-    }
-
-    const outcome = trinidadQuestionnaireOutcome(answers);
-    if (outcome !== "invalido") {
-      Astro.cookies.delete(TRINIDAD_QUESTIONS_COOKIE, { path: TRINIDAD_QUESTIONS_COOKIE_PATH });
-      const destination = {
-        principal: "/gracias?lead_ok=1",
-        alternativa: GRACIAS_SIN_CONVERSION,
-        omitido: "/gracias-cordoba/",
-      }[outcome];
-      return Astro.redirect(destination, 303);
-    }
-    invalidAnswers = true;
-    Astro.response.status = 422;
-  }
 }
 
+// Answers are never resolved on the page: the questionnaire posts them to
+// `/api/lead` and follows the redirect the SERVER decides.
 ---
 
-{isTrinidad ? <TrinidadPreguntas {pending} {answers} {invalidAnswers} /> : <LaheraPreguntas />}
+{isTrinidad ? <TrinidadPreguntas {pending} {answers} invalidAnswers={false} /> : <LaheraPreguntas />}
+
+<script>
+  import { leadErrorMessage } from "../lib/lead";
+  import {
+    encodeTrinidadAnswers,
+    TRINIDAD_QUESTIONS_LEAD_ID_PARAM,
+    type TrinidadAnswers,
+  } from "../lib/trinidad-questionnaire";
+
+  /** The questionnaire form lives in the clinic component; this page owns its submit. */
+  const FORM_SELECTOR = ".tf-questionnaire form";
+  /** Guard: with view transitions the document (and its listener) survives. */
+  const SUBMIT_GUARD = "tfQuestionnaireSubmit";
+
+  function answersOf(data: FormData): TrinidadAnswers {
+    return {
+      teeth: String(data.get("dientes") ?? ""),
+      breathing: String(data.get("respiracion") ?? ""),
+      habits: data.getAll("habitos").map((value) => String(value)),
+      signals: data.getAll("senales").map((value) => String(value)),
+    };
+  }
+
+  /** Says it on THIS screen: a silent redirect is how the answers used to be lost. */
+  function showError(form: HTMLFormElement, message: string): void {
+    let slot = form.querySelector<HTMLElement>("[data-tf-questionnaire-error]");
+    if (!slot) {
+      slot = document.createElement("p");
+      slot.className = "tf-questionnaire-error";
+      slot.setAttribute("role", "alert");
+      slot.dataset.tfQuestionnaireError = "";
+      const actions = form.querySelector<HTMLElement>(".tf-questionnaire-actions");
+      if (actions) actions.before(slot);
+      else form.append(slot);
+    }
+    slot.textContent = message;
+    slot.hidden = false;
+    slot.scrollIntoView({ block: "nearest" });
+  }
+
+  function install(): void {
+    if (document.documentElement.dataset[SUBMIT_GUARD] === "1") return;
+    document.documentElement.dataset[SUBMIT_GUARD] = "1";
+
+    document.addEventListener("submit", async (event) => {
+      const form = event.target;
+      if (!(form instanceof HTMLFormElement) || !form.matches(FORM_SELECTOR)) return;
+      const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+      // Earlier steps use this same control to move forward: only the last step
+      // (where the submit button is visible) is a real submission.
+      if (!submit || submit.hidden) return;
+      event.preventDefault();
+      if (submit.disabled) return;
+
+      const leadId =
+        new URLSearchParams(window.location.search).get(TRINIDAD_QUESTIONS_LEAD_ID_PARAM)?.trim() ?? "";
+      if (!leadId) {
+        showError(
+          form,
+          "No encontramos tu solicitud. Vuelve a enviar tus datos de contacto para continuar.",
+        );
+        return;
+      }
+
+      submit.disabled = true;
+      try {
+        const response = await fetch("/api/lead", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({
+            clinic: "trinidad-fonolla",
+            slug: "vuelta-cole",
+            step: 2,
+            lead_id: leadId,
+            situacion: encodeTrinidadAnswers(answersOf(new FormData(form))),
+          }),
+        });
+        const result = (await response.json()) as { ok?: boolean; redirect?: string; error?: string };
+        if (response.ok && result.ok && result.redirect) {
+          window.location.assign(result.redirect);
+          return;
+        }
+        showError(form, leadErrorMessage(result.error));
+      } catch {
+        showError(form, "No se pudo enviar el cuestionario. Inténtalo de nuevo.");
+      }
+      submit.disabled = false;
+    });
+  }
+
+  document.addEventListener("astro:page-load", install);
+  install();
+</script>

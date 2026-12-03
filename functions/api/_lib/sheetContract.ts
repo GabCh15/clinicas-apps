@@ -384,8 +384,10 @@ export const CLINIC_SHEETS: readonly ClinicSheet[] = [
       { tab: "LEADS_OR_CP", identity: { motivo: true } },
       { tab: "LEADS_JORNADA_1", identity: { nino: true } },
     ],
-    brokenTab: "LEADS_IMPLANTES",
-    note: "el código escribe en LEADS_IMPLANTES, que no existe: hoy pierde esos leads",
+    // `LEADS` (34 columns, the same header as Bárbara Lizaur) is the ONLY tab
+    // the app writes for this clinic: the owner's single lead tab, aligned by
+    // name, so his own columns stay his.
+    note: "the app writes only LEADS (34 columns, aligned by name); the owner's other tabs are never written",
   },
   {
     clinic: "dentalara",

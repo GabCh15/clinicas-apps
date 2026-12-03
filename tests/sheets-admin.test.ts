@@ -143,11 +143,12 @@ describe("sheet materialization · declaración", () => {
     expect(plan.tabs.find((tab) => tab.title === "LEADS_IMPLANTES")!.state).toBe("presente");
   });
 
-  it("trinidad: la ingesta falta y la pestaña rota del código queda a la vista", () => {
+  it("trinidad: la ingesta es LEADS y ya no hay pestaña rota que declarar", () => {
     const trinidad = clinicSheet("trinidad-fonolla")!;
     const plan = planClinicMaterialization(trinidad, realTitles["trinidad-fonolla"], {});
     expect(plan.missing).toEqual(["LEADS"]);
-    expect(plan.brokenTab).toBe("LEADS_IMPLANTES");
+    expect(trinidad.ingestaTab).toBe("LEADS");
+    expect(plan.brokenTab).toBeUndefined();
   });
 
   it("absorbe el BOM y las mayúsculas del nombre de pestaña (la API es case-insensitive)", () => {
