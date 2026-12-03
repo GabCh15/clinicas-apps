@@ -236,7 +236,14 @@ const config = getClinicConfig(clinic);
       const labels = [objective, payment, payroll, monthly].map(
         (input) => input?.closest("label")?.querySelector("span")?.firstChild?.textContent?.trim(),
       );
-      const situation = [labels[0], labels[1], payroll && `Nómina o aval: ${labels[2]}`, labels[3]]
+      // Cada respuesta viaja con su pregunta: en la hoja, un «Sí» suelto no dice
+      // nada y la clínica no sabe a qué está diciendo que sí.
+      const situation = [
+        labels[0] && `Cómo quiere seguir: ${labels[0]}`,
+        labels[1] && `Puede invertir ahora: ${labels[1]}`,
+        payroll && `Nómina o aval: ${labels[2]}`,
+        labels[3] && `Mensualidad que asume: ${labels[3]}`,
+      ]
         .filter(Boolean).join(" · ");
       const payload = buildLeadPayload({
         ...contact,
