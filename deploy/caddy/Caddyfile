@@ -78,7 +78,7 @@ fades.publiparadentistas.com {
 	reverse_proxy 127.0.0.1:3005
 }
 
-barbara-lizaur.publiparadentistas.com {
+barbara-lizaur.publiparadentistas.com, barbara-lizaur-cd.publiparadentistas.com {
 	encode zstd gzip
 	reverse_proxy 127.0.0.1:3006
 }
