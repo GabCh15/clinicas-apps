@@ -16,6 +16,10 @@ const fields = [
 
 <div class="tf-form">
   <form method="post" action="/api/lead" data-tf-lead aria-label="Formulario de contacto">
+    {/* Sin JS el navegador manda solo los inputs visibles: la clínica y el slug
+        tienen que viajar igual, o el endpoint rechaza el lead. */}
+    <input type="hidden" name="clinic" value="trinidad-fonolla" />
+    <input type="hidden" name="slug" value="vuelta-cole" />
     {fields.map((field) => (
       <p>
         <span class="tf-lead-form-control-wrap">
