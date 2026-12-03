@@ -1,8 +1,29 @@
 # AGENTS.md — clinicas/apps (Codex instructions)
 
-This is an Astro 4 hybrid site deployed to Cloudflare Pages (`@astrojs/cloudflare`).
+This is an Astro 4 hybrid site. It is built with `@astrojs/node` and served from our
+own Oracle VPS (`130.61.140.170`) behind Caddy, one systemd service per clinic.
+Cloudflare Pages is no longer the delivery target; it is only a stale fallback.
 Lead capture posts to `/api/lead`, which persists rows to a per-clinic Google Sheet
 tab via `functions/api/adapters/<clinic>.ts`. No backend secrets ever ship to the client.
+
+## Deploy (read this before pushing)
+
+- **A push to `main` deploys.** Nothing else: never build or upload an artifact by hand,
+  never touch the server directly.
+- A push to any other branch, or to a PR, **does not deploy**.
+- The diff decides which clinics ship: a change confined to one clinic's own page or
+  `src/clinics/<clinic>/` deploys only that clinic; anything shared
+  (`src/config/clinic.ts`, `src/components/**`, `src/layouts/**`, `package.json`,
+  `astro.config*`, or a file it cannot attribute) deploys all nine. A push that only
+  touches `tests/`, `docs/`, `.github/`, `scripts/` or `*.md` deploys nothing (`NONE`).
+  It never deploys fewer clinics than needed: when in doubt, all.
+- Redo a single clinic: `gh workflow run deploy-vps.yml -f clinic=<slug>`.
+- Verify from the run, not from hope: `gh run list --workflow=deploy-vps.yml --limit 1`
+  and read the summary table at the end of the log (`| goi | 200 | https | …`).
+- The whole pipeline runs the test suite first; a red suite deploys nothing.
+- Anything missing on the server (unit, env file, Caddy host) is a closed task in
+  `.github/workflows/ops.yml`, never an `ssh` session. Runbook: `docs/despliegue-vps.md`,
+  DNS: `docs/dns-cloudflare.md`, per-clinic onboarding: `docs/nueva-clinica.md`.
 
 ## Boot per clinic (CLINIC env var)
 
