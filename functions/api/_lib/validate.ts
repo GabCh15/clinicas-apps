@@ -127,6 +127,7 @@ export function validateLead(input: LeadInput): ValidateResult {
   // 6-/7+, ver abajo). Otros slugs/clínicas sin cambios.
   const slugEarly = typeof input.slug === "string" ? input.slug.trim() : "";
   const isVueltaCole = input.clinic === "sanchez-arranz" && slugEarly === "vuelta-cole";
+  const isTrinidadVueltaCole = input.clinic === "trinidad-fonolla" && slugEarly === "vuelta-cole";
   const isGoiPeques = input.clinic === "goi" && slugEarly === "peques";
   // Alineadores GOI y su versión aislada /navidad captan el teléfono como único
   // dato de contacto obligatorio. El nombre y el horario se guardan vacíos
@@ -169,7 +170,7 @@ export function validateLead(input: LeadInput): ValidateResult {
   // Email opcional en todos los formularios de pacientes (RGPD): si viene,
   // debe tener formato válido. El reclutamiento sigue exigiéndolo (ver
   // validateDentalara) y sus formularios no se tocan.
-  if (email && !isEmail(email)) {
+  if ((email || isTrinidadVueltaCole) && !isEmail(email)) {
     return { ok: false, error: "invalid_email" };
   }
   const HORARIOS = ["manana", "mediodia", "tarde"] as const;
@@ -184,6 +185,7 @@ export function validateLead(input: LeadInput): ValidateResult {
     }
   } else if (
     !isSanchez &&
+    !isTrinidadVueltaCole &&
     !isGoiPeques &&
     !isGoiPhoneOnlyCampaign &&
     !isKpSedeLanding &&
@@ -196,7 +198,7 @@ export function validateLead(input: LeadInput): ValidateResult {
     return { ok: false, error: "invalid_horario" };
   }
   const hijo = typeof input.hijo === "string" ? input.hijo.trim() : "";
-  if (hijo.length > 120) return { ok: false, error: "invalid_hijo" };
+  if (hijo.length > 120 || (isTrinidadVueltaCole && !hijo)) return { ok: false, error: "invalid_hijo" };
   if (isGoiPeques && extractPequesAge(hijo) === undefined) {
     return { ok: false, error: "invalid_hijo" };
   }

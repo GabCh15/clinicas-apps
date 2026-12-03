@@ -1,0 +1,286 @@
+---
+import "../../styles/global.css";
+
+const questions = [
+  {
+    name: "objetivo",
+    title: "¿Cómo quieres seguir?",
+    options: [
+      { value: "recuperar", label: "Quiero recuperar mis dientes" },
+      { value: "me-quedo", label: "Por ahora prefiero quedarme aquí" },
+    ],
+  },
+  {
+    name: "forma_pago",
+    title: "¿Puedes invertir en tu tratamiento ahora?",
+    options: [
+      { value: "pago-unico", label: "Sí, en un solo pago" },
+      { value: "mensualidades", label: "Sí, si puedo hacerlo en pagos fraccionados" },
+      { value: "ahora-no", label: "Ahora mismo no" },
+    ],
+  },
+  {
+    name: "nomina",
+    title: "¿Tienes nómina o alguien que pueda avalarte?",
+    options: [
+      { value: "si", label: "Sí" },
+      { value: "no", label: "No" },
+    ],
+  },
+  {
+    name: "cuota_mensual",
+    title: "¿Qué mensualidad podrías asumir?",
+    options: [
+      { value: "menos-150", label: "Menos de 150 € al mes" },
+      { value: "150-400", label: "Entre 150 y 400 € al mes" },
+      { value: "mas-400", label: "Más de 400 € al mes" },
+    ],
+  },
+  {
+    name: "cercania_carlet",
+    title: "Estamos en Carlet, ¿vives en Carlet o puedes acercarte?",
+    options: [
+      { value: "Vivo en Carlet", label: "Sí, vivo en Carlet" },
+      { value: "Puedo acercarme", label: "Sí, puedo acercarme" },
+      { value: "No puedo acercarme", label: "No puedo acercarme" },
+    ],
+  },
+];
+---
+
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <title>Opciones de tratamiento | Lahera Dental en Carlet</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@300;400;600;700;800&display=swap" rel="stylesheet" />
+  </head>
+  <body class="min-h-screen bg-[#f8f2f9] text-slate-950 antialiased">
+    <main class="mx-auto max-w-xl sm:px-6 sm:py-10">
+      <header class="bg-[#3B1341] px-5 py-[18px] text-white sm:rounded-t-3xl sm:px-8 sm:py-9">
+        <h1 class="text-balance font-display text-[22px] font-extrabold leading-tight tracking-tight sm:text-2xl">
+          Tu valoración está asegurada, pero tienes que leer esto:
+        </h1>
+        <p class="mt-3 text-balance font-display text-[31px] font-semibold leading-[1.15] text-white/90 sm:text-4xl sm:leading-[1.15]">
+          Queremos ayudarte a recuperar tus dientes
+        </p>
+      </header>
+
+      <div id="lahera-payment-questions" class="bg-white px-5 py-6 sm:rounded-b-3xl sm:border sm:border-[#944e9f]/20 sm:px-8">
+        <p class="bg-red-700 px-4 py-3 font-sans text-base font-light leading-relaxed text-white">
+          <strong class="font-extrabold">Recuperar tus dientes puede suponer una inversión importante</strong>,
+          <strong class="font-extrabold">por eso disponemos de pagos fraccionados</strong>.
+          <span class="text-sm">Para acceder necesitas tener una nómina o alguien que pueda avalarte (por ejemplo: un familiar o tu pareja)</span>
+        </p>
+        <div class="mt-6 space-y-6">
+          {questions.map(({ name, title, options }, index) => (
+            <>
+              <fieldset data-question={name} hidden={index > 0} disabled={index > 0} class="min-w-0 space-y-2.5">
+                <legend class="mb-2 text-balance font-display text-xl font-extrabold leading-snug">{title}</legend>
+                {options.map(({ value, label }) => (
+                  <label class:list={[
+                    "flex min-h-12 cursor-pointer items-center gap-3 rounded-xl border border-[#944e9f]/20 bg-[#fcf9fc] px-3 py-3 text-sm font-semibold leading-snug transition has-[:checked]:border-[#944e9f] has-[:checked]:bg-[#f3e7f5] has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-[#944e9f] sm:text-base",
+                    { "primary-choice": name === "objetivo" && value === "recuperar" },
+                  ]}>
+                    <input type="radio" name={name} value={value} class="h-4 w-4 shrink-0 accent-[#853e90]" />
+                    <span>{label}</span>
+                  </label>
+                ))}
+              </fieldset>
+              {name === "objetivo" && (
+                <aside aria-labelledby="preguntas-beneficios" class="border-l-2 border-[#944e9f]/40 pl-3 text-sm leading-snug text-slate-700">
+                  <h2 id="preguntas-beneficios" class="font-bold text-[#56245e]">
+                    Si empiezas tu tratamiento antes del 31 de diciembre
+                  </h2>
+                  <ul role="list" class="mt-1.5 divide-y divide-[#944e9f]/15">
+                    <li class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2">
+                      <span><strong class="font-semibold">Valoración gratuita</strong> con radiografía intraoral incluida</span>
+                      <span class="whitespace-nowrap text-right text-xs text-slate-600">Valorada en <strong class="block text-base font-extrabold text-[#56245e]">60 €</strong></span>
+                    </li>
+                    <li class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2">
+                      <span>Irrigador dental para las <strong class="font-semibold">15 primeras personas</strong></span>
+                      <span class="whitespace-nowrap text-right text-xs text-slate-600">Valorado en <strong class="block text-base font-extrabold text-[#56245e]">100 €</strong></span>
+                    </li>
+                    <li class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2">
+                      <span>Primera higiene con Air Flow de EMS</span>
+                      <span class="whitespace-nowrap text-right text-xs text-slate-600">Valorada en <strong class="block text-base font-extrabold text-[#56245e]">65 €</strong></span>
+                    </li>
+                    <li class="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-3 py-2">
+                      <span>Primera revisión de mantenimiento de implantes</span>
+                      <span class="text-right text-xs font-bold text-[#56245e]">Incluida</span>
+                    </li>
+                  </ul>
+                </aside>
+              )}
+            </>
+          ))}
+        </div>
+
+        <button type="button" data-questions-submit hidden class="mt-6 w-full rounded-full bg-[#ffdd57] px-4 py-3.5 text-center font-display font-extrabold text-[#161627] hover:bg-[#ffe676] disabled:cursor-wait disabled:opacity-70">
+          Enviar respuestas
+        </button>
+        <p data-questions-status role="status" class="mt-4 text-center text-sm font-semibold text-[#56245e] empty:hidden"></p>
+        <a href="/impl#formulario-cita" class="mt-5 block text-center text-sm font-bold text-[#56245e] underline underline-offset-4">Volver atrás</a>
+      </div>
+    </main>
+  </body>
+</html>
+
+<style>
+  .primary-choice {
+    position: relative;
+    isolation: isolate;
+    overflow: hidden;
+    min-height: 3.25rem;
+    border-color: #39845c;
+    background: linear-gradient(110deg, #f3fcf6, #ddf5e6);
+    box-shadow: 0 0 0 2px #c5ebd2;
+    color: #14532d;
+    font-weight: 800;
+  }
+
+  .primary-choice input {
+    width: 1.125rem;
+    height: 1.125rem;
+    accent-color: #15803d;
+  }
+
+  .primary-choice:has(input:checked) {
+    border-color: #15803d;
+    background: #d7f3e0;
+  }
+
+  .primary-choice:has(input:focus-visible) {
+    outline: 2px solid #56245e;
+    outline-offset: 3px;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .primary-choice:not(:has(input:checked)):not(:focus-within) {
+      animation: choice-pulse 2.8s ease-in-out infinite;
+    }
+
+    .primary-choice:not(:has(input:checked)):not(:focus-within)::after {
+      position: absolute;
+      z-index: -1;
+      inset: -30% auto -30% -55%;
+      width: 36%;
+      transform: skewX(-22deg);
+      background: linear-gradient(90deg, transparent, rgb(255 255 255 / 90%), transparent);
+      content: "";
+      pointer-events: none;
+      animation: choice-shine 3.6s ease-in-out infinite;
+    }
+  }
+
+  @keyframes choice-pulse {
+    50% { box-shadow: 0 0 0 4px #b0e2c2; }
+  }
+
+  @keyframes choice-shine {
+    0%, 45% { left: -55%; }
+    75%, 100% { left: 110%; }
+  }
+</style>
+
+<script>
+  import { buildLeadPayload, leadErrorMessage } from "../../lib/lead";
+  import { clearLaheraContact, readLaheraContact } from "../../lib/lahera-questions";
+
+  const container = document.querySelector<HTMLElement>("#lahera-payment-questions");
+  const contact = container ? readLaheraContact() : undefined;
+  if (container && !contact?.lead_id) {
+    window.location.replace("/impl#formulario-cita");
+  } else if (container && contact?.lead_id) {
+    const finish = container.querySelector<HTMLButtonElement>("[data-questions-submit]");
+    const status = container.querySelector<HTMLElement>("[data-questions-status]");
+    const questions = new Map(
+      Array.from(container.querySelectorAll<HTMLFieldSetElement>("[data-question]"), (question) => [
+        question.dataset.question,
+        question,
+      ]),
+    );
+
+    function answer(name: string) {
+      return questions.get(name)?.querySelector<HTMLInputElement>("input:checked")?.value;
+    }
+
+    function showQuestion(name: string, visible: boolean) {
+      const question = questions.get(name);
+      if (!question) return;
+      question.hidden = !visible;
+      question.disabled = !visible;
+      if (!visible) question.querySelectorAll("input").forEach((input) => { input.checked = false; });
+    }
+
+    function updateQuestions() {
+      const objective = answer("objetivo");
+      const wantsTreatment = objective === "recuperar";
+      showQuestion("forma_pago", wantsTreatment);
+
+      const payment = answer("forma_pago");
+      const wantsInstallments = wantsTreatment && payment === "mensualidades";
+      showQuestion("nomina", wantsInstallments);
+      showQuestion("cuota_mensual", wantsInstallments && Boolean(answer("nomina")));
+
+      const readyForLocation = objective === "me-quedo" ||
+        (wantsTreatment && Boolean(payment) && (!wantsInstallments || Boolean(answer("cuota_mensual"))));
+      showQuestion("cercania_carlet", readyForLocation);
+      if (finish) finish.hidden = !readyForLocation || !answer("cercania_carlet");
+      if (status) status.textContent = "";
+    }
+
+    container.addEventListener("change", updateQuestions);
+    finish?.addEventListener("click", async () => {
+      if (finish.hidden || finish.disabled) return;
+      const wantsTreatment = answer("objetivo") === "recuperar";
+      const payment = wantsTreatment ? answer("forma_pago") : undefined;
+      const installments = payment === "mensualidades";
+      const location = answer("cercania_carlet");
+      if (!location) return;
+      const objective = wantsTreatment ? "Quiere recuperar sus dientes" : "Prefiere quedarse aquí";
+      const payload = buildLeadPayload({
+        ...contact,
+        clinic: "lahera-dental",
+        slug: "impl",
+        step: 2,
+        situacion: `${objective} · Carlet: ${location}`,
+        forma_pago: payment,
+        nomina: installments ? answer("nomina") : undefined,
+        cuota_mensual: installments ? answer("cuota_mensual") : undefined,
+        cookieHeader: document.cookie,
+      });
+
+      finish.disabled = true;
+      finish.textContent = "Enviando…";
+      questions.forEach((question) => { question.disabled = true; });
+      if (status) status.textContent = "";
+      try {
+        const response = await fetch("/api/lead", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ ...payload, lead_id: contact.lead_id }),
+        });
+        const result = await response.json() as { ok?: boolean; redirect?: string; error?: string };
+        if (result.error === "lead_not_found") {
+          clearLaheraContact();
+          if (status) status.textContent = "Vuelve al formulario para continuar con tu solicitud.";
+          return;
+        }
+        if (!response.ok || !result.ok) throw new Error(leadErrorMessage(result.error));
+        clearLaheraContact();
+        window.location.href = result.redirect ?? "/gracias?lead_ok=1";
+      } catch (error) {
+        finish.disabled = false;
+        finish.textContent = "Enviar respuestas";
+        updateQuestions();
+        if (status) status.textContent = error instanceof Error ? error.message : "Inténtalo de nuevo.";
+      }
+    });
+    updateQuestions();
+  }
+</script>

@@ -54,7 +54,8 @@ export const SHEET_TAB_TRINIDAD_FONOLLA = "LEADS_OR_CP";
 export function leadRowToAppendValues(row: LeadRow, fechaISO = new Date().toISOString()): string[] {
   return [
     fechaISO,
-    row.horario ?? "",
+    // Esta campaña pregunta el nombre y la edad del adolescente en vez de la franja de llamada.
+    row.slug === "vuelta-cole" ? (row.hijo ?? "") : (row.horario ?? ""),
     row.nombre,
     row.telefono,
     row.email ?? "",

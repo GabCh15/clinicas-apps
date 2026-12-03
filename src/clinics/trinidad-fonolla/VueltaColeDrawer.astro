@@ -1,0 +1,56 @@
+---
+import VueltaColeForm from "./VueltaColeForm.astro";
+---
+
+<div class="tf-sticky-cta" data-tf-sticky hidden>
+  <button type="button" class="tf-btn" aria-haspopup="dialog" aria-controls="tf-lead-drawer">
+    Solicitar valoración gratuita
+  </button>
+</div>
+
+<dialog id="tf-lead-drawer" class="tf-lead-drawer" aria-labelledby="tf-lead-drawer-title">
+  <section class="tf-lead-drawer-panel">
+    <header>
+      <h2 id="tf-lead-drawer-title">Solicitar valoración gratuita</h2>
+      <button type="button" data-tf-drawer-close aria-label="Cerrar formulario" autofocus>×</button>
+    </header>
+    <VueltaColeForm instanceId="drawer" />
+  </section>
+</dialog>
+
+<script>
+  document.addEventListener("astro:page-load", () => {
+    const sticky = document.querySelector<HTMLElement>("[data-tf-sticky]");
+    const openButton = sticky?.querySelector("button");
+    const drawer = document.querySelector<HTMLDialogElement>("#tf-lead-drawer");
+    const closeButton = drawer?.querySelector<HTMLButtonElement>("[data-tf-drawer-close]");
+    if (!sticky || !openButton || !drawer || !closeButton) return;
+
+    const visibleSections = new Set<Element>();
+    const updateSticky = () => {
+      sticky.hidden = drawer.open || visibleSections.size > 0;
+    };
+    const observer = new IntersectionObserver((entries) => {
+      for (const entry of entries) {
+        if (entry.isIntersecting) visibleSections.add(entry.target);
+        else visibleSections.delete(entry.target);
+      }
+      updateSticky();
+    });
+    document.querySelectorAll("[data-tf-form-section]").forEach((section) => observer.observe(section));
+    document.addEventListener("astro:before-swap", () => observer.disconnect(), { once: true });
+
+    openButton.addEventListener("click", () => {
+      drawer.showModal();
+      updateSticky();
+    });
+    closeButton.addEventListener("click", () => drawer.close());
+    drawer.addEventListener("click", (event) => {
+      if (event.target === drawer) drawer.close();
+    });
+    drawer.addEventListener("close", () => {
+      updateSticky();
+      if (!sticky.hidden) openButton.focus({ preventScroll: true });
+    });
+  });
+</script>

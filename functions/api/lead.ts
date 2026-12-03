@@ -11,6 +11,7 @@ import {
 } from "./_lib/notify";
 import { parsePushTokens, pushBodyFor, pushTitleFor, sendExpoPush } from "./_lib/push";
 import { extractPequesAge } from "./_lib/peques";
+import { TRINIDAD_QUESTIONS_PATH } from "../../src/lib/trinidad-questionnaire";
 
 export interface LeadResponse {
   status: number;
@@ -101,7 +102,8 @@ export async function handleLeadRequest(
   if (opts.ip && isRateLimited(opts.ip)) return { status: 429, json: { ok: false, error: "rate_limited" } };
   const v = validateLead(body);
   if (!v.ok) return { status: 400, json: { ok: false, error: v.error } };
-  if (v.spam) return { status: 200, json: { ok: true, redirect: redirectFor(body.clinic, body.edad, body.slug, body.hijo) } };
+  const isTrinidadVueltaCole = v.row.clinic === "trinidad-fonolla" && v.row.slug === "vuelta-cole";
+  if (v.spam) return { status: 200, json: { ok: true, redirect: isTrinidadVueltaCole ? GRACIAS_SIN_CONVERSION : redirectFor(body.clinic, body.edad, body.slug, body.hijo) } };
   const row: LeadRow = v.row;
   const isNavidad = isBarbaraNavidad(row.clinic, row.slug);
   const isLaheraImpl = row.clinic === "lahera-dental" && row.slug === "impl";
@@ -177,7 +179,9 @@ export async function handleLeadRequest(
   // adapter no devolvió ID (defensivo: siempre lo devuelve), redirect
   // sin ?id= y el mini-form cae al modo legacy (localStorage + éxito,
   // sin POST).
-  let redirect = redirectFor(body.clinic, body.edad, row.slug ?? body.slug, row.hijo ?? body.hijo);
+  let redirect = isTrinidadVueltaCole
+    ? TRINIDAD_QUESTIONS_PATH
+    : redirectFor(body.clinic, body.edad, row.slug ?? body.slug, row.hijo ?? body.hijo);
   if (isLaheraQuestions) {
     const cannotVisit = row.situacion?.endsWith(" · Carlet: No puedo acercarme");
     const questionsRedirect = !cannotVisit && calificaParaMeta(row) ? redirect : GRACIAS_SIN_CONVERSION;

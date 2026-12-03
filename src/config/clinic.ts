@@ -55,7 +55,7 @@ export const FADES_ONLY_SLUGS = ["carmona"] as const;
  * disparar `user_lead` contra su píxel y observar el comportamiento de la
  * categoría de la fuente de datos, sin copy clínico de por medio.
  */
-export const TRINIDAD_ONLY_SLUGS = ["gracias-trinidad-fonolla"] as const;
+export const TRINIDAD_ONLY_SLUGS = ["gracias-trinidad-fonolla", "sonrisa", "gracias-cordoba", "preguntas"] as const;
 
 /**
  * Slugs que SOLO existen bajo CLINIC=dentalara (reclutamiento).

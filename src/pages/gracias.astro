@@ -2,6 +2,7 @@
 import LandingLayout from "../layouts/LandingLayout.astro";
 import { getClinicConfig } from "../config/clinic";
 import { PRIVACY_CONTROLLERS } from "../lib/privacy";
+import "../clinics/trinidad-fonolla/theme.css";
 
 const clinic = Astro.props.clinicOverride ?? import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
 const config = getClinicConfig(clinic);
@@ -21,6 +22,7 @@ const isSanchez = clinic === "sanchez-arranz";
 const isDentalara = clinic === "dentalara";
 const isKpDental = clinic === "kp-dental";
 const isBarbaraLizaur = clinic === "barbara-lizaur";
+const isTrinidadFonolla = clinic === "trinidad-fonolla";
 // Laheradental comparte la tarjeta de KP (una sola que mantener): sólo cambia
 // el testid y el tuteo, porque la de KP habla en plural.
 const isLaheraDental = clinic === "lahera-dental";
@@ -28,11 +30,13 @@ const isLaheraDental = clinic === "lahera-dental";
 const isSerifCard = isSanchez || isDentalara;
 // Rama genérica neutra (sin marca goi) para clínicas nuevas sin diseño
 // propio de gracias. isSanchez intacto; resto sigue estilo goi como hoy.
-const isGeneric = ["fades", "doctor-touron", "trinidad-fonolla", "template"].includes(clinic);
+const isGeneric = ["fades", "doctor-touron", "template"].includes(clinic);
 
 // Mismo número que la landing (implantes.astro WA_LINK): 34687559836.
 const WA_LINK_GOI =
   "https://wa.me/34687559836?text=Acabo%20de%20dejar%20mis%20datos%20para%20la%20valoraci%C3%B3n%20en%20Cl%C3%ADnica%20Dental%20Goi%20y%20quiero%20confirmar%20mi%20visita";
+const WA_LINK_TRINIDAD_FONOLLA =
+  `https://wa.me/34655933003?text=${encodeURIComponent("Acabo de solicitar una valoración en Clínica Trinidad Fonollá y quiero confirmar la visita.")}`;
 
 // Mismo número que la landing jornada (export WP: 34683265008).
 const WA_LINK_SANCHEZ =
@@ -116,7 +120,7 @@ const title = isDentalara
     ? "Tu valoración aún no ha sido reservada — Clínica Dental Sánchez Arranz"
     : isBarbaraLizaur
       ? "Gracias · Clínica Dental Bárbara Lizaur"
-    : isKpDental || isGeneric || isLaheraDental
+    : isKpDental || isGeneric || isLaheraDental || isTrinidadFonolla
       ? "Gracias — hemos recibido tu solicitud"
       : "Gracias — te llamamos enseguida";
 const description = isDentalara
@@ -125,7 +129,7 @@ const description = isDentalara
     ? "Te falta un último paso: te llamaremos para confirmar el día y la hora. Escríbenos por WhatsApp para asegurar tu cita."
     : isBarbaraLizaur
       ? "Hemos recibido tus datos. Te llamaremos para confirmar tu visita a la Clínica Dental Bárbara Lizaur."
-    : isKpDental || isGeneric || isLaheraDental
+    : isKpDental || isGeneric || isLaheraDental || isTrinidadFonolla
       ? "Hemos recibido tu solicitud. Te llamaremos para confirmar tu visita."
       : "Hemos recibido tu solicitud. Te contactaremos hoy mismo.";
 const bodyClass = isDentalara
@@ -154,7 +158,9 @@ const bodyClass = isDentalara
         ? "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800&display=swap"
       : isSerifCard
         ? "https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700;9..144,900&display=swap"
-        : "https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800;900&display=swap"
+        : isTrinidadFonolla
+          ? "https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&display=swap"
+          : "https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800;900&display=swap"
   }
 >
   {isDentalara ? (
@@ -535,30 +541,39 @@ const bodyClass = isDentalara
       </div>
     </section>
   ) : (
-    <section class="flex min-h-screen items-center justify-center bg-[#1F9FBC] px-5 py-[25px] text-white sm:py-10" style="min-height:100vh;min-height:100svh;min-height:100dvh">
+    <section class:list={["flex min-h-screen items-center justify-center bg-[#1F9FBC] px-5 py-[25px] text-white sm:py-10", { "tf-thanks": isTrinidadFonolla }]} style="min-height:100vh;min-height:100svh;min-height:100dvh">
       <div
         data-testid="thanks-card"
         class="w-full max-w-[760px] rounded-[30px] bg-white px-6 py-9 text-center text-[#1f516f] shadow-[0_20px_50px_rgba(0,0,0,0.22)] sm:px-10 sm:py-12 md:px-16 md:py-16"
       >
         <p class="mb-4 text-[0.78rem] font-extrabold uppercase tracking-[0.16em] text-[#6f8796]">
-          Clínica Dental Goi · Ciudad Real
+          {isTrinidadFonolla ? (
+            <>Clínica Trinidad Fonollá<br />Expertos en ortodoncia</>
+          ) : (
+            "Clínica Dental Goi · Ciudad Real"
+          )}
         </p>
         <h1 class="mx-auto mb-6 text-[30px] font-extrabold leading-[1.12] tracking-tight sm:text-5xl md:text-7xl">
-          HEMOS RECIBIDO TU<br />SOLICITUD
+          {isTrinidadFonolla ? (
+            <>HEMOS RECIBIDO<br /><span class="whitespace-nowrap">TU SOLICITUD</span></>
+          ) : (
+            <>HEMOS RECIBIDO TU<br />SOLICITUD</>
+          )}
         </h1>
         <p class="mx-auto mb-4 max-w-[620px] text-base leading-relaxed text-[#406579] sm:text-lg">
           En breve revisaremos tus datos y te llamaremos para valorar tu caso y ayudarte a
           reservar una visita.
         </p>
         <div class="mx-auto mb-8 mt-5 max-w-[640px] rounded-2xl bg-[#DFEBF5] px-5 py-4 text-[0.98rem] leading-relaxed text-[#1f516f]">
-          Recuerda que haremos tres intentos de llamada, pero no podemos insistir más porque
-          hay más personas esperando.
+          {isTrinidadFonolla
+            ? "Nuestro equipo te llamará al número que has indicado para ayudarte a concretar la valoración."
+            : "Recuerda que haremos tres intentos de llamada, pero no podemos insistir más porque hay más personas esperando."}
         </div>
         <p class="mx-auto mb-7 max-w-[620px] text-base leading-relaxed text-[#406579] sm:text-lg">
           Si quieres adelantarte y hablar con nosotros ahora, puedes escribirnos por WhatsApp.
         </p>
         <a
-          href={WA_LINK_GOI}
+          href={isTrinidadFonolla ? WA_LINK_TRINIDAD_FONOLLA : WA_LINK_GOI}
           target="_blank"
           rel="noopener noreferrer"
           class="inline-flex min-h-[58px] w-full max-w-[460px] items-center justify-center rounded-full bg-[#ffde59] px-6 py-4 text-[0.95rem] font-extrabold uppercase tracking-[0.05em] text-[#1f516f] shadow-[0_12px_24px_rgba(255,222,89,0.3)] transition-colors hover:bg-[#f1c800]"
@@ -566,23 +581,80 @@ const bodyClass = isDentalara
           Confirmar por WhatsApp
         </a>
         <figure class="mx-auto mt-6 max-w-[460px] overflow-hidden rounded-2xl">
-          <img
-            src="/img/goi-implantes/equipo-goi.png"
-            alt="Patricia y Javier, equipo de Clínica Dental Goi"
-            width="400"
-            height="250"
-            loading="eager"
-            decoding="async"
-            class="block h-auto w-full"
-          />
+          {isTrinidadFonolla ? (
+            <img
+              src="/img/trinidad-fonolla/vuelta-cole/Equipo-Trinidad-Fonolla.png"
+              alt="Equipo de Clínica Trinidad Fonollá"
+              width="1080"
+              height="1350"
+              loading="eager"
+              decoding="async"
+              class="block aspect-[8/5] w-full object-cover object-[center_30%]"
+            />
+          ) : (
+            <img
+              src="/img/goi-implantes/equipo-goi.png"
+              alt="Patricia y Javier, equipo de Clínica Dental Goi"
+              width="400"
+              height="250"
+              loading="eager"
+              decoding="async"
+              class="block h-auto w-full"
+            />
+          )}
         </figure>
         <p class="mt-6 text-sm leading-relaxed text-[#6f8796]">
-          Clínica Dental Goi · Ciudad Real · Calle Alamillo Alto 4 local 2
+          {isTrinidadFonolla ? "Clínica Trinidad Fonollá · Córdoba" : "Clínica Dental Goi · Ciudad Real · Calle Alamillo Alto 4 local 2"}
         </p>
       </div>
     </section>
   )}
 </LandingLayout>
+
+<style>
+  .tf-thanks {
+    background: var(--tf-green);
+    font-family: var(--tf-body-font);
+  }
+
+  .tf-thanks [data-testid="thanks-card"] {
+    background: var(--tf-bg);
+    color: var(--tf-text);
+    box-shadow: 0 20px 50px rgb(4 87 24 / 25%);
+  }
+
+  .tf-thanks h1 {
+    color: var(--tf-green);
+    font-family: var(--tf-heading-font);
+    font-weight: 700;
+  }
+
+  .tf-thanks p {
+    color: var(--tf-muted);
+  }
+
+  .tf-thanks [data-testid="thanks-card"] > p:first-child {
+    color: var(--tf-green);
+    font-family: var(--tf-heading-font);
+    font-weight: 500;
+  }
+
+  .tf-thanks [data-testid="thanks-card"] > div {
+    border-left: 5px solid var(--tf-yellow);
+    background: var(--tf-highlight);
+    color: var(--tf-text);
+  }
+
+  .tf-thanks a {
+    background: var(--tf-orange);
+    color: var(--tf-white);
+    box-shadow: 0 12px 24px rgb(251 121 40 / 25%);
+  }
+
+  .tf-thanks a:hover {
+    background: var(--tf-orange-dark);
+  }
+</style>
 
 <style is:global>
   .kp-whatsapp-loader {
