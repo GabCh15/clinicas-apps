@@ -5,7 +5,9 @@ import FormLeadSanchez from "../components/FormLeadSanchez.astro";
 import LandingLayout from "../layouts/LandingLayout.astro";
 import { getClinicConfig } from "../config/clinic";
 
-const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+import { clinicFromEnv } from "../lib/clinic-env";
+
+const clinic = clinicFromEnv();
 // Gate sanchez-only (patrón src/pages/[slug].astro): cualquier otra
 // clínica → 404. Contenido sanchez intacto debajo.
 if (clinic !== "sanchez-arranz") {

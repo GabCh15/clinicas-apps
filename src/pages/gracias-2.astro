@@ -3,7 +3,9 @@ export const prerender = false;
 
 import Gracias from "./gracias.astro";
 
-const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+import { clinicFromEnv } from "../lib/clinic-env";
+
+const clinic = clinicFromEnv();
 if (clinic !== "kp-dental") {
   return new Response("Not found", { status: 404 });
 }

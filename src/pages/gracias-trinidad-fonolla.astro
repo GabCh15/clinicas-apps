@@ -11,7 +11,9 @@ import { getClinicConfig, isSlugAllowed } from "../config/clinic";
 // con el vocabulario del sector en el HTML servido, que es justo lo que el
 // rastreador lee.
 const slug = "gracias-trinidad-fonolla";
-const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+import { clinicFromEnv } from "../lib/clinic-env";
+
+const clinic = clinicFromEnv();
 if (!isSlugAllowed(clinic, slug)) {
   return new Response("Not found", { status: 404 });
 }

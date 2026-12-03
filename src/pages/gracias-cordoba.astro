@@ -4,7 +4,9 @@ export const prerender = false;
 import Gracias from "./gracias.astro";
 import { isSlugAllowed } from "../config/clinic";
 
-const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+import { clinicFromEnv } from "../lib/clinic-env";
+
+const clinic = clinicFromEnv();
 if (!isSlugAllowed(clinic, "gracias-cordoba")) {
   return new Response("Not found", { status: 404 });
 }

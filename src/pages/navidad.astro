@@ -6,7 +6,9 @@ import FormLeadKp from "../components/FormLeadKp.astro";
 import { getClinicConfig, isSlugAllowed } from "../config/clinic";
 import LandingLayout from "../layouts/LandingLayout.astro";
 
-const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+import { clinicFromEnv } from "../lib/clinic-env";
+
+const clinic = clinicFromEnv();
 const slug = "navidad";
 
 if (!isSlugAllowed(clinic, slug)) {

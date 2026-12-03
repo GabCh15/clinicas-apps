@@ -710,7 +710,7 @@ describe("dentalara implantes · landing /impl (S1, S4, S6)", () => {
     expect(src).toMatch(/<LandingLayout/);
     expect(src).toMatch(/pixelId=\{config\.pixelId\}/);
     expect(src).toMatch(/clinic=\{clinic\}/);
-    expect(src).toContain('const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";');
+    expect(src).toContain("const clinic = clinicFromEnv();");
     expect(src).toMatch(/bleed/);
     // El consentimiento viaja implícito, sin checkbox, con texto RGPD propio.
     expect(src).toMatch(/consentMode: "notice"/);

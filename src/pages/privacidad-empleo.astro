@@ -6,7 +6,9 @@ import { getClinicConfig } from "../config/clinic";
 
 // Página genérica SIN gating por isSlugAllowed: debe ser pública
 // para CLINIC=dentalara (Meta la exige en la revisión de la app).
-const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+import { clinicFromEnv } from "../lib/clinic-env";
+
+const clinic = clinicFromEnv();
 const config = getClinicConfig(clinic);
 ---
 <LandingLayout
