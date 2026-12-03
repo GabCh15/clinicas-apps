@@ -50,7 +50,10 @@ describe("KP Dental /moratalaz", () => {
 
   it("activa sólo aquí las preguntas cerradas de financiación", () => {
     const form = read("src/components/FormLeadKp.astro");
-    const financing = read("src/pages/moratalaz-financiacion.astro");
+    // El segundo paso vive en un componente compartido por las dos sedes;
+    // la página sólo le pasa los datos de la suya.
+    const financing =
+      read("src/components/FinanciacionKp.astro") + read("src/pages/moratalaz-financiacion.astro");
     expect(page).toContain("financingQuestions: true");
     expect(form).toContain('financingPath = "/moratalaz-financiacion"');
     expect(form).toContain('form.dataset.financingPath ?? "/moratalaz-financiacion"');

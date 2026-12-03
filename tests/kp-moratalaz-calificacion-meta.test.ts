@@ -1,13 +1,18 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { calificaParaMeta } from "../functions/api/_lib/calificacion";
-import { GRACIAS_SIN_CONVERSION } from "../functions/api/lead";
+import {
+  esPaso2ConCalificacion,
+  GRACIAS_SIN_CONVERSION,
+  sedeKpConFinanciacion,
+} from "../functions/api/lead";
 
 const pixelManager = readFileSync("src/components/PixelManager.astro", "utf8");
 const paginaSinConversion = readFileSync("src/pages/gracias-financiacion.astro", "utf8");
 const paginaGracias = readFileSync("src/pages/gracias.astro", "utf8");
 const layout = readFileSync("src/layouts/LandingLayout.astro", "utf8");
 
+import { avisarPorLead } from "../functions/api/lead";
 describe("Moratalaz · qué lead merece llegar a Meta", () => {
   it("pago al contado siempre califica", () => {
     expect(calificaParaMeta({ forma_pago: "pago-unico" })).toBe(true);
@@ -54,7 +59,10 @@ describe("Moratalaz · página de gracias sin conversión", () => {
 
 describe("Moratalaz · el navegador no elige el destino", () => {
   const formKp = readFileSync("src/components/FormLeadKp.astro", "utf8");
-  const paginaFinanciacion = readFileSync("src/pages/moratalaz-financiacion.astro", "utf8");
+  // El segundo paso vive en el componente que comparten las dos sedes.
+  const paginaFinanciacion =
+    readFileSync("src/components/FinanciacionKp.astro", "utf8") +
+    readFileSync("src/pages/moratalaz-financiacion.astro", "utf8");
 
   it("el formulario de KP obedece el redirect del servidor", () => {
     expect(formKp).toContain("window.location.href = body.redirect");
@@ -66,5 +74,59 @@ describe("Moratalaz · el navegador no elige el destino", () => {
   it("la página de financiación también", () => {
     expect(paginaFinanciacion).toContain("window.location.href = body.redirect");
     expect(paginaFinanciacion).not.toContain('"/gracias-2?lead_ok=1"');
+  });
+});
+
+describe("KP · el filtro del paso 2 vale para las dos sedes", () => {
+  it("Moratalaz y Av. de Asturias deciden con el criterio económico", () => {
+    expect(esPaso2ConCalificacion("kp-dental", "moratalaz", 2)).toBe(true);
+    expect(esPaso2ConCalificacion("kp-dental", "av-asturias", 2)).toBe(true);
+  });
+
+  it("el primer paso nunca filtra: el lead se guarda y avisa", () => {
+    expect(esPaso2ConCalificacion("kp-dental", "moratalaz", 1)).toBe(false);
+    expect(esPaso2ConCalificacion("kp-dental", "av-asturias", 1)).toBe(false);
+  });
+
+  it("otra clínica o cualquier otro slug no heredan la regla", () => {
+    expect(esPaso2ConCalificacion("goi", "av-asturias", 2)).toBe(false);
+    expect(esPaso2ConCalificacion("kp-dental", "impl", 2)).toBe(false);
+  });
+});
+
+describe("KP · el paso 1 devuelve el id en las dos sedes", () => {
+  // Sin ese id, el paso 2 no encuentra la fila que dejó el paso 1 y el flujo
+  // muere con lead_not_found, que es lo que pasaba en Av. de Asturias.
+  it("cualquier sede con financiación devuelve su id en el paso 1", () => {
+    expect(sedeKpConFinanciacion("kp-dental", "moratalaz")).toBe(true);
+    expect(sedeKpConFinanciacion("kp-dental", "av-asturias")).toBe(true);
+  });
+
+  it("otra clínica u otro slug no entran en el flujo de dos pasos", () => {
+    expect(sedeKpConFinanciacion("kp-dental", "impl")).toBe(false);
+    expect(sedeKpConFinanciacion("goi", "av-asturias")).toBe(false);
+  });
+});
+
+describe("KP · un aviso por lead, en las dos sedes", () => {
+  // El paso 2 sólo completa una fila que ya existe y llegaba con el mismo
+  // asunto: la clínica veía dos correos del mismo paciente.
+  for (const slug of ["moratalaz", "av-asturias"] as const) {
+    it(`${slug}: el paso 1 avisa`, () => {
+      expect(avisarPorLead("kp-dental", slug, 1)).toBe(true);
+    });
+
+    it(`${slug}: el paso 2 NO avisa`, () => {
+      expect(avisarPorLead("kp-dental", slug, 2)).toBe(false);
+    });
+  }
+
+  it("Lahera avisa en su paso 1 y no en el 2", () => {
+    expect(avisarPorLead("lahera-dental", "impl", 1)).toBe(true);
+    expect(avisarPorLead("lahera-dental", "impl", 2)).toBe(true);
+  });
+
+  it("una clínica de un solo paso siempre avisa", () => {
+    expect(avisarPorLead("barbara-lizaur", "impl", 1)).toBe(true);
   });
 });

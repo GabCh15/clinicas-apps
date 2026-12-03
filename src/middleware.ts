@@ -16,7 +16,7 @@
  */
 import { defineMiddleware } from "astro:middleware";
 
-const RUTAS_SIN_INDICE = new Set(["/moratalaz-financiacion"]);
+const RUTAS_SIN_INDICE = new Set(["/moratalaz-financiacion", "/av-asturias-financiacion"]);
 
 export const onRequest = defineMiddleware((context, next) => {
   const respuesta = next();

@@ -39,7 +39,7 @@ describe("financiación de Moratalaz en su pestaña", () => {
     expect(cells).not.toHaveProperty("CUOTA MENSUAL");
   });
 
-  it("Avenida de Asturias no recibe financiación aunque llegaran los campos", () => {
+  it("Avenida de Asturias también recibe financiación: tiene el mismo segundo paso", () => {
     const cells = kpCampaignCells({
       ...base,
       slug: "av-asturias",
@@ -47,8 +47,9 @@ describe("financiación de Moratalaz en su pestaña", () => {
       nomina: "si",
       cuota_mensual: "150-400",
     });
-    expect(cells).not.toHaveProperty("FORMA DE PAGO");
-    expect(cells).not.toHaveProperty("NÓMINA");
+    expect(cells["FORMA DE PAGO"]).toBe("Mensualidades");
+    expect(cells["NÓMINA"]).toBe("Sí");
+    expect(cells["CUOTA MENSUAL"]).toBe("Entre 150 y 400 €/mes");
   });
 
   it("las etiquetas cubren todas las opciones que ofrece el formulario", () => {

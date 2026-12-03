@@ -39,6 +39,27 @@ export function clearRateLimit(): void {
  * existe solo para eso, y `PixelManager` no la tiene entre sus rutas de
  * conversión, así que Meta no recibe nada.
  */
+
+/** Sedes de KP cuyo paso 2 decide si el lead puede pagar antes de tocar el píxel. */
+const SEDES_KP_PASO2 = new Set(["moratalaz", "av-asturias"]);
+
+/**
+ * ¿Este envío es el segundo paso de una sede de KP? Sólo entonces el criterio
+ * económico decide si el lead dispara `user_lead`. Vale para las dos sedes: la
+ * pregunta de financiación y el criterio son los mismos.
+ */
+export function sedeKpConFinanciacion(clinic: string, slug: string): boolean {
+  return clinic === "kp-dental" && SEDES_KP_PASO2.has(slug);
+}
+
+/** ¿Este envío es el segundo paso de una sede de KP? */
+export function esPaso2ConCalificacion(
+  clinic: string,
+  slug: string,
+  step: number | undefined,
+): boolean {
+  return sedeKpConFinanciacion(clinic, slug) && step === 2;
+}
 export const GRACIAS_SIN_CONVERSION = "/gracias-financiacion?lead_ok=1";
 
 export function redirectFor(clinic: string, edad?: string, slug?: string, hijo?: string): string {
@@ -171,12 +192,17 @@ export async function handleLeadRequest(
     await notifyLead(env, row, body.clinic, redirect, opts.fetchFn);
     return { status: 200, json: { ok: true, lead_id: persistedId } };
   }
-  // Moratalaz, paso 2: el lead se guarda siempre, pero `user_lead` solo debe
-  // contar cuando puede pagarlo. Quien no califica aterriza en una página de
+  // Paso 2 de KP: el lead se guarda siempre, pero `user_lead` solo debe contar
+  // cuando puede pagarlo. Quien no califica aterriza en una página de
   // agradecimiento que no incluye el píxel, así que Meta no recibe la señal.
-  const esMoratalazPaso2 =
-    body.clinic === "kp-dental" && (row.slug ?? body.slug) === "moratalaz" && row.step === 2;
-  if ((esMoratalazPaso2 || (isNavidad && row.step === 2)) && !calificaParaMeta(row)) {
+  // La regla es de las dos sedes: la pregunta de financiación es la misma y el
+  // criterio económico también.
+  const esPaso2Kp = esPaso2ConCalificacion(
+    body.clinic,
+    row.slug ?? body.slug ?? "",
+    row.step,
+  );
+  if ((esPaso2Kp || (isNavidad && row.step === 2)) && !calificaParaMeta(row)) {
     redirect = GRACIAS_SIN_CONVERSION;
   }
   if (isNavidad) {
@@ -195,16 +221,33 @@ export async function handleLeadRequest(
     await notifyLead(env, row, body.clinic, finalRedirect, opts.fetchFn);
     return { status: 200, json: { ok: true, redirect: finalRedirect } };
   }
-  await notifyLead(env, row, body.clinic, redirect, opts.fetchFn);
-  // Moratalaz (KP) en dos pasos: el paso 1 guarda el contacto, avisa como
-  // siempre y devuelve el ID de esa fila; el paso 2 lo reenvía para completarla.
-  const esMoratalazPaso1 =
-    body.clinic === "kp-dental" && (row.slug ?? body.slug) === "moratalaz" && (row.step ?? 1) === 1;
-  if (esMoratalazPaso1) {
+  // Un aviso por lead, no dos. El paso 2 de KP sólo completa la fila que ya
+  // existe: la clínica recibió el contacto en el paso 1 y el asunto es el
+  // mismo, así que el segundo email parece un duplicado.
+  if (avisarPorLead(body.clinic, row.slug ?? body.slug ?? "", row.step)) {
+    await notifyLead(env, row, body.clinic, redirect, opts.fetchFn);
+  }
+  // KP en dos pasos: el paso 1 guarda el contacto, avisa como siempre y
+  // devuelve el ID de esa fila; el paso 2 lo reenvía para completarla. Vale
+  // para cualquier sede con financiación, no sólo Moratalaz.
+  const esPaso1Kp =
+    sedeKpConFinanciacion(body.clinic, row.slug ?? body.slug ?? "") && (row.step ?? 1) === 1;
+  if (esPaso1Kp) {
     const leadId = persistedId ?? row.lead_id ?? "";
     return { status: 200, json: leadId ? { ok: true, redirect, lead_id: leadId } : { ok: true, redirect } };
   }
   return { status: 200, json: { ok: true, redirect } };
+}
+
+/**
+ * ¿Este paso manda el email de la clínica?
+ *
+ * Regla: un aviso por lead. El paso 2 de una sede con financiación sólo completa
+ * la fila que el paso 1 ya avisó, y llegaba con el mismo asunto, así que la
+ * clínica veía dos correos del mismo paciente.
+ */
+export function avisarPorLead(clinic: string, slug: string, step: number | undefined): boolean {
+  return !esPaso2ConCalificacion(clinic, slug, step);
 }
 
 /**

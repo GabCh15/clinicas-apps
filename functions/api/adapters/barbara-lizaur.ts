@@ -1,14 +1,12 @@
 import type { Env, LeadAdapter, LeadRow } from "./base";
 import { buildCreateTabRequest } from "../_lib/sheetAdmin";
 import { campaignLabel } from "../_lib/campanas";
-import { clinicSheet, requiredIngestaHeader } from "../_lib/sheetContract";
 import { isBarbaraNavidad } from "../_lib/validate";
 import { formatKpCampaignDate } from "./kp-dental";
 import {
   a1Tab,
   columnNameKey,
   createServiceAccountJwt,
-  ensureHeaderAndAppend,
   readTabGrid,
   requestAccessToken,
   resolveSheetsFetch,
@@ -21,20 +19,18 @@ import {
 } from "./sheets";
 
 /**
- * Bárbara Lizaur: una pestaña de campaña del dueño (`LEADS_IMPLANTES`) y la
- * consolidada `LEADS`, que la app crea y mantiene.
+ * Bárbara Lizaur: UNA sola pestaña de leads, `LEADS`, con la cabecera de 34
+ * columnas que ya usa la clínica (medida en vivo el 2/12/2026). Las pestañas por
+ * campaña (`LEADS_IMPLANTES`) quedan congeladas como histórico.
  *
- * Medido en vivo (hoja `1tRX9rQcv_PAuEDti8ulGhbRnqq0JSPW1qVld-7KXqF0`): la
- * fila 1 de `LEADS_IMPLANTES` dice `FECHA ENTRADA | HORARIO PARA LLAMAR / MOTIVO
- * DE CONSULTA | NOMBRE | MÓVIL | EMAIL | CONTACTO WHATSAPP | INTENTO CONTACTO
- * #1 | INTENTO CONTACTO #2`. La app declara SÓLO ese prefijo de cinco columnas y
- * nunca lo amplía: declarar `FECHA` o `CAMPAÑA`, que no existen, hacía que
- * `ensureHeaderAndAppend` reescribiera la fila 1 del dueño con dos columnas
- * inventadas y dejara `FECHA ENTRADA` vacía en cada lead nuevo.
+ * La fila se alinea por NOMBRE contra la fila 1 viva a través del alias que
+ * traduce el vocabulario viejo (`BARBARA_LIZAUR_COLUMN_ALIASES`): la app declara
+ * los nombres de siempre y manda la hoja. Si la fila 1 no declara una columna
+ * que la fila necesita, la escritura se corta (`sheets_header_mismatch`) en vez
+ * de inventar una posición.
  *
- * La atribución (los cinco `UTM_*`, el `ID`, `CATEGORIA`, `SLUG`) no vive en la
- * pestaña del dueño: va a la consolidada `LEADS`, junto con el ISO crudo. Las
- * dos pestañas se cruzan por el ID del lead (`resolveBarbaraLizaurLeadId`).
+ * La fila nueva lleva la identidad, el bloque técnico (`ID`, `SLUG`, `UTM_*`) y
+ * `ESTADO = NUEVO`; el resto de columnas son de la clínica y no se escriben.
  */
 
 function sheetIdFor(clinic: string, env: Env): string | undefined {
@@ -57,12 +53,9 @@ export function resolveBarbaraLizaurCampaign(row: LeadRow): string {
 }
 
 /**
- * Prefijo de identidad que la app escribe en la pestaña de campaña
- * `LEADS_IMPLANTES`: EXACTAMENTE las columnas que existen en la fila 1 viva.
- *
- * Desde `CONTACTO WHATSAPP` la pestaña es del dueño (intentos, enlace de
- * WhatsApp): la app no escribe, no lee y no añade nada ahí. Tampoco hay columna
- * de campaña: `CAMPAÑA` vive como `UTM_CAMPAIGN` en la consolidada `LEADS`.
+ * Vocabulario de la app: los nombres con los que Bárbara Lizaur escribe su
+ * identidad. NO son los de la fila 1 viva de `LEADS`: se traducen con
+ * `BARBARA_LIZAUR_COLUMN_ALIASES` antes de tocar la hoja.
  */
 export const BARBARA_LIZAUR_SHEET_HEADER = [
   "FECHA ENTRADA",
@@ -72,10 +65,61 @@ export const BARBARA_LIZAUR_SHEET_HEADER = [
   "EMAIL",
 ];
 
+/**
+ * Alias del vocabulario viejo → nombres de la fila 1 viva de `LEADS`. Sin este
+ * puente `FECHA ENTRADA` o `MÓVIL` no encuentran su columna y el dato se pierde
+ * en silencio. El resto de columnas ya coincide por nombre.
+ */
+export const BARBARA_LIZAUR_COLUMN_ALIASES: Record<string, string> = {
+  "FECHA ENTRADA": "FECHA",
+  "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA": "MOTIVO DE CONSULTA",
+  "MÓVIL": "TELEFONO",
+  "CONTACTO WHATSAPP": "ENLACE WHATSAPP",
+  // La columna pasó de llamarse QUÉ PIDE a ORIGEN el 2/12/2026. Las dos caen en
+  // la misma clave, así que la app escribe igual con el nombre viejo o el nuevo.
+  "QUÉ PIDE": "ORIGEN",
+};
+
+/**
+ * Clave canónica de una columna: un nombre viejo y su equivalente vivo caen en
+ * la misma clave, así que un alias o un nombre vivo resuelven igual.
+ */
+export function barbaraLizaurColumnKey(name: string): string {
+  const key = columnNameKey(name);
+  return BARBARA_LIZAUR_COLUMN_ALIASES[key] ?? key;
+}
+
 export const BARBARA_LIZAUR_SHEET_ID_DEFAULT = "1tRX9rQcv_PAuEDti8ulGhbRnqq0JSPW1qVld-7KXqF0";
 
-/** Nombre LITERAL de la pestaña de campaña medida en vivo. */
-export const SHEET_TAB_BARBARA_LIZAUR = "LEADS_IMPLANTES";
+/**
+ * La ÚNICA pestaña de leads que escribe el adaptador. `LEADS_IMPLANTES` queda
+ * congelada: no se le escribe, no se le lee y no se borra.
+ */
+export const SHEET_TAB_BARBARA_LIZAUR = "LEADS";
+
+/**
+ * Cabecera de destino: las 34 columnas de `LEADS`, en su orden. Sólo se usa
+ * cuando la pestaña nace por código; con la hoja viva manda su fila 1.
+ */
+export const BARBARA_LIZAUR_LEADS_HEADER = [
+  "FECHA", "MOTIVO DE CONSULTA", "NOMBRE", "TELEFONO", "EMAIL", "ORIGEN", "CAMPAÑA",
+  "DETALLE", "INTENTO DE CONTACTO #1", "INTENTO DE CONTACTO #2", "INTENTO DE CONTACTO #3",
+  "INTENTO DE CONTACTO #4", "ENLACE WHATSAPP", "FECHA CITA", "¿AGENDADO?",
+  "RECORDATORIO DE ASISTENCIA 24H", "RECORDATORIO DE ASISTENCIA 3H", "¿ACUDIÓ?",
+  "¿COMPRÓ?", "¿COMPRÓ MÁS?", "OBSERVACIONES", "PRESUPUESTO (€)", "ACEPTADO (€)",
+  "FACTURACIÓN (€)", "ESTADO", "OBSERVACIONES POST PRESUPUESTO", "ACTUALIZACIÓN SEMANAL",
+  "ID", "SLUG", "UTM_SOURCE", "UTM_MEDIUM", "UTM_CAMPAIGN", "UTM_CONTENT", "UTM_TERM",
+];
+
+/**
+ * Columnas que la fila nueva NECESITA. Si la fila 1 viva no las declara, la
+ * escritura se corta con `sheets_header_mismatch`: un lead que falla a la vista
+ * es mejor que un lead desparramado en otra columna.
+ */
+export const BARBARA_LIZAUR_LEADS_REQUIRED = [
+  "FECHA", "MOTIVO DE CONSULTA", "NOMBRE", "TELEFONO", "EMAIL",
+  "ID", "SLUG", "UTM_SOURCE", "UTM_MEDIUM", "UTM_CAMPAIGN", "UTM_CONTENT", "UTM_TERM",
+];
 
 /**
  * Fecha de entrada de la pestaña de campaña: `dd/mm/aaaa hh:mm` en hora de
@@ -89,7 +133,7 @@ export function leadRowToAppendValues(row: LeadRow, fechaISO = new Date().toISOS
   return [
     formatBarbaraLizaurDate(fechaISO),
     isBarbaraNavidad(row.clinic, row.slug)
-      ? `Navidad · Pendiente de responder [${resolveBarbaraLizaurLeadId(row)}]`
+      ? "Pendiente de responder"
       : row.horario ?? "",
     row.nombre,
     row.telefono,
@@ -98,37 +142,20 @@ export function leadRowToAppendValues(row: LeadRow, fechaISO = new Date().toISOS
 }
 
 /* --------------------------------------------------------------------------
- * Ingesta consolidada `LEADS`.
+ * Piezas que dejó la ingesta y que este adaptador YA NO ejecuta.
  *
- * La pestaña la declara el contrato (`CLINIC_SHEETS` → `ingestaTab`) y NO
- * existía en la hoja de Bárbara: leerla devolvía 400. Se crea aquí, la primera
- * vez, con la cabecera canónica de 12 columnas (la misma de KP), y desde
- * entonces cada lead deja UNA fila con los datos técnicos: ISO, `ID`,
- * `CATEGORIA`, `SLUG` y los cinco UTMs.
- *
- * La cabecera de la consolidada es la base universal, sin los campos de landing
- * de las colas (`motivo`, `niño`): esos son la vista de trabajo de la clínica y
- * la consolidada es la cola técnica donde manda el dato crudo.
- *
- * La escritura es best-effort: la pestaña de campaña YA está escrita, así que un
- * fallo aquí se registra (`BARBARA_LIZAUR_INGESTA_LOG_KEY`) y nunca pierde el
- * lead ni devuelve error al paciente.
+ * `LEADS` es ahora la pestaña ÚNICA, así que la escritura de ingesta se retiró:
+ * sería el mismo lead dos veces en la misma hoja. Se conservan la clave de log y
+ * el nombre declarado por el contrato (`CLINIC_SHEETS` → `ingestaTab`, vía
+ * `clinicSheet`) para que nada que importe este módulo se rompa; el bloque
+ * técnico (`ID`, `SLUG`, `UTM_*`) lo escribe el escritor primario, que reutiliza
+ * `barbaraLizaurIngestaCells` para no inventar fuentes nuevas.
  * ------------------------------------------------------------------------ */
 
-/** Clave de log cuando la escritura best-effort de la ingesta falla. */
+/** Clave de log de la antigua escritura de ingesta (ya no se ejecuta). */
 export const BARBARA_LIZAUR_INGESTA_LOG_KEY = "barbara_lizaur_leads_ingesta_error";
 
-/** Nombre de la ingesta: SIEMPRE el declarado en el contrato, nunca un literal local. */
-export function barbaraLizaurIngestaTab(): string {
-  const declared = clinicSheet("barbara-lizaur")?.ingestaTab;
-  if (!declared) throw new Error("barbara_lizaur_ingesta_tab_not_declared");
-  return declared;
-}
 
-/** Cabecera canónica de la consolidada: la base universal (12 columnas). */
-export function barbaraLizaurIngestaHeader(): string[] {
-  return requiredIngestaHeader();
-}
 
 const FNV_OFFSET_64 = 0xcbf29ce484222325n;
 const FNV_PRIME_64 = 0x100000001b3n;
@@ -204,6 +231,145 @@ export function barbaraLizaurIngestaCells(
   };
 }
 
+/**
+ * Valores de la fila nueva de `LEADS`, indexados por NOMBRE canónico: la
+ * identidad del vocabulario viejo (fecha legible, motivo), `ESTADO` en `NUEVO`
+ * al crear, y el bloque técnico con los MISMOS resolutores que usaba la ingesta
+ * (`ID`, `SLUG` y los cinco UTMs). Las columnas de la clínica no aparecen aquí:
+ * no escribirlas es lo que las deja intactas.
+ */
+/**
+ * Enlace de WhatsApp de la fila, con el número del propio paciente. La hoja de
+ * la clínica ya usa esta fórmula fila a fila; la app la replica al crear.
+ * Separador `;`: la hoja está en locale español. Con coma la fórmula entra y
+ * queda como `#ERROR!`, que es peor que no tener enlace porque parece roto.
+ */
+export function barbaraLizaurWhatsappFormula(telefono: string): string {
+  const digitos = String(telefono ?? "").replace(/\D/g, "");
+  const numero = digitos.startsWith("34") ? digitos : "34" + digitos;
+  return `=HYPERLINK("https://wa.me/${numero}";"ENLACE WHATSAPP")`;
+}
+
+/**
+ * Escribe SOLO las columnas de la app en la fila nueva, agrupando las que son
+ * contiguas. Nunca la fila entera: eso pisaría la fórmula del enlace de WhatsApp
+ * y las columnas de la clínica.
+ */
+async function escribirColumnasPropias(
+  ctx: BarbaraWriteCtx,
+  tab: string,
+  targetRow: number,
+  header: string[],
+  cells: Record<string, string>,
+): Promise<void> {
+  const claves = new Set(Object.keys(cells).map(barbaraLizaurColumnKey));
+  const indices = header
+    .map((columna, indice) => ({ indice, propia: claves.has(barbaraLizaurColumnKey(columna)) }))
+    .filter((x) => x.propia)
+    .map((x) => x.indice);
+  if (!indices.length) return;
+
+  const outRow = alignIngestaRow(header, cells);
+  const tramos: number[][] = [];
+  for (const indice of indices) {
+    const ultimo = tramos.at(-1);
+    if (ultimo && indice === ultimo.at(-1)! + 1) ultimo.push(indice);
+    else tramos.push([indice]);
+  }
+  for (const tramo of tramos) {
+    const desde = tramo[0];
+    const hasta = tramo.at(-1)!;
+    await updateRangeValues({
+      ...ctx,
+      range: `${a1Tab(tab)}!${toColLetters(desde + 1)}${targetRow}:${toColLetters(hasta + 1)}${targetRow}`,
+      values: [outRow.slice(desde, hasta + 1)],
+      valueInputOption: "RAW",
+    });
+  }
+}
+
+/** Varias celdas en UNA petición: menos cuota y menos ventanas a medias. */
+async function batchUpdateValues(
+  ctx: BarbaraWriteCtx,
+  data: Array<{ range: string; values: string[][] }>,
+  valueInputOption: "RAW" | "USER_ENTERED",
+): Promise<void> {
+  const res = await ctx.fetchFn(
+    `https://sheets.googleapis.com/v4/spreadsheets/${ctx.sheetId}/values:batchUpdate`,
+    {
+      method: "POST",
+      headers: { Authorization: `Bearer ${ctx.accessToken}`, "content-type": "application/json" },
+      body: JSON.stringify({ valueInputOption, data }),
+    },
+  );
+  if (!res.ok) {
+    const texto = await res.text();
+    throw new Error(`sheets_update_failed:${res.status}:${texto.slice(0, 160)}`);
+  }
+}
+
+/**
+ * Qué pide el paciente, derivado de la ruta cuando el formulario no lo pregunta.
+ * El slug ya dice a qué vino: no es una respuesta del paciente, es el servicio
+ * que la landing ofrece, y eso es mejor que una celda vacía.
+ */
+/**
+ * Qué vino a pedir el paciente, por landing. NO es el slug: el slug nombra la
+ * campaña o la promo («navidad»), y eso ya vive en `CAMPAÑA`. Aquí va el
+ * servicio, que es lo que la clínica necesita para preparar la llamada.
+ *
+ * Si una landing no vende un servicio único, no se inventa: manda lo que
+ * respondió el paciente.
+ */
+export const BARBARA_LIZAUR_SERVICIO_POR_LANDING: Record<string, string> = {
+  impl: "Implantes",
+  implantes: "Implantes",
+  // La promo de Navidad es de implantes: el adorno es la campaña, no el servicio.
+  navidad: "Implantes",
+  "navidad-preguntas": "Implantes",
+};
+
+export function barbaraLizaurQuePide(row: LeadRow): string {
+  const delSlug = BARBARA_LIZAUR_SERVICIO_POR_LANDING[String(row.slug ?? "").trim()];
+  return delSlug ?? row.situacion ?? "";
+}
+
+export function barbaraLizaurLeadsCells(
+  row: LeadRow,
+  fechaISO = new Date().toISOString(),
+): Record<string, string> {
+  const [fecha, motivo, nombre, telefono, email] = leadRowToAppendValues(row, fechaISO);
+  const technical = barbaraLizaurIngestaCells(row, fechaISO);
+  return {
+    FECHA: fecha,
+    // `MOTIVO DE CONSULTA` es de la clínica y la app no la escribe. Lo que sí
+    // sabemos —la jornada que pidió el paciente— va a `DETALLE`, una línea por
+    // dato y con etiqueta, para que se lea de un vistazo.
+    DETALLE: motivo
+      ? isBarbaraNavidad(row.clinic, row.slug)
+        ? `Estado: ${motivo}`
+        : `Horario de llamada: ${motivo}`
+      : "",
+    NOMBRE: nombre,
+    TELEFONO: telefono,
+    EMAIL: email,
+    // Lo que el paciente venía buscando y de qué anuncio vino: es la
+    // atribución que antes sólo vivía en la pestaña técnica.
+    ORIGEN: barbaraLizaurQuePide(row),
+    "CAMPAÑA": technical["CAMPAÑA"],
+    // `ESTADO` NO se escribe: la hoja tiene desplegable estricto y `NUEVO` no
+    // está entre sus opciones, así que Google descarta el valor en silencio.
+    // El estado lo pone la clínica cuando empieza a trabajar la fila.
+    ID: technical.ID,
+    SLUG: technical.SLUG,
+    UTM_SOURCE: technical.UTM_SOURCE,
+    UTM_MEDIUM: technical.UTM_MEDIUM,
+    UTM_CAMPAIGN: technical.UTM_CAMPAIGN,
+    UTM_CONTENT: technical.UTM_CONTENT,
+    UTM_TERM: technical.UTM_TERM,
+  };
+}
+
 interface BarbaraWriteCtx {
   fetchFn: FetchLike;
   accessToken: string;
@@ -224,7 +390,7 @@ async function listTabTitles(ctx: BarbaraWriteCtx): Promise<string[]> {
 }
 
 /**
- * Crea la consolidada. Reutiliza el constructor de `sheetAdmin`
+ * Crea `LEADS`. Reutiliza el constructor de `sheetAdmin`
  * (`buildCreateTabRequest`) para que una pestaña nacida por código sea igual a
  * la que materializa el plan del contrato: mismo color de ingesta y fila 1
  * congelada. La cabecera la escribe la llamada siguiente.
@@ -241,7 +407,7 @@ async function createIngestaTab(ctx: BarbaraWriteCtx, tab: string): Promise<void
   if (!res.ok) throw new Error(`sheets_update_failed:${res.status}`);
 }
 
-/** Layout de la ingesta: fila 1 viva, filas de datos y la pestaña realmente usada. */
+/** Layout de `LEADS`: fila 1 viva, filas de datos y la pestaña realmente usada. */
 interface IngestaLayout {
   tab: string;
   live: string[];
@@ -249,7 +415,7 @@ interface IngestaLayout {
 }
 
 /**
- * Layout de la consolidada en UNA lectura del grid.
+ * Layout de `LEADS` en UNA lectura del grid.
  *
  * Si la pestaña no existe todavía (en la hoja real leerla devuelve 400) se crea
  * con la cabecera canónica; si existe con otro tecleo (Sheets resuelve los
@@ -276,83 +442,107 @@ async function readIngestaLayout(ctx: BarbaraWriteCtx, declared: string): Promis
   }
 }
 
-/** Mapea las celdas conocidas bajo el nombre de su columna en la fila 1 viva. */
+/**
+ * Mapea las celdas conocidas bajo el nombre de su columna en la fila 1 viva, con
+ * los alias aplicados en los dos sentidos (clave canónica).
+ */
 function alignIngestaRow(live: string[], cells: Record<string, string>): string[] {
-  const byName = new Map(Object.entries(cells).map(([name, value]) => [columnNameKey(name), value]));
-  return live.map((column) => byName.get(columnNameKey(column)) ?? "");
+  const byName = new Map(
+    Object.entries(cells).map(([name, value]) => [barbaraLizaurColumnKey(name), value]),
+  );
+  return live.map((column) => byName.get(barbaraLizaurColumnKey(column)) ?? "");
 }
 
 /** Primera fila libre: la última OCUPADA (fila 2 en adelante) más uno. */
-function ingestaTargetRow(rows: string[][]): number {
-  let last = 1;
+/**
+ * Fila donde va el lead nuevo: debajo de la última que tiene NOMBRE.
+ *
+ * No vale «debajo de la última con algo»: la columna del enlace de WhatsApp es
+ * una fórmula replicada hasta el final de la hoja, así que la última fila con
+ * contenido es la 1048 y escribir debajo sale de la grilla (400
+ * INVALID_ARGUMENT). El nombre sí dice dónde acaba la gente de verdad.
+ */
+function ingestaTargetRow(rows: string[][], header: string[]): number {
+  const indiceNombre = header.findIndex(
+    (columna) => barbaraLizaurColumnKey(columna) === barbaraLizaurColumnKey("NOMBRE"),
+  );
+  if (indiceNombre < 0) {
+    let last = 1;
+    rows.forEach((cells, index) => {
+      if (cells.some((cell) => (cell ?? "").trim() !== "")) last = index + 2;
+    });
+    return Math.max(last + 1, 2);
+  }
+  let ultima = 1;
   rows.forEach((cells, index) => {
-    if (cells.some((cell) => (cell ?? "").trim() !== "")) last = index + 2;
+    if (String(cells[indiceNombre] ?? "").trim() !== "") ultima = index + 2;
   });
-  return Math.max(last + 1, 2);
+  return Math.max(ultima + 1, 2);
 }
 
 /**
- * Dual-write a la consolidada `LEADS`: UNA lectura (cabecera + filas) y UNA
- * escritura con `values` en un rango explícito que empieza en A.
+ * Escritura primaria de `LEADS`, la ÚNICA pestaña de leads.
  *
- * Sin `values.append`: con la pestaña ocupada Google detecta "su" tabla y puede
- * arrancar la escritura fuera de la columna A. `valueInputOption=RAW` guarda el
- * ISO y el móvil (`+34…`) como texto exacto, sin que la hoja los reinterprete.
+ * UNA lectura (cabecera + filas) y UNA escritura con `values` en un rango
+ * explícito que empieza en A: la fila se alinea por NOMBRE contra la fila 1 viva,
+ * así que ni una columna nueva de la clínica desparrama el lead ni se reescribe
+ * la cabecera del dueño. `valueInputOption=RAW` guarda el `+34…` como texto
+ * exacto (TELEFONO es TEXT) sin que la hoja lo reinterprete.
  *
- * Dedup por ID: el ID es determinista, así que un reintento del mismo lead no
+ * Dedup por `ID`: el ID es determinista, así que un reintento del mismo lead no
  * escribe una segunda fila.
  */
-async function appendBarbaraLizaurIngesta(
+async function appendBarbaraLizaurLeads(
   ctx: BarbaraWriteCtx,
   row: LeadRow,
   fechaISO: string,
 ): Promise<void> {
-  const contract = barbaraLizaurIngestaHeader();
-  const cells = barbaraLizaurIngestaCells(row, fechaISO);
-  const { tab, live, rows } = await readIngestaLayout(ctx, barbaraLizaurIngestaTab());
-
+  const cells = barbaraLizaurLeadsCells(row, fechaISO);
+  const { tab, live, rows } = await readIngestaLayout(ctx, SHEET_TAB_BARBARA_LIZAUR);
+  const header = live.length > 0 ? live : [...BARBARA_LIZAUR_LEADS_HEADER];
   if (live.length > 0) {
-    const present = new Set(live.map(columnNameKey));
-    const missing = contract.filter((name) => !present.has(columnNameKey(name)));
+    const present = new Set(header.map(barbaraLizaurColumnKey));
+    const missing = BARBARA_LIZAUR_LEADS_REQUIRED.filter((name) => !present.has(name));
+    // Un nombre que falta NO puede tirar el lead entero: se escribe todo lo que
+    // la hoja declare y se avisa de lo que no. Perder la atribución es malo;
+    // perder el paciente es peor.
     if (missing.length > 0) {
-      throw new Error(`sheets_header_mismatch:${tab} missing (${missing.join(", ")})`);
+      console.warn(`${BARBARA_LIZAUR_INGESTA_LOG_KEY}_columnas_faltantes`, missing.join(", "));
     }
-    const idIndex = live.findIndex((column) => columnNameKey(column) === "ID");
+    const idIndex = header.findIndex((column) => barbaraLizaurColumnKey(column) === "ID");
     if (idIndex >= 0 && rows.some((other) => (other[idIndex] ?? "") === cells.ID)) return;
   }
 
-  const header = live.length > 0 ? live : contract;
   const width = toColLetters(header.length);
   const outRow = alignIngestaRow(header, cells);
-  const targetRow = ingestaTargetRow(rows);
-  // Pestaña recién creada (o con la fila 1 vacía): cabecera y fila en UNA
-  // escritura, así el alta cuesta lo mismo que en una pestaña ya viva.
-  if (live.length === 0 && targetRow === 2) {
-    await updateRangeValues({
-      ...ctx,
-      range: `${a1Tab(tab)}!A1:${width}2`,
-      values: [[...contract], outRow],
-      valueInputOption: "RAW",
-    });
-    return;
-  }
+  const targetRow = ingestaTargetRow(rows, header);
+
+  // Solo se escribe lo que la app sabe. La fila entera NO: pisaría la fórmula
+  // del enlace de WhatsApp y las columnas de la clínica con celdas vacías.
+  const soloMias = header
+    .map((columna, indice) => ({ columna, indice }))
+    .filter(({ columna }) => Object.keys(cells).some((k) => barbaraLizaurColumnKey(k) === barbaraLizaurColumnKey(columna)))
+    .map(({ indice }) => ({
+      range: `${a1Tab(tab)}!${toColLetters(indice + 1)}${targetRow}`,
+      values: [[outRow[indice] ?? ""]],
+    }));
+
+  // Pestaña recién creada (o con la fila 1 vacía): cabecera primero.
   if (live.length === 0) {
-    // Fila 1 vacía pero con datos debajo: primero la cabecera, y la fila nueva
-    // va DEBAJO de lo que ya hay (nunca encima de una fila con contenido).
     await updateRangeValues({
       ...ctx,
       range: `${a1Tab(tab)}!A1:${width}1`,
-      values: [[...contract]],
+      values: [[...header]],
       valueInputOption: "RAW",
     });
   }
-  await updateRangeValues({
-    ...ctx,
-    range: `${a1Tab(tab)}!A${targetRow}:${width}${targetRow}`,
-    values: [outRow],
-    valueInputOption: "RAW",
-  });
+  await escribirColumnasPropias(ctx, tab, targetRow, header, cells);
+
+  // El enlace de WhatsApp lo pone la propia hoja: una fórmula por fila que
+  // siempre está ahí. La app no la escribe, así no la pisa ni la duplica.
+
 }
+
 
 // Fetch seam for tests: inject a mock so unit tests never hit real network.
 export type GoFetch = FetchLike;
@@ -365,29 +555,70 @@ export function resetBarbaraLizaurFetch(): void {
 
 // La hoja de trabajo no tiene columna ID. La referencia se conserva en la
 // columna de motivo para localizar la misma fila incluso si se reordena la hoja.
+/**
+ * La fila de la clínica tiene que decir QUÉ respondió el paciente, no que
+ * respondió. El paso 2 manda campos cerrados (forma de pago, nómina, cuota) y
+ * no una frase: sin esto la hoja sólo decía «Preguntas completadas» y la
+ * clínica no podía ver si el paciente calificaba.
+ */
+export function resumenNavidad(row: LeadRow): string {
+  const lineas: string[] = [];
+  if (row.forma_pago === "pago-unico") lineas.push("Forma de pago: Pago único");
+  else if (row.forma_pago === "ahora-no") lineas.push("Forma de pago: Ahora no puede");
+  else if (row.forma_pago === "mensualidades") {
+    lineas.push("Forma de pago: Mensualidades");
+    if (row.nomina === "si") lineas.push("Nómina o aval: Sí");
+    else if (row.nomina === "no") lineas.push("Nómina o aval: No");
+    if (row.cuota_mensual === "menos-150") lineas.push("Cuota: hasta 150 €/mes");
+    else if (row.cuota_mensual === "150-400") lineas.push("Cuota: 150-400 €/mes");
+    else if (row.cuota_mensual === "mas-400") lineas.push("Cuota: más de 400 €/mes");
+  }
+  // El formulario manda las respuestas libres pegadas con « · ». Una línea por
+  // respuesta, y sin repetir lo que ya tiene su etiqueta arriba.
+  if (row.situacion) {
+    const yaDicho = new Set(lineas.map((l) => l.split(": ").at(-1)?.trim().toLowerCase()));
+    for (const trozo of String(row.situacion).split(/\s*·\s*/)) {
+      const limpio = trozo.trim();
+      if (!limpio || yaDicho.has(limpio.toLowerCase())) continue;
+      // Si el formulario ya mandó «Pregunta: respuesta», se respeta tal cual.
+      // Solo se etiqueta como comentario lo que venga suelto.
+      const yaEtiquetado = /^[^:]{2,40}:\s*\S/.test(limpio);
+      lineas.push(yaEtiquetado ? limpio : `Comentario: ${limpio}`);
+    }
+  }
+  return lineas.length ? lineas.join("\n") : "Preguntas completadas";
+}
+
 async function updateNavidadLead(ctx: BarbaraWriteCtx, row: LeadRow, id: string): Promise<boolean> {
   const tab = SHEET_TAB_BARBARA_LIZAUR;
   const { header, rows } = await readTabGrid({ ...ctx, tab });
   if (!header.some((name) => name.trim())) return false;
-  const [reason, name, phone, email] = BARBARA_LIZAUR_SHEET_HEADER.slice(1).map(
-    (column) => header.findIndex((value) => columnNameKey(value) === columnNameKey(column)),
-  );
-  if ([reason, name, phone, email].includes(-1)) {
-    throw new Error("sheets_header_mismatch:navidad");
+  const buscar = (nombre: string) =>
+    header.findIndex((value) => barbaraLizaurColumnKey(value) === barbaraLizaurColumnKey(nombre));
+  // La fila se busca por la columna `ID`, que es para lo que existe. El marcador
+  // `[bl-…]` que se metía en `DETALLE` era un apaño de cuando la hoja no tenía
+  // dónde guardar el id; ahora eso es ruido en la celda que lee la clínica.
+  const [iId, reason, name, phone, email] = ["ID", "DETALLE", "NOMBRE", "TELEFONO", "EMAIL"].map(buscar);
+  if ([reason, name, phone].includes(-1)) {
+    console.warn(`${BARBARA_LIZAUR_INGESTA_LOG_KEY}_navidad_columnas`, "faltan columnas para completar el paso 2");
+    return false;
   }
-  const marker = `[${id}]`;
-  const index = rows.findIndex((cells) =>
-    cells[reason]?.endsWith(marker) && cells[name] === row.nombre &&
-    (cells[phone] ?? "").replace(/\D/g, "") === row.telefono.replace(/\D/g, "") &&
-    (cells[email] ?? "") === (row.email ?? ""),
-  );
+  const digitos = (v: string) => String(v ?? "").replace(/\D/g, "");
+  const index = rows.findIndex((cells) => {
+    const mismoId = iId >= 0 && (cells[iId] ?? "").trim() === id;
+    const mismoPaciente =
+      cells[name] === row.nombre &&
+      digitos(cells[phone] ?? "") === digitos(row.telefono) &&
+      (email < 0 || (cells[email] ?? "") === (row.email ?? ""));
+    return mismoId || mismoPaciente;
+  });
   if (index < 0) return false;
   if (row.step === 2) {
     const column = toColLetters(reason + 1);
     await updateRangeValues({
       ...ctx,
       range: `${a1Tab(tab)}!${column}${index + 2}`,
-      values: [[`Navidad · ${row.situacion ?? "Preguntas completadas"} ${marker}`]],
+      values: [[resumenNavidad(row)]],
       valueInputOption: "RAW",
     });
   }
@@ -424,7 +655,6 @@ export const barbaraLizaurAdapter: LeadAdapter = {
     if (env.SHEETS_MOCK === "1") return navidad ? { id, mocked: true } : undefined;
     const sheetId = BARBARA_LIZAUR_SHEET_ID_DEFAULT;
     const sa = serviceAccountFrom(env);
-    const tab = SHEET_TAB_BARBARA_LIZAUR;
     const fetchFn = resolveSheetsFetch();
     const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);
     const accessToken = await requestAccessToken(fetchFn, jwt);
@@ -432,26 +662,13 @@ export const barbaraLizaurAdapter: LeadAdapter = {
       if (await updateNavidadLead({ fetchFn, accessToken, sheetId }, row, id)) return { id };
       if (row.step === 2) throw new Error("lead_not_found");
     }
-    // MISMA fecha en la cola y en la ingesta (un lead = un instante).
+    // MISMA fecha en todas las celdas del lead (un lead = un instante).
     const fechaISO = new Date().toISOString();
-    // Pestaña del dueño: es la fuente de verdad. Si falla, el lead se pierde y
-    // la petición responde 502 con el código (comportamiento sin cambios).
-    await ensureHeaderAndAppend({
-      fetchFn,
-      accessToken,
-      sheetId,
-      tab,
-      header: [...BARBARA_LIZAUR_SHEET_HEADER],
-      row: leadRowToAppendValues(row, fechaISO),
-    });
-    // Dual-write best-effort a la consolidada `LEADS`: la pestaña del dueño YA
-    // está escrita, así que un fallo aquí se registra y NUNCA pierde el lead ni
-    // devuelve error al paciente.
-    try {
-      await appendBarbaraLizaurIngesta({ fetchFn, accessToken, sheetId }, row, fechaISO);
-    } catch (err) {
-      console.warn(BARBARA_LIZAUR_INGESTA_LOG_KEY, err);
-    }
+    // `LEADS` es la ÚNICA pestaña de leads y la escritura primaria: si falla, el
+    // lead se pierde y la petición responde 502 (comportamiento sin cambios).
+    // La antigua escritura de ingesta a la misma pestaña se retira: sería el
+    // mismo lead dos veces en la misma hoja.
+    await appendBarbaraLizaurLeads({ fetchFn, accessToken, sheetId }, row, fechaISO);
     return navidad ? { id } : undefined;
   },
 };

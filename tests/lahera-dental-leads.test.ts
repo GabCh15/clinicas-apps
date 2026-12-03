@@ -477,10 +477,9 @@ describe("lahera-dental · adaptador de leads (T6, S4)", () => {
     // quedan vacías en vez de con un dato inventado.
     expect(cells["MOTIVO DE CONSULTA"]).toBe("");
     expect(cells["DETALLE"]).toBe("");
-    // Fórmula con la frase visible y la URL detrás, evaluable por la hoja.
-    expect(cells["ENLACE WHATSAPP"]).toBe(
-      '=HYPERLINK("https://wa.me/34619181532";"ENLACE WHATSAPP")',
-    );
+    // La hoja tiene el enlace de WhatsApp como fórmula por fila: la app no la
+    // escribe, para no pisarla.
+    expect(String(cells["ENLACE WHATSAPP"] ?? "")).toBe("");
     // La fila nueva no hereda formato: el teléfono viaja como texto (apóstrofo
     // de USER_ENTERED) para que no se lea como fórmula.
     expect(cells["TELEFONO"].startsWith("'")).toBe(true);

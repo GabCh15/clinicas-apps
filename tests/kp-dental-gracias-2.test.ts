@@ -12,7 +12,9 @@ const read = (path: string) => readFileSync(join(root, path), "utf8");
  */
 describe("KP Dental · gracias alternativo de Moratalaz", () => {
   const form = read("src/components/FormLeadKp.astro");
-  const financing = read("src/pages/moratalaz-financiacion.astro");
+  // El segundo paso vive en el componente compartido por las dos sedes.
+  const financing =
+    read("src/components/FinanciacionKp.astro") + read("src/pages/moratalaz-financiacion.astro");
   const route = read("src/pages/gracias-2.astro");
   const pixel = read("src/components/PixelManager.astro");
 

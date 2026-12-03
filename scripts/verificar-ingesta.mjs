@@ -27,7 +27,7 @@ import crypto from "node:crypto";
 import { readFileSync } from "node:fs";
 
 const CLINICAS = [
-  { clínica: "barbara-lizaur", host: "barbara-lizaur-cd.publiparadentistas.com", slug: "implantes", hoja: "1tRX9rQcv_PAuEDti8ulGhbRnqq0JSPW1qVld-7KXqF0" },
+  { clínica: "barbara-lizaur", host: "barbara-lizaur-cd.publiparadentistas.com", slug: "navidad", hoja: "1tRX9rQcv_PAuEDti8ulGhbRnqq0JSPW1qVld-7KXqF0" },
   { clínica: "kp-dental", host: "kp-dental.publiparadentistas.com", slug: "moratalaz", hoja: "1rx9kyOhd6Rv8gg_BVhO3S5zvN95HYpCjwMK6C3nOE4U" },
   { clínica: "fades", host: "fades.publiparadentistas.com", slug: "implantes", hoja: "1Esnd6HXGhjEfDfidVPio8-Or2Oe-wi62cvldmKyJThk" },
   { clínica: "goi", host: "goi.publiparadentistas.com", slug: "estetica", hoja: "13UH-myAJHopT89n3OiAMpcLqub9jFEOmvrCvoqciB5Q" },

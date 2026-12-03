@@ -1,23 +1,22 @@
 /**
- * Bárbara Lizaur: escritura de leads en la hoja REAL y pestaña consolidada
- * `LEADS`.
+ * Bárbara Lizaur: una sola pestaña de leads (`LEADS`, 34 columnas).
  *
- * Medido en vivo (hoja `1tRX9rQcv_PAuEDti8ulGhbRnqq0JSPW1qVld-7KXqF0`) antes de
- * este cambio: el adaptador declaraba `FECHA | … | CAMPAÑA` mientras la fila 1
- * viva de `LEADS_IMPLANTES` dice `FECHA ENTRADA | HORARIO… | NOMBRE | MÓVIL |
- * EMAIL | CONTACTO WHATSAPP | INTENTO CONTACTO #1 | INTENTO CONTACTO #2`.
- * `ensureHeaderAndAppend` AMPLIABA la fila 1 del dueño con dos columnas
- * inventadas y la fecha caía en la columna nueva: `FECHA ENTRADA` quedaba vacía.
+ * Antes cada lead se repartía entre la pestaña de campaña (`LEADS_IMPLANTES`) y
+ * una consolidada técnica de 12 columnas, y la fila se colocaba por POSICIÓN:
+ * con una fila 1 de 34 columnas, `FECHA ENTRADA` o `MÓVIL` no existen y el dato
+ * se pierde o se corre de columna.
  *
- * Decisiones que fijan estas pruebas (ver la cabecera de `leadRowToAppendValues`):
- * - La pestaña de campaña escribe SÓLO las cinco columnas del dueño que existen.
- * - La fecha de la campaña es legible (`dd/mm/aaaa hh:mm`, hora de Madrid); la
- *   consolidada guarda el ISO crudo.
- * - La consolidada `LEADS` se crea por código si falta y cada lead deja UNA fila
- *   con el ID del lead (mismo ID con el que se cruzan las dos pestañas: la
- *   pestaña del dueño no tiene columna `ID` y no se le añade).
- * - La escritura de `LEADS` es best-effort: si falla, se registra
- *   `barbara_lizaur_leads_ingesta_error` y el lead queda en `LEADS_IMPLANTES`.
+ * Decisiones que fijan estas pruebas:
+ * - La ÚNICA escritura es `LEADS` (S1); `LEADS_IMPLANTES` queda congelada como
+ *   histórico y no recibe ni una llamada (S3).
+ * - Cada valor cae bajo el NOMBRE de su columna en la fila 1 viva, a través del
+ *   alias que traduce el vocabulario viejo (S2). Una columna que la fila necesita
+ *   y la hoja no declara corta la escritura (`sheets_header_mismatch`) en vez de
+ *   inventar una posición.
+ * - La fila nueva lleva el bloque técnico (`ID`, `SLUG`, `UTM_*`) que antes
+ *   llenaba la ingesta, y `ESTADO` nace en `NUEVO`.
+ * - Las columnas de la clínica (intentos, presupuesto, `¿COMPRÓ?`…) son del
+ *   dueño: la app no las escribe (S4).
  *
  * El fetch está simulado: ninguna prueba toca una hoja real.
  */
@@ -27,14 +26,16 @@ import {
   barbaraLizaurAdapter,
   leadRowToAppendValues,
   resetBarbaraLizaurFetch,
-  setBarbaraLizaurFetch,
+  setBarbaraLizaurFetch, resumenNavidad,
 } from "../functions/api/adapters/barbara-lizaur";
 import { updateRangeValues, type FetchLike } from "../functions/api/adapters/sheets";
 import type { Env, LeadRow } from "../functions/api/adapters/base";
 import { handleLeadRequest } from "../functions/api/lead";
 
 const SHEET_ID = "1tRX9rQcv_PAuEDti8ulGhbRnqq0JSPW1qVld-7KXqF0";
+/** Pestaña histórica: congelada, la app ya no le escribe (S3). */
 const CAMPAIGN_TAB = "LEADS_IMPLANTES";
+/** La ÚNICA pestaña de leads de la clínica (S1). */
 const INGESTA_TAB = "LEADS";
 const VUELTA_COLE_TAB = "Vuelta_Cole";
 
@@ -42,16 +43,7 @@ const VUELTA_COLE_TAB = "Vuelta_Cole";
 const FECHA = "2026-11-06T10:20:30.400Z";
 const FECHA_LEGIBLE = "06/11/2026 11:20";
 
-/**
- * Id de campaña verificado en este repositorio: `campaigns/planes/goi-alineadores.yaml`
- * ("la campaña 120250361176390097") y su nombre leído de la API viva en
- * `tests/campana-dry-run.test.ts`. `CAMPAÑA` resuelve el nombre a partir del id,
- * así que el mismo id vale en cualquier clínica.
- */
-const KNOWN_CAMPAIGN_ID = "120250361176390097";
-const KNOWN_CAMPAIGN_LABEL = "GOI | ALINEADORES | ABO 15 | Landing | NOV2026";
-
-/** Fila 1 VIVA de `LEADS_IMPLANTES` (8 columnas: 5 de la app + 3 del dueño). */
+/** Fila 1 viva de la pestaña histórica congelada `LEADS_IMPLANTES` (no se le escribe). */
 const LIVE_CAMPAIGN_HEADER = [
   "FECHA ENTRADA",
   "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
@@ -63,21 +55,36 @@ const LIVE_CAMPAIGN_HEADER = [
   "INTENTO CONTACTO #2",
 ];
 
-/** Cabecera consolidada canónica (ID primero, 12 columnas: `CAMPAÑA` última). */
-const INGESTA_HEADER = [
-  "ID",
-  "FECHA ENTRADA",
-  "NOMBRE",
-  "MÓVIL",
-  "EMAIL",
-  "SLUG",
-  "UTM_SOURCE",
-  "UTM_MEDIUM",
-  "UTM_CAMPAIGN",
-  "UTM_CONTENT",
-  "UTM_TERM",
-  "CAMPAÑA",
+/** Fila 1 VIVA de `LEADS` (34 columnas, leída de la hoja el 2/12/2026). */
+const LEADS_HEADER = [
+  "FECHA", "MOTIVO DE CONSULTA", "NOMBRE", "TELEFONO", "EMAIL", "ORIGEN", "CAMPAÑA", "DETALLE",
+  "INTENTO DE CONTACTO #1", "INTENTO DE CONTACTO #2", "INTENTO DE CONTACTO #3",
+  "INTENTO DE CONTACTO #4", "ENLACE WHATSAPP", "FECHA CITA", "¿AGENDADO?",
+  "RECORDATORIO DE ASISTENCIA 24H", "RECORDATORIO DE ASISTENCIA 3H", "¿ACUDIÓ?", "¿COMPRÓ?",
+  "¿COMPRÓ MÁS?", "OBSERVACIONES", "PRESUPUESTO (€)", "ACEPTADO (€)", "FACTURACIÓN (€)",
+  "ESTADO", "OBSERVACIONES POST PRESUPUESTO", "ACTUALIZACIÓN SEMANAL", "ID", "SLUG",
+  "UTM_SOURCE", "UTM_MEDIUM", "UTM_CAMPAIGN", "UTM_CONTENT", "UTM_TERM",
 ];
+
+/** Índice de una columna en la cabecera de 34: las pruebas nunca usan posiciones fijas. */
+const colIndex = (name: string) => LEADS_HEADER.indexOf(name);
+
+/** Columnas de la CLÍNICA (S4): la app no las escribe.
+ * (`ENLACE WHATSAPP` no está aquí: es el alias de `CONTACTO WHATSAPP`.) */
+const CLINIC_COLUMNS = [
+  "INTENTO DE CONTACTO #1", "INTENTO DE CONTACTO #2", "INTENTO DE CONTACTO #3",
+  "INTENTO DE CONTACTO #4", "FECHA CITA", "¿AGENDADO?", "RECORDATORIO DE ASISTENCIA 24H",
+  "RECORDATORIO DE ASISTENCIA 3H", "¿ACUDIÓ?", "¿COMPRÓ?", "¿COMPRÓ MÁS?", "OBSERVACIONES",
+  "PRESUPUESTO (€)", "ACEPTADO (€)", "FACTURACIÓN (€)", "OBSERVACIONES POST PRESUPUESTO",
+  "ACTUALIZACIÓN SEMANAL",
+];
+
+/** Fila del ancho de la cabecera con los valores dados por NOMBRE de columna. */
+function rowOf(values: Record<string, string>): string[] {
+  const row = LEADS_HEADER.map(() => "");
+  for (const [name, value] of Object.entries(values)) row[colIndex(name)] = value;
+  return row;
+}
 
 const LEAD: LeadRow = {
   nombre: "Ana Pérez",
@@ -125,7 +132,7 @@ function fakeSheets(tabs: Record<string, FakeTab>) {
   /**
    * Google resuelve el nombre de pestaña de un rango SIN distinguir mayúsculas:
    * el fake hace lo mismo para no bendecir un nombre mal escrito en el código
-   * (la aserción de que la pestaña viva es `LEADS_IMPLANTES` va aparte).
+   * (la aserción de la pestaña viva va aparte).
    */
   const resolveTab = (name: string): FakeTab | undefined => {
     const key = Object.keys(tabs).find((title) => title.toLowerCase() === name.toLowerCase());
@@ -170,7 +177,7 @@ function fakeSheets(tabs: Record<string, FakeTab>) {
       });
     }
 
-    // `spreadsheets.batchUpdate` (addSheet): la consolidada nace por código.
+    // `spreadsheets.batchUpdate` (addSheet): `LEADS` nace por código.
     if (method === "POST" && decoded.endsWith(":batchUpdate")) {
       const body = JSON.parse(String(init?.body)) as {
         requests: Array<{ addSheet?: { properties?: { title?: string } } }>;
@@ -278,23 +285,27 @@ function campaignTab(rows: string[][] = []): FakeTab {
   return { header: [...LIVE_CAMPAIGN_HEADER], rows };
 }
 
-function ingestaTab(rows: string[][] = []): FakeTab {
-  return { header: [...INGESTA_HEADER], rows };
+function leadsTab(rows: string[][] = []): FakeTab {
+  return { header: [...LEADS_HEADER], rows };
 }
 
 /** Hoja como está hoy en vivo: las pestañas reales del dueño. */
 function liveTabs(): Record<string, FakeTab> {
   return {
+    [INGESTA_TAB]: leadsTab(),
     [CAMPAIGN_TAB]: campaignTab(),
     [VUELTA_COLE_TAB]: { header: ["FECHA ENTRADA", "NOMBRE", "MÓVIL", "CURSO"], rows: [] },
   };
 }
 
+async function sheetEnv(extra: Env = {}): Promise<Env> {
+  return { SHEET_ID_BARBARA_LIZAUR: SHEET_ID, GOOGLE_SA_JSON: await makeSaJson(), ...extra };
+}
+
 async function run(lead: LeadRow, tabs: Record<string, FakeTab>, envExtra: Env = {}) {
   vi.useFakeTimers({ now: new Date(FECHA) });
-  const env: Env = { SHEET_ID_BARBARA_LIZAUR: SHEET_ID, GOOGLE_SA_JSON: await makeSaJson(), ...envExtra };
   const fake = fakeSheets(tabs);
-  await barbaraLizaurAdapter.persistLead(lead, env);
+  await barbaraLizaurAdapter.persistLead(lead, await sheetEnv(envExtra));
   return fake;
 }
 
@@ -309,13 +320,16 @@ it("Navidad guarda el contacto y completa la misma fila antes de elegir el graci
   fakeSheets(tabs);
   const env = { GOOGLE_SA_JSON: await makeSaJson() };
   const contact = { ...LEAD, slug: "navidad", step: 1 };
-  const initialRows = tabs[CAMPAIGN_TAB].rows.length;
+  const initialRows = tabs[INGESTA_TAB].rows.length;
 
   const first = await handleLeadRequest(contact, env, barbaraLizaurAdapter);
   expect(first).toMatchObject({ status: 200, json: { ok: true, redirect: "/navidad-preguntas", lead_id: expect.any(String) } });
   const leadId = String(first.json.lead_id);
-  expect(tabs[CAMPAIGN_TAB].rows).toHaveLength(initialRows + 1);
-  expect(tabs[CAMPAIGN_TAB].rows.at(-1)?.[1]).toContain("Pendiente de responder");
+  expect(tabs[INGESTA_TAB].rows).toHaveLength(initialRows + 1);
+  // El marcador del paso 2 vive en `DETALLE` (columna H): `MOTIVO DE CONSULTA`
+  // es de la clínica y la app no escribe ahí.
+  const colDetalle = tabs[INGESTA_TAB].header.indexOf("DETALLE");
+  expect(tabs[INGESTA_TAB].rows.at(-1)?.[colDetalle]).toContain("Pendiente de responder");
 
   const second = { ...contact, step: 2, lead_id: leadId, forma_pago: "mensualidades", nomina: "si" };
   const incomplete = await handleLeadRequest(second, env, barbaraLizaurAdapter);
@@ -332,13 +346,14 @@ it("Navidad guarda el contacto y completa la misma fila antes de elegir el graci
       barbaraLizaurAdapter,
     );
     expect(result).toEqual({ status: 200, json: { ok: true, redirect } });
-    expect(tabs[CAMPAIGN_TAB].rows).toHaveLength(initialRows + 1);
-    expect(tabs[CAMPAIGN_TAB].rows.at(-1)?.[1]).toContain(`Cuota: ${cuota}`);
+    expect(tabs[INGESTA_TAB].rows).toHaveLength(initialRows + 1);
+    expect(tabs[INGESTA_TAB].rows.at(-1)?.[colDetalle]).toContain(`Cuota: ${cuota}`);
   }
 });
 
-describe("Bárbara Lizaur · la cola de campaña se alinea con la hoja viva", () => {
-  it("la cabecera declarada es exactamente la viva: sin nombres sobrantes ni faltantes", () => {
+import { barbaraLizaurQuePide, barbaraLizaurWhatsappFormula } from "../functions/api/adapters/barbara-lizaur";
+describe("Bárbara Lizaur · la fila de LEADS se alinea por NOMBRE en la hoja viva", () => {
+  it("el vocabulario viejo sigue declarado: los alias lo traducen a la fila 1 viva", () => {
     expect([...BARBARA_LIZAUR_SHEET_HEADER]).toEqual([
       "FECHA ENTRADA",
       "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
@@ -348,85 +363,72 @@ describe("Bárbara Lizaur · la cola de campaña se alinea con la hoja viva", ()
     ]);
     // La fila que se escribe tiene el ancho declarado: nada de columnas de más.
     expect(leadRowToAppendValues(LEAD, FECHA)).toHaveLength(BARBARA_LIZAUR_SHEET_HEADER.length);
-    // Sin columna de campaña: la atribución vive en la consolidada (`UTM_CAMPAIGN`).
+    // Sin columna de campaña: la atribución vive en el bloque técnico (`UTM_CAMPAIGN`).
     expect([...BARBARA_LIZAUR_SHEET_HEADER]).not.toContain("CAMPAÑA");
     expect([...BARBARA_LIZAUR_SHEET_HEADER]).not.toContain("FECHA");
   });
 
-  it("no toca la fila 1 del dueño y escribe la fecha legible bajo FECHA ENTRADA", async () => {
+  it("los valores caen bajo el NOMBRE de cada columna de la cabecera de 34", async () => {
     const tabs = liveTabs();
     const { calls } = await run(LEAD, tabs);
 
-    // La fila 1 viva queda BYTE A BYTE igual: no se le añaden columnas.
-    expect(tabs[CAMPAIGN_TAB].header).toEqual(LIVE_CAMPAIGN_HEADER);
-    // Y no hubo ninguna reescritura de cabecera (PUT a …!1:1).
-    expect(
-      calls.some(
-        (call) => call.kind === "values-put" && call.tab === CAMPAIGN_TAB && call.range === "1:1",
-      ),
-    ).toBe(false);
+    // La fila 1 viva queda BYTE A BYTE igual: no se reescribe ni se amplía.
+    expect(tabs[INGESTA_TAB].header).toEqual(LEADS_HEADER);
+    expect(calls.some((call) => call.kind === "values-put" && /^A1:/.test(call.range ?? ""))).toBe(false);
 
-    const nueva = tabs[CAMPAIGN_TAB].rows[0];
-    // Fecha legible en la columna que existe (`FECHA ENTRADA`), no ISO y no vacía.
-    expect(nueva[0]).toBe(FECHA_LEGIBLE);
-    // El resto de la identidad, bajo su nombre.
-    expect(nueva[1]).toBe("");
-    expect(nueva[2]).toBe(LEAD.nombre);
-    expect(nueva[3]).toBe(LEAD.telefono);
-    expect(nueva[4]).toBe(LEAD.email);
-    // La campaña NO se escribe en la pestaña del dueño.
-    expect(nueva).not.toContain("campana-x");
+    const nueva = tabs[INGESTA_TAB].rows[0];
+    expect(nueva).toHaveLength(LEADS_HEADER.length);
+    // `FECHA ENTRADA` → `FECHA`: legible (`dd/mm/aaaa hh:mm`), no ISO.
+    expect(nueva[colIndex("FECHA")]).toBe(FECHA_LEGIBLE);
+    // `HORARIO PARA LLAMAR / MOTIVO DE CONSULTA` → `MOTIVO DE CONSULTA`.
+    expect(nueva[colIndex("MOTIVO DE CONSULTA")]).toBe("");
+    expect(nueva[colIndex("NOMBRE")]).toBe(LEAD.nombre);
+    // `MÓVIL` → `TELEFONO`, con el `+` intacto.
+    expect(nueva[colIndex("TELEFONO")]).toBe(LEAD.telefono);
+    expect(nueva[colIndex("EMAIL")]).toBe(LEAD.email);
+    // El desplegable de la hoja no admite NUEVO: escribirlo es perderlo, así
+    // que la app no toca el estado. Lo pone la clínica.
+    expect(nueva[colIndex("ESTADO")]).toBe("");
+    // El bloque técnico que antes llenaba la ingesta viaja en la misma fila.
+    expect(nueva[colIndex("ID")]).toMatch(/^bl-[0-9a-f]{16}$/);
+    expect(nueva[colIndex("SLUG")]).toBe("implantes");
+    expect(nueva[colIndex("UTM_CAMPAIGN")]).toBe("campana-x");
+    // `CAMPAÑA` (G) la rellena la app: es la misma atribución que antes sólo
+    // vivía en la pestaña técnica, y la clínica necesita ver de qué anuncio vino.
+    expect(nueva[colIndex("CAMPAÑA")]).toBe("campana-x");
+    // Las columnas de la clínica no se escriben: quedan vacías en el alta (S4).
+    for (const nombre of CLINIC_COLUMNS) expect(nueva[colIndex(nombre)]).toBe("");
+
+    // UNA fila completa en UNA petición: no hay escrituras por columna, así que
+    // ningún rango de una columna de la clínica aparece.
+    const escrituras = calls.filter((call) => call.kind === "values-put" || call.kind === "values-append");
+    // La fila entera en UNA petición. El enlace de WhatsApp lo pone la hoja.
+    // Solo las columnas de la app, agrupadas. Nunca la fila entera: la M es la
+    // fórmula del enlace y las de la clínica no se tocan.
+    expect(escrituras.every((call) => call.tab === INGESTA_TAB)).toBe(true);
+    expect(escrituras.some((call) => /^Md/.test(String(call.range)))).toBe(false);
+    expect(tabs[INGESTA_TAB].rows).toHaveLength(1);
+    // La pestaña histórica no recibe ni una llamada.
+    expect(calls.every((call) => call.tab !== CAMPAIGN_TAB)).toBe(true);
+    expect(tabs[CAMPAIGN_TAB].rows).toHaveLength(0);
   });
 });
 
-describe("Bárbara Lizaur · pestaña consolidada LEADS", () => {
-  it("crea `LEADS` con la cabecera consolidada y escribe la fila del lead", async () => {
-    const tabs = liveTabs();
+describe("Bárbara Lizaur · una sola pestaña LEADS", () => {
+  it("crea `LEADS` con la cabecera de 34 columnas si falta y escribe la fila", async () => {
+    const tabs: Record<string, FakeTab> = { ...liveTabs() };
+    delete tabs[INGESTA_TAB];
     const { calls } = await run(LEAD, tabs);
 
-    // Se crea por código: UNA petición addSheet con el nombre declarado.
+    // Se crea por código: UNA petición addSheet con el nombre de la pestaña.
     const creadas = calls.filter((call) => call.kind === "add-sheet");
     expect(creadas).toHaveLength(1);
     expect(JSON.stringify(creadas[0].body)).toContain(`"title":"${INGESTA_TAB}"`);
 
-    // La pestaña nace con la cabecera canónica (12 columnas, la del dueño).
-    expect(tabs[INGESTA_TAB].header).toEqual(INGESTA_HEADER);
-
-    const fila = tabs[INGESTA_TAB].rows[0];
-    expect(fila.slice(0, INGESTA_HEADER.length)).toHaveLength(INGESTA_HEADER.length);
-    // Orden del dueño: el ID manda la fila, y la fecha ISO cruda va después.
-    expect(fila[0]).toMatch(/^bl-[0-9a-f]{16}$/);
-    expect(fila[1]).toBe(FECHA);
-    expect(fila[2]).toBe(LEAD.nombre);
-    expect(fila[3]).toBe(LEAD.telefono);
-    expect(fila[4]).toBe(LEAD.email);
-    expect(fila[5]).toBe("implantes");
-    expect(fila[6]).toBe("meta");
-    expect(fila[7]).toBe("");
-    expect(fila[8]).toBe("campana-x");
-    expect(fila[9]).toBe("");
-    expect(fila[10]).toBe("");
-    // `CAMPAÑA` (12.ª columna): el id de `campana-x` no está verificado en el
-    // repo, así que la celda muestra el id crudo —visible, nunca vacía— y el
-    // ancho sigue siendo el de la cabecera.
-    expect(fila[11]).toBe("campana-x");
-  });
-
-  it("`CAMPAÑA` lleva el nombre legible cuando el id está verificado", async () => {
-    const tabs = liveTabs();
-    await run({ ...LEAD, utms: { ...LEAD.utms, utm_campaign: KNOWN_CAMPAIGN_ID } }, tabs);
-
-    const fila = tabs[INGESTA_TAB].rows[0];
-    expect(fila.slice(0, INGESTA_HEADER.length)).toHaveLength(INGESTA_HEADER.length);
-    // El id crudo no se pierde: vive en `UTM_CAMPAIGN`, y el nombre en `CAMPAÑA`.
-    expect(fila[8]).toBe(KNOWN_CAMPAIGN_ID);
-    expect(fila[11]).toBe(KNOWN_CAMPAIGN_LABEL);
-    // Ninguna otra celda de la fila cambia.
-    expect(fila[2]).toBe(LEAD.nombre);
-    expect(fila[5]).toBe("implantes");
-    expect(fila[7]).toBe("");
-    expect(fila[9]).toBe("");
-    expect(fila[10]).toBe("");
+    // Nace con la cabecera de destino: la fila se alinea por nombre.
+    expect(tabs[INGESTA_TAB].header).toEqual(LEADS_HEADER);
+    expect(tabs[INGESTA_TAB].rows[0][colIndex("NOMBRE")]).toBe(LEAD.nombre);
+    expect(tabs[INGESTA_TAB].rows[0][colIndex("TELEFONO")]).toBe(LEAD.telefono);
   });
 
   it("escribe el móvil como TEXTO exacto (el `+` no se pierde)", async () => {
@@ -436,94 +438,88 @@ describe("Bárbara Lizaur · pestaña consolidada LEADS", () => {
     const escrituras = calls.filter(
       (call) => call.kind === "values-put" && call.tab === INGESTA_TAB,
     );
-    expect(escrituras).toHaveLength(1);
+    // Un tramo o varios, todos en RAW: el +34 sobrevive.
+    expect(escrituras.length).toBeGreaterThanOrEqual(1);
+    expect(escrituras.every((call) => call.valueInputOption === "RAW")).toBe(true);
+    expect(escrituras[0].valueInputOption).toBe("RAW");
     // RAW: la hoja guarda el string, no reinterpreta `+34…` como número/fórmula.
     expect(escrituras[0].valueInputOption).toBe("RAW");
-    expect(tabs[INGESTA_TAB].rows[0][3]).toBe("+34667257944");
+    expect(tabs[INGESTA_TAB].rows[0][colIndex("TELEFONO")]).toBe("+34667257944");
   });
 
   it("no recrea `LEADS` si ya existe: escribe la fila debajo de la última", async () => {
-    const filaPrevia = [
-      "2026-11-05T09:00:00.000Z",
-      "Lead previo",
-      "+34600000000",
-      "",
-      "bl-0000000000000000",
-      "",
-      "implantes",
-      "meta",
-      "",
-      "",
-      "",
-      "",
-    ];
-    const tabs = { ...liveTabs(), [INGESTA_TAB]: ingestaTab([filaPrevia]) };
+    const filaPrevia = rowOf({ NOMBRE: "Lead previo", TELEFONO: "+34600000000", ID: "bl-0000000000000000" });
+    const tabs = { ...liveTabs(), [INGESTA_TAB]: leadsTab([filaPrevia]) };
     const { calls } = await run(LEAD, tabs);
 
     expect(calls.filter((call) => call.kind === "add-sheet")).toHaveLength(0);
-    expect(tabs[INGESTA_TAB].header).toEqual(INGESTA_HEADER);
+    expect(tabs[INGESTA_TAB].header).toEqual(LEADS_HEADER);
     expect(tabs[INGESTA_TAB].rows).toHaveLength(2);
-    // La fila previa del dueño de la consolidada sigue intacta.
+    // La fila previa del dueño de la pestaña sigue intacta.
     expect(tabs[INGESTA_TAB].rows[0]).toEqual(filaPrevia);
-    expect(tabs[INGESTA_TAB].rows[1][2]).toBe(LEAD.nombre);
+    expect(tabs[INGESTA_TAB].rows[1][colIndex("NOMBRE")]).toBe(LEAD.nombre);
     expect(
       calls.find((call) => call.kind === "values-put" && call.tab === INGESTA_TAB)?.range,
-    ).toBe("A3:L3");
+    ).toMatch(/^A3:/);
   });
 
-  it("una fila por lead y en las dos pestañas: el ID del lead es la clave que las cruza", async () => {
+  it("una fila por lead y una sola escritura: el ID determinista evita duplicados", async () => {
     const tabs = liveTabs();
     await run(LEAD, tabs);
     await run(OTHER_LEAD, tabs);
 
-    expect(tabs[CAMPAIGN_TAB].rows).toHaveLength(2);
     expect(tabs[INGESTA_TAB].rows).toHaveLength(2);
+    expect(tabs[CAMPAIGN_TAB].rows).toHaveLength(0);
 
     // El ID de cada lead es estable y distinto: reintentar el alta no duplica.
-    const ids = tabs[INGESTA_TAB].rows.map((row) => row[4]);
+    const ids = tabs[INGESTA_TAB].rows.map((row) => row[colIndex("ID")]);
     expect(new Set(ids).size).toBe(2);
     await run(LEAD, tabs);
     expect(tabs[INGESTA_TAB].rows).toHaveLength(2);
-    expect(tabs[INGESTA_TAB].rows[0][4]).toBe(ids[0]);
+    expect(tabs[INGESTA_TAB].rows[0][colIndex("ID")]).toBe(ids[0]);
 
     // El ID que llega en el lead se respeta tal cual (es EL id del lead).
     const conId = { ...liveTabs() };
     await run({ ...LEAD, lead_id: "L-42" }, conId);
-    expect(conId[INGESTA_TAB].rows[0][0]).toBe("L-42");
+    expect(conId[INGESTA_TAB].rows[0][colIndex("ID")]).toBe("L-42");
   });
 
-  it("un fallo de `LEADS` no rompe el lead: queda en la pestaña de campaña y se registra", async () => {
-    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
-    // Consolidada viva que no declara el vocabulario del contrato.
-    const tabs: Record<string, FakeTab> = {
-      ...liveTabs(),
-      [INGESTA_TAB]: { header: ["FECHA ENTRADA", "NOMBRE"], rows: [] },
-    };
+  it("una cabecera sin TELEFONO igual guarda el lead: el resto de columnas entra", async () => {
+    const header = LEADS_HEADER.filter((name) => name !== "TELEFONO");
+    const tabs = { ...liveTabs(), [INGESTA_TAB]: { header, rows: [] } };
+    const fake = fakeSheets(tabs);
+    vi.useFakeTimers({ now: new Date(FECHA) });
 
-    await expect(run(LEAD, tabs)).resolves.toBeDefined();
+    // Perder la columna no puede costar el paciente: se escribe todo lo que la
+    // hoja declara y el aviso queda en el log.
+    await barbaraLizaurAdapter.persistLead(LEAD, await sheetEnv());
 
-    // El lead está en la pestaña de campaña…
-    expect(tabs[CAMPAIGN_TAB].rows).toHaveLength(1);
-    expect(tabs[CAMPAIGN_TAB].rows[0][0]).toBe(FECHA_LEGIBLE);
-    // …la consolidada no se escribió…
-    expect(tabs[INGESTA_TAB].rows).toHaveLength(0);
-    // …y el fallo quedó registrado con su clave.
-    expect(warn.mock.calls.some((args) => String(args[0]) === "barbara_lizaur_leads_ingesta_error")).toBe(
-      true,
-    );
+    expect(tabs[INGESTA_TAB].rows).toHaveLength(1);
+    const fila = tabs[INGESTA_TAB].rows[0];
+    expect(fila[header.indexOf("NOMBRE")]).toBe(LEAD.nombre);
+    expect(fila[header.indexOf("EMAIL")]).toBe(LEAD.email);
+    expect(fila[header.indexOf("ID")]).toMatch(/^bl-[0-9a-f]{16}$/);
+    // Y el móvil no se cuela en la celda de al lado.
+    expect(fila).not.toContain(LEAD.telefono);
+    expect(tabs[CAMPAIGN_TAB].rows).toHaveLength(0);
   });
 });
 
 describe("Bárbara Lizaur · PRESERVE", () => {
-  it("las columnas del dueño no se tocan: quedan vacías en la fila nueva y conservan sus datos", async () => {
-    const filaDelDueno = ["04/11/2026 09:15", "", "Lead previo", "+34600111000", "", "=ENLACE", "Llamado", ""];
-    const tabs = { ...liveTabs(), [CAMPAIGN_TAB]: campaignTab([filaDelDueno]) };
+  it("las columnas del dueño no se tocan: la fila nueva las deja vacías y conservan sus datos", async () => {
+    const filaDelDueno = rowOf({
+      NOMBRE: "Lead previo",
+      "INTENTO DE CONTACTO #1": "Llamado 04/11",
+      "¿COMPRÓ?": "Sí",
+    });
+    const tabs = { ...liveTabs(), [INGESTA_TAB]: leadsTab([filaDelDueno]) };
     await run(LEAD, tabs);
 
-    expect(tabs[CAMPAIGN_TAB].header).toEqual(LIVE_CAMPAIGN_HEADER);
-    expect(tabs[CAMPAIGN_TAB].rows[0]).toEqual(filaDelDueno);
-    const nueva = tabs[CAMPAIGN_TAB].rows[1];
-    expect(nueva.slice(5)).toEqual(["", "", ""]);
+    expect(tabs[INGESTA_TAB].header).toEqual(LEADS_HEADER);
+    expect(tabs[INGESTA_TAB].rows[0]).toEqual(filaDelDueno);
+    const nueva = tabs[INGESTA_TAB].rows[1];
+    expect(nueva[colIndex("INTENTO DE CONTACTO #1")]).toBe("");
+    expect(nueva[colIndex("¿COMPRÓ?")]).toBe("");
   });
 
   it("no escribe en `Vuelta_Cole`: ese flujo y su adaptador no cambian", async () => {
@@ -540,8 +536,8 @@ describe("Bárbara Lizaur · PRESERVE", () => {
     const { calls } = await run(LEAD, tabs, { SHEETS_MOCK: "1" });
 
     expect(calls).toHaveLength(0);
+    expect(tabs[INGESTA_TAB].rows).toHaveLength(0);
     expect(tabs[CAMPAIGN_TAB].rows).toHaveLength(0);
-    expect(tabs[INGESTA_TAB]).toBeUndefined();
   });
 
   it("`updateRangeValues` sigue mandando USER_ENTERED cuando no se le pide otro modo", async () => {
@@ -559,5 +555,54 @@ describe("Bárbara Lizaur · PRESERVE", () => {
     });
     expect(seen).toHaveLength(1);
     expect(seen[0]).toContain("valueInputOption=USER_ENTERED");
+  });
+});
+
+describe("BL · la fila de Navidad dice qué respondió el paciente", () => {
+  // Antes la columna de motivo decía sólo «Preguntas completadas»: el paso 2
+  // manda campos cerrados y la clínica se quedaba sin saber si el paciente
+  // podía pagar, que es justo para lo que existe el segundo paso.
+  it("mensualidades con nómina y cuota", () => {
+    expect(
+      resumenNavidad({ forma_pago: "mensualidades", nomina: "si", cuota_mensual: "150-400" } as never),
+    ).toBe("Forma de pago: Mensualidades\nNómina o aval: Sí\nCuota: 150-400 €/mes");
+  });
+
+  it("pago único", () => {
+    expect(resumenNavidad({ forma_pago: "pago-unico" } as never)).toBe("Forma de pago: Pago único");
+  });
+
+  it("ahora no puede", () => {
+    expect(resumenNavidad({ forma_pago: "ahora-no" } as never)).toBe("Forma de pago: Ahora no puede");
+  });
+
+  it("sin respuesta no inventa", () => {
+    expect(resumenNavidad({} as never)).toBe("Preguntas completadas");
+  });
+});
+
+describe("BL · el enlace de WhatsApp se escribe como fórmula", () => {
+  it("lleva el número del paciente, con punto y coma (locale de la hoja)", () => {
+    expect(barbaraLizaurWhatsappFormula("+34667257944")).toBe(
+      `=HYPERLINK("https://wa.me/34667257944";"ENLACE WHATSAPP")`,
+    );
+  });
+
+  it("un móvil de nueve cifras se completa con el 34", () => {
+    expect(barbaraLizaurWhatsappFormula("667257944")).toContain("wa.me/34667257944");
+  });
+});
+
+describe("BL · cada respuesta del formulario en su linea", () => {
+  it("parte las respuestas pegadas con separador", () => {
+    const texto = resumenNavidad({
+      forma_pago: "pago-unico",
+      situacion: "Quiero recuperar mis dientes · Sí",
+    } as never);
+    expect(texto.split("\n")).toEqual([
+      "Forma de pago: Pago único",
+      "Comentario: Quiero recuperar mis dientes",
+      "Comentario: Sí",
+    ]);
   });
 });

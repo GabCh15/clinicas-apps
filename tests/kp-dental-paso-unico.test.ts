@@ -153,7 +153,9 @@ describe("S20 · el formulario de KP guarda el lead en una sola petición", () =
   });
 
   it("no queda temporizador y el destino de gracias lo decide el servidor", () => {
-    const financing = read("src/pages/moratalaz-financiacion.astro");
+    // El segundo paso vive en un componente compartido; la página sólo le
+    // pasa los datos de la sede.
+    const financing = read("src/components/FinanciacionKp.astro") + read("src/pages/moratalaz-financiacion.astro");
     expect(form).not.toContain("setTimeout");
     expect(form).not.toContain("clearTimeout");
     expect(form).not.toContain("KP_INCOMPLETE_STEP");
@@ -169,7 +171,9 @@ describe("S20 · el formulario de KP guarda el lead en una sola petición", () =
   });
 
   it("Moratalaz guarda el contacto al continuar y completa la financiación después", () => {
-    const financing = read("src/pages/moratalaz-financiacion.astro");
+    // El segundo paso vive en un componente compartido; la página sólo le
+    // pasa los datos de la sede.
+    const financing = read("src/components/FinanciacionKp.astro") + read("src/pages/moratalaz-financiacion.astro");
     expect(financing).toContain('fetch("/api/lead"');
     expect(financing).toContain('body.redirect ?? "/gracias?lead_ok=1"');
     // Paso 1: el contacto se guarda ANTES de navegar, para poder llamar
@@ -196,8 +200,15 @@ describe("S20 · las dos landings siguen igual, sin formulario progresivo", () =
       expect(page).toContain('phonePlaceholder: "TELÉFONO"');
       expect(page).toContain('emailPlaceholder: "EMAIL (opcional)"');
       expect(page.match(/<FormLeadKp\b/g)).toHaveLength(4);
-      if (file.endsWith("moratalaz.astro")) expect(page).toContain("financingQuestions: true");
-      else expect(page).not.toContain("financingQuestions");
+      // Las dos sedes de KP tienen el segundo paso de financiación; cada una
+      // con su propia página y su propia clave de sesión.
+      expect(page).toContain("financingQuestions: true");
+      if (file.endsWith("av-asturias.astro")) {
+        expect(page).toContain('financingPath: "/av-asturias-financiacion"');
+        expect(page).toContain('financingStorageKey: "kp_av-asturias_contact"');
+      } else {
+        expect(page).not.toContain("financingPath:");
+      }
     });
   }
 });
