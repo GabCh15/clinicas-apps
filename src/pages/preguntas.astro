@@ -83,11 +83,15 @@ if (isTrinidad) {
     document.addEventListener("submit", async (event) => {
       const form = event.target;
       if (!(form instanceof HTMLFormElement) || !form.matches(FORM_SELECTOR)) return;
-      const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]');
-      // Earlier steps use this same control to move forward: only the last step
-      // (where the submit button is visible) is a real submission.
-      if (!submit || submit.hidden) return;
+      // SIEMPRE se corta el envío nativo: este formulario es multipaso y cada
+      // paso lo maneja el script. Antes el corte venía DESPUÉS del guard de
+      // «paso final», así que en los pasos intermedios el navegador hacía el
+      // POST de verdad y el paciente acababa en un 404.
       event.preventDefault();
+      const submit = form.querySelector<HTMLButtonElement>('button[type="submit"]');
+      // Los pasos intermedios usan el mismo botón para avanzar: solo el último
+      // es un envío real.
+      if (!submit || submit.hidden) return;
       if (submit.disabled) return;
 
       const leadId =
