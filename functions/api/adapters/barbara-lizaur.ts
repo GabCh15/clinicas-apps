@@ -335,15 +335,25 @@ export function respaldoBarbaraLizaurCells(
  * El slug ya dice a qué vino: no es una respuesta del paciente, es el servicio
  * que la landing ofrece, y eso es mejor que una celda vacía.
  */
+/**
+ * Qué vino a pedir el paciente, por landing. NO es el slug: el slug nombra la
+ * campaña o la promo («navidad»), y eso ya vive en `CAMPAÑA`. Aquí va el
+ * servicio, que es lo que la clínica necesita para preparar la llamada.
+ *
+ * Si una landing no vende un servicio único, no se inventa: manda lo que
+ * respondió el paciente.
+ */
+export const BARBARA_LIZAUR_SERVICIO_POR_LANDING: Record<string, string> = {
+  impl: "Implantes",
+  implantes: "Implantes",
+  // La promo de Navidad es de implantes: el adorno es la campaña, no el servicio.
+  navidad: "Implantes",
+  "navidad-preguntas": "Implantes",
+};
+
 export function barbaraLizaurQuePide(row: LeadRow): string {
-  const servicio: Record<string, string> = {
-    impl: "Implantes",
-    implantes: "Implantes",
-    navidad: "Navidad",
-  };
-  const delSlug = servicio[String(row.slug ?? "").trim()];
-  if (delSlug) return delSlug;
-  return row.situacion ?? "";
+  const delSlug = BARBARA_LIZAUR_SERVICIO_POR_LANDING[String(row.slug ?? "").trim()];
+  return delSlug ?? row.situacion ?? "";
 }
 
 export function barbaraLizaurLeadsCells(

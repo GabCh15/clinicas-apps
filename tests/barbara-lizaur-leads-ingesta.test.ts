@@ -630,8 +630,8 @@ describe("BL · QUÉ PIDE sale del slug cuando el formulario no lo pregunta", ()
     expect(barbaraLizaurQuePide({ slug: "impl" } as never)).toBe("Implantes");
   });
 
-  it("Navidad lo suyo", () => {
-    expect(barbaraLizaurQuePide({ slug: "navidad" } as never)).toBe("Navidad");
+  it("Navidad es la promo, el servicio son implantes", () => {
+    expect(barbaraLizaurQuePide({ slug: "navidad" } as never)).toBe("Implantes");
   });
 
   it("si el paciente lo respondió, manda su respuesta", () => {
