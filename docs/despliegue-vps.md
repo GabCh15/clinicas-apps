@@ -2,6 +2,21 @@
 
 Un push a `main` despliega. Nada más: no hay builds manuales ni acceso al servidor.
 
+## Qué cuesta cada etapa (medido, 9 clínicas)
+
+| Etapa | Tiempo |
+| --- | --- |
+| job `test` (suite completa) | ~70 s |
+| preflight + `npm ci` | ~9 s |
+| **build único** | **~7 s** |
+| reparto a las 9 + reinicio + sonda (3 a la vez) | ~46 s |
+| comprobación externa | ~7 s |
+| **script completo** | **~62 s** |
+
+Un solo build sirve a todas: se compila **sin** `CLINIC` y cada servicio aporta el suyo
+al arrancar. Cada clínica imprime su duración en la línea `ok <slug> active (N s)`.
+`--per-clinic` vuelve al build por clínica si hay que revertir el modo compartido.
+
 ## Qué corre
 
 ```
@@ -11,7 +26,7 @@ push a main ──► job test (suite completa) ──► job deploy
                                                  │
                         ALL / NONE / lista de slugs ──► scripts/deploy-vps.sh
                                                  │
-                        preflight ssh · npm ci · builds (en serie) · npm ci --omit=dev si cambió el manifiesto
+                        preflight ssh · npm ci · **build único** · npm ci --omit=dev si cambió el manifiesto
                                                  │
                         rsync del dist por clínica · swap atómico · systemctl restart · sonda de salud
                                                  │

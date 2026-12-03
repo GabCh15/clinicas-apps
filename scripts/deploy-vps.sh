@@ -623,7 +623,9 @@ if ! healthy; then
 fi
 
 if [ "$need_deps" = "1" ]; then sudo rm -rf "$dir/node_modules.prev"; fi
-printf 'ok %s %s\n' "$slug" "$(systemctl is-active "$unit")"
+# La duración va en la misma línea: con el pool en paralelo la salida se agrupa
+# al final, así que sin esto no hay manera de medir una clínica suelta.
+printf 'ok %s %s (%.1f s)\n' "$slug" "$(systemctl is-active "$unit")" "$SECONDS"
 REMOTE
 }
 

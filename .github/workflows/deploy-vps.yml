@@ -24,7 +24,8 @@
 #   no se puede verificar, el script responde `ALL`.
 # - El input `clinic` de un dispatch manda sobre el diff: sirve para rehacer un
 #   despliegue concreto sin tocar main.
-# - `scripts/deploy-vps.sh` compila en paralelo (4 a la vez), sube cada `dist`
+# - `scripts/deploy-vps.sh` compila **una sola vez** para todas las clínicas del run
+#   (sin `CLINIC`, que cada servicio aporta en runtime) y reparte ese mismo `dist`
 #   por rsync y sustituye el build con un rename atómico; los despliegues van de
 #   3 en 3 y sin fail-fast, así que una clínica que no responde 200 se revierte
 #   sola, las demás siguen y el run termina en rojo listando las fallidas. Todo
