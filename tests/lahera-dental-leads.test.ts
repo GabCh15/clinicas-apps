@@ -553,7 +553,7 @@ describe("lahera-dental · adaptador de leads (T6, S4)", () => {
 });
 
 /* -------------------------------------------------------------------------- *
- * T7 · Despliegue: matriz de CI, script de desarrollo y consola del VPS.
+ * T7 · Despliegue: lista del VPS, script de desarrollo y consola del VPS.
  * ------------------------------------------------------------------------ */
 
 interface WorkflowDoc {
@@ -562,17 +562,18 @@ interface WorkflowDoc {
 }
 
 describe("lahera-dental · despliegue cableado (T7, S4)", () => {
-  it("la matriz de CI compila y publica su propio proyecto Pages", () => {
-    const doc = parseYaml(read(".github/workflows/ci.yml")) as WorkflowDoc;
-    const matrix = doc.jobs?.["deploy"]?.strategy?.matrix?.clinic ?? [];
-    expect(matrix).toContain(CLINIC);
-    // El resto de clínicas sigue exactamente igual.
-    expect(matrix).toEqual([
+  it("el despliegue al VPS la publica junto al resto (Pages ya no se publica desde CI)", () => {
+    // Hasta la migración al VPS esto miraba la matriz de Pages de ci.yml. Esa
+    // matriz ya no existe: la lista que publica de verdad es la del script.
+    const deploy = read("scripts/deploy-vps.sh");
+    const lista = /^CLINICS=\(([^)]*)\)$/m.exec(deploy);
+    expect(lista, "falta la lista CLINICS en scripts/deploy-vps.sh").not.toBeNull();
+    expect(lista![1].split(/\s+/)).toEqual([
       "goi",
-      "dentalara",
       "sanchez-arranz",
-      "fades",
+      "dentalara",
       "doctor-touron",
+      "fades",
       "barbara-lizaur",
       "trinidad-fonolla",
       "kp-dental",

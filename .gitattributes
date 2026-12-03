@@ -1,0 +1,3 @@
+# Los scripts de la consola se envían al servidor por `bash -s`: un CRLF los
+# rompe en Linux, y sin esta regla un checkout en Windows los devuelve con CR.
+*.sh text eol=lf

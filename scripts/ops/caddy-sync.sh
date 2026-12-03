@@ -11,6 +11,9 @@
 #
 # Corre en el RUNNER, no en el servidor: compara el archivo del repo con el del
 # VPS y sólo manda lo que cambia. `ops.yml` deja armado el comando en $SSH.
+#
+# La lista de hosts se calcula con `scripts/ops/caddy-hosts.sh`, la misma que usa
+# `caddy-sync-force`: las dos tienen que leer el archivo igual.
 
 set -euo pipefail
 
@@ -24,13 +27,8 @@ if [ ! -f deploy/caddy/Caddyfile ]; then
   exit 1
 fi
 
-hostnames() {
-  sed -n 's/^\([^[:space:]#][^{]*\){[[:space:]]*$/\1/p' \
-    | tr ',' '\n' \
-    | sed 's/^[[:space:]]*//; s/[[:space:]]*$//; s#^https\?://##' \
-    | grep -E '^[A-Za-z0-9][A-Za-z0-9.-]*$|^:[0-9]+$' \
-    | sort -u
-}
+# shellcheck source=scripts/ops/caddy-hosts.sh
+. scripts/ops/caddy-hosts.sh
 
 NUEVOS="$(hostnames < deploy/caddy/Caddyfile || true)"
 ACTUAL="$($SSH 'sudo cat /etc/caddy/Caddyfile' | hostnames || true)"

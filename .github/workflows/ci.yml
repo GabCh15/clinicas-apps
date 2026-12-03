@@ -1,49 +1,14 @@
-# CI + gate de deploy: NADA se despliega a Cloudflare si el CI está en rojo
-# (decisión firme del usuario, 2026-09-25; simplificación máxima 2026-09-25).
+# Continuous integration: tests only.
 #
-# - Job `test` en cada push (red de seguridad).
-# - Job `deploy`: corre SOLO si `test` está en verde y SOLO en `main`
-#   (needs: test + if: github.ref == 'refs/heads/main').
-# - Deploy por matriz de clínicas (una por job, en paralelo): se compila UNA
-#   vez por clínica (CLINIC=xxx npm run build) y se publica con
-#   `wrangler pages deploy dist` al proyecto Pages correspondiente.
-# - Nombre de proyecto DERIVADO por convención `clinica-<clinic>`
-#   (clinica-goi, clinica-dentalara, clinica-sanchez-arranz): sin vars CLOUDFLARE_PROJECT_*.
-#   CLINIC es literal público (ya vive en src/config/clinic.ts
-#   y en los scripts dev:*). ADEMÁS cada proyecto Pages lleva CLINIC como
-#   variable de entorno en runtime (las páginas son SSR prerender=false y
-#   leen import.meta.env.CLINIC ?? process.env.CLINIC).
-# - fades SÍ se despliega desde 2026-10-13 (parciales + adapter + píxel real).
-#   trinidad-fonolla deploya sin píxel real hasta que se configure.
-# - El píxel Meta se resuelve desde el código (src/config/clinic.ts PIXEL_IDS):
-#   sin secrets PIXEL_ID_* en el workflow.
-# - Únicos secrets necesarios: CLOUDFLARE_API_TOKEN + CLOUDFLARE_ACCOUNT_ID.
-#   Runtime (SHEET_ID_*, GOOGLE_SA_JSON) se configura en el dashboard de
-#   cada proyecto Pages y NO se toca desde este repo.
-# - REQUISITO para que el gate sea real: desactivar los auto-deploys de
-#   producción en los 2 proyectos Pages (ver reporte de la fase apply).
+# Cloudflare Pages is no longer published from CI. Since the migration to our
+# own VPS, `deploy-vps.yml` is what puts the sites on the server, and a rollback
+# is `dist.prev` on the VPS (the previous build, kept next to `dist/`); nothing
+# here pushes to Pages.
 #
-# ---------------------------------------------------------------------------
-# Pages is the safety net, not the site (documented 2026-09-25). Since the
-# migration to the own VPS, `deploy-vps.yml` is what serves the clinics and
-# Cloudflare Pages only exists so a clinic can be reverted. A brand-new clinic
-# has nothing to revert yet, so a missing Pages project must NOT break the run:
-#
-# - Before deploying, the job lists the account's Pages projects through the
-#   Cloudflare API (`GET /accounts/<id>/pages/projects`) and compares the name
-#   `clinica-<clinic>`. The list endpoint answers 200 whether the project exists
-#   or not, so "the project does not exist" is read from the JSON payload, never
-#   from a wrangler error message or a `grep` over its output.
-# - Project missing  -> `::notice::` saying the project does not exist and that
-#   it is created only when a revert path is wanted; the wrangler deploy step is
-#   skipped (`if: steps.pages_project.outputs.exists == 'true'`) and the job
-#   stays green.
-# - Anything else (bad/expired token, missing permission, rate limit, 5xx, curl
-#   failure, unexpected payload) -> `::error::` and the job fails red, exactly as
-#   before. Only "the project does not exist" is tolerated.
-# - Clinics that DO have a project are deployed with the same command as before:
-#   `wrangler pages deploy dist --project-name clinica-<clinic>`.
-# ---------------------------------------------------------------------------
+# That is why this workflow has a single job: `test` runs the whole vitest suite
+# on every push. There is no deploy job, no build per clinic and no Cloudflare
+# secret here; Pages stays as a cold safety net outside this pipeline, so a
+# missing or broken Pages project can no longer touch a green test run.
 name: CI
 
 on:
@@ -63,102 +28,3 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npm test
-
-  # Un trabajo por clínica, en paralelo: cada una compila con su CLINIC y sube su
-  # propio paquete. En serie tardaba 2 min 15 s; en paralelo baja a lo que tarda
-  # una sola clínica. Son proyectos independientes de Pages, sin estado común.
-  deploy:
-    needs: test
-    if: github.ref == 'refs/heads/main'
-    runs-on: ubuntu-latest
-    strategy:
-      fail-fast: false
-      matrix:
-        clinic:
-          - goi
-          - dentalara
-          - sanchez-arranz
-          - fades
-          - doctor-touron
-          - barbara-lizaur
-          - trinidad-fonolla
-          - kp-dental
-          - lahera-dental
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-      - run: npm ci
-
-      - name: Build ${{ matrix.clinic }}
-        run: CLINIC=${{ matrix.clinic }} npm run build
-
-      # Red de seguridad: un proyecto Pages que todavía no existe (clínica nueva)
-      # se avisa con ::notice:: y no rompe el run. Cualquier otro error de la API
-      # sigue en rojo. Ver la cabecera del workflow.
-      - name: ¿Existe el proyecto Pages de ${{ matrix.clinic }}?
-        id: pages_project
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          CLINIC: ${{ matrix.clinic }}
-        run: |
-          set -euo pipefail
-          project="clinica-${CLINIC}"
-          body="$(mktemp)"
-
-          # per_page tiene tope en esta API: 100 y 20 devuelven 400 (code
-          # 8000024, "Invalid list options"). 10 es el maximo aceptado, asi que
-          # se pagina y se corta al encontrar el nombre o en la ultima pagina.
-          exists="false"
-          page=1
-          while [ "$page" -le 20 ]; do
-            if ! status="$(curl -sS --max-time 30 -o "$body" -w '%{http_code}'               -H "Authorization: Bearer ${CLOUDFLARE_API_TOKEN}"               "https://api.cloudflare.com/client/v4/accounts/${CLOUDFLARE_ACCOUNT_ID}/pages/projects?page=${page}&per_page=10")"; then
-              echo "::error::La API de Pages no respondio al listar los proyectos de ${CLINIC} (red, token o cuenta); no se despliega."
-              exit 1
-            fi
-            if [ "$status" != "200" ]; then
-              echo "::error::La API de Pages respondio ${status} al listar los proyectos de ${CLINIC} (token vencido, permisos, limite o cuenta); no se despliega."
-              head -c 2000 "$body" || true
-              echo
-              exit 1
-            fi
-
-            # Imprime "<encontrado> <cantidad>" para esta pagina.
-            if ! page_out="$(PROJECT="$project" node -e '
-              const fs = require("node:fs");
-              let parsed;
-              try {
-                parsed = JSON.parse(fs.readFileSync(process.argv[1], "utf8"));
-              } catch (error) {
-                process.exit(2);
-              }
-              if (!parsed || parsed.success !== true || !Array.isArray(parsed.result)) process.exit(2);
-              const names = parsed.result.map((p) => p && p.name);
-              process.stdout.write((names.includes(process.env.PROJECT) ? "true" : "false") + " " + names.length);
-            ' "$body")"; then
-              echo "::error::Respuesta inesperada de la API de Pages al listar los proyectos de ${CLINIC}; no se despliega."
-              head -c 2000 "$body" || true
-              echo
-              exit 1
-            fi
-
-            if [ "${page_out%% *}" = "true" ]; then exists="true"; break; fi
-            if [ "${page_out##* }" -lt 10 ]; then break; fi
-            page=$((page + 1))
-          done
-
-          echo "exists=${exists}" >> "$GITHUB_OUTPUT"
-          if [ "$exists" != "true" ]; then
-            echo "::notice::El proyecto Pages ${project} no existe: se salta el despliegue de ${CLINIC}. Desde la migración al VPS, Pages es sólo la red de seguridad para poder revertir, y una clínica nueva no tiene nada que revertir. Creá el proyecto (npx wrangler pages project create ${project}) sólo si querés red de seguridad y volvé a lanzar el run."
-          fi
-
-      - name: Deploy ${{ matrix.clinic }} a Pages
-        if: steps.pages_project.outputs.exists == 'true'
-        uses: cloudflare/wrangler-action@v3
-        with:
-          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          command: pages deploy dist --project-name clinica-${{ matrix.clinic }}

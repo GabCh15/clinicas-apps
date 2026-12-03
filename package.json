@@ -16,6 +16,7 @@
     "dev:lahera-dental": "cross-env CLINIC=lahera-dental astro dev",
     "build": "astro build",
     "build:node": "cross-env DEPLOY_TARGET=node astro build",
+    "clinicas-afectadas": "node scripts/clinicas-afectadas.mjs",
     "test": "vitest run",
     "e2e": "playwright test",
     "transcribir": "python scripts/transcribir.py"

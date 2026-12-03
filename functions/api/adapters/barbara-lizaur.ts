@@ -133,7 +133,9 @@ export function leadRowToAppendValues(row: LeadRow, fechaISO = new Date().toISOS
   return [
     formatBarbaraLizaurDate(fechaISO),
     isBarbaraNavidad(row.clinic, row.slug)
-      ? "Pendiente de responder"
+      // Sin nota: la clínica llama igual. "Pendiente de responder" se leía como
+      // una tarea suya («faltan datos, espera») y no lo es.
+      ? ""
       : row.horario ?? "",
     row.nombre,
     row.telefono,

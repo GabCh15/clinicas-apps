@@ -1,11 +1,6 @@
 import type { APIRoute } from "astro";
 import { handleLeadRequest } from "../../../functions/api/lead";
 import { adapterFor } from "../../../functions/api/adapters/registry";
-import {
-  TRINIDAD_QUESTIONS_COOKIE,
-  TRINIDAD_QUESTIONS_COOKIE_PATH,
-  TRINIDAD_QUESTIONS_PATH,
-} from "../../lib/trinidad-questionnaire";
 
 export const prerender = false;
 
@@ -89,10 +84,20 @@ export function isTestRequest(request: Request): boolean {
   }
 }
 
-export const POST: APIRoute = async ({ request, locals, clientAddress, cookies }) => {
+export const POST: APIRoute = async ({ request, locals, clientAddress }) => {
+  // A native form submit (no JS, or the script failed) sends
+  // `application/x-www-form-urlencoded` and expects a page back, not JSON.
+  // Without this the patient dead-ends on a 404 and the lead is lost.
+  const contentType = request.headers.get("content-type") ?? "";
+  const esFormularioNativo = contentType.includes("application/x-www-form-urlencoded");
   let body: unknown;
   try {
-    body = await request.json();
+    if (esFormularioNativo) {
+      const datos = await request.formData();
+      body = Object.fromEntries([...datos.entries()].map(([k, v]) => [k, typeof v === "string" ? v : ""]));
+    } else {
+      body = await request.json();
+    }
   } catch {
     return Response.json({ ok: false, error: "invalid_json" }, { status: 400 });
   }
@@ -113,14 +118,13 @@ export const POST: APIRoute = async ({ request, locals, clientAddress, cookies }
   );
   // La escritura dentalara ya lleva valores+formato en UN solo
   // batchUpdate ("a la primera"): no hay tarea diferida que drenar.
-  if (result.status === 200 && result.json.redirect === TRINIDAD_QUESTIONS_PATH) {
-    cookies.set(TRINIDAD_QUESTIONS_COOKIE, "1", {
-      path: TRINIDAD_QUESTIONS_COOKIE_PATH,
-      maxAge: 30 * 60,
-      httpOnly: true,
-      sameSite: "lax",
-      secure: new URL(request.url).protocol === "https:",
-    });
+  if (esFormularioNativo) {
+    // El navegador está esperando una página: se le manda al destino.
+    const destino =
+      typeof result.json?.redirect === "string" && result.json.redirect.startsWith("/")
+        ? result.json.redirect
+        : "/gracias?lead_ok=0";
+    return new Response(null, { status: 303, headers: { location: destino } });
   }
   return Response.json(result.json, { status: result.status });
 };

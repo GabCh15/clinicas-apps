@@ -1,4 +1,5 @@
 import { isAllowedClinic } from "../../../src/config/clinic";
+import { decodeTrinidadAnswers } from "../../../src/lib/trinidad-questionnaire";
 import { isDentalaraImplantesSlug } from "../adapters/dentalara";
 import type { DocumentoTipo, LeadRow } from "../adapters/base";
 import { extractPequesAge } from "./peques";
@@ -41,8 +42,14 @@ export function isBarbaraNavidad(clinic: string | undefined, slug: string | unde
 
 export interface LeadInput {
   clinic: string;
-  nombre: string;
-  telefono: string;
+  /**
+   * Contact data of the lead. Optional at the type level because the second
+   * step of a questionnaire only carries the row id and its answers: the row
+   * already has the name and the phone, and `validateLead` decides per flow
+   * whether they are required.
+   */
+  nombre?: string;
+  telefono?: string;
   email?: string;
   hijo?: string;
   horario?: string;
@@ -58,7 +65,14 @@ export interface LeadInput {
   documento?: string;
   /** Tramo de edad infantil (solo lo envía la variante con fields.edad). */
   edad?: string;
-  consent: unknown;
+  /**
+   * Explicit consent of the contact form. Every form of a patient sends it as
+   * `true` from a real checkbox; the second step of a questionnaire that was
+   * already consented does not send it again (the row it completes is the one
+   * that consent created), so the field is optional at the type level and
+   * `validateLead` decides per flow.
+   */
+  consent?: unknown;
   hp?: string;
   utms?: Record<string, unknown>;
   fbc?: string;
@@ -135,6 +149,13 @@ export function validateLead(input: LeadInput): ValidateResult {
   const isGoiPhoneOnlyCampaign =
     input.clinic === "goi" && (slugEarly === "alineadores" || slugEarly === "navidad");
   const step = typeof input.step === "number" && Number.isFinite(input.step) ? input.step : 1;
+  /**
+   * Second step of the Trinidad Fonollá questionnaire: the row already exists
+   * (step 1) and the request only carries its opaque `lead_id` plus the closed
+   * answers, so no contact field is asked —or required— again. Consent was
+   * captured in step 1 and is what created that row.
+   */
+  const isTrinidadQuestions = isTrinidadVueltaCole && step === 2;
   // S20: las landings de sede de KP ya no son un flujo de dos pasos; siguen
   // exentas de `horario` (y de `situacion`) porque el alta se cierra en una
   // sola petición.
@@ -159,25 +180,29 @@ export function validateLead(input: LeadInput): ValidateResult {
   const isPatientTwoStep = isFadesTwoStep;
   const nombre = (input.nombre ?? "").trim();
   if (nombre.length === 0) {
-    if (!isVueltaCole && !isGoiPhoneOnlyCampaign) return { ok: false, error: "invalid_nombre" };
+    if (!isVueltaCole && !isGoiPhoneOnlyCampaign && !isTrinidadQuestions) {
+      return { ok: false, error: "invalid_nombre" };
+    }
   } else if (nombre.length < 2 || nombre.length > 120) {
     return { ok: false, error: "invalid_nombre" };
   }
   const tel = normalizePhone(String(input.telefono ?? ""));
-  if (!tel) return { ok: false, error: "invalid_telefono" };
-  if (input.consent !== true) return { ok: false, error: "invalid_consent" };
+  if (!tel && !isTrinidadQuestions) return { ok: false, error: "invalid_telefono" };
+  if (input.consent !== true && !isTrinidadQuestions) {
+    return { ok: false, error: "invalid_consent" };
+  }
   const email = (input.email ?? "").trim();
   // Email opcional en todos los formularios de pacientes (RGPD): si viene,
   // debe tener formato válido. El reclutamiento sigue exigiéndolo (ver
   // validateDentalara) y sus formularios no se tocan.
-  if ((email || isTrinidadVueltaCole) && !isEmail(email)) {
+  if (email && !isEmail(email)) {
     return { ok: false, error: "invalid_email" };
   }
   const HORARIOS = ["manana", "mediodia", "tarde"] as const;
   const isSanchez = input.clinic === "sanchez-arranz";
   const isDentalara = input.clinic === "dentalara";
   if (isDentalara) {
-    return validateDentalara(input, { nombre, tel, email, spam });
+    return validateDentalara(input, { nombre, tel: tel ?? "", email, spam });
   }
   if (typeof input.horario === "string" && input.horario.length > 0) {
     if (!(HORARIOS as readonly string[]).includes(input.horario)) {
@@ -198,7 +223,11 @@ export function validateLead(input: LeadInput): ValidateResult {
     return { ok: false, error: "invalid_horario" };
   }
   const hijo = typeof input.hijo === "string" ? input.hijo.trim() : "";
-  if (hijo.length > 120 || (isTrinidadVueltaCole && !hijo)) return { ok: false, error: "invalid_hijo" };
+  // The kid is identity of the signup (step 1). Step 2 completes that same row
+  // with the questionnaire, so it does not ask for the kid again.
+  if (hijo.length > 120 || (isTrinidadVueltaCole && !isTrinidadQuestions && !hijo)) {
+    return { ok: false, error: "invalid_hijo" };
+  }
   if (isGoiPeques && extractPequesAge(hijo) === undefined) {
     return { ok: false, error: "invalid_hijo" };
   }
@@ -214,6 +243,16 @@ export function validateLead(input: LeadInput): ValidateResult {
   if (isPatientTwoStep && step === 2) {
     const leadId = typeof input.lead_id === "string" ? input.lead_id.trim() : "";
     if (!leadId) return { ok: false, error: "missing_lead_id" };
+  }
+  if (isTrinidadQuestions) {
+    // No cookie: the questionnaire is bound to the row by its opaque id, so
+    // without it the answers have nowhere to go and the request is refused
+    // instead of dropped in silence.
+    const leadId = typeof input.lead_id === "string" ? input.lead_id.trim() : "";
+    if (!leadId) return { ok: false, error: "missing_lead_id" };
+    // Closed catalog only (no free text about health): an unknown code is a
+    // rejected body, never a cell with the patient's words in it.
+    if (!decodeTrinidadAnswers(situacion)) return { ok: false, error: "invalid_situacion" };
   }
   // Financiación de Moratalaz: opcional; si viene, tiene que ser una de las
   // opciones que el formulario ofrece. Nunca texto libre: es salud y dinero.
@@ -264,7 +303,7 @@ export function validateLead(input: LeadInput): ValidateResult {
   }
   const row: LeadRow = {
     nombre,
-    telefono: tel,
+    telefono: tel ?? "",
     consent: true,
     clinic: input.clinic,
     utms: sanitizeUtms((input.utms ?? {}) as Record<string, unknown>),

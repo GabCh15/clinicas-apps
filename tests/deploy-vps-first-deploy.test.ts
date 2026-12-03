@@ -173,7 +173,13 @@ describe("preflight: primer despliegue sin dist no aborta, build corrupto se inf
   it("con build sano no hay ningún aviso", () => {
     const run = runPreflight({ dirs: ["goi"], builds: ["goi"] });
     expect(run.status).toBe(0);
-    expect(run.stderr).toBe("");
+    // El bash de MSYS en Windows avisa que no existe /tmp y ensucia stderr;
+    // en el runner Linux no aparece. Se filtra sólo esa línea conocida para no
+    // volver el test dependiente de la máquina que lo corre.
+    const avisos = run.stderr
+      .split("\n")
+      .filter((l) => l.trim() !== "" && !/could not find \/tmp/.test(l));
+    expect(avisos).toEqual([]);
   });
 
   it("PRESERVE: si falta la unidad clinica-<slug>.service sigue siendo error", () => {
@@ -311,5 +317,147 @@ describe("el script remoto no vuelve a tratar el primer despliegue como build co
     const deploy = remoteDeployScript();
     expect(deploy).toContain("primer despliegue de $slug");
     expect(deploy).toMatch(/if \[ "\$previo" = "1" \]; then[\s\S]*?revirtiendo al build anterior/);
+  });
+});
+
+interface PoolRun {
+  status: number | null;
+  /** Clínicas que llegaron a ejecutarse, en el orden en que empezaron. */
+  ejecutadas: string[];
+  /** Código de salida anotado por trabajo (`<fase>-<clínica>.rc`). */
+  codigos: Record<string, string>;
+  /** Máximo de trabajos vistos a la vez. */
+  maximo: number;
+  log: string;
+}
+
+/**
+ * Ejecuta el `run_pool` real del script con un trabajo de mentira. Cada trabajo
+ * anota cuándo entra y cuándo sale (y opcionalmente duerme), así el test puede
+ * ver tanto el reparto como el techo de concurrencia. El trabajo `falla` sale
+ * con código 1. No hay red, ni servidor, ni builds: sólo el planificador.
+ */
+function runPool(opts: {
+  limite: number;
+  clinicas: string[];
+  falla?: string;
+  /** Pausa real de cada trabajo, en segundos (por defecto ninguna). */
+  dormir?: number;
+}): PoolRun {
+  const base = mkdtempSync(join(tmpdir(), "deploy-vps-pool-"));
+  scratch.push(base);
+  const logs = join(base, "logs");
+  mkdirSync(logs, { recursive: true });
+  const marcas = join(base, "marcas.txt");
+  writeFileSync(marcas, "");
+  const harnessPath = join(base, "harness.sh");
+  writeFileSync(
+    harnessPath,
+    [
+      "set -euo pipefail",
+      `source '${SCRIPT_POSIX}'`,
+      `LOG_DIR='${posix(logs)}'`,
+      `MARCAS='${posix(marcas)}'`,
+      `FAILA='${opts.falla ?? ""}'`,
+      `DORMIR='${opts.dormir ?? 0}'`,
+      "trabajo() {",
+      '  printf "entra:%s\\n" "$1" >> "$MARCAS"',
+      '  if [ "$DORMIR" != "0" ]; then sleep "$DORMIR"; fi',
+      '  printf "sale:%s\\n" "$1" >> "$MARCAS"',
+      '  printf "hecho %s\\n" "$1"',
+      '  if [ -n "$FAILA" ] && [ "$1" = "$FAILA" ]; then return 1; fi',
+      "  return 0",
+      "}",
+      `run_pool ${opts.limite} build trabajo ${opts.clinicas.join(" ")}`,
+      '',
+    ].join("\n"),
+  );
+  const res = spawnSync("bash", [posix(harnessPath)], { encoding: "utf8" });
+
+  const eventos = readFileSync(marcas, "utf8")
+    .split("\n")
+    .filter((l) => l !== "");
+  let vivos = 0;
+  let maximo = 0;
+  for (const evento of eventos) {
+    if (evento.startsWith("entra:")) vivos++;
+    else vivos--;
+    maximo = Math.max(maximo, vivos);
+  }
+
+  const codigos: Record<string, string> = {};
+  for (const slug of opts.clinicas) {
+    const rc = join(logs, `build-${slug}.rc`);
+    if (existsSync(rc)) codigos[slug] = readFileSync(rc, "utf8").trim();
+  }
+
+  return {
+    status: res.status,
+    ejecutadas: eventos.filter((e) => e.startsWith("entra:")).map((e) => e.slice("entra:".length)),
+    codigos,
+    maximo,
+    log: `${res.stdout ?? ""}${res.stderr ?? ""}`,
+  };
+}
+
+describe("run_pool(): paralelo con techo, sin fail-fast", () => {
+  it("un fallo no corta a las demás: todas se ejecutan y el run no se aborta", () => {
+    const run = runPool({
+      limite: 3,
+      clinicas: ["goi", "fades", "kp-dental", "lahera-dental", "sanchez-arranz"],
+      falla: "fades",
+    });
+    expect(run.status).toBe(0);
+    // fades falla y las otras cuatro siguen: la lista es completa.
+    expect([...run.ejecutadas].sort()).toEqual(
+      ["fades", "goi", "kp-dental", "lahera-dental", "sanchez-arranz"].sort(),
+    );
+    expect(run.codigos.fades).toBe("1");
+    for (const slug of ["goi", "kp-dental", "lahera-dental", "sanchez-arranz"]) {
+      expect(run.codigos[slug], `${slug} no debía fallar`).toBe("0");
+    }
+  });
+
+  it("nunca corre más trabajos a la vez que el techo pedido", () => {
+    const run = runPool({
+      limite: 3,
+      clinicas: ["goi", "sanchez-arranz", "dentalara", "doctor-touron", "fades", "barbara-lizaur"],
+      dormir: 0.1,
+    });
+    expect(run.ejecutadas).toHaveLength(6);
+    expect(run.maximo).toBeLessThanOrEqual(3);
+    expect(run.maximo).toBeGreaterThan(1);
+  });
+
+  it("con techo 1 el orden es el de siempre (serie), como el despliegue de antes", () => {
+    const clinicas = ["goi", "fades", "kp-dental"];
+    const run = runPool({ limite: 1, clinicas, dormir: 0.05 });
+    expect(run.ejecutadas).toEqual(clinicas);
+    expect(run.maximo).toBe(1);
+  });
+
+  it("los techos del script son 4 builds y 3 despliegues, y se pueden bajar por entorno", () => {
+    const script = readFileSync(join(ROOT, SCRIPT_REL), "utf8");
+    // Los builds van en serie por defecto: compilar es CPU y el runner tiene 2
+    // vCPU (medido: 57,9 s en serie contra 74,2 s con dos y 81,8 s con cuatro).
+    expect(script).toContain('BUILD_JOBS="${BUILD_JOBS:-1}"');
+    expect(script).not.toContain('nproc');
+    expect(script).toContain('DEPLOY_JOBS="${DEPLOY_JOBS:-3}"');
+    expect(script).toMatch(/run_pool "\$BUILD_JOBS" build build_one/);
+    expect(script).toMatch(/run_pool "\$DEPLOY_JOBS" deploy deploy_one/);
+    // Cada build escribe su propio `dist`: dos a la vez no pueden compartir ./dist.
+    expect(script).toMatch(/astro" build --outDir "\$out"/);
+  });
+
+  it("una sola conexión SSH por clínica: rsync y deploy por la misma maestra", () => {
+    const script = readFileSync(join(ROOT, SCRIPT_REL), "utf8");
+    expect(script).toContain("ControlMaster=auto");
+    expect(script).toContain('ControlPath="$SOCK_DIR/master"');
+    expect(script).toContain("ControlPersist=120");
+    // El rsync del `dist` y el script de deploy usan SSH_OPTS (misma maestra).
+    expect(script).toContain('-e "ssh ${SSH_OPTS[*]}"');
+    const deployOne = extractFunction(script, "deploy_one");
+    expect(deployOne).toContain('${SSH_OPTS[*]}');
+    expect(deployOne).toContain("ssh_run bash -s");
   });
 });

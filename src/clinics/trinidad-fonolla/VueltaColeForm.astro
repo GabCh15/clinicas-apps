@@ -5,26 +5,37 @@ interface Props {
 
 const { instanceId } = Astro.props;
 const fields = [
-  { name: "nombre", type: "text", label: "Tu nombre", placeholder: "Tu nombre", maxlength: 120, autocomplete: "name" },
-  { name: "hijo", type: "text", label: "Nombre y edad de tu peque", placeholder: "Nombre y edad de tu peque (Ej. Lucía 13 años)", maxlength: 120, autocomplete: "off" },
-  { name: "telefono", type: "tel", label: "Tu teléfono", placeholder: "Tu teléfono", maxlength: 40, autocomplete: "tel" },
-  { name: "email", type: "email", label: "Tu email", placeholder: "Tu email", maxlength: 254, autocomplete: "email" },
+  { name: "nombre", type: "text", label: "Tu nombre", placeholder: "Tu nombre", maxlength: 120, autocomplete: "name", required: true },
+  { name: "hijo", type: "text", label: "Nombre y edad de tu peque", placeholder: "Nombre y edad de tu peque (Ej. Lucía 13 años)", maxlength: 120, autocomplete: "off", required: true },
+  { name: "telefono", type: "tel", label: "Tu teléfono", placeholder: "Tu teléfono", maxlength: 40, autocomplete: "tel", required: true },
+  // Email optional for patients (RGPD): the server accepts the signup without
+  // it, so the field cannot block the form.
+  { name: "email", type: "email", label: "Tu email", placeholder: "Tu email", maxlength: 254, autocomplete: "email", required: false },
 ];
 ---
 
 <div class="tf-form">
   <form method="post" action="/api/lead" data-tf-lead aria-label="Formulario de contacto">
+    {/* Sin JS el navegador manda solo los inputs visibles: la clínica y el slug
+        tienen que viajar igual, o el endpoint rechaza el lead. */}
+    <input type="hidden" name="clinic" value="trinidad-fonolla" />
+    <input type="hidden" name="slug" value="vuelta-cole" />
     {fields.map((field) => (
       <p>
         <span class="tf-lead-form-control-wrap">
           <label class="sr-only" for={`tf-${instanceId}-${field.name}`}>{field.label}</label>
           <input id={`tf-${instanceId}-${field.name}`} name={field.name} type={field.type}
-            placeholder={field.placeholder} maxlength={field.maxlength} autocomplete={field.autocomplete} required />
+            placeholder={field.placeholder} maxlength={field.maxlength} autocomplete={field.autocomplete}
+            {...(field.required ? { required: true } : {})} />
         </span>
       </p>
     ))}
+    {/* Consentimiento implícito en el envío: NO es una casilla. Regla del repo
+        (docs/formularios.md): el formulario declara qué se acepta al enviar y el
+        envío mismo es la aceptación. */}
     <p id={`tf-${instanceId}-privacy`} class="tf-privacy-notice">
-      Al continuar aceptas la <a href="/privacidad" target="_blank" rel="noopener">política de privacidad</a> y que te contactemos para informarte sobre implantes dentales.
+      Al enviar aceptas la <a href="/privacidad" target="_blank" rel="noopener">política de privacidad</a> y
+      que te contactemos para informarte sobre la revisión de ortodoncia de tu peque.
     </p>
     <div hidden>
       <input type="text" name="hp" tabindex="-1" autocomplete="off" aria-label="Dejar vacío" />
@@ -37,6 +48,9 @@ const fields = [
 <script>
   import { buildLeadPayload, leadErrorMessage } from "../../lib/lead";
 
+  // Fase de CAPTURA: corre antes que cualquier otro listener y no se puede
+  // saltar con stopPropagation. En burbuja, un tercero (analítica, otra copia
+  // del formulario) podía quedarse el evento y el navegador enviaba de verdad.
   document.addEventListener("submit", async (event) => {
     const form = event.target;
     if (!(form instanceof HTMLFormElement) || !form.matches("[data-tf-lead]")) return;
@@ -47,6 +61,10 @@ const fields = [
     if (!submit || !error || submit.disabled) return;
 
     const data = new FormData(form);
+    // El envío ES la aceptación: no hay casilla que marcar. El aviso de arriba
+    // declara qué se acepta al enviar (regla del repo, docs/formularios.md).
+    const consent = true;
+
     const payload = buildLeadPayload({
       clinic: "trinidad-fonolla",
       slug: "vuelta-cole",
@@ -54,7 +72,7 @@ const fields = [
       hijo: String(data.get("hijo") ?? ""),
       telefono: String(data.get("telefono") ?? ""),
       email: String(data.get("email") ?? ""),
-      consent: true,
+      consent,
       hp: String(data.get("hp") ?? ""),
       query: window.location.search,
       cookieHeader: document.cookie,
@@ -79,5 +97,9 @@ const fields = [
     }
     error.hidden = false;
     submit.disabled = false;
-  });
+  }, true);
 </script>
+
+<style>
+
+</style>

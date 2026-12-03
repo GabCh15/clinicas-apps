@@ -329,7 +329,9 @@ it("Navidad guarda el contacto y completa la misma fila antes de elegir el graci
   // El marcador del paso 2 vive en `DETALLE` (columna H): `MOTIVO DE CONSULTA`
   // es de la clínica y la app no escribe ahí.
   const colDetalle = tabs[INGESTA_TAB].header.indexOf("DETALLE");
-  expect(tabs[INGESTA_TAB].rows.at(-1)?.[colDetalle]).toContain("Pendiente de responder");
+  // El paso 1 no deja nota en DETALLE: el alta es un lead al que hay que llamar,
+  // con cuestionario o sin él.
+  expect(tabs[INGESTA_TAB].rows.at(-1)?.[colDetalle]).toBe("");
 
   const second = { ...contact, step: 2, lead_id: leadId, forma_pago: "mensualidades", nomina: "si" };
   const incomplete = await handleLeadRequest(second, env, barbaraLizaurAdapter);

@@ -1,6 +1,7 @@
-import { describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vitest";
 import { spawnSync } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { chmodSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { parse as parseYaml } from "yaml";
 
@@ -18,14 +19,13 @@ import { parse as parseYaml } from "yaml";
  *   - `clinicafades.es` conserva los 17 redirects legacy de WordPress;
  *   - laurachvs sirve los estáticos de `dist/client` y manda `/api/*` al proceso
  *     Node de 3012 antes del `file_server`;
- *   - `prueba-dns` sigue declarado: si el servidor lo sirve y el repo no lo
- *     declara, la guarda anti-borrado de `caddy-sync` aborta la primera corrida;
+ *   - el único host `prueba-*` que queda es `prueba-goi-seo`, el sitio nuevo de
+ *     GOI expuesto sin indexar: los demás hosts de prueba ya no existen;
+ *   - `caddy-sync` se niega a borrar hosts en silencio y `caddy-sync-force`, que
+ *     sí borra a propósito, lo hace sólo con hosts `prueba-*` y después de
+ *     imprimir la lista;
  *   - las tareas nuevas de `ops.yml` (`otros-deploy-key`, `laurachvs-service`,
  *     `env-parity`) existen y cada bloque `run:` sigue siendo bash válido.
- *
- * Los bloques `prueba-*` se mantienen hasta T9 y por eso no entran en las
- * comprobaciones de producción (apuntan a los mismos servicios, así que sus
- * puertos se repiten a propósito).
  */
 const ROOT = process.cwd();
 const CADDYFILE = "deploy/caddy/Caddyfile";
@@ -214,16 +214,13 @@ describe("deploy/caddy/Caddyfile: laurachvs con su build Node", () => {
    * `npm run build:node` de laurachvs deja `dist/client` (páginas) y
    * `dist/server/entry.mjs` (el proceso de 3012). Caddy sirve los ficheros de
    * `dist/client` y sólo `/api/*` cruza al proceso, igual que el formulario de
-   * Fades. Los tres hosts que lo sirven tienen que estar en la misma forma: el
-   * despliegue de laurachvs verifica `/api/candidatura` en `prueba-laurachvs`.
+   * Fades. Los dos hosts de producción que lo sirven tienen que estar en la
+   * misma forma: el despliegue de laurachvs verifica `/api/candidatura` en el
+   * apex, que es ya el único host que sirve ese build.
    */
-  const LAURACHVS = [
-    "publiparadentistas.com",
-    "www.publiparadentistas.com",
-    "prueba-laurachvs.publiparadentistas.com",
-  ];
+  const LAURACHVS = ["publiparadentistas.com", "www.publiparadentistas.com"];
 
-  it("los tres sirven los estáticos del build Node (dist/client)", () => {
+  it("los dos sirven los estáticos del build Node (dist/client)", () => {
     for (const host of LAURACHVS) {
       const body = blockFor(host).body;
       expect(body, host).toContain("root * /srv/otros/laurachvs/dist/client");
@@ -233,7 +230,7 @@ describe("deploy/caddy/Caddyfile: laurachvs con su build Node", () => {
     }
   });
 
-  it("los tres mandan /api/* al proceso Node de 3012 antes del file_server", () => {
+  it("los dos mandan /api/* al proceso Node de 3012 antes del file_server", () => {
     for (const host of LAURACHVS) {
       const body = blockFor(host).body;
       const api = body.indexOf("handle /api/*");
@@ -257,36 +254,29 @@ describe("deploy/caddy/Caddyfile: laurachvs con su build Node", () => {
   });
 });
 
-describe("deploy/caddy/Caddyfile: bloques de prueba hasta T9", () => {
-  const PRUEBA = [
-    "prueba-dns.publiparadentistas.com",
-    "prueba-laurachvs.publiparadentistas.com",
-    "prueba-fades-seo.publiparadentistas.com",
-    "prueba-panel.publiparadentistas.com",
-    // Los hosts de prueba existen para no borrar por accidente lo que el
-    // servidor YA servía antes de `caddy-sync`. `lahera-dental` se dio de alta
-    // con el Caddyfile versionado, así que no tiene (ni necesita) host de
-    // prueba: le corresponde sólo el bloque de producción.
-    ...Object.keys(CLINIC_UPSTREAMS)
-      .filter((host) => host !== "lahera-dental.publiparadentistas.com")
-      .map((host) => `prueba-${host}`),
-  ];
+describe("deploy/caddy/Caddyfile: ya no quedan hosts de prueba", () => {
+  const declared = blocks.flatMap((block) => block.hosts);
 
-  it("mantiene las hosts prueba-* documentadas", () => {
-    const declared = blocks.flatMap((block) => block.hosts);
-    for (const host of PRUEBA) expect(declared, host).toContain(host);
+  it("no declara ningún bloque prueba-* salvo prueba-goi-seo", () => {
+    // La migración al VPS terminó: los hosts de prueba ya no sirven para nada y
+    // su bloque sólo confunde sobre qué se publica de verdad.
+    expect(declared.filter((host) => host.startsWith("prueba-")).sort()).toEqual([
+      "prueba-goi-seo.publiparadentistas.com",
+    ]);
   });
 
-  it("prueba-fades-seo sirve el mismo bloque que clinicafades.es", () => {
-    expect(blockFor("prueba-fades-seo.publiparadentistas.com").body).toBe(blockFor("clinicafades.es").body);
-  });
-
-  it("prueba-dns sigue declarado, con TLS y el upstream de kp-dental", () => {
-    // El servidor ya sirve este host: si el repo no lo declara, `caddy-sync`
-    // aborta antes de tocar nada (guarda anti-borrado) y no hay despliegue.
-    const block = blockFor("prueba-dns.publiparadentistas.com");
+  it("prueba-goi-seo es el sitio estático de GOI, con su noindex en cabecera", () => {
+    const block = blockFor("prueba-goi-seo.publiparadentistas.com");
+    expect(block.body).toContain("root * /srv/otros/goi/dist");
+    expect(block.body).toContain('header X-Robots-Tag "noindex, nofollow"');
     expect(block.label).not.toMatch(/^http:\/\//);
-    expect(upstreamsOf(block)).toEqual(["127.0.0.1:3008"]);
+  });
+
+  it("el snippet fades_seo sigue sirviendo clinicafades.es", () => {
+    // El snippet no se borra con los hosts de prueba: el sitio real lo importa.
+    const fades = blockFor("clinicafades.es").body;
+    expect(fades).toContain("root * /srv/otros/fades/dist");
+    expect(fades).toContain("file_server");
   });
 });
 
@@ -347,6 +337,155 @@ describe("ops.yml: tarea caddy-sync", () => {
     }
     const branch = run.slice(run.indexOf("caddyfile)"), run.indexOf("caddy-sync)"));
     expect(branch).toContain("sudo cat /etc/caddy/Caddyfile");
+  });
+});
+
+describe("ops.yml: tarea caddy-sync-force (borrado deliberado de hosts prueba-*)", () => {
+  const workflow = opsWorkflow();
+  const options = workflow.on?.workflow_dispatch?.inputs?.tarea?.options ?? [];
+  const cuerpo = taskScript("caddy-sync-force");
+
+  it("es una opción más de la lista cerrada y despacha a su script", () => {
+    expect(options).toContain("caddy-sync-force");
+    expect(taskBranch(opsRun(), "caddy-sync-force")).toContain("scripts/ops/caddy-sync-force.sh");
+  });
+
+  it("calcula los hosts que se van a borrar y los imprime ANTES de aplicar", () => {
+    // Borrados = hosts del servidor que el repo ya no declara.
+    expect(cuerpo).toContain("comm -13");
+    expect(cuerpo).toMatch(/se van a ELIMINAR del servidor/);
+    // La lista se imprime antes de escribir: el respaldo y la validación vienen
+    // después del aviso, no antes.
+    expect(cuerpo.indexOf("se van a ELIMINAR del servidor")).toBeLessThan(cuerpo.indexOf("Caddyfile.nuevo"));
+  });
+
+  it("aborta si la lista de borrados trae algo que no sea prueba-*", () => {
+    expect(cuerpo).toMatch(/grep -Ev '\^prueba-'/);
+    expect(cuerpo).toMatch(/sólo se borran hosts prueba-/);
+    // El aborto sale sin tocar el servidor: está antes del tee del archivo.
+    expect(cuerpo.indexOf("sólo se borran hosts prueba-")).toBeLessThan(cuerpo.indexOf("Caddyfile.nuevo"));
+  });
+
+  it("aplica igual que caddy-sync: respaldo, validación, recarga y vuelta atrás", () => {
+    expect(cuerpo).toContain("sudo tee /etc/caddy/Caddyfile.nuevo");
+    expect(cuerpo).toContain("caddy validate --config /etc/caddy/Caddyfile.nuevo");
+    expect(cuerpo).toContain("systemctl reload caddy");
+    expect(cuerpo).toMatch(/RESPALDO=[^\n]*Caddyfile\.bak/);
+    expect(cuerpo).toContain('sudo cp -p \\"$RESPALDO\\" /etc/caddy/Caddyfile');
+    expect(cuerpo).toMatch(/ya está igual/);
+    expect(cuerpo).not.toMatch(/secrets\./);
+  });
+
+  it("PRESERVE: caddy-sync normal sigue negándose a borrar hosts en silencio", () => {
+    const estricta = taskScript("caddy-sync");
+    expect(estricta).toContain("comm -13");
+    expect(estricta).toMatch(/no declara estos hosts/);
+    // La estricta NO conoce la excepción de los hosts de prueba.
+    expect(estricta).not.toMatch(/sólo se borran hosts prueba-/);
+  });
+});
+
+/** Directorio temporal fuera del worktree, borrado en el teardown. */
+const scratch: string[] = [];
+
+afterAll(() => {
+  for (const dir of scratch) rmSync(dir, { recursive: true, force: true });
+});
+
+interface ForceRun {
+  status: number;
+  stdout: string;
+  stderr: string;
+  /** Órdenes que el script le pasó al "servidor" (el SSH de mentira). */
+  calls: string[];
+}
+
+/**
+ * Corre `scripts/ops/caddy-sync-force.sh` con un `$SSH` de mentira que sirve un
+ * `/etc/caddy/Caddyfile` armado por el test: ni red ni servidor. El Caddyfile
+ * real del repo es el que aplica, así que las aserciones son sobre el archivo
+ * versionado de verdad.
+ */
+function runForce(serverCaddyfile: string): ForceRun {
+  const dir = mkdtempSync(join(tmpdir(), "caddy-sync-force-"));
+  scratch.push(dir);
+  const posix = (p: string) => p.replace(/\\/g, "/");
+  const callsFile = posix(join(dir, "ssh-calls.txt"));
+  const serverFile = posix(join(dir, "Caddyfile.servidor"));
+  writeFileSync(callsFile, "");
+  writeFileSync(serverFile, serverCaddyfile);
+  const fakeSsh = join(dir, "fake-ssh.sh");
+  writeFileSync(
+    fakeSsh,
+    [
+      "#!/usr/bin/env bash",
+      "set -euo pipefail",
+      `printf '%s\\n' "$*" >> '${callsFile}'`,
+      'case "$*" in',
+      `  *"cat /etc/caddy/Caddyfile"*) cat '${serverFile}' ;;`,
+      `  *"sha256sum /etc/caddy/Caddyfile"*) sha256sum '${serverFile}' ;;`,
+      '  *"tee /etc/caddy/Caddyfile.nuevo"*) cat > /dev/null ;;',
+      '  *"caddy validate"*) exit 0 ;;',
+      '  *"mv /etc/caddy/Caddyfile.nuevo"*) echo "Caddyfile aplicado y Caddy recargado" ;;',
+      "  *) : ;;",
+      "esac",
+      "",
+    ].join("\n"),
+  );
+  chmodSync(fakeSsh, 0o755);
+  const res = spawnSync("bash", ["scripts/ops/caddy-sync-force.sh"], {
+    cwd: ROOT,
+    encoding: "utf8",
+    env: { ...process.env, SSH: posix(fakeSsh), TMPDIR: posix(dir) },
+  });
+  return {
+    status: res.status ?? -1,
+    stdout: res.stdout ?? "",
+    stderr: res.stderr ?? "",
+    calls: readFileSync(callsFile, "utf8")
+      .split("\n")
+      .filter((line) => line.trim() !== ""),
+  };
+}
+
+const CADDYFILE_REPO = read(CADDYFILE);
+const bloque = (label: string, ...lineas: string[]) => ["", `${label} {`, ...lineas.map((l) => `\t${l}`), "}", ""].join("\n");
+
+describe("caddy-sync-force: qué borra y cuándo se para", () => {
+  it("un host prueba-* que el repo ya no declara se avisa y se borra", () => {
+    const r = runForce(
+      CADDYFILE_REPO + bloque("prueba-viejo.publiparadentistas.com", "encode zstd gzip", "reverse_proxy 127.0.0.1:3008"),
+    );
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(r.stdout).toContain("estos hosts se van a ELIMINAR del servidor:");
+    expect(r.stdout).toContain("prueba-viejo.publiparadentistas.com");
+    expect(r.stdout).toContain("Caddyfile aplicado");
+    // Y se aplicó de verdad: se copió, se validó y se recargó.
+    expect(r.calls.some((c) => c.includes("tee /etc/caddy/Caddyfile.nuevo"))).toBe(true);
+    expect(r.calls.some((c) => c.includes("caddy validate"))).toBe(true);
+  });
+
+  it("un host que NO es prueba-* aborta el borrado antes de tocar nada", () => {
+    const r = runForce(
+      CADDYFILE_REPO + bloque("viejo.publiparadentistas.com", "encode zstd gzip", "reverse_proxy 127.0.0.1:3000"),
+    );
+    expect(r.status, "tiene que salir en rojo").not.toBe(0);
+    // La lista se muestra igual: se ve qué habría borrado.
+    expect(r.stdout).toContain("estos hosts se van a ELIMINAR del servidor:");
+    expect(r.stdout).toContain("viejo.publiparadentistas.com");
+    expect(r.stdout).toMatch(/sólo se borran hosts prueba-/);
+    // Y no se escribió ni se validó nada en el servidor.
+    expect(r.calls.some((c) => c.includes("tee /etc/caddy/Caddyfile.nuevo"))).toBe(false);
+    expect(r.calls.some((c) => c.includes("caddy validate"))).toBe(false);
+    expect(r.calls.some((c) => c.includes("cp -p /etc/caddy/Caddyfile"))).toBe(false);
+  });
+
+  it("si no hay nada que borrar lo dice y el archivo igual no se reescribe", () => {
+    const r = runForce(CADDYFILE_REPO);
+    expect(r.status, r.stdout + r.stderr).toBe(0);
+    expect(r.stdout).toContain("no hay hosts que eliminar");
+    expect(r.stdout).toContain("ya está igual");
+    expect(r.calls.some((c) => c.includes("tee /etc/caddy/Caddyfile.nuevo"))).toBe(false);
   });
 });
 

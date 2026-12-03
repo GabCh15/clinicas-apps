@@ -11,7 +11,11 @@ import {
 } from "./_lib/notify";
 import { parsePushTokens, pushBodyFor, pushTitleFor, sendExpoPush } from "./_lib/push";
 import { extractPequesAge } from "./_lib/peques";
-import { TRINIDAD_QUESTIONS_PATH } from "../../src/lib/trinidad-questionnaire";
+import {
+  decodeTrinidadAnswers,
+  trinidadAnswersOutcome,
+  trinidadQuestionsRedirect,
+} from "../../src/lib/trinidad-questionnaire";
 
 export interface LeadResponse {
   status: number;
@@ -61,6 +65,13 @@ export function esPaso2ConCalificacion(
   return sedeKpConFinanciacion(clinic, slug) && step === 2;
 }
 export const GRACIAS_SIN_CONVERSION = "/gracias-financiacion?lead_ok=1";
+
+/**
+ * Where a vuelta-al-cole family lands when the questionnaire came back empty:
+ * the thanks page that neither fires the pixel nor promises anything. It used
+ * to be decided inside `/preguntas`; the server decides it now.
+ */
+export const TRINIDAD_EMPTY_ANSWERS_REDIRECT = "/gracias-cordoba/";
 
 export function redirectFor(clinic: string, edad?: string, slug?: string, hijo?: string): string {
   // CONVENCIÓN lead_ok (todas las clínicas): todo redirect hacia una ruta de
@@ -172,6 +183,34 @@ export async function handleLeadRequest(
   ) {
     return { status: 200, json: mocked ? { ok: true, lead_id: row.lead_id, mock: true } : { ok: true, lead_id: row.lead_id } };
   }
+  // Trinidad Fonollá, vuelta al cole: el cuestionario es un flujo de DOS pasos
+  // que ahora se guarda de verdad.
+  //
+  // - Paso 1: la fila nace en `LEADS` y el id de ESA fila viaja en el redirect
+  //   (y en el JSON): es la única continuidad. Antes era una cookie de 30
+  //   minutos y, cuando expiraba, las respuestas se perdían en silencio.
+  // - Paso 2: el cuestionario completa la MISMA fila con `lead_id` y el
+  //   SERVIDOR decide el gracias (antes lo decidía la página, que calculaba el
+  //   resultado en el navegador, borraba la cookie y redirigía sin enviar nada).
+  if (isTrinidadVueltaCole) {
+    if ((row.step ?? 1) === 2) {
+      // `validateLead` ya rechazó un cuerpo fuera del catálogo cerrado.
+      const answers = decodeTrinidadAnswers(row.situacion);
+      const outcome = answers ? trinidadAnswersOutcome(answers) : "omitido";
+      const questionsRedirect =
+        outcome === "principal"
+          ? redirectFor(body.clinic, body.edad, row.slug ?? body.slug, row.hijo ?? body.hijo)
+          : outcome === "alternativa"
+            ? GRACIAS_SIN_CONVERSION
+            : TRINIDAD_EMPTY_ANSWERS_REDIRECT;
+      return { status: 200, json: { ok: true, redirect: questionsRedirect } };
+    }
+    if (!persistedId) return { status: 500, json: { ok: false, error: "missing_lead_id" } };
+    const questionsRedirect = trinidadQuestionsRedirect(persistedId);
+    // Un aviso por lead: el cuestionario es la continuación del mismo paciente.
+    await notifyLead(env, row, body.clinic, questionsRedirect, opts.fetchFn);
+    return { status: 200, json: { ok: true, redirect: questionsRedirect, lead_id: persistedId } };
+  }
   // Peques (6-o-menos): el redirect lleva el ID estable (?id= uuid,
   // col A de LEADS_EDAD_TEMPRANA) para que el mini-form de cumple
   // actualice esa misma fila vía /api/peque-cumple. Sin PII en la URL:
@@ -179,9 +218,7 @@ export async function handleLeadRequest(
   // adapter no devolvió ID (defensivo: siempre lo devuelve), redirect
   // sin ?id= y el mini-form cae al modo legacy (localStorage + éxito,
   // sin POST).
-  let redirect = isTrinidadVueltaCole
-    ? TRINIDAD_QUESTIONS_PATH
-    : redirectFor(body.clinic, body.edad, row.slug ?? body.slug, row.hijo ?? body.hijo);
+  let redirect = redirectFor(body.clinic, body.edad, row.slug ?? body.slug, row.hijo ?? body.hijo);
   if (isLaheraQuestions) {
     const cannotVisit = row.situacion?.endsWith(" · Carlet: No puedo acercarme");
     const questionsRedirect = !cannotVisit && calificaParaMeta(row) ? redirect : GRACIAS_SIN_CONVERSION;
