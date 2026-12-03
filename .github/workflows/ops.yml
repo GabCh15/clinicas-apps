@@ -16,6 +16,14 @@
 #   gh workflow run ops.yml -f tarea=logs -f servicio=clinica-kp-dental
 #   gh workflow run ops.yml -f tarea=caddy-sync
 #   gh workflow run ops.yml -f tarea=otros-deploy-key
+#   gh workflow run ops.yml -f tarea=dns-list
+#   gh workflow run ops.yml -f tarea=dns-set -f servicio=barbara-lizaur
+#
+# `dns-list` y `dns-set` hablan con la API de Cloudflare, no con el VPS: el
+# token viaja en el entorno del paso (desde `secrets.CLOUDFLARE_API_TOKEN`),
+# nunca como argumento ni por stdin hacia el servidor. En `dns-set` el input
+# `servicio` es el NOMBRE DEL HOST sin dominio (`barbara-lizaur`), no el nombre
+# del servicio systemd (`clinica-barbara-lizaur`).
 
 name: Ops VPS
 
@@ -50,8 +58,10 @@ on:
           - limpiar-env
           - disco
           - reiniciar
+          - dns-list
+          - dns-set
       servicio:
-        description: "Servicio (para logs y reiniciar), por ejemplo clinica-kp-dental"
+        description: "Servicio (logs, reiniciar) o nombre del host sin dominio (dns-set), por ejemplo barbara-lizaur"
         required: false
         default: clinica-kp-dental
 
@@ -91,6 +101,10 @@ jobs:
           TAREA: ${{ inputs.tarea }}
           SERVICIO: ${{ inputs.servicio }}
           SERVICE_ROLE: ${{ secrets.PANEL_SERVICE_ROLE_KEY }}
+          # Para las tareas de DNS: el token va en el entorno, no en la línea de
+          # órdenes, así no aparece en ningún `ps` ni en el historial.
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
         run: |
           set -euo pipefail
           # `$SSH` queda armado aquí para todos los scripts. Sólo lo usan los
@@ -151,6 +165,12 @@ jobs:
               $SSH 'df -h / | tail -1; free -m | head -2' ;;
             reiniciar)
               $SSH "sudo systemctl restart $SERVICIO && sleep 4 && systemctl is-active $SERVICIO" ;;
+            dns-list)
+              # Corre en el runner: sólo lee la zona, no toca el servidor.
+              bash scripts/ops/dns-list.sh ;;
+            dns-set)
+              # Corre en el runner: asegura el A de $SERVICIO al VPS, DNS only.
+              bash scripts/ops/dns-set.sh ;;
             *)
               echo "tarea desconocida: $TAREA"; exit 1 ;;
           esac
