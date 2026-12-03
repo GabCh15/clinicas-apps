@@ -1,6 +1,7 @@
 import { calificaParaMeta } from "./_lib/calificacion";
 import type { Env, LeadAdapter, LeadRow } from "./adapters/base";
 import { isDentalaraImplantesSlug } from "./adapters/dentalara";
+import { esSlugTrinidad } from "./adapters/trinidad-fonolla";
 import { isBarbaraNavidad, isFadesCarmonaTwoStep, validateLead, type LeadInput } from "./_lib/validate";
 import {
   DEFAULT_NOTIFY_FROM,
@@ -121,7 +122,8 @@ export async function handleLeadRequest(
   if (opts.ip && isRateLimited(opts.ip)) return { status: 429, json: { ok: false, error: "rate_limited" } };
   const v = validateLead(body);
   if (!v.ok) return { status: 400, json: { ok: false, error: v.error } };
-  const isTrinidadVueltaCole = v.row.clinic === "trinidad-fonolla" && v.row.slug === "vuelta-cole";
+  const isTrinidadVueltaCole =
+    v.row.clinic === "trinidad-fonolla" && esSlugTrinidad(v.row.slug);
   if (v.spam) return { status: 200, json: { ok: true, redirect: isTrinidadVueltaCole ? TRINIDAD_SIN_CONVERSION : redirectFor(body.clinic, body.edad, body.slug, body.hijo) } };
   const row: LeadRow = v.row;
   const isNavidad = isBarbaraNavidad(row.clinic, row.slug);

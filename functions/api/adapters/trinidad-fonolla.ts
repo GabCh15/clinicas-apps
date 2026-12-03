@@ -132,7 +132,7 @@ export function leadRowToAppendValues(row: LeadRow, fechaISO = new Date().toISOS
     formatTrinidadFonollaDate(fechaISO),
     // The vuelta-al-cole campaign asks for the teenager's name and age instead
     // of a callback slot.
-    row.slug === "vuelta-cole" ? (row.hijo ?? "") : (row.horario ?? ""),
+    esSlugTrinidad(row.slug) ? (row.hijo ?? "") : (row.horario ?? ""),
     row.nombre,
     row.telefono,
     row.email ?? "",
@@ -185,10 +185,21 @@ export function resolveTrinidadFonollaLeadId(row: LeadRow): string {
  * of inventing one.
  */
 export const TRINIDAD_FONOLLA_SERVICIO_POR_LANDING: Record<string, string> = {
+  // El slug es el de la URL publica. "vuelta-cole" quedo de la campana de
+  // septiembre: sigue en las filas viejas de la hoja y se lee igual.
+  sonrisa: "Ortodoncia",
   "vuelta-cole": "Ortodoncia",
   implantes: "Implantes",
   impl: "Implantes",
 };
+
+export const TRINIDAD_LANDING_SLUG = "sonrisa";
+const TRINIDAD_SLUGS = new Set([TRINIDAD_LANDING_SLUG, "vuelta-cole"]);
+
+/** true para las landings de Trinidad, incluido el slug historico. */
+export function esSlugTrinidad(slug: string | undefined): boolean {
+  return TRINIDAD_SLUGS.has(String(slug ?? "").trim());
+}
 
 export function trinidadFonollaQuePide(row: LeadRow): string {
   return TRINIDAD_FONOLLA_SERVICIO_POR_LANDING[String(row.slug ?? "").trim()] ?? "";
@@ -224,7 +235,7 @@ export function trinidadFonollaIngestaCells(
 export function trinidadFonollaDetalle(row: LeadRow): string {
   const motivo = leadRowToAppendValues(row)[1];
   if (!motivo) return "";
-  return row.slug === "vuelta-cole"
+  return esSlugTrinidad(row.slug)
     ? `Nombre y edad del peque: ${motivo}`
     : `Horario de llamada: ${motivo}`;
 }
