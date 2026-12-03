@@ -80,6 +80,7 @@ if (isTrinidad) {
     if (document.documentElement.dataset[SUBMIT_GUARD] === "1") return;
     document.documentElement.dataset[SUBMIT_GUARD] = "1";
 
+    // Captura, por lo mismo que el formulario de /sonrisa.
     document.addEventListener("submit", async (event) => {
       const form = event.target;
       if (!(form instanceof HTMLFormElement) || !form.matches(FORM_SELECTOR)) return;
@@ -127,7 +128,7 @@ if (isTrinidad) {
         showError(form, "No se pudo enviar el cuestionario. Inténtalo de nuevo.");
       }
       submit.disabled = false;
-    });
+    }, true);
   }
 
   document.addEventListener("astro:page-load", install);

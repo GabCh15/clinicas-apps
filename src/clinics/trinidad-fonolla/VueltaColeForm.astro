@@ -48,6 +48,9 @@ const fields = [
 <script>
   import { buildLeadPayload, leadErrorMessage } from "../../lib/lead";
 
+  // Fase de CAPTURA: corre antes que cualquier otro listener y no se puede
+  // saltar con stopPropagation. En burbuja, un tercero (analítica, otra copia
+  // del formulario) podía quedarse el evento y el navegador enviaba de verdad.
   document.addEventListener("submit", async (event) => {
     const form = event.target;
     if (!(form instanceof HTMLFormElement) || !form.matches("[data-tf-lead]")) return;
@@ -94,7 +97,7 @@ const fields = [
     }
     error.hidden = false;
     submit.disabled = false;
-  });
+  }, true);
 </script>
 
 <style>
