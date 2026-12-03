@@ -73,6 +73,14 @@ export const GRACIAS_SIN_CONVERSION = "/gracias-financiacion?lead_ok=1";
  */
 export const TRINIDAD_EMPTY_ANSWERS_REDIRECT = "/gracias-cordoba/";
 
+/**
+ * Trinidad no usa /gracias-financiacion: esa es la página de KP. Compartir una
+ * ruta de página entre clínicas termina mostrando la oferta de otra
+ * («cuotas» en una clínica de Córdoba) y, peor, disparando el píxel de KP
+ * desde un formulario ajeno. Cada clínica tiene la suya.
+ */
+export const TRINIDAD_SIN_CONVERSION = TRINIDAD_EMPTY_ANSWERS_REDIRECT;
+
 export function redirectFor(clinic: string, edad?: string, slug?: string, hijo?: string): string {
   // CONVENCIÓN lead_ok (todas las clínicas): todo redirect hacia una ruta de
   // conversión (/gracias, /gracias-reclutamiento) DEBE llevar `?lead_ok=1`.
@@ -114,7 +122,7 @@ export async function handleLeadRequest(
   const v = validateLead(body);
   if (!v.ok) return { status: 400, json: { ok: false, error: v.error } };
   const isTrinidadVueltaCole = v.row.clinic === "trinidad-fonolla" && v.row.slug === "vuelta-cole";
-  if (v.spam) return { status: 200, json: { ok: true, redirect: isTrinidadVueltaCole ? GRACIAS_SIN_CONVERSION : redirectFor(body.clinic, body.edad, body.slug, body.hijo) } };
+  if (v.spam) return { status: 200, json: { ok: true, redirect: isTrinidadVueltaCole ? TRINIDAD_SIN_CONVERSION : redirectFor(body.clinic, body.edad, body.slug, body.hijo) } };
   const row: LeadRow = v.row;
   const isNavidad = isBarbaraNavidad(row.clinic, row.slug);
   const isLaheraImpl = row.clinic === "lahera-dental" && row.slug === "impl";
@@ -201,7 +209,7 @@ export async function handleLeadRequest(
         outcome === "principal"
           ? redirectFor(body.clinic, body.edad, row.slug ?? body.slug, row.hijo ?? body.hijo)
           : outcome === "alternativa"
-            ? GRACIAS_SIN_CONVERSION
+            ? TRINIDAD_SIN_CONVERSION
             : TRINIDAD_EMPTY_ANSWERS_REDIRECT;
       return { status: 200, json: { ok: true, redirect: questionsRedirect } };
     }

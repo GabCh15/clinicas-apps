@@ -99,3 +99,18 @@ real y no prometa revisiones gratuitas.
 - `/gracias?lead_ok=1` muestra la tarjeta genérica y dispara `user_lead`
   exactamente una vez.
 - Si hay formulario: la fila aparece en la hoja con su slug y sus UTMs.
+
+## Compartir código entre clínicas: sí, pero con límites
+
+Un formulario, una tarjeta o un layout se comparten sin problema: son piezas.
+Una **página** de otra clínica, nunca.
+
+Casos que ya nos costaron un cliente desconcertado:
+
+- Trinidad terminaba en `/gracias-financiacion`, que es la página de KP. El
+  resultado más común del cuestionario mostraba cuotas de otra clínica.
+- El alta marcada como spam en Trinidad también caía ahí, y con `lead_ok=1`:
+  disparaba el píxel de KP desde un formulario ajeno.
+
+Regla: si una clínica necesita un destino, se **duplica la ruta** con su propio
+nombre. Si dos rutas comparten plantilla, comparten el componente, no la URL.

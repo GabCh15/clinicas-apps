@@ -506,7 +506,7 @@ describe("Trinidad Fonollá · paso 2 persiste el cuestionario", () => {
   });
 
   it.each([
-    ["alternativa", { teeth: "no", breathing: "no", habits: ["unas"], signals: ["torcidos"] }, "/gracias-financiacion?lead_ok=1"],
+    ["alternativa", { teeth: "no", breathing: "no", habits: ["unas"], signals: ["torcidos"] }, "/gracias-cordoba/"],
     ["omitido", { teeth: "", breathing: "", habits: [], signals: [] }, "/gracias-cordoba/"],
   ])("con respuestas %s el redirect lo decide el servidor", async (_outcome, answers, redirect) => {
     const tabs = liveTabs();
