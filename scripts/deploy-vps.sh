@@ -769,6 +769,7 @@ collect_phase() {
 # conexión maestra de ssh (ControlPath): un handshake, no dos.
 deploy_one() {
   local slug="$1"
+  local desde=$SECONDS
   log "==> desplegar $slug"
   if ! rsync -az --delete --chmod=D755,F644 -e "ssh ${SSH_OPTS[*]}" \
     "$WORK/dist-$slug/" "$(remote):$STAGING_ROOT/dist-$slug/"; then
@@ -780,6 +781,9 @@ deploy_one() {
     log "ERROR: el despliegue de $slug falló y se revirtió al build anterior"
     return 1
   fi
+  # El total por clínica incluye la subida: es lo que pesa, y sin medirlo acá
+  # el número del servidor (swap + reinicio + sonda) cuenta una parte del costo.
+  log "tiempo $slug: $((SECONDS - desde)) s (subida + servidor)"
   return 0
 }
 
