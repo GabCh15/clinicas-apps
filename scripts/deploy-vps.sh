@@ -223,8 +223,13 @@ setup_connection() {
   [[ -r "$VPS_SSH_KEY_FILE" ]] || die "no se puede leer VPS_SSH_KEY_FILE ($VPS_SSH_KEY_FILE)"
   command -v ssh >/dev/null || die "falta ssh"
   command -v rsync >/dev/null || die "falta rsync (necesario para subir dist y node_modules)"
-  [[ -x "$ROOT_DIR/node_modules/.bin/astro" ]] ||
-    die 'faltan las dependencias: no existe node_modules/.bin/astro (corre npm ci)'
+  # Las dependencias se comprueban donde ya están instaladas: si este run hace
+  # `npm ci`, el binario aparece recién después, así que la comprobación vive en
+  # build_all y no en setup_connection (antes corría aquí y rompía el run).
+  if ((DO_INSTALL == 0)); then
+    [[ -x "$ROOT_DIR/node_modules/.bin/astro" ]] ||
+      die 'faltan las dependencias: no existe node_modules/.bin/astro (corre npm ci o quitá --skip-install)'
+  fi
   VPS_ZONE="$(resolve_zone)" || true
   [[ "$VPS_ZONE" =~ ^[A-Za-z0-9.-]+$ ]] || die "no se pudo resolver la zona de los dominios (VPS_ZONE)"
   SSH_OPTS=(
@@ -761,6 +766,8 @@ main() {
       log '==> npm ci (dependencias completas, para compilar)'
       npm ci --no-audit --no-fund
     fi
+    [[ -x "$ROOT_DIR/node_modules/.bin/astro" ]] ||
+      die 'faltan las dependencias: no existe node_modules/.bin/astro (corre npm ci)'
     log "==> builds en paralelo ($BUILD_JOBS a la vez)"
     run_pool "$BUILD_JOBS" build build_one "${TARGETS[@]}"
     collect_phase build
