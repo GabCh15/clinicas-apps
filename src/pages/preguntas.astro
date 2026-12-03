@@ -6,7 +6,9 @@ import TrinidadPreguntas from "../clinics/trinidad-fonolla/Preguntas.astro";
 import { isSlugAllowed } from "../config/clinic";
 import { TRINIDAD_QUESTIONS_LEAD_ID_PARAM } from "../lib/trinidad-questionnaire";
 
-const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+import { clinicFromEnv } from "../lib/clinic-env";
+
+const clinic = clinicFromEnv();
 const isTrinidad = isSlugAllowed(clinic, "preguntas");
 if (clinic !== "lahera-dental" && !isTrinidad) {
   return new Response("Not found", { status: 404 });

@@ -4,7 +4,9 @@ export const prerender = false;
 import LandingLayout from "../layouts/LandingLayout.astro";
 import { getClinicConfig } from "../config/clinic";
 
-const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+import { clinicFromEnv } from "../lib/clinic-env";
+
+const clinic = clinicFromEnv();
 const config = getClinicConfig(clinic);
 
 // SA (sanchez-infantil-edad, consolidación 2026-09-29): página única de peques

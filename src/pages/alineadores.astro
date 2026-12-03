@@ -4,7 +4,9 @@ export const prerender = false;
 import GoiEstetica from "../clinics/goi/estetica.astro";
 import { isSlugAllowed } from "../config/clinic";
 
-const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+import { clinicFromEnv } from "../lib/clinic-env";
+
+const clinic = clinicFromEnv();
 const slug = "alineadores";
 
 if (!isSlugAllowed(clinic, slug)) {

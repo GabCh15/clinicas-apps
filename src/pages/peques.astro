@@ -5,7 +5,9 @@ import FormLeadGoiPeques from "../components/FormLeadGoiPeques.astro";
 import { getClinicConfig } from "../config/clinic";
 import LandingLayout from "../layouts/LandingLayout.astro";
 
-const activeClinic = import.meta.env.CLINIC ?? "goi";
+import { clinicFromEnv } from "../lib/clinic-env";
+
+const activeClinic = clinicFromEnv();
 const clinic = "goi";
 const config = getClinicConfig(clinic);
 const isGoi = activeClinic === clinic;

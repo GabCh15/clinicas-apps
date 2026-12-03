@@ -16,7 +16,9 @@ import LaheraImplantes from "../clinics/lahera-dental/implantes.astro";
 //
 // `/impl` is the implants landing route. `/implantes` remains deliberately
 // unpublished so a new campaign never creates that public route by accident.
-const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+import { clinicFromEnv } from "../lib/clinic-env";
+
+const clinic = clinicFromEnv();
 
 // Clinics that own a landing here. Keep in sync with the branches below: a
 // clinic missing from this list gets a 404 instead of another clinic's landing.

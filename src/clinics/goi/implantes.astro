@@ -5,7 +5,9 @@ import FormLeadSanchez from "../../components/FormLeadSanchez.astro";
 import LandingLayout from "../../layouts/LandingLayout.astro";
 import { getClinicConfig } from "../../config/clinic";
 
-const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+import { clinicFromEnv } from "../../lib/clinic-env";
+
+const clinic = clinicFromEnv();
 const config = getClinicConfig(clinic);
 const whatsappText = encodeURIComponent(
   "Os he visto en un video y quiero ir a conoceros, ¿podemos agendar una visita?",

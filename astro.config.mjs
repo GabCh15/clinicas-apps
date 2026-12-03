@@ -1,3 +1,4 @@
+import { loadEnv } from "vite";
 import { defineConfig } from "astro/config";
 import cloudflare from "@astrojs/cloudflare";
 import netlify from "@astrojs/netlify";
@@ -46,6 +47,70 @@ export function resolveNodePort(raw) {
   return Number(value);
 }
 
+/**
+ * Guard del build compartido (spec S3/L6).
+ *
+ * El artefacto que sirve a las nueve clínicas se compila SIN `CLINIC`: si el
+ * entorno del build (o un `.env*`) la trae, el valor queda horneado en el
+ * bundle. La precedencia de runtime de `src/lib/clinic-env.ts` ya hace que el
+ * `process.env` del servicio gane, pero el requisito operativo (L6) sigue
+ * siendo compilar con el entorno limpio. Este guard lo hace visible.
+ *
+ * - Sin `SHARED_BUILD`: el build por clínica sigue funcionando; si hay
+ *   `CLINIC`, se avisa por consola con el valor encontrado.
+ * - Con `SHARED_BUILD=1`: un `CLINIC` presente rompe el build en vez de avisar.
+ */
+export const SHARED_BUILD_FLAG = "SHARED_BUILD";
+
+/** Texto del aviso de build contaminado, o `null` si no hay `CLINIC`. */
+export function sharedBuildClinicWarning(rawClinic) {
+  const value = typeof rawClinic === "string" ? rawClinic.trim() : "";
+  if (value === "") return null;
+  return (
+    `CLINIC="${value}" está presente en el entorno del build. ` +
+    "El artefacto compartido se compila SIN CLINIC y cada servicio la pone en su " +
+    "EnvironmentFile; un build por clínica sigue siendo válido, pero su HTML no " +
+    "sirve para las demás. Revisá también los .env* del proyecto."
+  );
+}
+
+/**
+ * `CLINIC` que traerían los `.env*` del proyecto para un build de producción.
+ * `loadEnv` es la misma API con la que Vite inyecta `import.meta.env`, así que
+ * si aparece aquí es que acabaría horneada en el bundle.
+ */
+function clinicFromDotEnvFiles(root) {
+  try {
+    return loadEnv("production", root, "").CLINIC ?? "";
+  } catch {
+    return "";
+  }
+}
+
+/**
+ * Avisa (o falla, con `SHARED_BUILD=1`) cuando el build lleva `CLINIC`.
+ * Corre sólo en `command === "build"`: en `dev` un `.env` con CLINIC es lo
+ * normal y no contamina ningún artefacto.
+ */
+function clinicEnvGuard() {
+  return {
+    name: "clinic-env-guard",
+    hooks: {
+      "astro:config:setup": ({ command, config }) => {
+        if (command !== "build") return;
+        const fromProcess = process.env.CLINIC ?? "";
+        const fromDotEnv = fromProcess.trim() === "" ? clinicFromDotEnvFiles(config.root) : "";
+        const warning = sharedBuildClinicWarning(fromProcess || fromDotEnv);
+        if (!warning) return;
+        if ((process.env[SHARED_BUILD_FLAG] ?? "") === "1") {
+          throw new Error(`[clinic-env-guard] ${warning} (SHARED_BUILD=1)`);
+        }
+        console.warn(`[clinic-env-guard] ${warning}`);
+      },
+    },
+  };
+}
+
 const target = deployTarget(process.env.DEPLOY_TARGET);
 
 const ADAPTERS = {
@@ -60,5 +125,5 @@ export default defineConfig({
   // Sólo el destino Node necesita puerto propio; en Cloudflare/Netlify la
   // plataforma decide y `server` no se toca.
   ...(target === "node" ? { server: { port: resolveNodePort(process.env.PORT) } } : {}),
-  integrations: [tailwind()],
+  integrations: [tailwind(), clinicEnvGuard()],
 });
