@@ -14,13 +14,14 @@
 #   opcional `clinic`). El job se salta cualquier rama que no sea main, también
 #   en un dispatch.
 # - Sólo se despliegan las clínicas AFECTADAS por el push:
-#   `scripts/clinicas-afectadas.mjs` lee `git diff --name-only HEAD~1 HEAD` y
-#   responde una lista de slugs, `ALL` (las nueve) o `NONE` (el push sólo toca
+#   `scripts/clinicas-afectadas.mjs` lee el diff del rango completo del push
+#   (`github.event.before`..`github.sha`, no `HEAD~1`, que sólo mira el último
+#   commit) y responde una lista de slugs, `ALL` (las nueve) o `NONE` (el push sólo toca
 #   tests, docs o workflows, así que no cambia el sitio). Nunca devuelve un
 #   subconjunto si le queda una duda: desplegar de más cuesta segundos,
-#   desplegar de menos deja un sitio sirviendo el build viejo. Para eso el
-#   checkout del job `test` pide `fetch-depth: 2`: con el checkout superficial
-#   de 1 commit no hay contra qué comparar y el script respondería `ALL`.
+#   desplegar de menos deja un sitio sirviendo el build viejo. Si la base del
+#   evento no está en el clon superficial se pide con `git fetch --depth=1`; si
+#   no se puede verificar, el script responde `ALL`.
 # - El input `clinic` de un dispatch manda sobre el diff: sirve para rehacer un
 #   despliegue concreto sin tocar main.
 # - `scripts/deploy-vps.sh` compila en paralelo (4 a la vez), sube cada `dist`
@@ -83,18 +84,36 @@ jobs:
 
       - name: Clínicas afectadas por el push
         id: afectadas
+        env:
+          # Rango completo del push. En un dispatch no existe: cae en ALL.
+          BASE: ${{ github.event.before }}
+          HEAD_SHA: ${{ github.sha }}
         run: |
           set -euo pipefail
-          base="$(git rev-parse --verify HEAD~1 2>/dev/null || true)"
+          # `HEAD~1` sólo mira el último commit: un push con varios (el merge de
+          # un PR, por ejemplo) dejaría clínicas sin desplegar. La base correcta
+          # es la que trae el evento, y si el clon superficial no la tiene se
+          # pide puntualmente. Si aun así no se puede verificar, ALL.
+          base=""
+          if [ -n "${BASE:-}" ] && [ "${BASE}" != "0000000000000000000000000000000000000000" ]; then
+            if ! git cat-file -e "${BASE}^{commit}" 2>/dev/null; then
+              git fetch --no-tags --depth=1 origin "$BASE" >/dev/null 2>&1 || true
+            fi
+            if git cat-file -e "${BASE}^{commit}" 2>/dev/null; then base="$BASE"; fi
+          fi
           if [ -z "$base" ]; then
-            # Primer push de la rama o historia insuficiente: no se adivina.
+            base="$(git rev-parse --verify HEAD~1 2>/dev/null || true)"
+            [ -n "$base" ] && echo "Sin la base del evento: se compara contra HEAD~1 (sólo el último commit)."
+          fi
+          if [ -z "$base" ]; then
             echo "Sin commit anterior con el que comparar: se despliegan las nueve."
             echo "clinicas=ALL" >> "$GITHUB_OUTPUT"
             exit 0
           fi
-          lista="$(git diff --name-only "$base" HEAD | node scripts/clinicas-afectadas.mjs | paste -sd, -)"
+          lista="$(git diff --name-only "$base" "${HEAD_SHA:-HEAD}" | node scripts/clinicas-afectadas.mjs | paste -sd, -)"
+          echo "Rango comparado: $base..${HEAD_SHA:-HEAD} ($(git rev-list --count "$base..${HEAD_SHA:-HEAD}" 2>/dev/null || echo '?') commits)"
           echo "Archivos cambiados:"
-          git diff --name-only "$base" HEAD | sed 's/^/  /'
+          git diff --name-only "$base" "${HEAD_SHA:-HEAD}" | sed 's/^/  /'
           echo "Clínicas: $lista"
           echo "clinicas=$lista" >> "$GITHUB_OUTPUT"
 
