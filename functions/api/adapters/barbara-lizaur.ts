@@ -1,7 +1,6 @@
 import type { Env, LeadAdapter, LeadRow } from "./base";
 import { buildCreateTabRequest } from "../_lib/sheetAdmin";
 import { campaignLabel } from "../_lib/campanas";
-import { clinicSheet, requiredIngestaHeader } from "../_lib/sheetContract";
 import { isBarbaraNavidad } from "../_lib/validate";
 import { formatKpCampaignDate } from "./kp-dental";
 import {
@@ -156,17 +155,7 @@ export function leadRowToAppendValues(row: LeadRow, fechaISO = new Date().toISOS
 /** Clave de log de la antigua escritura de ingesta (ya no se ejecuta). */
 export const BARBARA_LIZAUR_INGESTA_LOG_KEY = "barbara_lizaur_leads_ingesta_error";
 
-/** Nombre de la ingesta: SIEMPRE el declarado en el contrato, nunca un literal local. */
-export function barbaraLizaurIngestaTab(): string {
-  const declared = clinicSheet("barbara-lizaur")?.ingestaTab;
-  if (!declared) throw new Error("barbara_lizaur_ingesta_tab_not_declared");
-  return declared;
-}
 
-/** Cabecera canónica del contrato (12 columnas): ya NO es la de destino. */
-export function barbaraLizaurIngestaHeader(): string[] {
-  return requiredIngestaHeader();
-}
 
 const FNV_OFFSET_64 = 0xcbf29ce484222325n;
 const FNV_PRIME_64 = 0x100000001b3n;
