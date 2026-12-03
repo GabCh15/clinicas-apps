@@ -581,15 +581,27 @@ const bodyClass = isDentalara
           Confirmar por WhatsApp
         </a>
         <figure class="mx-auto mt-6 max-w-[460px] overflow-hidden rounded-2xl">
-          <img
-            src={isTrinidadFonolla ? "/img/trinidad-fonolla/vuelta-cole/Equipo-Trinidad-Fonolla.png" : "/img/goi-implantes/equipo-goi.png"}
-            alt={isTrinidadFonolla ? "Equipo de Clínica Trinidad Fonollá" : "Patricia y Javier, equipo de Clínica Dental Goi"}
-            width={isTrinidadFonolla ? 1080 : 400}
-            height={isTrinidadFonolla ? 1350 : 250}
-            loading="eager"
-            decoding="async"
-            class:list={["block w-full", isTrinidadFonolla ? "aspect-[8/5] object-cover object-[center_30%]" : "h-auto"]}
-          />
+          {isTrinidadFonolla ? (
+            <img
+              src="/img/trinidad-fonolla/vuelta-cole/Equipo-Trinidad-Fonolla.png"
+              alt="Equipo de Clínica Trinidad Fonollá"
+              width="1080"
+              height="1350"
+              loading="eager"
+              decoding="async"
+              class="block aspect-[8/5] w-full object-cover object-[center_30%]"
+            />
+          ) : (
+            <img
+              src="/img/goi-implantes/equipo-goi.png"
+              alt="Patricia y Javier, equipo de Clínica Dental Goi"
+              width="400"
+              height="250"
+              loading="eager"
+              decoding="async"
+              class="block h-auto w-full"
+            />
+          )}
         </figure>
         <p class="mt-6 text-sm leading-relaxed text-[#6f8796]">
           {isTrinidadFonolla ? "Clínica Trinidad Fonollá · Córdoba" : "Clínica Dental Goi · Ciudad Real · Calle Alamillo Alto 4 local 2"}
