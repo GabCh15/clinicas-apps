@@ -592,3 +592,17 @@ describe("BL · el enlace de WhatsApp se escribe como fórmula", () => {
     expect(barbaraLizaurWhatsappFormula("667257944")).toContain("wa.me/34667257944");
   });
 });
+
+describe("BL · cada respuesta del formulario en su linea", () => {
+  it("parte las respuestas pegadas con separador", () => {
+    const texto = resumenNavidad({
+      forma_pago: "pago-unico",
+      situacion: "Quiero recuperar mis dientes · Sí",
+    } as never);
+    expect(texto.split("\n")).toEqual([
+      "Forma de pago: Pago único",
+      "Comentario: Quiero recuperar mis dientes",
+      "Comentario: Sí",
+    ]);
+  });
+});

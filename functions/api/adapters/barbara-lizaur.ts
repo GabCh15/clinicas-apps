@@ -573,7 +573,16 @@ export function resumenNavidad(row: LeadRow): string {
     else if (row.cuota_mensual === "150-400") lineas.push("Cuota: 150-400 €/mes");
     else if (row.cuota_mensual === "mas-400") lineas.push("Cuota: más de 400 €/mes");
   }
-  if (row.situacion) lineas.push(`Comentario: ${row.situacion}`);
+  // El formulario manda las respuestas libres pegadas con « · ». Una línea por
+  // respuesta, y sin repetir lo que ya tiene su etiqueta arriba.
+  if (row.situacion) {
+    const yaDicho = new Set(lineas.map((l) => l.split(": ").at(-1)?.trim().toLowerCase()));
+    for (const trozo of String(row.situacion).split(/\s*·\s*/)) {
+      const limpio = trozo.trim();
+      if (!limpio || yaDicho.has(limpio.toLowerCase())) continue;
+      lineas.push(`Comentario: ${limpio}`);
+    }
+  }
   return lineas.length ? lineas.join("\n") : "Preguntas completadas";
 }
 
