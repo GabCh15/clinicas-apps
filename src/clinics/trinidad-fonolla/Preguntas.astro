@@ -35,7 +35,9 @@ const singleChoice = [
     </header>
 
     <div class="tf-questionnaire-card">
-      <form method="post">
+      {/* Sin JS el envío tiene que ir al endpoint, no a esta misma URL: un POST
+      aquí no lo atiende nadie y el paciente termina en un 404. */}
+      <form method="post" action="/api/lead">
         <div class="tf-questionnaire-progress" data-progress hidden>
           <progress aria-label="Progreso del cuestionario"></progress>
         </div>
