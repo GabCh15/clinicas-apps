@@ -35,12 +35,17 @@ function remoteDeployScript(): string {
 /**
  * Sólo la función `healthy()`: el resto del script remoto despliega de verdad
  * (mueve `dist/`, reinicia el servicio) y aquí no se ejecuta.
+ *
+ * Va precedida del techo de intentos que usan estos tests: el valor por defecto
+ * del script (400 miradas cada 200 ms) existe para que la espera real sean los
+ * mismos 80 s de antes; en los tests el `sleep` es de mentira y lo que importa
+ * es el veredicto y qué se sondea.
  */
 function healthyFunction(): string {
   const remote = remoteDeployScript();
   const match = /^healthy\(\) \{\n[\s\S]*?\n\}\n/m.exec(remote);
   expect(match, "remote_deploy_script debe definir healthy()").not.toBeNull();
-  return match![0];
+  return `export HEALTH_ATTEMPTS=3\n${match![0]}`;
 }
 
 interface ProbeResult {
@@ -507,5 +512,113 @@ describe("comprobación externa: recorre TARGETS y exige 200", () => {
     const dryRun = execFileSync("bash", [SCRIPT_POSIX, "--dry-run", "--clinic", "goi"], { encoding: "utf8" });
     expect(dryRun).toContain("==> desplegar goi");
     expect(dryRun).not.toContain("desplegar kp-dental");
+  });
+});
+
+interface FlakyRun {
+  healthy: boolean;
+  /** Pausas que pidió la sonda, en orden (argumento de cada `sleep`). */
+  sleeps: string[];
+  /** Veces que se sondeó el origen. */
+  probes: number;
+  /** Tiempo real de la sonda, en ms. */
+  elapsed: number;
+}
+
+/**
+ * Sonda activa: el origen contesta 000 las primeras `fallos` veces y 200
+ * después, así que la salud llega en el intento `fallos + 1`. El `sleep` de
+ * mentira anota su argumento: con eso se ve la pausa real sin esperarla.
+ */
+function runHealthyFlaky(fallos: number, intentos: number): FlakyRun {
+  const dir = mkdtempSync(join(tmpdir(), "deploy-vps-flaky-"));
+  scratch.push(dir);
+  const posix = (p: string) => p.replace(/\\/g, "/");
+  const probesFile = posix(join(dir, "probes.txt"));
+  const sleepsFile = posix(join(dir, "sleeps.txt"));
+  const caddyfile = posix(join(dir, "Caddyfile"));
+  writeFileSync(probesFile, "");
+  writeFileSync(sleepsFile, "");
+  writeFileSync(caddyfile, "");
+  const harnessPath = join(dir, "harness.sh");
+  writeFileSync(
+    harnessPath,
+    [
+      "set -euo pipefail",
+      `export CADDYFILE='${caddyfile}'`,
+      `export HEALTH_ATTEMPTS=${intentos}`,
+      "export HEALTH_INTERVAL=0.2",
+      'slug="$1"; zone="$2"',
+      'unit="clinica-$slug"',
+      healthyFunction(),
+      "curl() {",
+      '  case "$*" in',
+      "    *--resolve*) printf '200' ;;",
+      '    *"Host:"*) printf \'200\' ;;',
+      "    *)",
+      `      printf 'x\\n' >> '${probesFile}'`,
+      `      if [ "$(wc -l < '${probesFile}')" -le ${fallos} ]; then printf '000'; else printf '200'; fi`,
+      "      ;;",
+      "  esac",
+      "}",
+      "systemctl() {",
+      '  case "$*" in',
+      "    is-active*) return 0 ;;",
+      '    *EnvironmentFiles*) : ;;',
+      '    *Environment*) printf \'%s\\n\' "Environment=PORT=3009" ;;',
+      "  esac",
+      "  return 0",
+      "}",
+      `sleep() { printf '%s\\n' "$1" >> '${sleepsFile}'; }`,
+      "if healthy; then echo HEALTHY; else echo UNHEALTHY; fi",
+      "",
+    ].join("\n"),
+  );
+  const started = Date.now();
+  const res = spawnSync("bash", [posix(harnessPath), "kp-dental", "publiparadentistas.com"], {
+    encoding: "utf8",
+  });
+  const elapsed = Date.now() - started;
+  expect(res.status, res.stderr).toBe(0);
+  const lineas = (ruta: string) =>
+    readFileSync(ruta, "utf8")
+      .split("\n")
+      .filter((line) => line !== "");
+  return {
+    healthy: (res.stdout ?? "").trim() === "HEALTHY",
+    sleeps: lineas(sleepsFile),
+    probes: lineas(probesFile).length,
+    elapsed,
+  };
+}
+
+describe("healthy(): sonda activa, sin `sleep 2` fijo", () => {
+  it("no queda ninguna espera de 2 s y la pausa es de 200 ms con 400 miradas (80 s de techo)", () => {
+    const healthy = healthyFunction();
+    expect(healthy).not.toMatch(/sleep\s+2\b/);
+    expect(healthy).toContain('HEALTH_INTERVAL:-0.2');
+    expect(healthy).toContain('HEALTH_ATTEMPTS:-400');
+    expect(healthy).toContain('sleep "$pausa"');
+    // 400 × 0,2 s = 80 s, el mismo techo que los 40 × 2 s de antes.
+    expect(400 * 0.2).toBe(80);
+    expect(healthy).toContain('HEALTH_TIMEOUT_SECONDS:-80');
+  });
+
+  it("un servicio que tarda dos miradas en levantar no espera 2 s: mira cada 200 ms", () => {
+    const run = runHealthyFlaky(2, 10);
+    expect(run.healthy).toBe(true);
+    // 2 fallos + 1 acierto: la pausa de 200 ms se paga sólo entre intentos.
+    expect(run.probes).toBe(3);
+    expect(run.sleeps).toEqual(["0.2", "0.2"]);
+    expect(run.sleeps).not.toContain("2");
+    // Sin los 40 × 2 s de antes, ni con los 3 × 2 s de un `sleep 2` fijo.
+    expect(run.elapsed).toBeLessThan(2000);
+  });
+
+  it("un servicio que nunca levanta se rinde al llegar al techo de intentos", () => {
+    const run = runHealthyFlaky(99, 3);
+    expect(run.healthy).toBe(false);
+    expect(run.probes).toBe(3);
+    expect(run.sleeps).toEqual(["0.2", "0.2", "0.2"]);
   });
 });

@@ -1,4 +1,4 @@
-# Despliegue de las ocho clínicas al VPS propio (Oracle, 130.61.140.170).
+# Despliegue de las nueve clínicas al VPS propio (Oracle, 130.61.140.170).
 #
 # Antes de desplegar corre la suite (job `test`): el VPS sirve landings con
 # campañas activas, así que un commit con tests en rojo no debe llegar al
@@ -10,12 +10,33 @@
 # no cambia lo que sirve Cloudflare, y el gate de Cloudflare sigue siendo
 # `test` -> `deploy` dentro de ci.yml.
 #
-# - `push` a main y `workflow_dispatch` (para lanzarlo a mano). El job se salta
-#   cualquier rama que no sea main, también en un dispatch.
-# - Un único job secuencial y fail-fast: `scripts/deploy-vps.sh` compila las
-#   ocho, sube cada `dist` por rsync y sustituye el build con un rename atómico.
-#   Si una clínica no responde 200 tras reiniciar, se revierte a su build
-#   anterior y el workflow queda en rojo; las siguientes no se tocan.
+# - `push` a main y `workflow_dispatch` (para lanzarlo a mano, con el input
+#   opcional `clinic`). El job se salta cualquier rama que no sea main, también
+#   en un dispatch.
+# - Sólo se despliegan las clínicas AFECTADAS por el push:
+#   `scripts/clinicas-afectadas.mjs` lee `git diff --name-only HEAD~1 HEAD` y
+#   responde una lista de slugs, `ALL` (las nueve) o `NONE` (el push sólo toca
+#   tests, docs o workflows, así que no cambia el sitio). Nunca devuelve un
+#   subconjunto si le queda una duda: desplegar de más cuesta segundos,
+#   desplegar de menos deja un sitio sirviendo el build viejo. Para eso el
+#   checkout del job `test` pide `fetch-depth: 2`: con el checkout superficial
+#   de 1 commit no hay contra qué comparar y el script respondería `ALL`.
+# - El input `clinic` de un dispatch manda sobre el diff: sirve para rehacer un
+#   despliegue concreto sin tocar main.
+# - `scripts/deploy-vps.sh` compila en paralelo (4 a la vez), sube cada `dist`
+#   por rsync y sustituye el build con un rename atómico; los despliegues van de
+#   3 en 3 y sin fail-fast, así que una clínica que no responde 200 se revierte
+#   sola, las demás siguen y el run termina en rojo listando las fallidas. Todo
+#   el run usa UNA conexión SSH (multiplexada con ControlMaster) en vez de dos
+#   handshakes por clínica.
+# - Instalaciones de dependencias: el job `test` hace `npm ci` completo y el job
+#   `deploy` lo necesita otra vez porque corre en otra máquina; los dos usan
+#   `cache: npm` de setup-node, que es la caché compartida entre jobs y runs. Se
+#   probó a pasar `node_modules` como artefacto y se descartó: son ~340 MB, y
+#   subirlos y bajarlos cuesta más que un `npm ci` con la caché caliente. Lo que
+#   sí se ahorra es la SEGUNDA instalación del deploy: `--omit=dev` sólo corre
+#   cuando `package.json`/`package-lock.json` cambiaron de verdad (antes se
+#   instalaban las dependencias de producción en cada push y nunca se usaban).
 # - Secrets (sólo tres): VPS_HOST, VPS_USER y VPS_SSH_KEY. La clave privada se
 #   escribe en un fichero del runner con permisos 0600 y nunca se imprime.
 # - No toca Cloudflare ni el DNS: comprueba por IP + cabecera `Host`.
@@ -27,6 +48,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      clinic:
+        description: "Slug de la clínica a desplegar (vacío = sólo las afectadas por el push)"
+        required: false
+        default: ""
 
 permissions:
   contents: read
@@ -40,13 +66,40 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    outputs:
+      # Slugs separados por comas, o ALL / NONE. Una sola línea: es lo que
+      # consume el job `deploy`.
+      clinicas: ${{ steps.afectadas.outputs.clinicas }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          # El diff contra el commit anterior de main necesita dos commits.
+          fetch-depth: 2
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
+
+      - name: Clínicas afectadas por el push
+        id: afectadas
+        run: |
+          set -euo pipefail
+          base="$(git rev-parse --verify HEAD~1 2>/dev/null || true)"
+          if [ -z "$base" ]; then
+            # Primer push de la rama o historia insuficiente: no se adivina.
+            echo "Sin commit anterior con el que comparar: se despliegan las nueve."
+            echo "clinicas=ALL" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          lista="$(git diff --name-only "$base" HEAD | node scripts/clinicas-afectadas.mjs | paste -sd, -)"
+          echo "Archivos cambiados:"
+          git diff --name-only "$base" HEAD | sed 's/^/  /'
+          echo "Clínicas: $lista"
+          echo "clinicas=$lista" >> "$GITHUB_OUTPUT"
+
       - run: npm ci
+
       - run: npx vitest run --exclude tests/landings-registry.test.ts --exclude tests/push.test.ts --exclude tests/sheets-columns-goi.test.ts --exclude tests/goi-landings-integrity.test.ts
 
   deploy:
@@ -60,6 +113,8 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: "22"
+          # La misma caché de npm que el job `test`: el `npm ci` de acá sale de
+          # ahí en vez de bajar el árbol entero otra vez.
           cache: npm
 
       # La clave se escribe en disco para que ssh y rsync la usen; el valor
@@ -86,12 +141,54 @@ jobs:
             -o BatchMode=yes -o StrictHostKeyChecking=accept-new -o ConnectTimeout=20 \
             "$VPS_USER@$VPS_HOST" 'node -v'
 
+      # Qué se despliega: el input de un dispatch manda; si no, lo que dijo el
+      # diff. `ALL` y `NONE` se tratan aparte porque no son slugs.
+      - name: Decidir las clínicas a desplegar
+        id: clinicas
+        env:
+          AFECTADAS: ${{ needs.test.outputs.clinicas }}
+          ELEGIDA: ${{ inputs.clinic }}
+        run: |
+          set -euo pipefail
+          if [ -n "$ELEGIDA" ]; then
+            echo "Dispatch con clinic=$ELEGIDA: el input manda sobre el diff."
+            echo "clinicas=$ELEGIDA" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          lista="$(printf '%s' "$AFECTADAS" | tr -d '\r' | sed '/^$/d')"
+          # Sin dato (job de test sin salida) se despliegan las nueve.
+          if [ -z "$lista" ]; then lista=ALL; fi
+          echo "clinicas=$lista" >> "$GITHUB_OUTPUT"
+          echo "Clínicas a desplegar: $lista"
+
+      - name: Nada que desplegar
+        if: steps.clinicas.outputs.clinicas == 'NONE'
+        run: |
+          echo "El push sólo toca tests, docs o workflows: no cambia lo que sirve ninguna clínica."
+          echo "No se despliega nada (NONE)."
+          {
+            echo "### Despliegue al VPS"
+            echo
+            echo "Commit: \`${GITHUB_SHA}\`"
+            echo
+            echo "Sin cambios de sitio (sólo tests, docs o workflows): no se desplegó ninguna clínica."
+          } >> "$GITHUB_STEP_SUMMARY"
+
       # Se invoca con `bash` a propósito: en un checkout de Windows (o con
       # core.filemode=false) el bit de ejecución no viaja en el commit y
       # `./scripts/deploy-vps.sh` muere con «Permission denied» (exit 126).
-      - name: Compilar y desplegar las ocho clínicas
+      - name: Compilar y desplegar las clínicas afectadas
+        if: steps.clinicas.outputs.clinicas != 'NONE'
         env:
           VPS_HOST: ${{ secrets.VPS_HOST }}
           VPS_USER: ${{ secrets.VPS_USER }}
-        run: bash scripts/deploy-vps.sh
-
+          CLINICAS: ${{ steps.clinicas.outputs.clinicas }}
+        run: |
+          set -euo pipefail
+          if [ "$CLINICAS" = "ALL" ]; then
+            echo "Se despliegan las nueve clínicas."
+            bash scripts/deploy-vps.sh
+          else
+            echo "Se despliegan: $CLINICAS"
+            bash scripts/deploy-vps.sh --clinic "$CLINICAS"
+          fi

@@ -12,24 +12,61 @@
 # `clinica`, Caddy delante). Este script no monta nada: sólo reemplaza el build.
 #
 # Qué hace, en este orden:
-#   1. `npm ci` (dependencias completas, para poder compilar).
-#   2. Por clínica: `DEPLOY_TARGET=node CLINIC=<slug> npm run build` y se
-#      guarda ese `dist/` en un directorio temporal FUERA del repo.
-#   3. `npm ci --omit=dev` en un directorio aparte: dependencias de producción.
-#   4. Preflight por SSH: sudo sin contraseña, rsync, node y los nueve
-#      directorios del servidor.
-#   5. Por clínica: sube el `dist` por rsync a un staging del servidor, sustituye
-#      `dist/` y —sólo si cambió `package.json`/`package-lock.json`—
-#      `node_modules/`, reinicia el servicio y comprueba la salud: primero la
-#      app en su puerto de loopback (`PORT` del propio servicio o, si la unidad
-#      no lo declara, el `reverse_proxy` del bloque de ese host en
-#      `/etc/caddy/Caddyfile`), después Caddy de cara al visitante. Si la app no
-#      da 200, revierte y termina en rojo; un 308 de Caddy con la app sana es
+#   1. Preflight por SSH (una sola conexión): sudo sin contraseña, rsync, node,
+#      los directorios del servidor y el hash del manifiesto de cada clínica. Va
+#      ANTES de compilar por dos razones: un fallo de credenciales cuesta
+#      segundos en vez de un build entero, y ese hash decide si hay que instalar
+#      y subir las dependencias de producción.
+#   2. `npm ci` (dependencias completas, para poder compilar).
+#   3. Builds en paralelo (BUILD_JOBS=4): `DEPLOY_TARGET=node CLINIC=<slug>` con
+#      su propio `--outDir` fuera del repo, porque dos builds no pueden escribir
+#      el mismo `./dist` a la vez. Cuatro y no nueve: el runner tiene 2 núcleos y
+#      con más procesos no se gana tiempo, sólo contención.
+#   4. `npm ci --omit=dev` en un directorio aparte: dependencias de producción.
+#      SÓLO si el manifiesto cambió en alguna clínica; si no, no se instala ni se
+#      sube nada (el caso normal de un cambio de página).
+#   5. Despliegues en paralelo (DEPLOY_JOBS=3), sin fail-fast: cada clínica sube
+#      su `dist` por rsync a un staging del servidor, sustituye `dist/` y —sólo
+#      si cambió el manifiesto— `node_modules/`, reinicia el servicio y comprueba
+#      la salud: primero la app en su puerto de loopback (`PORT` del propio
+#      servicio o, si la unidad no lo declara, el `reverse_proxy` del bloque de
+#      ese host en `/etc/caddy/Caddyfile`), después Caddy de cara al visitante.
+#      Si la app no da 200 se revierte ESA clínica, las demás siguen y el run
+#      termina en rojo listando las fallidas; un 308 de Caddy con la app sana es
 #      «TLS pendiente» y sólo se avisa.
-#   6. Comprobación externa final: cada clínica objetivo (TARGETS) responde 200
-#      por su host, primero por HTTPS con `--resolve` a la IP del VPS y, si no
-#      hay TLS todavía, por HTTP con la cabecera `Host`. Un 308 en ese camino
-#      http se reporta como «TLS pendiente», no como fallo.
+#   6. Comprobación externa final, en serie: cada clínica desplegada (TARGETS)
+#      responde 200 por su host, primero por HTTPS con `--resolve` a la IP del
+#      VPS y, si no hay TLS todavía, por HTTP con la cabecera `Host`. Un 308 en
+#      ese camino http se reporta como «TLS pendiente», no como fallo.
+#
+# Qué NO se paraleliza y por qué: el swap de `dist/` en el servidor (rename
+# atómico, reinicio del unit y sonda) sigue siendo una operación por clínica y en
+# serie dentro de su propia conexión. Cada clínica tiene su directorio, su unidad
+# y su puerto, así que no comparten estado; lo que sí comparten es Caddy y el
+# disco, y por eso los despliegues van de tres en tres y no todos a la vez. La
+# comprobación externa final también va en serie: son nueve peticiones HTTP
+# desde el runner, no trabajo del servidor.
+#
+# Una sola conexión SSH por clínica (antes eran dos: el rsync del `dist` y el
+# script de deploy, ~2 s de handshake cada una) con multiplexación de OpenSSH:
+# `ControlMaster=auto` + `ControlPath` en un directorio temporal del propio run y
+# `ControlPersist`. El primer `ssh` abre la conexión maestra y todo lo demás
+# —preflight, rsync de dependencias, los `rsync` de cada `dist` y cada script de
+# deploy— viaja como canales sobre ella: un handshake por run en vez de veinte.
+# Se multiplexa en vez de mandar el `dist` por `tar` dentro de un único `ssh`
+# porque rsync conserva su delta y su log (`--delete --chmod`, ficheros
+# transferidos) y porque el script remoto sigue siendo el mismo texto que se
+# imprime en `--dry-run`. En Windows (MSYS/MINGW/CYGWIN) `ssh` no multiplexa: ahí
+# se sigue sin multiplexor (el despliegue real corre en Ubuntu).
+#
+# El log de cada clínica se escribe en un fichero y se imprime agrupado —en el
+# orden de CLINICS— al terminar su fase: en paralelo las líneas de dos clínicas
+# no se mezclan y el log se lee igual que cuando todo era secuencial.
+#
+# La sonda de salud ya no espera 2 s fijos tras cada intento fallido: mira cada
+# 200 ms (400 intentos) y nunca pasa de 80 s en total, el mismo techo de antes.
+# Sigue exigiendo 200 en el puerto del propio proceso, y el 308 sólo cuenta como
+# «TLS pendiente» con el origen ya sano.
 #
 # Por qué la sonda mira primero la app y después Caddy: con TLS activo, Caddy
 # contesta el redirect a HTTPS sin mirar si el proceso Node está vivo, así que
@@ -85,13 +122,33 @@ VPS_ZONE="${VPS_ZONE:-}"
 # Las nueve clínicas desplegadas, en el orden de puertos 3001…3009. Es el mismo
 # conjunto que `ALLOWED_CLINICS` de src/config/clinic.ts sin `template`, que es
 # el molde sin proyecto (ni servicio) y por eso no se despliega. El orden importa
-# sólo para leer el resumen; el despliegue es secuencial y fail-fast.
+# para leer el resumen y para agrupar el log; el despliegue va en paralelo, pero
+# la salida se imprime en este orden.
+#
+# `scripts/clinicas-afectadas.mjs` lee esta misma lista: no se duplica allí.
 CLINICS=(goi sanchez-arranz dentalara doctor-touron fades barbara-lizaur trinidad-fonolla kp-dental lahera-dental)
+
+# Concurrencia. Builds: 4 (cada uno es un Vite con sus workers y el runner tiene
+# 2 núcleos; con más procesos no se gana tiempo, sólo contención). Despliegues:
+# 3 (cada uno es un rsync + un reinicio + una sonda, y el servidor es el mismo
+# para las nueve). Se pueden bajar por entorno sin tocar el script.
+BUILD_JOBS="${BUILD_JOBS:-4}"
+DEPLOY_JOBS="${DEPLOY_JOBS:-3}"
 
 DRY_RUN=0
 DO_INSTALL=1
 DO_BUILD=1
 SELECTED=()
+
+# Estado compartido por las funciones: directorios temporales del run, hash del
+# manifiesto, el script que corre en el servidor y las clínicas que fallaron (con
+# la fase en la que fallaron).
+WORK=""
+LOG_DIR=""
+LOCK_HASH=""
+DEPLOY_SCRIPT=""
+need_deps=1
+declare -A FAILED_CLINIC=()
 
 log() { printf '%s\n' "$*"; }
 die() { printf 'ERROR: %s\n' "$*" >&2; exit 2; }
@@ -157,6 +214,8 @@ resolve_zone() {
 }
 
 SSH_OPTS=()
+SSH_MUX=0
+SOCK_DIR=""
 
 setup_connection() {
   [[ -n "$VPS_HOST" ]] || die "falta VPS_HOST"
@@ -164,6 +223,8 @@ setup_connection() {
   [[ -r "$VPS_SSH_KEY_FILE" ]] || die "no se puede leer VPS_SSH_KEY_FILE ($VPS_SSH_KEY_FILE)"
   command -v ssh >/dev/null || die "falta ssh"
   command -v rsync >/dev/null || die "falta rsync (necesario para subir dist y node_modules)"
+  [[ -x "$ROOT_DIR/node_modules/.bin/astro" ]] ||
+    die 'faltan las dependencias: no existe node_modules/.bin/astro (corre npm ci)'
   VPS_ZONE="$(resolve_zone)" || true
   [[ "$VPS_ZONE" =~ ^[A-Za-z0-9.-]+$ ]] || die "no se pudo resolver la zona de los dominios (VPS_ZONE)"
   SSH_OPTS=(
@@ -174,6 +235,30 @@ setup_connection() {
     -o ServerAliveInterval=15
     -o ServerAliveCountMax=4
   )
+
+  # Multiplexación: el primer `ssh` abre la conexión maestra y todo lo demás
+  # (preflight, rsync de dependencias, rsync de cada `dist`, script de deploy de
+  # cada clínica) viaja como canales sobre ella. Un handshake por run en vez de
+  # dos por clínica. El socket vive en un directorio temporal del propio run y se
+  # cierra en el trap de salída: no queda nada en el repo ni en el servidor.
+  case "$(uname -s 2>/dev/null || printf 'desconocido')" in
+    MINGW* | MSYS* | CYGWIN*) SSH_MUX=0 ;;
+    *) SSH_MUX=1 ;;
+  esac
+  if ((SSH_MUX)); then
+    SOCK_DIR="$(mktemp -d "${TMPDIR:-/tmp}/clinicas-ssh.XXXXXX")"
+    SSH_OPTS+=(
+      -o ControlMaster=auto
+      -o ControlPath="$SOCK_DIR/master"
+      -o ControlPersist=120
+    )
+  fi
+}
+
+close_master() {
+  [[ -n "$SOCK_DIR" ]] || return 0
+  ssh -o ControlPath="$SOCK_DIR/master" -O exit "$(remote)" >/dev/null 2>&1 || true
+  return 0
 }
 
 remote() { printf '%s@%s' "$VPS_USER" "$VPS_HOST"; }
@@ -381,7 +466,17 @@ healthy() {
   fi
 
   motivo="el servicio $unit no está activo"
-  for _ in $(seq 1 40); do
+  # Sonda activa: HASTA 400 miradas cada 200 ms (80 s de techo, los mismos que
+  # daban las 40 esperas de dos segundos de antes) y, además, un tope de reloj
+  # por si un `curl` se cuelga. Un servicio que levanta en 300 ms ya no cuesta
+  # 2 s de espera muerta. Las condiciones de salud no cambian: 200 en el puerto
+  # del proceso y el 308 sólo con el origen sano.
+  local intentos="${HEALTH_ATTEMPTS:-400}"
+  local pausa="${HEALTH_INTERVAL:-0.2}"
+  local fin=$((SECONDS + ${HEALTH_TIMEOUT_SECONDS:-80}))
+  local i=0
+  while ((i < intentos && SECONDS < fin)); do
+    i=$((i + 1))
     if systemctl is-active --quiet "$unit"; then
       if [ -n "$port" ]; then
         code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 5 \
@@ -413,7 +508,7 @@ healthy() {
         motivo="Caddy no da 200 para $slug.$zone (HTTP $code)"
       fi
     fi
-    sleep 2
+    sleep "$pausa"
   done
   printf 'aviso %s: %s\n' "$slug" "$motivo" >&2
   return 1
@@ -493,18 +588,28 @@ REMOTE
 
 # --- 1. Compilar ------------------------------------------------------------
 
-build_all() {
-  if ((DO_INSTALL)); then
-    log '==> npm ci (dependencias completas, para compilar)'
-    npm ci --no-audit --no-fund
+# Un build de una clínica. Se le pasa el techo de concurrencia (run_pool), que
+# garantiza que nunca hay más de BUILD_JOBS a la vez. El `dist` va a un
+# directorio propio: dos builds en el mismo `./dist` se pisarían.
+build_one() {
+  local slug="$1"
+  local out="$WORK/out-$slug"
+  log "==> build $slug (DEPLOY_TARGET=node, outDir propio)"
+  mkdir -p "$out"
+  # `astro build --outDir` y no `npm run build`: cada build escribe fuera del
+  # repo (el adapter resuelve `node_modules` por $WORK/node_modules, ver main) y
+  # nos ahorramos el arranque de npm en cada clínica.
+  if ! DEPLOY_TARGET=node CLINIC="$slug" "$ROOT_DIR/node_modules/.bin/astro" build --outDir "$out"; then
+    log "ERROR: el build de $slug falló"
+    return 1
   fi
-  for slug in "${TARGETS[@]}"; do
-    log "==> build $slug (DEPLOY_TARGET=node)"
-    DEPLOY_TARGET=node CLINIC="$slug" npm run build
-    [[ -f dist/server/entry.mjs ]] || die "el build de $slug no generó dist/server/entry.mjs"
-    rm -rf "$WORK/dist-$slug"
-    mv dist "$WORK/dist-$slug"
-  done
+  local built="$out/dist"
+  [[ -d "$built" ]] || built="$out"
+  if [[ ! -f "$built/server/entry.mjs" ]]; then
+    log "ERROR: el build de $slug no generó server/entry.mjs"
+    return 1
+  fi
+  mv "$built" "$WORK/dist-$slug"
 }
 
 prod_deps() {
@@ -531,10 +636,81 @@ lock_hash() {
 
 # --- 2. Subir y desplegar ---------------------------------------------------
 
+# Corre `fn <clínica>` en paralelo con un techo de concurrencia. Cada trabajo
+# escribe su salida en $LOG_DIR/<fase>-<clínica>.log y su código en .rc, y NO
+# corta a los demás: el run sigue y las fallidas se listan al final.
+run_pool() {
+  local limite="$1" fase="$2" fn="$3"
+  shift 3
+  local -a trabajos=("$@")
+  local total=${#trabajos[@]}
+  local siguiente=0 activos=0 slug
+  while ((siguiente < total || activos > 0)); do
+    while ((activos < limite && siguiente < total)); do
+      slug="${trabajos[$siguiente]}"
+      siguiente=$((siguiente + 1))
+      (
+        # Sin -e/-u dentro del trabajo: el código de salida se anota, no aborta
+        # el run entero (eso es justo lo que hacía el `exit 1` secuencial).
+        set +eu
+        "$fn" "$slug" >"$LOG_DIR/$fase-$slug.log" 2>&1
+        echo $? >"$LOG_DIR/$fase-$slug.rc"
+      ) &
+      activos=$((activos + 1))
+    done
+    ((activos > 0)) || break
+    wait -n || true
+    activos=$((activos - 1))
+  done
+  wait 2>/dev/null || true
+}
+
+# Imprime el log de la fase agrupado por clínica y en el orden de TARGETS (en
+# paralelo las líneas de dos clínicas no se mezclan) y apunta en FAILED_CLINIC
+# las que fallaron y en qué fase.
+collect_phase() {
+  local fase="$1" slug rc
+  for slug in "${TARGETS[@]}"; do
+    [[ -f "$LOG_DIR/$fase-$slug.log" ]] || continue
+    log "--- $fase $slug ---"
+    log "$(cat "$LOG_DIR/$fase-$slug.log")"
+    rc="$(cat "$LOG_DIR/$fase-$slug.rc" 2>/dev/null || printf '?')"
+    if [[ "$rc" != "0" ]]; then
+      FAILED_CLINIC[$slug]="$fase"
+      log "==> ERROR: la fase '$fase' falló en $slug (código $rc); las demás siguen"
+    fi
+  done
+}
+
+# Subida + deploy de una clínica. El rsync y el script remoto van por la MISMA
+# conexión maestra de ssh (ControlPath): un handshake, no dos.
+deploy_one() {
+  local slug="$1"
+  log "==> desplegar $slug"
+  if ! rsync -az --delete --chmod=D755,F644 -e "ssh ${SSH_OPTS[*]}" \
+    "$WORK/dist-$slug/" "$(remote):$STAGING_ROOT/dist-$slug/"; then
+    log "ERROR: falló la subida de $slug; el servidor sigue con el build anterior"
+    return 1
+  fi
+  if ! printf '%s' "$DEPLOY_SCRIPT" | ssh_run bash -s -- \
+    "$slug" "$LOCK_HASH" "$DEPLOY_ROOT" "$STAGING_ROOT" "$VPS_ZONE" "$need_deps"; then
+    log "ERROR: el despliegue de $slug falló y se revirtió al build anterior"
+    return 1
+  fi
+  return 0
+}
+
 main() {
   local started=$SECONDS
-  local current need_deps summary=() deploy_ok=0
+  local need_deps summary=() deploy_ok=0
   local -A CURRENT_HASH=()
+  local slug current preflight
+  FAILED_CLINIC=()
+
+  WORK="$(mktemp -d "${TMPDIR:-/tmp}/clinicas-deploy.XXXXXX")"
+  LOG_DIR="$WORK/logs"
+  mkdir -p "$LOG_DIR"
+  trap 'close_master; rm -rf "$WORK" ${SOCK_DIR:+"$SOCK_DIR"}' EXIT
 
   if ((DRY_RUN)); then
     log '==> DRY RUN: no se compila, no se conecta y no se toca el servidor'
@@ -542,19 +718,10 @@ main() {
     [[ "$VPS_ZONE" =~ ^[A-Za-z0-9.-]+$ ]] || VPS_ZONE='<zona>'
   else
     setup_connection
-  fi
-
-  if ((DRY_RUN)); then
-    log "==> npm ci"
-    for slug in "${TARGETS[@]}"; do
-      log "==> DEPLOY_TARGET=node CLINIC=$slug npm run build  ->  dist/server/entry.mjs"
-    done
-    log '==> npm ci --omit=dev  (dependencias de producción, se suben una sola vez)'
-  else
-    WORK="$(mktemp -d "${TMPDIR:-/tmp}/clinicas-deploy.XXXXXX")"
-    trap 'rm -rf "$WORK"' EXIT
-    build_all
-    prod_deps
+    # El adapter resuelve `node_modules` desde el directorio de salida, que vive
+    # fuera del repo: un único symlink en $WORK lo deja accesible para todos los
+    # builds y evita copiar 300 MB por clínica.
+    ln -s "$ROOT_DIR/node_modules" "$WORK/node_modules"
   fi
 
   LOCK_HASH=""
@@ -564,9 +731,10 @@ main() {
     LOCK_HASH="$(lock_hash)"
   fi
 
-  # Preflight: comprueba antes de tocar nada que el servidor está como se espera.
-  local preflight
+  # 1. Preflight: comprueba ANTES de compilar que el servidor está como se
+  #    espera y devuelve el hash del manifiesto de cada clínica.
   preflight="$(remote_preflight_script)"
+  need_deps=1
   if ((DRY_RUN)); then
     run_remote "$preflight" "$DEPLOY_ROOT" "$STAGING_ROOT" "${TARGETS[@]}"
   else
@@ -574,14 +742,38 @@ main() {
     while IFS=$'\t' read -r slug current; do
       if [[ -n "$slug" ]]; then CURRENT_HASH[$slug]="$current"; fi
     done < <(printf '%s' "$preflight" | ssh_run bash -s -- "$DEPLOY_ROOT" "$STAGING_ROOT" "${TARGETS[@]}")
+    # Dependencias: hacen falta sólo si alguna clínica cambió de manifiesto. Si
+    # no cambió, ni se instalan ni se suben (es el caso de un cambio de página).
+    need_deps=0
+    for slug in "${TARGETS[@]}"; do
+      if [[ "${CURRENT_HASH[$slug]:-}" != "$LOCK_HASH" ]]; then need_deps=1; fi
+    done
   fi
 
-  # Dependencias: se suben sólo si alguna clínica objetivo cambió de manifiesto.
-  need_deps=0
-  for slug in "${TARGETS[@]}"; do
-    if [[ "${CURRENT_HASH[$slug]:-}" != "$LOCK_HASH" ]]; then need_deps=1; fi
-  done
-  if ((DRY_RUN)); then need_deps=1; fi
+  # 2. Builds, BUILD_JOBS a la vez.
+  if ((DRY_RUN)); then
+    log '==> npm ci (dependencias completas, para compilar)'
+    for slug in "${TARGETS[@]}"; do
+      log "==> build $slug (DEPLOY_TARGET=node)  ->  dist/server/entry.mjs"
+    done
+  else
+    if ((DO_INSTALL)); then
+      log '==> npm ci (dependencias completas, para compilar)'
+      npm ci --no-audit --no-fund
+    fi
+    log "==> builds en paralelo ($BUILD_JOBS a la vez)"
+    run_pool "$BUILD_JOBS" build build_one "${TARGETS[@]}"
+    collect_phase build
+  fi
+
+  # 3. Dependencias de producción, sólo si el manifiesto cambió.
+  if ((DRY_RUN)); then
+    log '==> npm ci --omit=dev  (dependencias de producción, se suben una sola vez)'
+  elif ((need_deps)); then
+    prod_deps
+  else
+    log '==> manifiesto sin cambios: no se instalan ni se suben dependencias de producción'
+  fi
 
   if ((DRY_RUN)); then
     if ((need_deps)); then
@@ -598,26 +790,24 @@ main() {
     log '==> dependencias de producción sin cambios: no se suben'
   fi
 
-  local script
-  script="$(remote_deploy_script)"
+  # 4. Despliegues, DEPLOY_JOBS a la vez y sin fail-fast: una clínica rota se
+  #    revierte sola y las demás siguen.
+  DEPLOY_SCRIPT="$(remote_deploy_script)"
+  local -a a_desplegar=()
   for slug in "${TARGETS[@]}"; do
-    log "==> desplegar $slug"
-    if ((DRY_RUN)); then
-      run_remote "$script" "$slug" "$LOCK_HASH" "$DEPLOY_ROOT" "$STAGING_ROOT" "$VPS_ZONE" "$need_deps"
-      continue
-    fi
-    if ! rsync -az --delete --chmod=D755,F644 -e "ssh ${SSH_OPTS[*]}" \
-      "$WORK/dist-$slug/" "$(remote):$STAGING_ROOT/dist-$slug/"; then
-      log "ERROR: falló la subida de $slug; el servidor sigue con el build anterior"
-      exit 1
-    fi
-    if ! printf '%s' "$script" | ssh_run bash -s -- \
-      "$slug" "$LOCK_HASH" "$DEPLOY_ROOT" "$STAGING_ROOT" "$VPS_ZONE" "$need_deps"; then
-      log "ERROR: el despliegue de $slug falló y se revirtió al build anterior"
-      exit 1
-    fi
-    deploy_ok=$((deploy_ok + 1))
+    if [[ -z "${FAILED_CLINIC[$slug]:-}" ]]; then a_desplegar+=("$slug"); fi
   done
+
+  if ((DRY_RUN)); then
+    for slug in "${TARGETS[@]}"; do
+      log "==> desplegar $slug"
+      run_remote "$DEPLOY_SCRIPT" "$slug" "$LOCK_HASH" "$DEPLOY_ROOT" "$STAGING_ROOT" "$VPS_ZONE" "$need_deps"
+    done
+  elif ((${#a_desplegar[@]})); then
+    log "==> despliegues en paralelo ($DEPLOY_JOBS a la vez, sin fail-fast)"
+    run_pool "$DEPLOY_JOBS" deploy deploy_one "${a_desplegar[@]}"
+    collect_phase deploy
+  fi
 
   if ((DRY_RUN)); then
     log "==> comprobación externa: 200 por https://<slug>.$VPS_ZONE con --resolve <slug>.$VPS_ZONE:443:${VPS_HOST:-<host>}"
@@ -637,7 +827,14 @@ main() {
   summary+=("| Clínica | HTTP | Vía | Título servido |")
   summary+=("|---|---|---|---|")
   local body code via title failed=0 tls_pendiente=0
+  # Solo se sondean las que se desplegaron de verdad: una clínica que falló
+  # sigue sirviendo el build anterior y su 200 no diría nada del run.
   for slug in "${TARGETS[@]}"; do
+    if [[ -n "${FAILED_CLINIC[$slug]:-}" ]]; then
+      summary+=("| $slug | — | no desplegado (${FAILED_CLINIC[$slug]}) | — |")
+      failed=1
+      continue
+    fi
     via="https"
     body="$(curl -sS --max-time 15 --resolve "$slug.$VPS_ZONE:443:$VPS_HOST" "https://$slug.$VPS_ZONE/" || true)"
     code="$(curl -sS -o /dev/null -w '%{http_code}' --max-time 15 --resolve "$slug.$VPS_ZONE:443:$VPS_HOST" "https://$slug.$VPS_ZONE/" || true)"
@@ -674,7 +871,22 @@ main() {
     log "==> $tls_pendiente clínica(s) con TLS pendiente: el origen respondió 200 y el deploy no se revierte; el certificado se emitirá cuando el DNS del host apunte al VPS"
     log ''
   fi
+
+  deploy_ok=0
+  local -a fallidas=()
+  for slug in "${TARGETS[@]}"; do
+    if [[ -n "${FAILED_CLINIC[$slug]:-}" ]]; then
+      fallidas+=("$slug")
+    else
+      deploy_ok=$((deploy_ok + 1))
+    fi
+  done
   log "==> ${deploy_ok}/${#TARGETS[@]} clínicas desplegadas en $((SECONDS - started)) s"
+  if ((${#fallidas[@]})); then
+    # Una sola línea al final, con las fallidas en el orden de CLINICS: es lo
+    # que se lee cuando el run sale en rojo.
+    log "==> FALLARON ${#fallidas[@]}: ${fallidas[*]}"
+  fi
 
   if [[ -n "${GITHUB_STEP_SUMMARY:-}" ]]; then
     {
@@ -683,6 +895,10 @@ main() {
       echo "Commit: \`${GITHUB_SHA:-local}\`"
       echo
       echo "$tabla"
+      if ((${#fallidas[@]})); then
+        echo
+        echo "**Fallidas:** ${fallidas[*]}"
+      fi
     } >>"$GITHUB_STEP_SUMMARY"
   fi
 
