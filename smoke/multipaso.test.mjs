@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { readFileSync } from "node:fs";
-import { LANDINGS, landingPorClave } from "./landings.config.mjs";
+import { LANDINGS, landingPorClave, pasosDe } from "./landings.config.mjs";
 import { evaluarVariante, pasosDeVariante } from "./plan.mjs";
 
 /**
@@ -212,5 +212,35 @@ describe("los selectores de los pasos salen del repo", () => {
         if (paso.boton) expect(texto, `botón ${paso.boton}`).toContain('button[type="submit"]');
       }
     }
+  });
+});
+
+describe("pasos de una landing (no de una variante)", () => {
+  // Regresión real: al añadir el asistente multipaso, el bucle de recorrido
+  // empezó a tratar el paso 1 de KP como «sólo avanzar» y se quedó esperando un
+  // formulario que nunca aparecía. La puerta de despliegue lo frenó; estos tests
+  // existen para que se caiga antes, sin navegador.
+  it("todos los pasos de una landing envían: ninguno se queda esperando al siguiente", () => {
+    for (const landing of LANDINGS) {
+      for (const [indice, paso] of pasosDe(landing).entries()) {
+        expect(paso.enviar, `${landing.clave} paso ${indice + 1}`).toBe(true);
+      }
+    }
+  });
+
+  it("una landing con continuación declara sus dos formularios y ambos envían", () => {
+    const kp = landingPorClave("kp-moratalaz");
+    const pasos = pasosDe(kp);
+    expect(pasos).toHaveLength(2);
+    expect(pasos[0].formulario).toBe(kp.formulario);
+    expect(pasos[1].formulario).toBe(kp.continuacion.formulario);
+    expect(pasos[0].espera).toBe(kp.continuacion.espera);
+    expect(pasos[1].espera).toBe(kp.espera);
+  });
+
+  it("una landing sin continuación devuelve un solo paso que envía", () => {
+    const pasos = pasosDe(landingPorClave("goi-estetica"));
+    expect(pasos).toHaveLength(1);
+    expect(pasos[0].enviar).toBe(true);
   });
 });

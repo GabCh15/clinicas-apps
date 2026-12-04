@@ -690,10 +690,15 @@ export function landingPorClave(clave) {
  * segundo espera el destino final declarado en `espera`.
  */
 export function pasosDe(landing) {
+  // Los pasos de una landing SIEMPRE envían: el segundo paso de KP completa la
+  // fila, no «avanza» a otro formulario. Se declara explícito porque el bucle de
+  // recorrido distingue los dos casos, y sin esta marca el paso 1 de KP se
+  // quedaba esperando un formulario que nunca aparecía.
   const primero = {
     formulario: landing.formulario,
     campos: landing.campos,
     espera: landing.continuacion ? landing.continuacion.espera : landing.espera,
+    enviar: true,
   };
   if (!landing.continuacion) return [primero];
   return [
@@ -702,6 +707,7 @@ export function pasosDe(landing) {
       formulario: landing.continuacion.formulario,
       campos: landing.continuacion.campos,
       espera: landing.espera,
+      enviar: true,
     },
   ];
 }
