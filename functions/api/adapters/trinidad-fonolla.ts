@@ -526,41 +526,35 @@ async function updateTrinidadFonollaLead(
   ctx: TrinidadWriteCtx,
   row: LeadRow,
   id: string,
-): Promise<{ ok: boolean; contacto?: { nombre?: string; telefono?: string; email?: string } }> {
+): Promise<boolean> {
   const tab = SHEET_TAB_TRINIDAD_FONOLLA;
   const { header, rows } = await readTabGrid({ ...ctx, tab, lastColumn: TAB_GRID_LAST_COLUMN });
-  if (!header.some((name) => name.trim())) return { ok: false };
+  if (!header.some((name) => name.trim())) return false;
   const buscar = (nombre: string) =>
     header.findIndex((value) => trinidadFonollaColumnKey(value) === trinidadFonollaColumnKey(nombre));
   const iId = buscar("ID");
   const iDetalle = buscar("DETALLE");
   if (iId < 0 || iDetalle < 0) {
     console.warn(`${TRINIDAD_FONOLLA_LEADS_LOG_KEY}_columnas`, "faltan ID/DETALLE para completar el paso 2");
-    return { ok: false };
+    return false;
   }
   const index = rows.findIndex((cells) => (cells[iId] ?? "").trim() === id);
-  if (index < 0) return { ok: false };
-  const celda = (nombre: string) => (rows[index]?.[buscar(nombre)] ?? "").trim();
-  const contacto = {
-    nombre: celda("NOMBRE"),
-    telefono: celda("TELEFONO"),
-    email: celda("EMAIL"),
-  };
+  if (index < 0) return false;
   const answers = decodeTrinidadAnswers(row.situacion);
   // Validation already rejected a non-closed body; a row without answers keeps
   // whatever `DETALLE` says instead of erasing the clinic's cell.
-  if (!answers) return { ok: true, contacto };
+  if (!answers) return true;
   const lines = trinidadAnswersDetalle(answers);
-  if (!lines.length) return { ok: true, contacto };
+  if (!lines.length) return true;
   const merged = mergeDetalleLines(rows[index]?.[iDetalle] ?? "", lines);
-  if (merged === (rows[index]?.[iDetalle] ?? "")) return { ok: true, contacto };
+  if (merged === (rows[index]?.[iDetalle] ?? "")) return true;
   await updateRangeValues({
     ...ctx,
     range: `${a1Tab(tab)}!${toColLetters(iDetalle + 1)}${index + 2}`,
     values: [[merged]],
     valueInputOption: "RAW",
   });
-  return { ok: true, contacto };
+  return true;
 }
 
 export const trinidadFonollaAdapter: LeadAdapter = {
@@ -579,8 +573,8 @@ export const trinidadFonollaAdapter: LeadAdapter = {
     // appends a second one, and an id nobody knows is an error the page shows.
     if (row.step === 2) {
       const updated = await updateTrinidadFonollaLead(ctx, row, id);
-      if (!updated.ok) throw new Error("lead_not_found");
-      return { id, contacto: updated.contacto };
+      if (!updated) throw new Error("lead_not_found");
+      return { id };
     }
     // SAME date for every cell of the lead (one lead = one instant).
     const fechaISO = new Date().toISOString();

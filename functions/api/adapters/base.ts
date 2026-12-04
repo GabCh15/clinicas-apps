@@ -66,11 +66,6 @@ export interface PersistResult {
    * de Dentalara reclutamiento (lead_id opaco paso 1 → paso 2).
    */
   id?: string | null;
-  /**
-   * Datos del paciente ya escritos en la hoja. El paso 2 llega solo con el id:
-   * sin esto el aviso de "cuestionario completado" no sabe a quien pertenece.
-   */
-  contacto?: { nombre?: string; telefono?: string; email?: string };
 }
 
 export interface LeadAdapter {

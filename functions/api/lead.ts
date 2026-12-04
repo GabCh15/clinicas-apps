@@ -14,7 +14,6 @@ import { parsePushTokens, pushBodyFor, pushTitleFor, sendExpoPush } from "./_lib
 import { extractPequesAge } from "./_lib/peques";
 import {
   decodeTrinidadAnswers,
-  trinidadAnswersDetalle,
   trinidadAnswersOutcome,
   trinidadQuestionsRedirect,
 } from "../../src/lib/trinidad-questionnaire";
@@ -152,13 +151,11 @@ export async function handleLeadRequest(
   const isSheetsUpstream = (code: string): boolean => code.startsWith("sheets_");
   let mocked = false;
   let persistedId: string | null = null;
-  let persistedContacto: { nombre?: string; telefono?: string; email?: string } | undefined;
   try {
     const pres = await adapter.persistLead(row, env);
     if (typeof pres === "object" && pres !== null) {
       mocked = pres.mocked === true;
       if (typeof pres.id === "string" && pres.id.length > 0) persistedId = pres.id;
-      if (pres.contacto) persistedContacto = pres.contacto;
     }
   } catch (err) {
     const code = err instanceof Error ? err.message : "";
@@ -216,21 +213,6 @@ export async function handleLeadRequest(
           : outcome === "alternativa"
             ? TRINIDAD_SIN_CONVERSION
             : TRINIDAD_EMPTY_ANSWERS_REDIRECT;
-      // El cuestionario completa el mismo paciente: el aviso dice que ha
-      // contestado y trae sus respuestas, con los datos que ya estaban en la fila.
-      if (answers) {
-        const detalles = trinidadAnswersDetalle(answers);
-        if (detalles.length) {
-          await notifyLead(
-            env,
-            { ...row, ...(persistedContacto ?? {}) },
-            body.clinic,
-            questionsRedirect,
-            opts.fetchFn,
-            detalles,
-          );
-        }
-      }
       return { status: 200, json: { ok: true, redirect: questionsRedirect } };
     }
     if (!persistedId) return { status: 500, json: { ok: false, error: "missing_lead_id" } };
@@ -329,7 +311,6 @@ async function notifyLead(
   clinic: string,
   redirect: string,
   fetchFn?: typeof fetch,
-  detalles?: string[],
 ): Promise<void> {
   // Corrida local o e2e (SHEETS_MOCK=1): mismo espíritu que en los adapters
   // ("stub local/de desarrollo, no toca el mundo exterior"). Sin esto, un dev
@@ -360,7 +341,7 @@ async function notifyLead(
         row.step === 2 && row.clinic === "kp-dental" && row.slug === "moratalaz";
       const sent = esFinanciacionMoratalaz
         ? { sent: true as const }
-        : await sendLeadNotification({ fetchFn: fn, apiKey, from, to, row, clinic, redirect, detalles });
+        : await sendLeadNotification({ fetchFn: fn, apiKey, from, to, row, clinic, redirect });
       if (!sent.sent) console.warn(`lead_notify_failed:${clinic}`);
     } else {
       // Sin clave no hay aviso: que quede en los logs de Pages, no en silencio.
