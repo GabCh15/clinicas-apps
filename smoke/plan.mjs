@@ -198,12 +198,16 @@ export function evaluarLanding(landing, observacion, { hoja, local = false } = {
   const traeId = posts.some((post) => typeof post.cuerpo?.lead_id === "string" && post.cuerpo.lead_id.length > 0);
   if (!traeId && hoja?.estado === "encontrada") {
     notas.push(`alta identificada por la fila ${hoja.fila} de la hoja «${landing.hoja.tab}» (la respuesta no trae lead_id)`);
-  } else if (!traeId && !local && !hoja) {
+  } else if (!traeId && hoja?.estado === "no-verificable") {
+    // Decisión del dueño (Q2B): si esta corrida no puede leer la hoja, la fila
+    // se marca no verificable y no se rompe el veredicto.
+    notas.push(`lead_id y fila no verificables: esta corrida no puede leer la hoja (${hoja.motivo ?? "sin credenciales"})`);
+  } else if (!traeId && local && !hoja) {
+    // Sin credenciales en desarrollo no se puede exigir prueba de persistencia:
+    // el servidor de desarrollo resuelve el alta en memoria.
+    notas.push("lead_id y fila no verificables: corrida local sin credenciales de hoja");
+  } else if (!traeId) {
     causas.push("ninguna respuesta de /api/lead trajo lead_id");
-  } else if (!traeId && local) {
-    // El mock del backend en desarrollo no devuelve id ni escribe fila (KP,
-    // GOI, Touron y Bárbara resuelven en memoria): en local se anota.
-    notas.push("lead_id no verificable en local: el mock del backend resolvió el alta sin fila");
   }
 
   const envio = observacion?.envio;

@@ -113,11 +113,8 @@ async function main() {
     let hoja;
     if (observacion?.fallo) {
       hoja = { estado: "no-verificable", motivo: "el recorrido no llegó a enviar" };
-    } else if (esBaseLocal(base)) {
-      // Q2B: en local el servidor de desarrollo resuelve el alta en memoria y
-      // no escribe en la hoja real; la fila se declara no verificable.
-      hoja = { estado: "no-verificable", motivo: "corrida local: el servidor de desarrollo no escribe en la hoja real" };
     } else if (altaEnMemoria(observacion.peticiones)) {
+      // El backend respondió `mocked: true`: no tocó Google, no hay fila que buscar.
       hoja = { estado: "no-verificable", motivo: "el backend resolvió el alta en memoria (mock): nada llegó a la hoja" };
     } else {
       hoja = await verificarFila({
