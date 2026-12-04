@@ -3,7 +3,6 @@ dist/
 .astro/
 .env
 test-results/
-playwright-report/
 _migrar/
 *-key.json
 *service-account*.json

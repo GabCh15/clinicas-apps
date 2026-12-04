@@ -1,0 +1,414 @@
+/**
+ * Arnés de smoke sobre ego-lite.
+ *
+ * Una sola pestaña de agente, reutilizada para todas las landings del recorrido
+ * (nunca una pestaña nueva por landing): el TaskSpace del proyecto se abre una
+ * vez y la Page `p1` se navega con `goto()`.
+ *
+ * Qué mide, sin intercepción de red (ego-lite no la tiene):
+ * - el código HTTP del documento (`performance…responseStatus`),
+ * - los errores de consola y las excepciones de página, desde el primer script
+ *   del documento (el hook se instala antes de que corra la página),
+ * - cada POST a /api/lead, con su estado y su cuerpo,
+ * - el estado del botón mientras la petición está en vuelo: la respuesta se
+ *   RETIENE (no se falsea) para poder observar el botón deshabilitado y
+ *   comprobar que un segundo clic no abre otro POST.
+ *
+ * Lo que NO puede hacer: forzar una respuesta (un 500, por ejemplo) ni leer
+ * peticiones que no pasen por `fetch` de la página. Esa parte de las antiguas
+ * specs de Playwright queda documentada en `odd/tasks/plan-calidad-landings.md`.
+ */
+import { coincideEspera } from "./plan.mjs";
+
+/** Nombre del TaskSpace del proyecto: se reutiliza entre ejecuciones si sigue vivo. */
+export const NOMBRE_ESPACIO = "smoke landings";
+
+/**
+ * Se instala en CADA documento nuevo, antes de los scripts de la página.
+ * Deja `window.__egoSmoke` con los errores, las excepciones y las altas.
+ */
+export const FUENTE_INICIAL = `(() => {
+  if (window.__egoSmokeInstalado) return;
+  window.__egoSmokeInstalado = true;
+  const nuevoDoc = () => {
+    try { return crypto.randomUUID(); } catch (e) { return String(Date.now()) + "-" + String(Math.random()); }
+  };
+  const estado = {
+    doc: nuevoDoc(),
+    errores: [],
+    excepciones: [],
+    peticiones: [],
+    retencion: { activa: false, usada: false, soltar: null }
+  };
+  window.__egoSmoke = estado;
+
+  const describir = (valor) => {
+    if (valor instanceof Error) return valor.name + ": " + valor.message;
+    if (typeof valor === "string") return valor;
+    try { return JSON.stringify(valor); } catch (e) { return String(valor); }
+  };
+
+  const errorOriginal = console.error.bind(console);
+  console.error = function (...args) {
+    estado.errores.push(args.map(describir).join(" "));
+    return errorOriginal(...args);
+  };
+
+  window.addEventListener("error", (evento) => {
+    const donde = evento.filename ? " en " + evento.filename + ":" + evento.lineno : "";
+    estado.excepciones.push((evento.message || "error de página") + donde);
+  });
+  window.addEventListener("unhandledrejection", (evento) => {
+    const motivo = evento.reason;
+    const texto = motivo && motivo.message ? motivo.name + ": " + motivo.message : describir(motivo);
+    estado.excepciones.push("promesa rechazada sin capturar: " + texto);
+  });
+
+  const fetchOriginal = window.fetch.bind(window);
+  window.fetch = async function (entrada, opciones) {
+    const url = typeof entrada === "string" ? entrada : (entrada && entrada.url) || "";
+    const metodo = String((opciones && opciones.method) || (entrada && entrada.method) || "GET").toUpperCase();
+    const esAlta = metodo === "POST" && /\\/api\\/lead(\\?|$)/.test(url);
+    const registro = esAlta ? { url, metodo, status: 0, cuerpo: null, inicio: Date.now(), fin: null } : null;
+    if (registro) estado.peticiones.push(registro);
+    const retencion = estado.retencion;
+    let puerta = null;
+    if (registro && retencion && retencion.activa && !retencion.usada) {
+      retencion.usada = true;
+      puerta = new Promise((resolver) => { retencion.soltar = resolver; });
+    }
+    const respuesta = await fetchOriginal(entrada, opciones);
+    if (registro) {
+      registro.status = respuesta.status;
+      try {
+        respuesta.clone().text().then((texto) => {
+          try { registro.cuerpo = JSON.parse(texto); } catch (e) { registro.cuerpo = texto; }
+          registro.fin = Date.now();
+        }).catch(() => { registro.fin = Date.now(); });
+      } catch (e) { registro.fin = Date.now(); }
+    }
+    if (puerta) await puerta;
+    return respuesta;
+  };
+})();`;
+
+function textoDe(error) {
+  if (!error) return "error desconocido";
+  if (typeof error === "string") return error;
+  return error.message ? String(error.message) : String(error);
+}
+
+/**
+ * Crea el arnés. Recibe los ayudantes de ego-lite inyectados (`taskSpace`,
+ * `listTaskSpaces`) para que el módulo siga siendo un módulo normal.
+ */
+export function crearArnes({ taskSpace, listTaskSpaces, nombreEspacio = NOMBRE_ESPACIO, timeoutMs = 30_000 } = {}) {
+  /** @type {Map<string, {doc: string, errores: string[], excepciones: string[], peticiones: object[]}>} */
+  const documentos = new Map();
+  let task = null;
+  let page = null;
+
+  async function abrirEspacio() {
+    if (task && page) return { task, page };
+    if (typeof taskSpace !== "function") throw new Error("ego-lite no está disponible: falta el ayudante taskSpace");
+    const espacios = typeof listTaskSpaces === "function" ? await listTaskSpaces() : [];
+    const propio = espacios.find((espacio) => espacio.name === nombreEspacio && espacio.ownership === "agent");
+    try {
+      task = propio ? await taskSpace(propio.id) : await taskSpace(nombreEspacio);
+    } catch (error) {
+      if (!String(textoDe(error)).includes("NAME_IN_USE")) throw error;
+      // El nombre lo tiene un espacio que no es del agente: se usa otro nombre.
+      task = await taskSpace(`${nombreEspacio} ${new Date().toISOString().slice(0, 16)}`);
+    }
+    const paginas = await task.pages();
+    page = paginas[0] ?? (await task.newPage());
+    await page.cdp("Page.addScriptToEvaluateOnNewDocument", { source: FUENTE_INICIAL });
+    return { task, page };
+  }
+
+  async function acumular() {
+    const buffer = await page.evaluate(() => {
+      const estado = window.__egoSmoke;
+      if (!estado) return null;
+      return JSON.parse(
+        JSON.stringify({
+          doc: estado.doc,
+          errores: estado.errores,
+          excepciones: estado.excepciones,
+          peticiones: estado.peticiones,
+        }),
+      );
+    });
+    if (buffer) documentos.set(buffer.doc, buffer);
+  }
+
+  async function acumularSinRomper() {    try {
+      await acumular();
+    } catch {
+      // La página puede estar navegando o bloqueada: lo ya acumulado sigue valiendo.
+    }
+  }
+
+  /**
+   * Deja el origen de la landing como si fuera un visitante nuevo.
+   *
+   * `PixelManager` dispara el lead UNA vez por sesión de navegador
+   * (`sessionStorage.lead_fired`). La pestaña del arnés es una sola y las dos
+   * sedes de KP comparten origen, así que sin esto la segunda landing de la
+   * misma clínica nunca convierte: falso rojo que además tapa un fallo real.
+   * Se limpia sólo la sesión, no las cookies.
+   */
+  async function limpiarSesionDePrueba(url) {
+    let origen;
+    try {
+      origen = new URL(url).origin;
+    } catch {
+      return;
+    }
+    try {
+      await page.cdp("Storage.clearDataForOrigin", { origin: origen, storageTypes: "session_storage" });
+      return;
+    } catch {
+      // Sin CDP se intenta desde la propia página.
+    }
+    try {
+      await page.goto(origen + "/", { waitUntil: "domcontentloaded", timeout: timeoutMs });
+      await page.evaluate(() => {
+        try {
+          sessionStorage.clear();
+        } catch {
+          /* nada que limpiar */
+        }
+      });
+    } catch {
+      // Si el origen no responde, se navega igual: el fallo saldrá por otro lado.
+    }
+  }
+
+  /**
+   * Abre la landing en la pestaña compartida y mide el código HTTP del
+   * documento. Empieza una landing nueva: lo acumulado de la anterior se
+   * descarta (si no, los errores y las altas de una landing se colarían en el
+   * veredicto de la siguiente).
+   */
+  async function abrirLanding(url) {
+    await abrirEspacio();
+    documentos.clear();
+    await limpiarSesionDePrueba(url);
+    await page.goto(url, { waitUntil: "load", timeout: timeoutMs });
+    const status = await page.evaluate(() => {
+      const navegacion = performance.getEntriesByType("navigation")[0];
+      return navegacion && typeof navegacion.responseStatus === "number" ? navegacion.responseStatus : 0;
+    });
+    await acumular();
+    return { status, url: await page.url() };
+  }
+
+  async function esperarFormulario(formulario) {
+    try {
+      await page.waitForSelector(formulario, { state: "visible", timeout: Math.min(timeoutMs, 10_000) });
+    } catch (error) {
+      throw new Error(`no se encontró el formulario ${formulario} (${textoDe(error)})`);
+    }
+  }
+
+  /** Rellena y marca los campos declarados; si uno no está, lo dice con su selector. */
+  async function rellenar(formulario, campos) {
+    await esperarFormulario(formulario);
+    for (const campo of campos ?? []) {
+      try {
+        if (campo.accion === "marcar") {
+          await page.click(campo.sel, { timeout: 5_000 });
+        } else {
+          await page.fill(campo.sel, String(campo.valor ?? ""), { timeout: 5_000 });
+        }
+      } catch (error) {
+        throw new Error(`campo no encontrado: ${campo.sel} (${textoDe(error)})`);
+      }
+    }
+  }
+
+  function selectorBoton(formulario) {
+    return `${formulario} button[type="submit"], ${formulario} input[type="submit"]`;
+  }
+
+  async function estadoBoton(selector) {
+    return page.evaluate((sel) => {
+      const boton = document.querySelector(sel);
+      if (!boton) return null;
+      const etiqueta = "value" in boton && boton.value ? boton.value : (boton.textContent || "");
+      return {
+        deshabilitado: Boolean(boton.disabled),
+        ariaBusy: boton.getAttribute("aria-busy"),
+        etiqueta: etiqueta.trim(),
+      };
+    }, selector);
+  }
+
+  async function contarAltas() {
+    return page.evaluate(() => (window.__egoSmoke ? window.__egoSmoke.peticiones.length : 0));
+  }
+
+  /**
+   * Pulsa enviar con la respuesta retenida, así el botón se puede observar en
+   * vuelo. Devuelve el estado del botón y cuántas altas se han abierto.
+   */
+  async function enviar(formulario) {
+    const boton = selectorBoton(formulario);
+    await page.evaluate(() => {
+      if (window.__egoSmoke) window.__egoSmoke.retencion = { activa: true, usada: false, soltar: null };
+    });
+    await page.click(boton, { timeout: Math.min(timeoutMs, 10_000) });
+    try {
+      await page.waitForFunction(() => (window.__egoSmoke ? window.__egoSmoke.peticiones.length : 0) > 0, undefined, {
+        timeout: Math.min(timeoutMs, 10_000),
+      });
+      await page.waitForFunction(
+        () => window.__egoSmoke && window.__egoSmoke.peticiones.some((peticion) => peticion.status !== 0),
+        undefined,
+        { timeout: Math.min(timeoutMs, 10_000) },
+      );
+    } catch (error) {
+      throw new Error(`el formulario ${formulario} no llegó a enviar a /api/lead (${textoDe(error)})`);
+    }
+    const estado = await estadoBoton(boton);
+    const altas = await contarAltas();
+    await acumular();
+    return { boton: estado, altas };
+  }
+
+  /**
+   * El gesto que duplicó un lead de verdad: otro clic y un submit programático
+   * mientras el primero sigue en vuelo. Devuelve el número de altas después.
+   */
+  async function segundoIntento(formulario) {
+    const boton = selectorBoton(formulario);
+    const caja = await page.evaluate((sel) => {
+      const elemento = document.querySelector(sel);
+      if (!elemento) return null;
+      elemento.scrollIntoView({ block: "center" });
+      const rect = elemento.getBoundingClientRect();
+      return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
+    }, boton);
+    if (caja) await page.mouse.click(caja.x, caja.y, { label: "segundo clic en enviar" });
+    await page.evaluate((sel) => {
+      const elemento = document.querySelector(sel);
+      if (!elemento) return;
+      const formulario = elemento.closest("form") ?? elemento;
+      formulario.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
+    }, boton);
+    await page.waitForTimeout(300);
+    return { altas: await contarAltas() };
+  }
+
+  async function soltar() {
+    await page.evaluate(() => {
+      const retencion = window.__egoSmoke && window.__egoSmoke.retencion;
+      if (retencion && retencion.soltar) retencion.soltar();
+    });
+  }
+
+  /** Espera un poco sin romper el recorrido si la pestaña está navegando. */
+  async function pausa(ms) {
+    try {
+      await page.waitForTimeout(ms);
+    } catch {
+      await new Promise((resolver) => setTimeout(resolver, ms));
+    }
+  }
+
+  /**
+   * Espera la redirección al destino declarado y suelta la respuesta retenida.
+   *
+   * No se usa `page.waitForURL`: en ego lite (0.6.4.28) esa espera NO ve la
+   * navegación que dispara el propio script de la página (`window.location.href`
+   * tras el fetch) y agota el tiempo con la URL vieja. Se sondea `page.url()`,
+   * que sí la ve en cuanto el documento nuevo queda comprometido.
+   */
+  async function esperarRedirect(espera, { timeout = Math.min(timeoutMs, 20_000) } = {}) {
+    const urlActual = await page.url();
+    if (coincideEspera(urlActual, espera)) {
+      await soltar();
+      await acumularSinRomper();
+      return urlActual;
+    }
+    try {
+      await soltar();
+    } catch (error) {
+      throw new Error(`no se pudo soltar la respuesta retenida (${textoDe(error)})`);
+    }
+    const limite = Date.now() + timeout;
+    let ultima = urlActual;
+    while (Date.now() < limite) {
+      await pausa(250);
+      try {
+        ultima = await page.url();
+      } catch {
+        continue; // navegando: la URL todavía no está disponible
+      }
+      if (coincideEspera(ultima, espera)) {
+        await page.waitForLoadState("load", { timeout: Math.min(timeoutMs, 10_000) }).catch(() => {});
+        await acumularSinRomper();
+        return ultima;
+      }
+    }
+    throw new Error(`no llegó a ${espera}: la URL final fue ${ultima}`);
+  }
+
+  /** Errores de consola y excepciones de todos los documentos del recorrido. */
+  function capturarErrores() {
+    const consola = [];
+    const excepciones = [];
+    for (const buffer of documentos.values()) {
+      consola.push(...buffer.errores);
+      excepciones.push(...buffer.excepciones);
+    }
+    return { consola, excepciones };
+  }
+
+  /** Altas a /api/lead vistas en todos los documentos del recorrido. */
+  function peticiones() {
+    const todas = [];
+    for (const buffer of documentos.values()) todas.push(...buffer.peticiones);
+    return todas;
+  }
+
+  /**
+   * Eventos del píxel emitidos en la página actual, leídos de la marca que
+   * deja `PixelManager` (`window.__pixelEventos`). Sirve para exigir que
+   * `user_lead` se disparó donde debe y que NO se disparó donde no debe.
+   */
+  async function eventosPixel() {
+    try {
+      return await page.evaluate(() => (window.__pixelEventos || []).slice());
+    } catch {
+      return [];
+    }
+  }
+
+  async function cerrar() {
+    if (!task) return;
+    try {
+      await task.finish({ keep: [] });
+    } catch {
+      // El espacio se cierra al terminar el proceso de todas formas.
+    }
+    task = null;
+    page = null;
+  }
+
+  return {
+    abrirLanding,
+    rellenar,
+    enviar,
+    segundoIntento,
+    esperarRedirect,
+    capturarErrores,
+    peticiones,
+    eventosPixel,
+    cerrar,
+    // Sinónimos en español para lo que el recorrido necesita puntualmente.
+    acumular,
+    acumularSinRomper,
+  };
+}
