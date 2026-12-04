@@ -1,5 +1,10 @@
-import { describe, expect, it, vi } from "vitest";
-import { handleLeadRequest } from "../functions/api/lead";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { handleLeadRequest, olvidarReenvios } from "../functions/api/lead";
+
+// La memoria de reenvíos vive en el proceso: sin esto, un test silencia al siguiente.
+beforeEach(() => {
+  olvidarReenvios();
+});
 
 const validBody = {
   clinic: "goi",
@@ -31,7 +36,10 @@ describe("handleLeadRequest", () => {
     const persistLead = vi.fn().mockResolvedValue(undefined);
     const res = await handleLeadRequest({ ...validBody, hp: "bot" }, env(), { persistLead });
     expect(res.status).toBe(200);
-    expect(res.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
+    // La página es la misma, pero SIN `lead_ok=1`: si el alta no se guardó, Meta
+    // no puede contar una conversión (antes el spam convertía en ocho clínicas).
+    expect(res.json).toEqual({ ok: true, redirect: "/gracias" });
+    expect(JSON.stringify(res.json)).not.toContain("lead_ok=1");
     expect(persistLead).not.toHaveBeenCalled();
   });
 

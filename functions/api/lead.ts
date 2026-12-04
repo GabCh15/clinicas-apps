@@ -49,6 +49,20 @@ export function clearRateLimit(): void {
 const SEDES_KP_PASO2 = new Set(["moratalaz", "av-asturias"]);
 
 /**
+ * Quita `lead_ok=1` de un destino sin cambiar la página.
+ *
+ * Para el spam del honeypot: el visitante no debe ver un error, pero Meta no
+ * puede contar la conversión de un lead que nunca se guardó. La misma página de
+ * gracias sin `lead_ok=1` no dispara `user_lead` y el flujo no cambia.
+ */
+export function sinConversion(url: string): string {
+  return url
+    .replace(/([?&])lead_ok=1&?/i, "$1")
+    .replace(/([?&])$/, "")
+    .replace(/\?&/, "?");
+}
+
+/**
  * ¿Este envío es el segundo paso de una sede de KP? Sólo entonces el criterio
  * económico decide si el lead dispara `user_lead`. Vale para las dos sedes: la
  * pregunta de financiación y el criterio son los mismos.
@@ -124,7 +138,16 @@ export async function handleLeadRequest(
   if (!v.ok) return { status: 400, json: { ok: false, error: v.error } };
   const isTrinidadVueltaCole =
     v.row.clinic === "trinidad-fonolla" && esSlugTrinidad(v.row.slug);
-  if (v.spam) return { status: 200, json: { ok: true, redirect: isTrinidadVueltaCole ? TRINIDAD_SIN_CONVERSION : redirectFor(body.clinic, body.edad, body.slug, body.hijo) } };
+  if (v.spam) {
+    // Un bot no debe ver un error, pero Meta tampoco puede contar la conversión
+    // de un lead que nunca se guardó: la página de gracias sin `lead_ok=1` no
+    // dispara `user_lead`. Antes el spam convertía en las ocho clínicas que no
+    // tienen página propia de no-conversión (Trinidad sí la tenía).
+    const destino = isTrinidadVueltaCole
+      ? TRINIDAD_SIN_CONVERSION
+      : sinConversion(redirectFor(body.clinic, body.edad, body.slug, body.hijo));
+    return { status: 200, json: { ok: true, redirect: destino } };
+  }
   const row: LeadRow = v.row;
   const isNavidad = isBarbaraNavidad(row.clinic, row.slug);
   const isLaheraImpl = row.clinic === "lahera-dental" && row.slug === "impl";
@@ -272,7 +295,12 @@ export async function handleLeadRequest(
   // existe: la clínica recibió el contacto en el paso 1 y el asunto es el
   // mismo, así que el segundo email parece un duplicado.
   if (avisarPorLead(body.clinic, row.slug ?? body.slug ?? "", row.step)) {
-    await notifyLead(env, row, body.clinic, redirect, opts.fetchFn);
+    if (esReenvioReciente(body.clinic, row.slug ?? body.slug ?? "", row.telefono, row.nombre)) {
+      // Segundo envío del mismo formulario en minutos: la fila se guarda (la
+      // clínica la verá) pero no se repite el aviso.
+    } else {
+      await notifyLead(env, row, body.clinic, redirect, opts.fetchFn);
+    }
   }
   // KP en dos pasos: el paso 1 guarda el contacto, avisa como siempre y
   // devuelve el ID de esa fila; el paso 2 lo reenvía para completarla. Vale
@@ -295,6 +323,52 @@ export async function handleLeadRequest(
  */
 export function avisarPorLead(clinic: string, slug: string, step: number | undefined): boolean {
   return !esPaso2ConCalificacion(clinic, slug, step);
+}
+
+/**
+ * Reenvíos seguidos del mismo formulario: un solo aviso.
+ *
+ * El paciente puede volver atrás o recargar y enviar dos veces (pasó de verdad:
+ * dos altas separadas 67 segundos). En la hoja quedan dos filas y está bien —la
+ * clínica las ve—; lo que no queremos es un segundo email con el mismo asunto,
+ * que se lee como un duplicado y hace dudar del aviso.
+ *
+ * Esta memoria vive en el proceso y caduca: basta porque cada clínica corre en su
+ * propio servicio y un reenvío real ocurre en segundos, no en horas.
+ */
+const REENVIO_MS = 10 * 60 * 1000;
+const avisosRecientes = new Map<string, number>();
+
+export function esReenvioReciente(
+  clinic: string,
+  slug: string,
+  telefono: string | undefined,
+  nombre: string | undefined,
+  ahora: number = Date.now(),
+): boolean {
+  const crudo = String(telefono ?? "").replace(/\D/g, "");
+  // `+34 600 111 222` y `600111222` son el mismo teléfono: sin esto, el reenvío
+  // con prefijo pasaba por un paciente distinto y el aviso se duplicaba.
+  const tel = crudo.length > 9 && crudo.startsWith("34") ? crudo.slice(2) : crudo;
+  const nom = String(nombre ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+  if (!tel || !nom) return false;
+  for (const [clave, cuando] of avisosRecientes) {
+    if (ahora - cuando > REENVIO_MS) avisosRecientes.delete(clave);
+  }
+  // La sede forma parte de la clave: las dos de KP son destinos distintos, y un
+  // paciente que se apunta a una no debe silenciar el aviso de la otra.
+  const clave = `${clinic}|${slug}|${tel}|${nom}`;
+  const previo = avisosRecientes.get(clave);
+  avisosRecientes.set(clave, ahora);
+  return typeof previo === "number" && ahora - previo <= REENVIO_MS;
+}
+
+/** Sólo para tests: olvida los reenvíos vistos. */
+export function olvidarReenvios(): void {
+  avisosRecientes.clear();
 }
 
 /**
