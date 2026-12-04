@@ -17,16 +17,31 @@
  *   5. la fila aparece en la hoja — sólo si hay credenciales; si no, se marca
  *      «no verificable» (decisión del dueño, Q2B).
  *
- * No borra filas: cada alta de prueba se reporta con su `lead_id` y su teléfono
- * para limpiarla a mano.
+ * Además del camino feliz recorre las `variantes` que declare cada landing
+ * (financiación que no califica, honeypot, email vacío, teléfono inválido…) con
+ * SU resultado esperado: destino, fila sí/no y eventos de píxel exigidos o
+ * prohibidos. Cada envío usa un teléfono propio para que «no debe escribir
+ * fila» se pueda comprobar de verdad.
+ *
+ * No borra filas: cada alta de prueba se reporta con su `lead_id` y su teléfono,
+ * y se limpia con `npm run smoke:limpiar -- --telefono=…`.
  *
  * Este proceso es Node normal: resuelve las bases, lanza `ego-browser nodejs`
  * con el recorrido y, al volver, lee la hoja y decide el veredicto.
  */
 import { spawnSync } from "node:child_process";
-import { cargarCredenciales, verificarFila } from "./hoja.mjs";
+import { cargarCredenciales, verificarAusenciaFila, verificarFila } from "./hoja.mjs";
 import { LANDINGS } from "./landings.config.mjs";
-import { altaEnMemoria, codigoSalida, esBaseLocal, evaluarLanding, resolverBases, resumir } from "./plan.mjs";
+import {
+  altaEnMemoria,
+  codigoSalida,
+  esBaseLocal,
+  evaluarLanding,
+  evaluarVariante,
+  resolverBases,
+  resumir,
+  telefonosDeCorrida,
+} from "./plan.mjs";
 
 const MARCA = "__EGO_SMOKE__";
 const URL_RECORRIDO = new URL("./landings.mjs", import.meta.url).href;
@@ -44,8 +59,8 @@ function argumentos() {
 }
 
 /** El recorrido corre dentro de ego-lite, con la configuración ya resuelta. */
-function guionDeEgo({ seleccion, timeoutMs, telefono }) {
-  const configuracion = JSON.stringify({ seleccion, timeoutMs, telefono });
+function guionDeEgo({ seleccion, timeoutMs, telefonos }) {
+  const configuracion = JSON.stringify({ seleccion, timeoutMs, telefonos });
   return [
     `const { ejecutar } = await import(${JSON.stringify(URL_RECORRIDO)});`,
     `const resultados = await ejecutar(Object.assign(${configuracion}, { taskSpace, listTaskSpaces, avisar: (linea) => console.log(linea) }));`,
@@ -59,6 +74,24 @@ function leerResultados(salida) {
     if (linea.startsWith(MARCA)) return JSON.parse(linea.slice(MARCA.length));
   }
   return null;
+}
+
+/**
+ * Estado de la fila en la hoja para un resultado (camino feliz o variante).
+ *
+ * Una variante que declara `hoja: "no"` se comprueba al revés: se exige que NO
+ * haya rastro de su teléfono.
+ */
+async function estadoDeHoja({ landing, variante, observacion, leadId, telefono, credenciales }) {
+  if (observacion?.fallo) return { estado: "no-verificable", motivo: "el recorrido no llegó a enviar" };
+  if (altaEnMemoria(observacion?.peticiones)) {
+    // El backend respondió `mocked: true`: no tocó Google, no hay fila que buscar.
+    return { estado: "no-verificable", motivo: "el backend resolvió el alta en memoria (mock): nada llegó a la hoja" };
+  }
+  if (variante && String(variante.hoja ?? "si") === "no") {
+    return verificarAusenciaFila({ credenciales, hoja: landing.hoja, leadId, telefono });
+  }
+  return verificarFila({ credenciales, hoja: landing.hoja, leadId, telefono });
 }
 
 async function main() {
@@ -75,16 +108,28 @@ async function main() {
 
   console.log(`smoke · ${seleccion.length} landing(s)`);
   for (const { landing, base } of seleccion) {
-    console.log(`  · ${landing.clave}: ${base}${landing.ruta}?test=1`);
+    const variantes = (landing.variantes ?? []).length;
+    console.log(
+      `  · ${landing.clave}: ${base}${landing.ruta}?test=1${variantes > 0 ? ` (+${variantes} variante(s))` : ""}`,
+    );
   }
 
-  // Un móvil distinto por corrida (formato válido, 9 dígitos): identifica la
-  // fila de ESTA ejecución y no se confunde con la de ayer.
-  const telefono = `600${String(Date.now() % 1_000_000).padStart(6, "0")}`;
-  console.log(`smoke · teléfono de prueba: ${telefono}`);
+  // Un móvil distinto por cada envío (formato válido, 9 dígitos): identifica la
+  // fila de ESTA ejecución y permite exigir «esta variante no escribió fila».
+  const telefonos = telefonosDeCorrida(
+    seleccion.map(({ landing }) => landing),
+    Date.now() % 1_000_000,
+  );
+  for (const { landing } of seleccion) {
+    const entrada = telefonos[landing.clave];
+    const deVariantes = Object.values(entrada.variantes);
+    console.log(
+      `smoke · teléfonos de prueba de ${landing.clave}: ${[entrada.base, ...deVariantes].join(", ")}`,
+    );
+  }
 
   const ego = spawnSync("ego-browser", ["nodejs"], {
-    input: guionDeEgo({ seleccion, timeoutMs, telefono }),
+    input: guionDeEgo({ seleccion, timeoutMs, telefonos }),
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
     timeout: TIEMPO_MAXIMO_EGO_MS,
@@ -109,34 +154,22 @@ async function main() {
 
   const credenciales = cargarCredenciales();
   const evaluados = [];
-  for (const { landing, base, observacion, leadId, telefono: telefonoCorrida } of resultados) {
-    let hoja;
-    if (observacion?.fallo) {
-      hoja = { estado: "no-verificable", motivo: "el recorrido no llegó a enviar" };
-    } else if (esBaseLocal(base)) {
-      // Q2B: en local el servidor de desarrollo resuelve el alta en memoria y
-      // no escribe en la hoja real; la fila se declara no verificable.
-      hoja = { estado: "no-verificable", motivo: "corrida local: el servidor de desarrollo no escribe en la hoja real" };
-    } else if (altaEnMemoria(observacion.peticiones)) {
-      hoja = { estado: "no-verificable", motivo: "el backend resolvió el alta en memoria (mock): nada llegó a la hoja" };
-    } else {
-      hoja = await verificarFila({
-        credenciales,
-        hoja: landing.hoja,
-        leadId,
-        telefono: telefono ?? telefonoCorrida,
-      });
-    }
+  for (const { landing, base, variante, observacion, leadId, telefono } of resultados) {
+    const hoja = await estadoDeHoja({ landing, variante, observacion, leadId, telefono, credenciales });
+    const opciones = { hoja, local: esBaseLocal(base) };
     evaluados.push({
       landing,
+      variante: variante ?? null,
       leadId,
       telefono,
       hoja,
-      evaluacion: evaluarLanding(landing, observacion, { hoja, local: esBaseLocal(base) }),
+      evaluacion: variante
+        ? evaluarVariante(landing, variante, observacion, opciones)
+        : evaluarLanding(landing, observacion, opciones),
     });
   }
 
-  console.log("\nsmoke · resultado por landing");
+  console.log("\nsmoke · resultado por landing y variante");
   for (const linea of resumir(evaluados)) console.log(linea);
 
   const verdes = evaluados.filter(({ evaluacion }) => evaluacion.estado === "verde").length;

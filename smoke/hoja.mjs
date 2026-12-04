@@ -3,8 +3,8 @@
  *
  * Se lee la pestaña entera (A:AD) con la cuenta de servicio y se busca el
  * `lead_id` del alta o, si la hoja no lo guarda, el teléfono de prueba. NUNCA
- * se escribe ni se borra nada desde aquí: el smoke reporta la fila para que se
- * limpie a mano.
+ * se escribe ni se borra nada desde aquí: el smoke reporta la fila y
+ * `smoke:limpiar` la borra (sólo si cumple sus dos condiciones).
  *
  * Credenciales: `GOOGLE_SA_JSON` del entorno y, si no está, el `.env` del repo
  * (el mismo camino que `scripts/verificar-ingesta.mjs`). Sin credenciales la
@@ -15,7 +15,9 @@ import { createSign } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 const ARCHIVO_ENV = new URL("../.env", import.meta.url);
-const ALCANCE = "https://www.googleapis.com/auth/spreadsheets.readonly";
+const ALCANCE_LECTURA = "https://www.googleapis.com/auth/spreadsheets.readonly";
+/** Escritura: sólo la usa `smoke:limpiar` (borrar sus propias filas de prueba). */
+export const ALCANCE_ESCRITURA = "https://www.googleapis.com/auth/spreadsheets";
 
 function base64url(datos) {
   return Buffer.from(datos)
@@ -33,7 +35,7 @@ function normalizaJson(texto) {
  * Credenciales de la cuenta de servicio, o `null` si no hay.
  * Nunca se imprime su contenido.
  */
-export function cargarCredenciales() {
+export function cargarCredenciales(alcance = ALCANCE_LECTURA) {
   const candidatos = [];
   if (process.env.GOOGLE_SA_JSON) candidatos.push(process.env.GOOGLE_SA_JSON);
   try {
@@ -46,7 +48,7 @@ export function cargarCredenciales() {
   for (const candidato of candidatos) {
     try {
       const credenciales = JSON.parse(normalizaJson(candidato));
-      if (credenciales.client_email && credenciales.private_key) return credenciales;
+      if (credenciales.client_email && credenciales.private_key) return { ...credenciales, alcance };
     } catch {
       // Una credencial ilegible se ignora: se informa como «no verificable».
     }
@@ -54,13 +56,13 @@ export function cargarCredenciales() {
   return null;
 }
 
-async function tokenDeAcceso(credenciales) {
+export async function tokenDeAcceso(credenciales, alcance = credenciales?.alcance ?? ALCANCE_LECTURA) {
   const ahora = Math.floor(Date.now() / 1000);
   const cabecera = base64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const cuerpo = base64url(
     JSON.stringify({
       iss: credenciales.client_email,
-      scope: ALCANCE,
+      scope: alcance,
       aud: "https://oauth2.googleapis.com/token",
       iat: ahora,
       exp: ahora + 3600,
@@ -118,6 +120,11 @@ async function leerFilas({ token, hoja }) {
   return Array.isArray(datos.values) ? datos.values : [];
 }
 
+/** Filas de la pestaña (`A:AD`) con un token ya emitido. */
+export async function leerFilasDeHoja({ token, hoja }) {
+  return leerFilas({ token, hoja });
+}
+
 /**
  * Comprueba la fila del alta. Devuelve
  * `{ estado: "encontrada", fila } | { estado: "ausente", motivo } | { estado: "no-verificable", motivo }`.
@@ -145,4 +152,37 @@ export async function verificarFila({ credenciales, hoja, leadId, telefono, inte
     if (intento < intentos) await new Promise((resolver) => setTimeout(resolver, esperaMs));
   }
   return { estado: "ausente", motivo: `no hay fila con lead_id ${leadId ?? "(sin id)"}` };
+}
+
+/**
+ * Comprueba que el alta NO escribió fila.
+ *
+ * Se usa para las variantes que deben quedarse fuera de la hoja (honeypot, un
+ * envío rechazado). Espera un poco antes de leer: la hoja tarda un instante en
+ * reflejar una escritura, y una ausencia leída demasiado pronto sería un falso
+ * verde.
+ *
+ * Devuelve `{ estado: "ausente" }` si no hay rastro, `{ estado: "encontrada", fila }`
+ * si lo hay (que es el rojo) y `{ estado: "no-verificable" }` sin credenciales.
+ */
+export async function verificarAusenciaFila({ credenciales, hoja, leadId, telefono, esperaMs = 5_000 }) {
+  if (!credenciales) {
+    return { estado: "no-verificable", motivo: "sin GOOGLE_SA_JSON (ni en el entorno ni en .env)" };
+  }
+  let token;
+  try {
+    token = await tokenDeAcceso(credenciales);
+  } catch (error) {
+    return { estado: "no-verificable", motivo: String(error?.message ?? error) };
+  }
+  if (esperaMs > 0) await new Promise((resolver) => setTimeout(resolver, esperaMs));
+  let filas;
+  try {
+    filas = await leerFilas({ token, hoja });
+  } catch (error) {
+    return { estado: "no-verificable", motivo: String(error?.message ?? error) };
+  }
+  const resultado = buscaFila(filas, { leadId, telefono });
+  if (resultado.estado === "encontrada") return resultado;
+  return { estado: "ausente" };
 }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { handleLeadRequest, clearRateLimit } from "../functions/api/lead";
+import { handleLeadRequest, clearRateLimit, olvidarReenvios } from "../functions/api/lead";
 import { POST } from "../src/pages/api/lead";
 import {
   GOI_SHEET_HEADER,
@@ -74,6 +74,7 @@ const okAdapter: LeadAdapter = {
 describe("lead notify (Brevo)", () => {
   it("llama a Brevo en lead ok con redirect (sanchez 7+), con nombre/telefono/slug", async () => {
     clearRateLimit();
+    olvidarReenvios();
     const { fetchFn, brevoCalls } = mockFetchRouter();
     const res = await handleLeadRequest(sanchez7, NOTIFY_ENV, okAdapter, {
       ip: "10.9.0.1",
@@ -106,6 +107,7 @@ describe("lead notify (Brevo)", () => {
 
   it("llama a Brevo en peques ≤6 (redirect con ?id=)", async () => {
     clearRateLimit();
+    olvidarReenvios();
     const { fetchFn, brevoCalls } = mockFetchRouter();
     const res = await handleLeadRequest(peque6, NOTIFY_ENV, okAdapter, {
       ip: "10.9.0.2",
@@ -121,6 +123,7 @@ describe("lead notify (Brevo)", () => {
 
   it("sanchez-arranz con env incompleto: el env SOLO agrega (clínica + base) y no duplica gabch15 ni con mayúsculas distintas", async () => {
     clearRateLimit();
+    olvidarReenvios();
     const { fetchFn, brevoCalls } = mockFetchRouter();
     const env: Env = { ...NOTIFY_ENV, NOTIFY_TO: "GABCH15@Hotmail.com" };
     const res = await handleLeadRequest(sanchez7, env, okAdapter, { ip: "10.9.1.1", fetchFn });
@@ -139,6 +142,7 @@ describe("lead notify (Brevo)", () => {
 
   it("otra clínica con env incompleto: recibe la base completa y el buzón de sánchez no se filtra", async () => {
     clearRateLimit();
+    olvidarReenvios();
     const { fetchFn, brevoCalls } = mockFetchRouter();
     const goi = { ...sanchez7, clinic: "goi", nombre: "Ana Ruiz", email: "ana@example.com", horario: "manana" };
     const res = await handleLeadRequest(
@@ -160,6 +164,7 @@ describe("lead notify (Brevo)", () => {
 
   it("NO llama en spam (honeypot) ni en 400", async () => {
     clearRateLimit();
+    olvidarReenvios();
     const { fetchFn, brevoCalls } = mockFetchRouter();
     const spam = await handleLeadRequest({ ...sanchez7, hp: "bot" }, NOTIFY_ENV, okAdapter, {
       ip: "10.9.0.3",
@@ -176,6 +181,7 @@ describe("lead notify (Brevo)", () => {
 
   it("NO llama en paso 1 dentalara (sin redirect)", async () => {
     clearRateLimit();
+    olvidarReenvios();
     const { fetchFn, brevoCalls } = mockFetchRouter();
     const res = await handleLeadRequest(
       {
@@ -198,6 +204,7 @@ describe("lead notify (Brevo)", () => {
 
   it("Brevo caído (500) o timeout → lead sigue 200 ok", async () => {
     clearRateLimit();
+    olvidarReenvios();
     const down = mockFetchRouter({ brevoOk: false, brevoStatus: 500 });
     const r1 = await handleLeadRequest(sanchez7, NOTIFY_ENV, okAdapter, {
       ip: "10.9.0.6",
@@ -220,6 +227,7 @@ describe("lead notify (Brevo)", () => {
 
   it("sin BREVO_API_KEY ni NOTIFY_FROM → skip silencioso (sin fetch), lead 200", async () => {
     clearRateLimit();
+    olvidarReenvios();
     const { fetchFn, brevoCalls } = mockFetchRouter();
     const bare: Env = { CLINIC: "sanchez-arranz", SHEET_ID_SANCHEZ_ARRANZ: "sheet-test" };
     const res = await handleLeadRequest(sanchez7, bare, okAdapter, {
@@ -236,6 +244,7 @@ describe("lead notify (Brevo)", () => {
     // exterior" en los adapters. Acá cierra el otro borde: una corrida local
     // con la BREVO_API_KEY real le mandaba correos de prueba a la clínica.
     clearRateLimit();
+    olvidarReenvios();
     const { fetchFn, brevoCalls, otherCalls } = mockFetchRouter();
     const env: Env = { ...NOTIFY_ENV, SHEETS_MOCK: "1", EXPO_PUSH_TOKENS: "ExponentPushToken[abc]" };
     const res = await handleLeadRequest(sanchez7, env, okAdapter, { ip: "10.9.2.1", fetchFn });
@@ -247,6 +256,7 @@ describe("lead notify (Brevo)", () => {
 
   it("con key pero sin NOTIFY_FROM → remitente default en código", async () => {
     clearRateLimit();
+    olvidarReenvios();
     const { fetchFn, brevoCalls } = mockFetchRouter();
     const env: Env = { CLINIC: "sanchez-arranz", BREVO_API_KEY: "brevo_test_key" };
     const res = await handleLeadRequest(sanchez7, env, okAdapter, {
@@ -478,6 +488,7 @@ describe("leads de prueba: aviso solo a buzones internos", () => {
 describe("handleLeadRequest con lead de prueba: destinatarios internos", () => {
   it("un lead de prueba de una clínica con buzón declarado NO se envía al cliente", async () => {
     clearRateLimit();
+    olvidarReenvios();
     const { fetchFn, brevoCalls } = mockFetchRouter();
     const res = await handleLeadRequest(
       { ...sanchez7, test: true },
@@ -498,6 +509,7 @@ describe("handleLeadRequest con lead de prueba: destinatarios internos", () => {
 
   it("un lead normal de la misma clínica SÍ incluye el buzón del cliente", async () => {
     clearRateLimit();
+    olvidarReenvios();
     const { fetchFn, brevoCalls } = mockFetchRouter();
     const res = await handleLeadRequest(sanchez7, NOTIFY_ENV, okAdapter, { ip: "10.9.9.10", fetchFn });
     expect(res.status).toBe(200);
@@ -555,6 +567,7 @@ describe("reclutamiento: aviso solo a buzones internos", () => {
 
   it("reclutamiento-comercial (dentalara) NO incluye el buzón de la clínica", async () => {
     clearRateLimit();
+    olvidarReenvios();
     const { fetchFn, brevoCalls } = mockFetchRouter();
     const res = await handleLeadRequest(comercial2, DENTALARA_ENV, okAdapter, { ip: "10.9.3.1", fetchFn });
     expect(res.status).toBe(200);
@@ -567,6 +580,7 @@ describe("reclutamiento: aviso solo a buzones internos", () => {
 
   it("reclutamiento-tcae (dentalara) NO incluye el buzón de la clínica", async () => {
     clearRateLimit();
+    olvidarReenvios();
     const { fetchFn, brevoCalls } = mockFetchRouter();
     const res = await handleLeadRequest(tcae2, DENTALARA_ENV, okAdapter, { ip: "10.9.3.2", fetchFn });
     expect(res.status).toBe(200);
@@ -578,6 +592,7 @@ describe("reclutamiento: aviso solo a buzones internos", () => {
 
   it("PRESERVE: un slug de paciente de la misma clínica SÍ incluye el buzón de la clínica primero", async () => {
     clearRateLimit();
+    olvidarReenvios();
     const { fetchFn, brevoCalls } = mockFetchRouter();
     const res = await handleLeadRequest(
       { clinic: "dentalara", nombre: "Juan Pérez", telefono: "612345678", email: "juan@example.com", slug: "implantes", consent: true },
@@ -593,6 +608,7 @@ describe("reclutamiento: aviso solo a buzones internos", () => {
 
   it("PRESERVE: un lead test de slug de paciente sigue yendo solo a internos", async () => {
     clearRateLimit();
+    olvidarReenvios();
     const { fetchFn, brevoCalls } = mockFetchRouter();
     const res = await handleLeadRequest(
       { ...sanchez7, slug: "estetica", test: true },
@@ -608,6 +624,7 @@ describe("reclutamiento: aviso solo a buzones internos", () => {
 
   it("PRESERVE: un slug desconocido o vacío NO se trata como reclutamiento", async () => {
     clearRateLimit();
+    olvidarReenvios();
     expect(isRecruitmentSlug(undefined)).toBe(false);
     expect(isRecruitmentSlug("")).toBe(false);
     expect(isRecruitmentSlug("   ")).toBe(false);
@@ -930,6 +947,7 @@ describe("POST /api/lead?test=1: el flag de prueba en la URL del endpoint", () =
     ip: string,
   ): Promise<{ status: number; json: unknown; brevoCalls: SeenCall[] }> {
     clearRateLimit();
+    olvidarReenvios();
     const { fetchFn, brevoCalls } = mockFetchRouter();
     vi.stubGlobal("fetch", fetchFn);
     stubSheets();
@@ -948,6 +966,7 @@ describe("POST /api/lead?test=1: el flag de prueba en la URL del endpoint", () =
     vi.unstubAllGlobals();
     resetSheetsFetch();
     clearRateLimit();
+    olvidarReenvios();
   });
 
   it("un alta a /api/lead?test=1 sale con 🧪 TEST · y sin el buzón de la clínica", async () => {

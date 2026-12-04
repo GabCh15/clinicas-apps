@@ -78,6 +78,27 @@ export function resolverBases(landings, argv) {
 }
 
 /**
+ * Pasos de una VARIANTE: los mismos que la landing, con los campos y el destino
+ * que la variante declara.
+ *
+ * - `variante.campos` sustituye los campos del primer paso.
+ * - `variante.continuacion.campos` sustituye los del segundo (si la landing lo
+ *   tiene).
+ * - `variante.espera` decide el destino del ÚLTIMO paso: una ruta concreta, o
+ *   `null` cuando la variante no exige destino (un spam que navega a cualquier
+ *   sitio, una variante que se queda en la landing).
+ */
+export function pasosDeVariante(landing, variante) {
+  const pasos = pasosDe(landing);
+  return pasos.map((paso, indice) => {
+    const ultimo = indice === pasos.length - 1;
+    const campos = (indice === 0 ? variante?.campos : variante?.continuacion?.campos) ?? paso.campos;
+    const espera = ultimo ? (variante?.espera ?? null) : paso.espera;
+    return { ...paso, campos, espera };
+  });
+}
+
+/**
  * Sustituye `{{TELEFONO}}` por el teléfono de ESTA corrida.
  *
  * El teléfono es único por ejecución (misma forma que un móvil español) para
@@ -88,6 +109,33 @@ export function sustituirTelefono(campos, telefono) {
   return (campos ?? []).map((campo) =>
     campo.valor === "{{TELEFONO}}" ? { ...campo, valor: telefono } : { ...campo },
   );
+}
+
+/**
+ * Un teléfono de prueba por cada envío de la corrida: el del camino feliz y
+ * uno por variante.
+ *
+ * Es obligatorio que cada variante tenga el suyo: la comprobación de «esta
+ * variante NO debe escribir fila» busca ESE teléfono en la hoja, y con un
+ * teléfono compartido encontraría la fila que escribió otra variante (falso
+ * rojo) o daría por buena la fila de otro envío (falso verde).
+ */
+export function telefonosDeCorrida(landings, semilla) {
+  const base = Number.isFinite(semilla) ? Math.abs(Math.trunc(semilla)) % 1_000_000 : 0;
+  let contador = 0;
+  const siguiente = () => {
+    const telefono = `600${String((base + contador) % 1_000_000).padStart(6, "0")}`;
+    contador += 1;
+    return telefono;
+  };
+  const mapa = {};
+  for (const landing of landings) {
+    const variantes = {};
+    const feliz = siguiente();
+    for (const variante of landing.variantes ?? []) variantes[variante.nombre] = siguiente();
+    mapa[landing.clave] = { base: feliz, variantes };
+  }
+  return mapa;
 }
 
 /** ¿La base es un servidor de desarrollo local? */
@@ -198,12 +246,16 @@ export function evaluarLanding(landing, observacion, { hoja, local = false } = {
   const traeId = posts.some((post) => typeof post.cuerpo?.lead_id === "string" && post.cuerpo.lead_id.length > 0);
   if (!traeId && hoja?.estado === "encontrada") {
     notas.push(`alta identificada por la fila ${hoja.fila} de la hoja «${landing.hoja.tab}» (la respuesta no trae lead_id)`);
-  } else if (!traeId && !local && !hoja) {
+  } else if (!traeId && hoja?.estado === "no-verificable") {
+    // Decisión del dueño (Q2B): si esta corrida no puede leer la hoja, la fila
+    // se marca no verificable y no se rompe el veredicto.
+    notas.push(`lead_id y fila no verificables: esta corrida no puede leer la hoja (${hoja.motivo ?? "sin credenciales"})`);
+  } else if (!traeId && local && !hoja) {
+    // Sin credenciales en desarrollo no se puede exigir prueba de persistencia:
+    // el servidor de desarrollo resuelve el alta en memoria.
+    notas.push("lead_id y fila no verificables: corrida local sin credenciales de hoja");
+  } else if (!traeId) {
     causas.push("ninguna respuesta de /api/lead trajo lead_id");
-  } else if (!traeId && local) {
-    // El mock del backend en desarrollo no devuelve id ni escribe fila (KP,
-    // GOI, Touron y Bárbara resuelven en memoria): en local se anota.
-    notas.push("lead_id no verificable en local: el mock del backend resolvió el alta sin fila");
   }
 
   const envio = observacion?.envio;
@@ -266,19 +318,129 @@ export function evaluarLanding(landing, observacion, { hoja, local = false } = {
   };
 }
 
-/** Líneas del resumen final, una o dos por landing. */
+/**
+ * Veredicto de una VARIANTE.
+ *
+ * La variante declara su propio resultado esperado y aquí se comprueba ESE, no
+ * el del camino feliz: destino (`espera`, o `null` para no exigir ninguno), si
+ * debe escribir fila (`hoja`), los eventos de píxel (`pixel`) y, cuando el
+ * producto debe rechazar el envío, el mensaje visible (`rechazo`). Una variante
+ * cuyo resultado no coincide es roja y su causa nombra la variante.
+ */
+export function evaluarVariante(landing, variante, observacion, { hoja, local = false } = {}) {
+  const causas = [];
+  const notas = [];
+  const nombre = variante?.nombre ?? "(sin nombre)";
+  const prefijo = `variante «${nombre}»`;
+  const opcional = Boolean(landing.opcional);
+
+  if (observacion?.fallo) {
+    return { estado: "rojo", causas: [`${prefijo}: ${String(observacion.fallo)}`], notas, opcional };
+  }
+
+  const status = Number(observacion?.status ?? 0);
+  if (status !== 200) {
+    causas.push(`${prefijo}: ${status > 0 ? `HTTP ${status} en ${landing.ruta}` : `sin código HTTP en ${landing.ruta}`}`);
+  }
+
+  for (const mensaje of observacion?.errores ?? []) causas.push(`${prefijo}: error de consola: ${mensaje}`);
+  for (const mensaje of observacion?.excepciones ?? []) causas.push(`${prefijo}: excepción en la página: ${mensaje}`);
+
+  const posts = postsDeAlta(observacion?.peticiones);
+  const pasos = pasosDeVariante(landing, variante);
+  const altasEsperadas = variante?.rechazo ? 1 : pasos.length;
+  if (posts.length !== altasEsperadas) {
+    causas.push(`${prefijo}: se esperaban ${altasEsperadas} POST a /api/lead y hubo ${posts.length}`);
+  }
+
+  if (variante?.rechazo) {
+    const selector = variante.rechazo.selector ?? "(sin selector)";
+    const texto = String(observacion?.error?.texto ?? "").trim();
+    const esperado = String(variante.rechazo.texto ?? "").trim();
+    if (!texto) {
+      causas.push(`${prefijo}: no se mostró el mensaje de rechazo (${selector})`);
+    } else if (esperado && !texto.toLowerCase().includes(esperado.toLowerCase())) {
+      causas.push(`${prefijo}: el mensaje de rechazo «${texto}» no menciona «${esperado}»`);
+    } else {
+      notas.push(`rechazo a la vista: «${texto}»`);
+    }
+    for (const post of posts) {
+      if (Number(post.status) !== 400) {
+        causas.push(`${prefijo}: el envío inválido respondió ${post.status || "(sin respuesta)"} en vez de rechazarse con 400`);
+      }
+    }
+    if (!coincideEspera(observacion?.urlFinal, landing.ruta)) {
+      causas.push(`${prefijo}: tras el rechazo la página se fue a ${observacion?.urlFinal ?? "(sin URL)"}, no se quedó en la landing`);
+    }
+  } else {
+    for (const post of posts) {
+      if (Number(post.status) !== 200) {
+        causas.push(`${prefijo}: POST /api/lead respondió ${post.status || "(sin respuesta)"}`);
+      }
+    }
+    if (variante?.espera === null || variante?.espera === undefined) {
+      notas.push("la variante no exige destino");
+    } else if (!coincideEspera(observacion?.urlFinal, variante.espera)) {
+      causas.push(
+        `${prefijo}: la URL final ${observacion?.urlFinal ?? "(sin URL)"} no es la esperada por la variante (${variante.espera})`,
+      );
+    }
+  }
+
+  const pixel = variante?.pixel ?? landing.pixel;
+  if (pixel) {
+    const eventos = (observacion?.pixelEventos ?? []).map((evento) =>
+      typeof evento === "string" ? evento : evento?.nombre,
+    );
+    for (const evento of pixel.espera ?? []) {
+      if (!eventos.includes(evento)) {
+        const vistos = eventos.length > 0 ? `disparó: ${eventos.join(", ")}` : "no disparó ningún evento";
+        causas.push(`${prefijo}: no se disparó el evento «${evento}» del píxel (${vistos})`);
+      }
+    }
+    for (const evento of pixel.prohibe ?? []) {
+      if (eventos.includes(evento)) {
+        causas.push(`${prefijo}: se disparó el evento «${evento}» del píxel y no debía`);
+      }
+    }
+  }
+
+  const debiaEscribir = String(variante?.hoja ?? "si") === "si";
+  if (hoja?.estado === "encontrada") {
+    if (debiaEscribir) notas.push(`fila ${hoja.fila} en la hoja «${landing.hoja.tab}» ✓`);
+    else causas.push(`${prefijo}: escribió la fila ${hoja.fila} en la hoja «${landing.hoja.tab}» y no debía`);
+  } else if (hoja?.estado === "ausente") {
+    if (debiaEscribir) {
+      causas.push(`${prefijo}: la fila no aparece en la hoja «${landing.hoja.tab}»${hoja.motivo ? `: ${hoja.motivo}` : ""}`);
+    } else {
+      notas.push(`no escribió fila en la hoja «${landing.hoja.tab}» ✓`);
+    }
+  } else {
+    notas.push(
+      `fila no verificable en la hoja «${landing.hoja.tab}»: ${hoja?.motivo ?? (local ? "corrida local" : "sin credenciales")}`,
+    );
+  }
+
+  return { estado: causas.length > 0 ? "rojo" : "verde", causas, notas, opcional };
+}
+
+/** Líneas del resumen final, una o dos por landing (o por variante). */
 export function resumir(resultados) {
   const lineas = [];
-  for (const { landing, evaluacion, leadId, telefono } of resultados) {
+  for (const { landing, variante, evaluacion, leadId, telefono } of resultados) {
     const etiqueta = evaluacion.opcional ? `${evaluacion.estado} (opcional)` : evaluacion.estado;
-    lineas.push(`${landing.clave} · ${landing.clinica} ${landing.ruta} · ${etiqueta}`);
+    if (variante) {
+      lineas.push(`${landing.clave} · variante «${variante.nombre}» · ${etiqueta}`);
+    } else {
+      lineas.push(`${landing.clave} · ${landing.clinica} ${landing.ruta} · ${etiqueta}`);
+    }
     for (const nota of evaluacion.notas ?? []) lineas.push(`  · ${nota}`);
     for (const causa of evaluacion.causas ?? []) lineas.push(`  · ${causa}`);
     // La limpieza manual sólo tiene sentido si el alta llegó a una hoja real.
     const enLaHoja = (evaluacion.notas ?? []).some((nota) => /^fila \d+ en la hoja/.test(nota));
     if (enLaHoja) {
       lineas.push(
-        `  · fila de prueba: lead_id ${leadId ?? "(sin id)"} · teléfono ${telefono ?? "(sin teléfono)"} — no se borra: límpiala a mano`,
+        `  · fila de prueba: lead_id ${leadId ?? "(sin id)"} · teléfono ${telefono ?? "(sin teléfono)"} — bórrala con: npm run smoke:limpiar -- --telefono=${telefono ?? ""}`,
       );
     } else if (leadId) {
       lineas.push(`  · alta de prueba: lead_id ${leadId} · teléfono ${telefono ?? "(sin teléfono)"} — no llegó a la hoja (local o mock)`);

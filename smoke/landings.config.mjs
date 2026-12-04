@@ -12,8 +12,9 @@
  * Los IDs de hoja y los nombres de pestaña NO se inventan: son copia literal de
  * las constantes de cada adaptador (la nota de cada entrada dice de dónde).
  * `?test=1` marca el alta como prueba: el aviso va sólo a los buzones internos,
- * pero la FILA SÍ se escribe en la hoja real. El smoke no la borra: la reporta
- * con su `lead_id` y su teléfono para poder limpiarla a mano.
+ * pero la FILA SÍ se escribe en la hoja real. El smoke no la borra por su
+ * cuenta: la reporta con su `lead_id` y su teléfono para limpiarla con
+ * `npm run smoke:limpiar -- --telefono=…`.
  */
 
 /** Host de producción de cada clínica, verificado contra `campaigns/clinicas/*.yaml`. */
@@ -58,6 +59,31 @@ export const PIXEL_POR_CLAVE = {
 };
 
 
+/**
+ * Selectores de los dos controles que una variante necesita y que el camino
+ * feliz no toca: el honeypot (`hp`, dentro de un contenedor oculto que ningún
+ * humano rellena) y el mensaje de error que el formulario muestra al rechazar
+ * un envío. Se escriben una vez aquí para que la variante no invente selectores.
+ */
+const HP = (formulario) => `${formulario} input[name="hp"]`;
+const ERROR_KP = (formulario) => `${formulario} [data-kp-lead-error]`;
+
+/**
+ * Una fila por cada variante real de cada landing, con su resultado esperado.
+ *
+ * El camino feliz se recorre siempre; estas variantes se recorren ADEMÁS, cada
+ * una con su propio teléfono de prueba (si no, la comprobación de «no debe
+ * escribir fila» encontraría la fila de otro envío de la misma corrida).
+ *
+ * Cada variante declara:
+ * - `campos`: sustituye los campos del primer paso (y `continuacion.campos` los
+ *   del segundo, cuando la landing tiene dos).
+ * - `espera`: destino esperado, o `null` si la variante no exige ninguno.
+ * - `hoja`: "si" si debe escribir fila, "no" si no debe tocar la hoja.
+ * - `pixel`: eventos exigidos y prohibidos para ESTA variante.
+ * - `rechazo`: el envío debe ser rechazado con 400, con ese mensaje a la vista
+ *   y sin salir de la landing.
+ */
 export const LANDINGS = [
   {
     clave: "kp-moratalaz",
@@ -85,6 +111,61 @@ export const LANDINGS = [
     envio: { ariaBusy: true, etiqueta: "Enviando…" },
     // functions/api/adapters/kp-dental.ts (KP_DENTAL_SHEET_ID_DEFAULT / KP_SHEET_TAB_MORATALAZ)
     hoja: { id: "1rx9kyOhd6Rv8gg_BVhO3S5zvN95HYpCjwMK6C3nOE4U", tab: "🟩 LEADS_MORATALAZ" },
+    variantes: [
+      {
+        // La pregunta de financiación del paso 2 decide si Meta recibe el lead:
+        // «ahora no puedo» guarda la fila y NO convierte.
+        nombre: "financiacion-no-califica",
+        continuacion: {
+          campos: [
+            { sel: 'input[name="objetivo"][value="recuperar"]', accion: "marcar" },
+            { sel: 'input[name="forma_pago"][value="ahora-no"]', accion: "marcar" },
+          ],
+        },
+        espera: "/gracias-financiacion?lead_ok=1",
+        hoja: "si",
+        pixel: { espera: [], prohibe: ["user_lead"] },
+      },
+      {
+        // El email es opcional: sin él el alta tiene que guardarse igual.
+        nombre: "email-vacio",
+        campos: [
+          { sel: '#kp-lead-moratalaz-hero-form input[name="nombre"]', valor: "SMOKE QA" },
+          { sel: '#kp-lead-moratalaz-hero-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
+        ],
+        espera: "/gracias?lead_ok=1",
+        hoja: "si",
+        pixel: { espera: ["user_lead"], prohibe: [] },
+      },
+      {
+        // Honeypot: un robot rellena el campo oculto. No puede escribir fila ni
+        // disparar el píxel.
+        nombre: "honeypot",
+        campos: [
+          { sel: '#kp-lead-moratalaz-hero-form input[name="nombre"]', valor: "SMOKE QA" },
+          { sel: '#kp-lead-moratalaz-hero-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
+          { sel: '#kp-lead-moratalaz-hero-form input[name="email"]', valor: EMAIL_SMOKE },
+          { sel: HP("#kp-lead-moratalaz-hero-form"), valor: "spam", accion: "fijar" },
+        ],
+        espera: null,
+        hoja: "no",
+        pixel: { espera: [], prohibe: ["user_lead"] },
+      },
+      {
+        // Teléfono demasiado corto: el servidor rechaza, el formulario lo dice y
+        // no se escribe fila.
+        nombre: "telefono-invalido",
+        campos: [
+          { sel: '#kp-lead-moratalaz-hero-form input[name="nombre"]', valor: "SMOKE QA" },
+          { sel: '#kp-lead-moratalaz-hero-form input[name="telefono"]', valor: "12345" },
+          { sel: '#kp-lead-moratalaz-hero-form input[name="email"]', valor: EMAIL_SMOKE },
+        ],
+        rechazo: { selector: ERROR_KP("#kp-lead-moratalaz-hero-form"), texto: "teléfono" },
+        espera: null,
+        hoja: "no",
+        pixel: { espera: [], prohibe: ["user_lead"] },
+      },
+    ],
   },
   {
     clave: "kp-av-asturias",
@@ -109,6 +190,54 @@ export const LANDINGS = [
     envio: { ariaBusy: true, etiqueta: "Enviando…" },
     // functions/api/adapters/kp-dental.ts (KP_SHEET_TAB_AVASTURIAS)
     hoja: { id: "1rx9kyOhd6Rv8gg_BVhO3S5zvN95HYpCjwMK6C3nOE4U", tab: "⭕ LEADS_AVASTURIAS" },
+    variantes: [
+      {
+        nombre: "financiacion-no-califica",
+        continuacion: {
+          campos: [
+            { sel: 'input[name="objetivo"][value="recuperar"]', accion: "marcar" },
+            { sel: 'input[name="forma_pago"][value="ahora-no"]', accion: "marcar" },
+          ],
+        },
+        espera: "/gracias-financiacion?lead_ok=1",
+        hoja: "si",
+        pixel: { espera: [], prohibe: ["user_lead"] },
+      },
+      {
+        nombre: "email-vacio",
+        campos: [
+          { sel: '#kp-lead-av-asturias-hero-form input[name="nombre"]', valor: "SMOKE QA" },
+          { sel: '#kp-lead-av-asturias-hero-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
+        ],
+        espera: "/gracias?lead_ok=1",
+        hoja: "si",
+        pixel: { espera: ["user_lead"], prohibe: [] },
+      },
+      {
+        nombre: "honeypot",
+        campos: [
+          { sel: '#kp-lead-av-asturias-hero-form input[name="nombre"]', valor: "SMOKE QA" },
+          { sel: '#kp-lead-av-asturias-hero-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
+          { sel: '#kp-lead-av-asturias-hero-form input[name="email"]', valor: EMAIL_SMOKE },
+          { sel: HP("#kp-lead-av-asturias-hero-form"), valor: "spam", accion: "fijar" },
+        ],
+        espera: null,
+        hoja: "no",
+        pixel: { espera: [], prohibe: ["user_lead"] },
+      },
+      {
+        nombre: "telefono-invalido",
+        campos: [
+          { sel: '#kp-lead-av-asturias-hero-form input[name="nombre"]', valor: "SMOKE QA" },
+          { sel: '#kp-lead-av-asturias-hero-form input[name="telefono"]', valor: "12345" },
+          { sel: '#kp-lead-av-asturias-hero-form input[name="email"]', valor: EMAIL_SMOKE },
+        ],
+        rechazo: { selector: ERROR_KP("#kp-lead-av-asturias-hero-form"), texto: "teléfono" },
+        espera: null,
+        hoja: "no",
+        pixel: { espera: [], prohibe: ["user_lead"] },
+      },
+    ],
   },
   {
     clave: "lahera-impl",
@@ -127,6 +256,42 @@ export const LANDINGS = [
     envio: { ariaBusy: true, etiqueta: "Enviando…" },
     // functions/api/adapters/lahera-dental.ts (LAHERA_DENTAL_SHEET_ID / SHEET_TAB_LAHERA_DENTAL)
     hoja: { id: "1uVF-k7fEGRcvWmUTMK9o6HusdmPIPn61Sntg7wEop-o", tab: "LEADS" },
+    variantes: [
+      {
+        nombre: "email-vacio",
+        campos: [
+          { sel: '#kp-lead-lahera-impl-form input[name="nombre"]', valor: "SMOKE QA" },
+          { sel: '#kp-lead-lahera-impl-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
+        ],
+        espera: "/preguntas?lead_id=",
+        hoja: "si",
+        pixel: { espera: [], prohibe: ["user_lead"] },
+      },
+      {
+        nombre: "honeypot",
+        campos: [
+          { sel: '#kp-lead-lahera-impl-form input[name="nombre"]', valor: "SMOKE QA" },
+          { sel: '#kp-lead-lahera-impl-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
+          { sel: '#kp-lead-lahera-impl-form input[name="email"]', valor: EMAIL_SMOKE },
+          { sel: HP("#kp-lead-lahera-impl-form"), valor: "spam", accion: "fijar" },
+        ],
+        espera: null,
+        hoja: "no",
+        pixel: { espera: [], prohibe: ["user_lead"] },
+      },
+      {
+        nombre: "telefono-invalido",
+        campos: [
+          { sel: '#kp-lead-lahera-impl-form input[name="nombre"]', valor: "SMOKE QA" },
+          { sel: '#kp-lead-lahera-impl-form input[name="telefono"]', valor: "12345" },
+          { sel: '#kp-lead-lahera-impl-form input[name="email"]', valor: EMAIL_SMOKE },
+        ],
+        rechazo: { selector: ERROR_KP("#kp-lead-lahera-impl-form"), texto: "teléfono" },
+        espera: null,
+        hoja: "no",
+        pixel: { espera: [], prohibe: ["user_lead"] },
+      },
+    ],
   },
   {
     clave: "goi-estetica",
@@ -144,6 +309,45 @@ export const LANDINGS = [
     envio: { ariaBusy: true, etiqueta: "Enviando…" },
     // functions/api/adapters/goi.ts (GOI_SHEET_ID_DEFAULT / GOI_SHEET_TAB_ESTETICA)
     hoja: { id: "13UH-myAJHopT89n3OiAMpcLqub9jFEOmvrCvoqciB5Q", tab: "LEADS_ESTETICA" },
+    variantes: [
+      {
+        nombre: "email-vacio",
+        campos: [
+          { sel: '#lead-form-sanchez-goi-estetica input[name="nombre"]', valor: "SMOKE QA" },
+          { sel: '#lead-form-sanchez-goi-estetica input[name="telefono"]', valor: MARCADOR_TELEFONO },
+          { sel: '#lead-form-sanchez-goi-estetica input[name="horario"][value="manana"]', accion: "marcar" },
+        ],
+        espera: "/gracias?lead_ok=1",
+        hoja: "si",
+        pixel: { espera: ["user_lead"], prohibe: [] },
+      },
+      {
+        nombre: "honeypot",
+        campos: [
+          { sel: '#lead-form-sanchez-goi-estetica input[name="nombre"]', valor: "SMOKE QA" },
+          { sel: '#lead-form-sanchez-goi-estetica input[name="telefono"]', valor: MARCADOR_TELEFONO },
+          { sel: '#lead-form-sanchez-goi-estetica input[name="email"]', valor: EMAIL_SMOKE },
+          { sel: '#lead-form-sanchez-goi-estetica input[name="horario"][value="manana"]', accion: "marcar" },
+          { sel: HP("#lead-form-sanchez-goi-estetica"), valor: "spam", accion: "fijar" },
+        ],
+        espera: null,
+        hoja: "no",
+        pixel: { espera: [], prohibe: ["user_lead"] },
+      },
+      {
+        nombre: "telefono-invalido",
+        campos: [
+          { sel: '#lead-form-sanchez-goi-estetica input[name="nombre"]', valor: "SMOKE QA" },
+          { sel: '#lead-form-sanchez-goi-estetica input[name="telefono"]', valor: "12345" },
+          { sel: '#lead-form-sanchez-goi-estetica input[name="email"]', valor: EMAIL_SMOKE },
+          { sel: '#lead-form-sanchez-goi-estetica input[name="horario"][value="manana"]', accion: "marcar" },
+        ],
+        rechazo: { selector: "#lead-error-goi-estetica", texto: "teléfono" },
+        espera: null,
+        hoja: "no",
+        pixel: { espera: [], prohibe: ["user_lead"] },
+      },
+    ],
   },
   {
     clave: "doctor-touron-impl",
@@ -160,6 +364,42 @@ export const LANDINGS = [
     envio: { ariaBusy: true, etiqueta: "Enviando…" },
     // functions/api/adapters/doctor-touron.ts (DOCTOR_TOURON_SHEET_ID_DEFAULT / SHEET_TAB_DOCTOR_TOURON)
     hoja: { id: "1IRZj-LwTvS5AFjEdJKo92d1biE69gysuatbtMjmrutE", tab: "LEADS_IMPLANTES" },
+    variantes: [
+      {
+        nombre: "email-vacio",
+        campos: [
+          { sel: '#kp-lead-doctor-touron-hero-form input[name="nombre"]', valor: "SMOKE QA" },
+          { sel: '#kp-lead-doctor-touron-hero-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
+        ],
+        espera: "/gracias?lead_ok=1",
+        hoja: "si",
+        pixel: { espera: ["user_lead"], prohibe: [] },
+      },
+      {
+        nombre: "honeypot",
+        campos: [
+          { sel: '#kp-lead-doctor-touron-hero-form input[name="nombre"]', valor: "SMOKE QA" },
+          { sel: '#kp-lead-doctor-touron-hero-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
+          { sel: '#kp-lead-doctor-touron-hero-form input[name="email"]', valor: EMAIL_SMOKE },
+          { sel: HP("#kp-lead-doctor-touron-hero-form"), valor: "spam", accion: "fijar" },
+        ],
+        espera: null,
+        hoja: "no",
+        pixel: { espera: [], prohibe: ["user_lead"] },
+      },
+      {
+        nombre: "telefono-invalido",
+        campos: [
+          { sel: '#kp-lead-doctor-touron-hero-form input[name="nombre"]', valor: "SMOKE QA" },
+          { sel: '#kp-lead-doctor-touron-hero-form input[name="telefono"]', valor: "12345" },
+          { sel: '#kp-lead-doctor-touron-hero-form input[name="email"]', valor: EMAIL_SMOKE },
+        ],
+        rechazo: { selector: ERROR_KP("#kp-lead-doctor-touron-hero-form"), texto: "teléfono" },
+        espera: null,
+        hoja: "no",
+        pixel: { espera: [], prohibe: ["user_lead"] },
+      },
+    ],
   },
   {
     clave: "barbara-lizaur-impl",
@@ -176,6 +416,42 @@ export const LANDINGS = [
     envio: { ariaBusy: true, etiqueta: "Enviando…" },
     // functions/api/adapters/barbara-lizaur.ts (BARBARA_LIZAUR_SHEET_ID_DEFAULT / SHEET_TAB_BARBARA_LIZAUR)
     hoja: { id: "1tRX9rQcv_PAuEDti8ulGhbRnqq0JSPW1qVld-7KXqF0", tab: "LEADS" },
+    variantes: [
+      {
+        nombre: "email-vacio",
+        campos: [
+          { sel: '#kp-lead-barbara-lizaur-hero-form input[name="nombre"]', valor: "SMOKE QA" },
+          { sel: '#kp-lead-barbara-lizaur-hero-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
+        ],
+        espera: "/gracias?lead_ok=1",
+        hoja: "si",
+        pixel: { espera: ["user_lead"], prohibe: [] },
+      },
+      {
+        nombre: "honeypot",
+        campos: [
+          { sel: '#kp-lead-barbara-lizaur-hero-form input[name="nombre"]', valor: "SMOKE QA" },
+          { sel: '#kp-lead-barbara-lizaur-hero-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
+          { sel: '#kp-lead-barbara-lizaur-hero-form input[name="email"]', valor: EMAIL_SMOKE },
+          { sel: HP("#kp-lead-barbara-lizaur-hero-form"), valor: "spam", accion: "fijar" },
+        ],
+        espera: null,
+        hoja: "no",
+        pixel: { espera: [], prohibe: ["user_lead"] },
+      },
+      {
+        nombre: "telefono-invalido",
+        campos: [
+          { sel: '#kp-lead-barbara-lizaur-hero-form input[name="nombre"]', valor: "SMOKE QA" },
+          { sel: '#kp-lead-barbara-lizaur-hero-form input[name="telefono"]', valor: "12345" },
+          { sel: '#kp-lead-barbara-lizaur-hero-form input[name="email"]', valor: EMAIL_SMOKE },
+        ],
+        rechazo: { selector: ERROR_KP("#kp-lead-barbara-lizaur-hero-form"), texto: "teléfono" },
+        espera: null,
+        hoja: "no",
+        pixel: { espera: [], prohibe: ["user_lead"] },
+      },
+    ],
   },
   {
     clave: "trinidad-sonrisa",
@@ -197,6 +473,23 @@ export const LANDINGS = [
     envio: {},
     // functions/api/adapters/trinidad-fonolla.ts (TRINIDAD_FONOLLA_SHEET_ID_DEFAULT / SHEET_TAB_TRINIDAD_FONOLLA)
     hoja: { id: "1gT3nlqZLoDv6EAYUodox14E0g5_2K_yjNIStCtXfc5Y", tab: "LEADS" },
+    variantes: [
+      {
+        // Honeypot: el servidor lo trata como spam y manda a la página de
+        // gracias que NO convierte (ni fila ni `user_lead`).
+        nombre: "honeypot",
+        campos: [
+          { sel: "#tf-1-nombre", valor: "SMOKE QA" },
+          { sel: "#tf-1-hijo", valor: "Smoke 9 años" },
+          { sel: "#tf-1-telefono", valor: MARCADOR_TELEFONO },
+          { sel: "#tf-1-email", valor: EMAIL_SMOKE },
+          { sel: HP("form[data-tf-lead]:has(#tf-1-nombre)"), valor: "spam", accion: "fijar" },
+        ],
+        espera: "/gracias-cordoba",
+        hoja: "no",
+        pixel: { espera: [], prohibe: ["user_lead"] },
+      },
+    ],
   },
 ];
 

@@ -87,10 +87,27 @@ browser check is a **command**, never manual clicking and never Playwright
 (removed on purpose):
 
 ```bash
-npm run smoke                      # production, the landings with a live campaign
-npm run smoke -- kp-dental         # one clinic
-npm run smoke -- --local           # against a running `CLINIC=<slug> npm run dev`
+npm run smoke:build                # ANTES de desplegar: compila y prueba el build nuevo
+npm run smoke:build -- kp-dental   # forzar una clínica
+npm run smoke:build -- --todas     # forzar todas las que tengan landing
+npm run smoke                      # DESPUÉS: producción, ya desplegado
+npm run smoke -- kp-dental         # una clínica
+npm run smoke:limpiar              # borra las filas de prueba de todas las hojas
+npm run smoke:limpiar -- kp-dental # sólo una clínica
+npm run smoke:limpiar -- --telefono=600111222   # sólo la fila de esa corrida
 ```
+
+Alcance del `smoke:build`: no lo elige una lista aparte, se pregunta a
+`scripts/clinicas-afectadas.mjs` — la misma función que decide el despliegue, así
+las dos decisiones no pueden discrepar. Un archivo compartido (`src/components`,
+`src/layouts`, `functions`, `package.json`) devuelve ALL y prueba las siete
+landings; uno de `src/clinics/<slug>/` devuelve sólo esa clínica; tests y docs
+devuelven NONE (ni smoke ni despliegue). Lo que no sabe atribuir, lo manda a
+todas: nunca devuelve un subconjunto por optimismo.
+
+`smoke:build` sirve el build nuevo en local con las credenciales del `.env`, así
+que comprueba también la fila en la hoja real. El servidor de desarrollo NO es
+un simulacro: escribe de verdad si hay credenciales.
 
 Rules:
 
@@ -102,9 +119,25 @@ Rules:
   does NOT fire the forbidden one), and the row in the sheet when credentials
   are available.
 - It uses `?test=1`, so the notice goes only to internal mailboxes — but the ROW
-  is written to the real sheet. The run reports each test row's `lead_id` and
-  phone: clean it by hand, never from the script.
-- `--local` cannot check `lead_id` or the sheet (the dev backend is a mock), so a
-  local green means "the browser flow works", not "the lead is stored".
+  is written to the real sheet. Each run prints the test row's `lead_id` and
+  phone; clean them with `npm run smoke:limpiar -- --telefono=<teléfono>` (or
+  `npm run smoke:limpiar` for every test row of every declared sheet).
+- `smoke:limpiar` deletes a row only when its `NOMBRE` starts with `SMOKE` **and**
+  its phone matches the request. It finds both columns by reading the live
+  header of the tab (never a fixed position), deletes with `deleteDimension` on
+  the real `sheetId` (bottom-up, contiguous rows in one range) and reports every
+  row it deletes. A row that only looks like a test row is reported and left
+  untouched. Without credentials it exits with an error and touches nothing.
+- Besides the happy path, each landing declares its real `variantes` in
+  `smoke/landings.config.mjs` (financing that does not qualify for Meta, the
+  honeypot, empty optional email, invalid phone, Trinidad spam). Every variant
+  carries its own expected outcome — destination, whether it must write a row,
+  and the pixel events it must fire or must not — and a variant that misses its
+  expectation is RED with the variant named in the cause. Each submission uses
+  its own test phone so "must not write a row" can actually be checked.
+- `--local` runs against a `CLINIC=<slug> npm run dev` you already started. It is
+  NOT a lenient mode: if the sheet is readable, the row is required and its
+  absence is red. The only reason to skip the row check is having no credentials
+  at all, and then the run says so in the summary.
 - A red smoke is a real failure: fix it or report it. Never weaken a check to
   get it green, and never declare a landing working with the smoke in red.

@@ -15,10 +15,15 @@
  */
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it } from "vitest";
 import { validateLead } from "../functions/api/_lib/validate";
-import { handleLeadRequest } from "../functions/api/lead";
+import { handleLeadRequest, olvidarReenvios } from "../functions/api/lead";
 import type { Env, LeadAdapter } from "../functions/api/adapters/base";
+
+// La memoria de reenvíos vive en el proceso: sin esto, un test silencia al siguiente.
+beforeEach(() => {
+  olvidarReenvios();
+});
 
 const root = join(__dirname, "..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
