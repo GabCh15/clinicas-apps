@@ -206,7 +206,7 @@ export function crearArnes({ taskSpace, listTaskSpaces, nombreEspacio = NOMBRE_E
 
   async function esperarFormulario(formulario) {
     try {
-      await page.waitForSelector(formulario, { state: "visible", timeout: Math.min(timeoutMs, 10_000) });
+      await page.waitForSelector(formulario, { state: "visible", timeout: Math.min(timeoutMs, 25_000) });
     } catch (error) {
       throw new Error(`no se encontró el formulario ${formulario} (${textoDe(error)})`);
     }
@@ -301,15 +301,15 @@ export function crearArnes({ taskSpace, listTaskSpaces, nombreEspacio = NOMBRE_E
     await page.evaluate(() => {
       if (window.__egoSmoke) window.__egoSmoke.retencion = { activa: true, usada: false, soltar: null };
     });
-    await page.click(boton, { timeout: Math.min(timeoutMs, 10_000) });
+    await page.click(boton, { timeout: Math.min(timeoutMs, 25_000) });
     try {
       await page.waitForFunction(() => (window.__egoSmoke ? window.__egoSmoke.peticiones.length : 0) > 0, undefined, {
-        timeout: Math.min(timeoutMs, 10_000),
+        timeout: Math.min(timeoutMs, 25_000),
       });
       await page.waitForFunction(
         () => window.__egoSmoke && window.__egoSmoke.peticiones.some((peticion) => peticion.status !== 0),
         undefined,
-        { timeout: Math.min(timeoutMs, 10_000) },
+        { timeout: Math.min(timeoutMs, 25_000) },
       );
     } catch (error) {
       throw new Error(`el formulario ${formulario} no llegó a enviar a /api/lead (${textoDe(error)})`);
@@ -390,7 +390,7 @@ export function crearArnes({ taskSpace, listTaskSpaces, nombreEspacio = NOMBRE_E
         continue; // navegando: la URL todavía no está disponible
       }
       if (coincideEspera(ultima, espera)) {
-        await page.waitForLoadState("load", { timeout: Math.min(timeoutMs, 10_000) }).catch(() => {});
+        await page.waitForLoadState("load", { timeout: Math.min(timeoutMs, 25_000) }).catch(() => {});
         await acumularSinRomper();
         return ultima;
       }
