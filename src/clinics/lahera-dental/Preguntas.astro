@@ -192,7 +192,11 @@ const questions = [
   import { clearLaheraContact, readLaheraContact } from "../../lib/lahera-questions";
 
   const container = document.querySelector<HTMLElement>("#lahera-payment-questions");
-  const contact = container ? readLaheraContact() : undefined;
+  // El id puede venir en la URL (?lead_id=): es la fuente que sobrevive a
+  // recargar, cambiar de pestaña o tener el storage bloqueado.
+  const urlLeadId = new URLSearchParams(window.location.search).get("lead_id") ?? "";
+  const guardado = container ? readLaheraContact() : undefined;
+  const contact = container && urlLeadId ? { ...(guardado ?? {}), lead_id: urlLeadId } as typeof guardado : guardado;
   if (container && !contact?.lead_id) {
     window.location.replace("/impl#formulario-cita");
   } else if (container && contact?.lead_id) {
