@@ -32,6 +32,7 @@ import {
   TRINIDAD_FONOLLA_LEADS_HEADER,
   trinidadFonollaAdapter,
 } from "../functions/api/adapters/trinidad-fonolla";
+import { validateLead } from "../functions/api/_lib/validate";
 import type { FetchLike } from "../functions/api/adapters/sheets";
 import type { Env, LeadRow } from "../functions/api/adapters/base";
 import { handleLeadRequest } from "../functions/api/lead";
@@ -731,5 +732,30 @@ describe("formulario de la landing de Trinidad Fonollá", () => {
     expect(markup.toLowerCase()).not.toContain("implante");
     expect(markup.toLowerCase()).toContain("ortodoncia");
     expect(markup).toContain("/privacidad");
+  });
+});
+
+describe("Trinidad · slug sonrisa", () => {
+  it("acepta el alta sin horario: el formulario no pregunta horario", () => {
+    // Regresión: validar solo contra el slug histórico "vuelta-cole" hacía que
+    // sonrisa cayera en la rama genérica, que exige `horario`, y toda alta
+    // terminaba en "Elige en qué horario prefieres que te llamemos".
+    for (const slug of ["sonrisa", "vuelta-cole"]) {
+      const r = validateLead({ clinic: "trinidad-fonolla", slug, nombre: "Ana", telefono: "+34600111222", consent: true, hijo: "Lucia 9" });
+      expect(r.ok).toBe(true);
+    }
+  });
+
+  it("sigue rechazando un horario inventado cuando viene", () => {
+    const r = validateLead({
+      clinic: "trinidad-fonolla",
+      slug: "sonrisa",
+      nombre: "Ana",
+      telefono: "+34600111222",
+      consent: true,
+      hijo: "Lucia 9",
+      horario: "a la hora de la siesta",
+    });
+    expect(r.ok).toBe(false);
   });
 });

@@ -1,6 +1,7 @@
 import { isAllowedClinic } from "../../../src/config/clinic";
 import { decodeTrinidadAnswers } from "../../../src/lib/trinidad-questionnaire";
 import { isDentalaraImplantesSlug } from "../adapters/dentalara";
+import { esSlugTrinidad } from "../adapters/trinidad-fonolla";
 import type { DocumentoTipo, LeadRow } from "../adapters/base";
 import { extractPequesAge } from "./peques";
 
@@ -141,7 +142,10 @@ export function validateLead(input: LeadInput): ValidateResult {
   // 6-/7+, ver abajo). Otros slugs/clínicas sin cambios.
   const slugEarly = typeof input.slug === "string" ? input.slug.trim() : "";
   const isVueltaCole = input.clinic === "sanchez-arranz" && slugEarly === "vuelta-cole";
-  const isTrinidadVueltaCole = input.clinic === "trinidad-fonolla" && slugEarly === "vuelta-cole";
+  // Las landings de Trinidad: "sonrisa" hoy y "vuelta-cole" en las filas viejas.
+  // Comparar solo contra el slug histórico exigía `horario` a un formulario que
+  // no lo pregunta, y toda alta acababa en "Elige en qué horario prefieres…".
+  const isTrinidadVueltaCole = input.clinic === "trinidad-fonolla" && esSlugTrinidad(slugEarly);
   const isGoiPeques = input.clinic === "goi" && slugEarly === "peques";
   // Alineadores GOI y su versión aislada /navidad captan el teléfono como único
   // dato de contacto obligatorio. El nombre y el horario se guardan vacíos
