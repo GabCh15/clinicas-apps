@@ -144,6 +144,28 @@ Rules:
 - A red smoke is a real failure: fix it or report it. Never weaken a check to
   get it green, and never declare a landing working with the smoke in red.
 
+## Regla: primero la variante en rojo, después la implementación
+
+- **Landing nueva o cambio de flujo** (un paso nuevo, otro destino, otra
+  condición de calificación): primero se declara la variante en
+  `smoke/landings.config.mjs` con su resultado esperado —destino, fila sí/no y
+  eventos de píxel exigidos o prohibidos— y se comprueba que el smoke está ROJO
+  por la razón correcta. Sólo después se toca la implementación. Sin ese rojo
+  previo no se sabe si la variante prueba algo: un verde que nunca pudo ser rojo
+  no prueba nada.
+- Un **cuestionario multipaso** se declara con `pasos` en la variante: cada paso
+  dice qué selector tiene que estar visible (`formulario`), qué se rellena o se
+  marca (`campos`), cómo avanza (`siguiente`; opcional, porque hay pasos que
+  cambian al marcar la respuesta) y cuál es el envío real (`enviar: true`, con su
+  `boton` cuando no es un submit del propio formulario). El arnés espera visible
+  el paso siguiente antes de rellenarlo; el destino final lo declara
+  `variante.espera` y lo hereda el último paso.
+- `tests/smoke-cobertura.test.ts` impide añadir una página con formulario de
+  lead sin entrada en el smoke: o está en `LANDINGS` con su `ruta`, o en
+  `SIN_SMOKE` con su razón escrita. Lo mismo con los destinos de gracias del
+  repo. El rojo nombra el archivo y la ruta, y no se apaga con una entrada que
+  no recorra nada.
+
 ## Subir a `main`: sólo con `npm run desplegar`
 
 - A `main` sólo se sube con `npm run desplegar`. Hace, en este orden: `smoke:build`

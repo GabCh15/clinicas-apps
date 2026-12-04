@@ -78,7 +78,20 @@ const ERROR_KP = (formulario) => `${formulario} [data-kp-lead-error]`;
  * Cada variante declara:
  * - `campos`: sustituye los campos del primer paso (y `continuacion.campos` los
  *   del segundo, cuando la landing tiene dos).
- * - `espera`: destino esperado, o `null` si la variante no exige ninguno.
+ * - `pasos`: recorrido COMPLETO paso a paso, para asistentes multipaso donde el
+ *   submit está oculto hasta el último paso. Cada paso es
+ *   `{ formulario, campos, siguiente?, enviar?, boton?, espera? }`:
+ *   - `formulario`: selector que tiene que estar VISIBLE antes de rellenarlo
+ *     (el formulario, el `fieldset` del paso, el bloque del último envío).
+ *   - `campos`: lo que se rellena o se marca en ese paso.
+ *   - `siguiente`: botón que avanza. Opcional: en Lahera el paso cambia al
+ *     marcar la respuesta, y entonces la espera del siguiente `formulario` es
+ *     la única prueba de que avanzó.
+ *   - `enviar: true`: este paso es un envío real a `/api/lead`.
+ *   - `boton`: botón de envío cuando no es un `[type="submit"]` del propio
+ *     formulario (Lahera envía con `button[type="button"]`).
+ * - `espera`: destino esperado del ÚLTIMO paso, o `null` si la variante no
+ *   exige ninguno. Los pasos intermedios declaran el suyo dentro de `pasos`.
  * - `hoja`: "si" si debe escribir fila, "no" si no debe tocar la hoja.
  * - `pixel`: eventos exigidos y prohibidos para ESTA variante.
  * - `rechazo`: el envío debe ser rechazado con 400, con ese mensaje a la vista
@@ -257,6 +270,91 @@ export const LANDINGS = [
     // functions/api/adapters/lahera-dental.ts (LAHERA_DENTAL_SHEET_ID / SHEET_TAB_LAHERA_DENTAL)
     hoja: { id: "1uVF-k7fEGRcvWmUTMK9o6HusdmPIPn61Sntg7wEop-o", tab: "LEADS" },
     variantes: [
+      {
+        // El cuestionario completo de /preguntas, en el lado que SÍ califica
+        // para Meta: paga a plazos con una cuota de 150-400 € (>= 150 €), así
+        // que responde las cinco preguntas reales de la página y termina en
+        // /gracias?lead_ok=1, donde el píxel dispara `user_lead`.
+        //
+        // Lahera no tiene botón «Siguiente»: cada `fieldset` se muestra al
+        // marcar la respuesta anterior, así que ningún paso declara `siguiente`
+        // y la espera del siguiente `fieldset` es la prueba de que avanzó. El
+        // envío es el `button[type="button"]` que aparece al final.
+        nombre: "preguntas-califica",
+        pasos: [
+          {
+            formulario: "#kp-lead-lahera-impl-form",
+            campos: [
+              { sel: '#kp-lead-lahera-impl-form input[name="nombre"]', valor: "SMOKE QA" },
+              { sel: '#kp-lead-lahera-impl-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
+              { sel: '#kp-lead-lahera-impl-form input[name="email"]', valor: EMAIL_SMOKE },
+            ],
+            enviar: true,
+            espera: "/preguntas?lead_id=",
+          },
+          {
+            formulario: 'fieldset[data-question="objetivo"]',
+            campos: [{ sel: 'input[name="objetivo"][value="recuperar"]', accion: "marcar" }],
+          },
+          {
+            formulario: 'fieldset[data-question="forma_pago"]',
+            campos: [{ sel: 'input[name="forma_pago"][value="mensualidades"]', accion: "marcar" }],
+          },
+          {
+            formulario: 'fieldset[data-question="nomina"]',
+            campos: [{ sel: 'input[name="nomina"][value="si"]', accion: "marcar" }],
+          },
+          {
+            formulario: 'fieldset[data-question="cuota_mensual"]',
+            campos: [{ sel: 'input[name="cuota_mensual"][value="150-400"]', accion: "marcar" }],
+          },
+          {
+            formulario: 'fieldset[data-question="cercania_carlet"]',
+            campos: [{ sel: 'input[name="cercania_carlet"][value="Puedo acercarme"]', accion: "marcar" }],
+            enviar: true,
+            boton: "#lahera-payment-questions [data-questions-submit]",
+          },
+        ],
+        espera: "/gracias?lead_ok=1",
+        hoja: "si",
+        pixel: { espera: ["user_lead"], prohibe: [] },
+      },
+      {
+        // El otro lado del cuestionario: mismo recorrido, pero «ahora mismo
+        // no». La fila se guarda igual y la clínica llama; lo que NO puede
+        // pasar es que Meta reciba la conversión, así que el servidor manda a
+        // /gracias-financiacion, que no monta el píxel.
+        nombre: "preguntas-no-califica",
+        pasos: [
+          {
+            formulario: "#kp-lead-lahera-impl-form",
+            campos: [
+              { sel: '#kp-lead-lahera-impl-form input[name="nombre"]', valor: "SMOKE QA" },
+              { sel: '#kp-lead-lahera-impl-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
+              { sel: '#kp-lead-lahera-impl-form input[name="email"]', valor: EMAIL_SMOKE },
+            ],
+            enviar: true,
+            espera: "/preguntas?lead_id=",
+          },
+          {
+            formulario: 'fieldset[data-question="objetivo"]',
+            campos: [{ sel: 'input[name="objetivo"][value="recuperar"]', accion: "marcar" }],
+          },
+          {
+            formulario: 'fieldset[data-question="forma_pago"]',
+            campos: [{ sel: 'input[name="forma_pago"][value="ahora-no"]', accion: "marcar" }],
+          },
+          {
+            formulario: 'fieldset[data-question="cercania_carlet"]',
+            campos: [{ sel: 'input[name="cercania_carlet"][value="Puedo acercarme"]', accion: "marcar" }],
+            enviar: true,
+            boton: "#lahera-payment-questions [data-questions-submit]",
+          },
+        ],
+        espera: "/gracias-financiacion?lead_ok=1",
+        hoja: "si",
+        pixel: { espera: [], prohibe: ["user_lead"] },
+      },
       {
         nombre: "email-vacio",
         campos: [
@@ -474,6 +572,92 @@ export const LANDINGS = [
     // functions/api/adapters/trinidad-fonolla.ts (TRINIDAD_FONOLLA_SHEET_ID_DEFAULT / SHEET_TAB_TRINIDAD_FONOLLA)
     hoja: { id: "1gT3nlqZLoDv6EAYUodox14E0g5_2K_yjNIStCtXfc5Y", tab: "LEADS" },
     variantes: [
+      {
+        // El cuestionario completo de /preguntas, en el lado que el servidor
+        // considera «principal»: dientes movidos + un hábito + una señal.
+        // Recorre los cuatro pasos reales (dos radios que avanzan solos, dos
+        // listas de casillas, una de ellas con «Siguiente») y envía en el
+        // último, que es donde el submit deja de estar oculto.
+        nombre: "preguntas-califica",
+        pasos: [
+          {
+            formulario: 'form[data-tf-lead]:has(#tf-1-nombre)',
+            campos: [
+              { sel: "#tf-1-nombre", valor: "SMOKE QA" },
+              { sel: "#tf-1-hijo", valor: "Smoke 9 años" },
+              { sel: "#tf-1-telefono", valor: MARCADOR_TELEFONO },
+              { sel: "#tf-1-email", valor: EMAIL_SMOKE },
+            ],
+            enviar: true,
+            espera: "/preguntas?lead_id=",
+          },
+          // Radios con `data-auto-next`: el paso cambia al marcar, sin botón.
+          {
+            formulario: 'fieldset:has(input[name="dientes"])',
+            campos: [{ sel: 'input[name="dientes"][value="si"]', accion: "marcar" }],
+          },
+          {
+            formulario: 'fieldset:has(input[name="respiracion"])',
+            campos: [{ sel: 'input[name="respiracion"][value="si"]', accion: "marcar" }],
+          },
+          {
+            formulario: 'fieldset:has(input[name="habitos"])',
+            campos: [{ sel: 'input[name="habitos"][value="unas"]', accion: "marcar" }],
+            siguiente: ".tf-questionnaire-actions [data-question-next]",
+          },
+          {
+            // Último paso: al mostrarse, el submit ya está visible.
+            formulario: 'fieldset:has(input[name="senales"])',
+            campos: [{ sel: 'input[name="senales"][value="torcidos"]', accion: "marcar" }],
+            enviar: true,
+            boton: 'form[action="/api/lead"] button[type="submit"]',
+          },
+        ],
+        espera: "/gracias?lead_ok=1",
+        hoja: "si",
+        pixel: { espera: ["user_lead"], prohibe: [] },
+      },
+      {
+        // El otro lado: los dientes NO se han movido, así que el servidor
+        // decide «alternativa» y manda a la página de gracias que no
+        // convierte. La fila se completa igual.
+        nombre: "preguntas-no-califica",
+        pasos: [
+          {
+            formulario: 'form[data-tf-lead]:has(#tf-1-nombre)',
+            campos: [
+              { sel: "#tf-1-nombre", valor: "SMOKE QA" },
+              { sel: "#tf-1-hijo", valor: "Smoke 9 años" },
+              { sel: "#tf-1-telefono", valor: MARCADOR_TELEFONO },
+              { sel: "#tf-1-email", valor: EMAIL_SMOKE },
+            ],
+            enviar: true,
+            espera: "/preguntas?lead_id=",
+          },
+          {
+            formulario: 'fieldset:has(input[name="dientes"])',
+            campos: [{ sel: 'input[name="dientes"][value="no"]', accion: "marcar" }],
+          },
+          {
+            formulario: 'fieldset:has(input[name="respiracion"])',
+            campos: [{ sel: 'input[name="respiracion"][value="no"]', accion: "marcar" }],
+          },
+          {
+            formulario: 'fieldset:has(input[name="habitos"])',
+            campos: [{ sel: 'input[name="habitos"][value="unas"]', accion: "marcar" }],
+            siguiente: ".tf-questionnaire-actions [data-question-next]",
+          },
+          {
+            formulario: 'fieldset:has(input[name="senales"])',
+            campos: [{ sel: 'input[name="senales"][value="torcidos"]', accion: "marcar" }],
+            enviar: true,
+            boton: 'form[action="/api/lead"] button[type="submit"]',
+          },
+        ],
+        espera: "/gracias-cordoba/",
+        hoja: "si",
+        pixel: { espera: [], prohibe: ["user_lead"] },
+      },
       {
         // Honeypot: el servidor lo trata como spam y manda a la página de
         // gracias que NO convierte (ni fila ni `user_lead`).

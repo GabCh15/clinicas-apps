@@ -81,20 +81,38 @@ export function resolverBases(landings, argv) {
  * Pasos de una VARIANTE: los mismos que la landing, con los campos y el destino
  * que la variante declara.
  *
+ * - `variante.pasos`: recorrido COMPLETO declarado paso a paso (asistentes
+ *   multipaso). Cada paso dice qué selector debe estar visible (`formulario`),
+ *   qué se rellena (`campos`), cómo se avanza (`siguiente`, opcional) y cuál es
+ *   el envío real (`enviar: true`, con su `boton` si no es un submit del
+ *   formulario). El destino final lo declara `variante.espera` y lo hereda el
+ *   último paso. Sustituye por completo a los pasos derivados: si una variante
+ *   declara `pasos`, no se mezclan los dos modelos.
  * - `variante.campos` sustituye los campos del primer paso.
  * - `variante.continuacion.campos` sustituye los del segundo (si la landing lo
  *   tiene).
  * - `variante.espera` decide el destino del ÚLTIMO paso: una ruta concreta, o
  *   `null` cuando la variante no exige destino (un spam que navega a cualquier
  *   sitio, una variante que se queda en la landing).
+ *
+ * Los pasos derivados son envíos (el modelo antiguo: un paso = un POST), así
+ * que se marcan `enviar: true`; los de `variante.pasos` sólo si lo declaran.
  */
 export function pasosDeVariante(landing, variante) {
+  if (Array.isArray(variante?.pasos)) {
+    const pasos = variante.pasos.map((paso) => ({ ...paso }));
+    if (pasos.length === 0) throw new Error(`la variante «${variante?.nombre ?? "(sin nombre)"}» declara 0 pasos`);
+    const ultimo = pasos[pasos.length - 1];
+    // `espera: null` también es una declaración explícita (no se exige destino).
+    if (ultimo.espera === undefined) ultimo.espera = variante.espera ?? null;
+    return pasos;
+  }
   const pasos = pasosDe(landing);
   return pasos.map((paso, indice) => {
     const ultimo = indice === pasos.length - 1;
     const campos = (indice === 0 ? variante?.campos : variante?.continuacion?.campos) ?? paso.campos;
     const espera = ultimo ? (variante?.espera ?? null) : paso.espera;
-    return { ...paso, campos, espera };
+    return { ...paso, campos, espera, enviar: true };
   });
 }
 
@@ -348,7 +366,9 @@ export function evaluarVariante(landing, variante, observacion, { hoja, local = 
 
   const posts = postsDeAlta(observacion?.peticiones);
   const pasos = pasosDeVariante(landing, variante);
-  const altasEsperadas = variante?.rechazo ? 1 : pasos.length;
+  // Sólo cuentan las altas: un recorrido multipaso tiene pasos que navegan sin
+  // enviar nada (marcar una respuesta y pasar al siguiente).
+  const altasEsperadas = variante?.rechazo ? 1 : pasos.filter((paso) => paso.enviar === true).length;
   if (posts.length !== altasEsperadas) {
     causas.push(`${prefijo}: se esperaban ${altasEsperadas} POST a /api/lead y hubo ${posts.length}`);
   }

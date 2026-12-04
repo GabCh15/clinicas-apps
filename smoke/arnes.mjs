@@ -17,6 +17,10 @@
  * Lo que NO puede hacer: forzar una respuesta (un 500, por ejemplo) ni leer
  * peticiones que no pasen por `fetch` de la página. Esa parte de las antiguas
  * specs de Playwright queda documentada en `odd/tasks/plan-calidad-landings.md`.
+ *
+ * Asistentes multipaso: `avanzar()` cambia de paso (pulsa el botón declarado y
+ * espera visible el selector del paso siguiente) y `enviar()` acepta el botón
+ * de envío declarado cuando no es un `[type="submit"]` del propio formulario.
  */
 import { coincideEspera } from "./plan.mjs";
 
@@ -204,12 +208,37 @@ export function crearArnes({ taskSpace, listTaskSpaces, nombreEspacio = NOMBRE_E
     return { status, url: await page.url() };
   }
 
-  async function esperarFormulario(formulario) {
+  async function esperarFormulario(formulario, queEs = "el formulario") {
     try {
       await page.waitForSelector(formulario, { state: "visible", timeout: Math.min(timeoutMs, 25_000) });
     } catch (error) {
-      throw new Error(`no se encontró el formulario ${formulario} (${textoDe(error)})`);
+      throw new Error(`no se encontró ${queEs} ${formulario} (${textoDe(error)})`);
     }
+  }
+
+  /**
+   * Avanza un paso de un asistente multipaso.
+   *
+   * `boton` es el control que hace avanzar (`Siguiente`, o el propio submit de
+   * un paso intermedio). Es OPCIONAL porque hay asistentes que cambian de paso
+   * al marcar la respuesta, sin botón: en los dos casos la prueba de que el
+   * paso cambió es la misma, que el selector del paso siguiente esté visible.
+   * Sin esa espera se rellenaría el paso siguiente antes de que exista.
+   */
+  async function avanzar(boton, siguienteFormulario) {
+    if (boton) {
+      try {
+        await page.click(boton, { timeout: Math.min(timeoutMs, 25_000) });
+      } catch (error) {
+        throw new Error(`no se pudo pulsar ${boton} para avanzar (${textoDe(error)})`);
+      }
+    }
+    if (!siguienteFormulario) {
+      throw new Error("paso sin botón y sin paso siguiente declarado: no se puede avanzar");
+    }
+    await esperarFormulario(siguienteFormulario, "el paso siguiente");
+    await acumularSinRomper();
+    return urlActual();
   }
 
   /** Rellena y marca los campos declarados; si uno no está, lo dice con su selector. */
@@ -271,8 +300,12 @@ export function crearArnes({ taskSpace, listTaskSpaces, nombreEspacio = NOMBRE_E
     }
   }
 
-  function selectorBoton(formulario) {
-    return `${formulario} button[type="submit"], ${formulario} input[type="submit"]`;
+  /**
+   * Botón de envío del paso: el declarado en la configuración o, si no lo hay,
+   * el submit de dentro del formulario.
+   */
+  function selectorBoton(formulario, boton) {
+    return boton || `${formulario} button[type="submit"], ${formulario} input[type="submit"]`;
   }
 
   async function estadoBoton(selector) {
@@ -296,8 +329,8 @@ export function crearArnes({ taskSpace, listTaskSpaces, nombreEspacio = NOMBRE_E
    * Pulsa enviar con la respuesta retenida, así el botón se puede observar en
    * vuelo. Devuelve el estado del botón y cuántas altas se han abierto.
    */
-  async function enviar(formulario) {
-    const boton = selectorBoton(formulario);
+  async function enviar(formulario, botonDeclarado) {
+    const boton = selectorBoton(formulario, botonDeclarado);
     await page.evaluate(() => {
       if (window.__egoSmoke) window.__egoSmoke.retencion = { activa: true, usada: false, soltar: null };
     });
@@ -324,8 +357,8 @@ export function crearArnes({ taskSpace, listTaskSpaces, nombreEspacio = NOMBRE_E
    * El gesto que duplicó un lead de verdad: otro clic y un submit programático
    * mientras el primero sigue en vuelo. Devuelve el número de altas después.
    */
-  async function segundoIntento(formulario) {
-    const boton = selectorBoton(formulario);
+  async function segundoIntento(formulario, botonDeclarado) {
+    const boton = selectorBoton(formulario, botonDeclarado);
     const caja = await page.evaluate((sel) => {
       const elemento = document.querySelector(sel);
       if (!elemento) return null;
@@ -443,6 +476,7 @@ export function crearArnes({ taskSpace, listTaskSpaces, nombreEspacio = NOMBRE_E
   return {
     abrirLanding,
     rellenar,
+    avanzar,
     fijarValor,
     mensajeError,
     urlActual,

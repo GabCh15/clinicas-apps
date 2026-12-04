@@ -18,10 +18,11 @@
  *      «no verificable» (decisión del dueño, Q2B).
  *
  * Además del camino feliz recorre las `variantes` que declare cada landing
- * (financiación que no califica, honeypot, email vacío, teléfono inválido…) con
- * SU resultado esperado: destino, fila sí/no y eventos de píxel exigidos o
- * prohibidos. Cada envío usa un teléfono propio para que «no debe escribir
- * fila» se pueda comprobar de verdad.
+ * (financiación que no califica, honeypot, email vacío, teléfono inválido… o un
+ * cuestionario multipaso entero declarado con `pasos`) con SU resultado
+ * esperado: destino, fila sí/no y eventos de píxel exigidos o prohibidos. Cada
+ * envío usa un teléfono propio para que «no debe escribir fila» se pueda
+ * comprobar de verdad.
  *
  * No borra filas: cada alta de prueba se reporta con su `lead_id` y su teléfono,
  * y se limpia con `npm run smoke:limpiar -- --telefono=…`.

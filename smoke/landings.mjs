@@ -2,12 +2,13 @@
  * Recorrido de las landings dentro de ego-lite.
  *
  * Un solo TaskSpace y UNA sola pestaña para todas las landings (`arnes.mjs`).
- * Por cada landing: abre con `?test=1`, rellena cada paso, envía, comprueba que
- * el botón queda en vuelo sin duplicar el alta, espera el destino declarado y
- * recoge errores y altas. Después recorre CADA variante declarada en
- * `landings.config.mjs`, con su propio resultado esperado. Devuelve datos
- * planos: el veredicto y el resumen los decide `run.mjs` (Node), que además
- * puede leer la hoja.
+ * Por cada landing: abre con `?test=1`, recorre sus pasos (rellenar, enviar,
+ * esperar el destino declarado) —o el asistente multipaso que declare una
+ * variante: avanzar, rellenar, enviar—, comprueba que el botón queda en vuelo
+ * sin duplicar el alta y recoge errores y altas. Después recorre CADA variante
+ * declarada en `landings.config.mjs`, con su propio resultado esperado.
+ * Devuelve datos planos: el veredicto y el resumen los decide `run.mjs`
+ * (Node), que además puede leer la hoja.
  */
 import { crearArnes } from "./arnes.mjs";
 import { pasosDe } from "./landings.config.mjs";
@@ -41,10 +42,22 @@ async function recorrer(landing, { base, url, variante, telefono }, arnes, avisa
     observacion.status = carga.status;
 
     for (const [indice, paso] of aRecorrer.entries()) {
+      const ultimo = indice === aRecorrer.length - 1;
+      const siguientePaso = aRecorrer[indice + 1];
       await arnes.rellenar(paso.formulario, sustituirTelefono(paso.campos, telefono));
-      const envio = await arnes.enviar(paso.formulario);
+
+      // Paso que sólo avanza (asistente multipaso): no hay POST que medir. El
+      // arnés pulsa su botón si lo declara y espera a que el paso siguiente
+      // esté visible de verdad antes de seguir.
+      if (paso.enviar !== true && !ultimo) {
+        observacion.urlFinal = await arnes.avanzar(paso.siguiente, siguientePaso?.formulario);
+        avisar(`  paso ${indice + 1}: ${observacion.urlFinal}`);
+        continue;
+      }
+
+      const envio = await arnes.enviar(paso.formulario, paso.boton);
       if (!variante) {
-        const segundo = await arnes.segundoIntento(paso.formulario);
+        const segundo = await arnes.segundoIntento(paso.formulario, paso.boton);
         if (!observacion.envio) {
           observacion.envio = {
             boton: envio.boton,
@@ -57,7 +70,6 @@ async function recorrer(landing, { base, url, variante, telefono }, arnes, avisa
         }
       }
 
-      const ultimo = indice === aRecorrer.length - 1;
       if (variante?.rechazo && ultimo) {
         // La respuesta se retiene hasta `soltar()`: el mensaje de rechazo no
         // aparece hasta que la página recibe el 400.
