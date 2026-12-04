@@ -202,41 +202,16 @@ const pasos = [
           <span class="shrink-0 rounded-full bg-[#f3e7f5] px-2.5 py-1 text-xs font-extrabold text-[#6d3077]">Incluida</span>
         </li>
       </ul>
-      <button
-        id="lahera-beneficios-open"
-        type="button"
-        aria-haspopup="dialog"
-        aria-controls="lahera-beneficios-dialog"
+      {/* Antes abría un <dialog> con su propio formulario. Esa instancia guardaba
+          el lead pero no continuaba al cuestionario, así que el paciente se
+          quedaba a medias. Ahora el botón lleva al primer formulario de la
+          página: uno solo, el que funciona. */}
+      <a
+        href="#formulario-cita"
         class="lahera-cta mt-5 flex w-full items-center justify-center rounded-full py-4 text-center uppercase tracking-wide"
       >
         Quiero mi valoración gratuita
-      </button>
-
-      <dialog
-        id="lahera-beneficios-dialog"
-        aria-labelledby="lahera-beneficios-dialog-title"
-        class="m-auto max-h-[85dvh] w-[calc(100%-2rem)] max-w-md overflow-y-auto rounded-3xl bg-white p-5 text-slate-800 shadow-form backdrop:bg-slate-950/65 sm:p-7"
-      >
-        <div class="mb-4 flex items-start justify-between gap-3">
-          <h2 id="lahera-beneficios-dialog-title" class="pt-2 font-display text-xl font-extrabold leading-tight text-slate-950">
-            Consigue tu valoración gratuita
-          </h2>
-          <button type="button" id="lahera-beneficios-close" aria-label="Cerrar formulario" autofocus class="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-[#f3e7f5] text-2xl leading-none text-[#56245e] hover:bg-[#ead6ee]">
-            <span aria-hidden="true">×</span>
-          </button>
-        </div>
-        <LeadForm
-          clinic={clinic}
-          slug={slug}
-          instanceId="lahera-beneficios"
-          contactNextPath={LAHERA_QUESTIONS_PATH}
-          submitLabel="Quiero visitaros"
-          namePlaceholder="Tu nombre"
-          phonePlaceholder="Tu teléfono"
-          emailPlaceholder="Tu correo electrónico (opcional)"
-          consentPurpose="informarte sobre tu primera cita de valoración gratuita en Carlet"
-        />
-      </dialog>
+      </a>
     </div>
   </section>
 
@@ -548,16 +523,6 @@ const pasos = [
   </a>
 
   <script>
-    const benefitsDialog = document.querySelector<HTMLDialogElement>("#lahera-beneficios-dialog");
-    if (benefitsDialog) {
-      document.getElementById("lahera-beneficios-open")?.addEventListener("click", () => {
-        benefitsDialog.showModal();
-      });
-      document.getElementById("lahera-beneficios-close")?.addEventListener("click", () => {
-        benefitsDialog.close();
-      });
-    }
-
     const banner = document.getElementById("lahera-campaign-banner");
     const countdown = document.getElementById("lahera-campaign-countdown");
     // The campaign includes all of 31 December in Carlet (CET, UTC+01:00).
@@ -635,10 +600,6 @@ const pasos = [
 
     .hero-teal-gradient {
       background: #944e9f;
-    }
-
-    :global(body:has(#lahera-beneficios-dialog[open])) {
-      overflow: hidden;
     }
 
     .lahera-cta,
