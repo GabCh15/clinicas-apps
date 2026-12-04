@@ -478,6 +478,9 @@ const inputCls =
           if (contactNextPath) saveLaheraContact(draft);
           else sessionStorage.setItem(form.dataset.financingStorageKey ?? "kp_moratalaz_contact", JSON.stringify(draft));
         };
+        // El ID que devuelve el alta identifica ESA fila: el paso 2 la completa
+        // por ID. Vive aquí fuera para que la navegación de abajo pueda leerlo.
+        let leadId: string | undefined;
         ocupado(true);
         try {
           if (contactNextPath) {
@@ -515,7 +518,6 @@ const inputCls =
           }
           // El ID que devuelve el alta identifica ESA fila: el paso 2 la
           // completa por ID, sin buscarla por el móvil.
-          let leadId: string | undefined;
           try { leadId = ((await res.json()) as { lead_id?: string }).lead_id; } catch { /* sin cuerpo */ }
           if ((contactNextPath || contacto.clinic === "barbara-lizaur" && contacto.slug === "navidad") && !leadId) {
             throw new Error("missing_lead_id");
