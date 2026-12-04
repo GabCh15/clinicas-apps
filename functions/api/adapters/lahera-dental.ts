@@ -71,32 +71,32 @@ export const SHEET_TAB_LAHERA_DENTAL = "LEADS";
  */
 export const LAHERA_DENTAL_SHEET_HEADER = [
   "FECHA",
-  "MOTIVO DE CONSULTA",
   "NOMBRE",
   "TELEFONO",
   "EMAIL",
-  "QUÉ PIDE",
+  "ORIGEN",
   "CAMPAÑA",
   "DETALLE",
+  "ENVIO WHATSAPP",
+  "MOTIVO DE CONSULTA",
   "INTENTO DE CONTACTO #1",
   "INTENTO DE CONTACTO #2",
   "INTENTO DE CONTACTO #3",
   "INTENTO DE CONTACTO #4",
-  "ENLACE WHATSAPP",
   "FECHA CITA",
   "¿AGENDADO?",
-  "RECORDATORIO DE ASISTENCIA 24H",
-  "RECORDATORIO DE ASISTENCIA 3H",
+  "RECORDATORIO 24H",
   "¿ACUDIÓ?",
   "¿COMPRÓ?",
   "¿COMPRÓ MÁS?",
+  "FORMA DE PAGO",
   "OBSERVACIONES",
   "PRESUPUESTO (€)",
   "ACEPTADO (€)",
   "FACTURACIÓN (€)",
   "ESTADO",
-  "OBSERVACIONES POST PRESUPUESTO",
-  "ACTUALIZACIÓN SEMANAL",
+  "ANOTACIONES",
+  "",
   "ID",
   "SLUG",
   "UTM_SOURCE",
@@ -117,15 +117,12 @@ export const LAHERA_DENTAL_SHEET_HEADER = [
  */
 export const LAHERA_DENTAL_OWNED_COLUMNS = [
   "FECHA",
-  "MOTIVO DE CONSULTA",
   "NOMBRE",
   "TELEFONO",
   "EMAIL",
-  "QUÉ PIDE",
+  "ORIGEN",
   "CAMPAÑA",
   "DETALLE",
-  "ENLACE WHATSAPP",
-  "ESTADO",
   "ID",
   "SLUG",
   "UTM_SOURCE",
@@ -208,18 +205,14 @@ export function laheraDentalCells(
     // La hora con dos dígitos: en una hoja que lee la clínica, «1:49» parece
     // una errata al lado de «13:49».
     FECHA: formatKpCampaignDate(fechaISO).replace(/ (\d):/, " 0$1:"),
-    // La landing de `/impl` no pregunta motivo: la celda queda vacía en vez de
-    // con un dato inventado.
-    "MOTIVO DE CONSULTA": row.consulta ?? "",
     NOMBRE: row.nombre ?? "",
     TELEFONO: goiPhoneCell(row.telefono),
     EMAIL: row.email ?? "",
-    "QUÉ PIDE": laheraDentalServiceLabel(row.slug),
+    ORIGEN: laheraDentalServiceLabel(row.slug),
     CAMPAÑA: campaignLabel(campaign),
     DETALLE: laheraLeadDetail(row),
-    // El enlace de WhatsApp no lo escribe la app: la hoja lo tiene como fórmula
-    // por fila, siempre presente. Tocar esa columna es pisar lo de la clínica.
-    ESTADO: LAHERA_DENTAL_INITIAL_STATUS,
+    // `ENLACE WHATSAPP`, `ESTADO` y `MOTIVO DE CONSULTA` son de la clínica:
+    // la app no las escribe. En la cabecera nueva no existen o son suyas.
     // Mismo generador que la consolidada de la casa: `ld-` + 16 hex.
     ID: ingestaId(LAHERA_DENTAL_INGESTA_PREFIX, row, fechaISO),
     SLUG: row.slug ?? "",
@@ -321,7 +314,13 @@ export async function persistLaheraDentalLead(
   const live = await getTabHeaderRow({ fetchFn, accessToken, sheetId: id, tab });
   const missing = missingLaheraColumns(live);
   if (missing.length > 0) {
-    throw new Error(`sheets_header_mismatch:${tab} missing (${missing.join(", ")})`);
+    // Regla de la casa: perder atribución es malo, perder el paciente es peor.
+    // Si la clínica renombra una columna se escribe el resto y queda el aviso;
+    // abortar aquí deja al paciente sin alta y sin que nadie se entere.
+    console.warn(
+      `lahera_dental_leads_columnas_faltantes`,
+      `${tab} sin (${missing.join(", ")}): se escribe el resto`,
+    );
   }
   if (isQuestionsStep && leadId) {
     const columns = laheraColumnIndex(live);

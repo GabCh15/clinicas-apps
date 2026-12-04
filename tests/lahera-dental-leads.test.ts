@@ -267,32 +267,32 @@ describe("lahera-dental · /impl no exige horario (S2)", () => {
  */
 const LIVE_HEADER = [
   "FECHA",
-  "MOTIVO DE CONSULTA",
   "NOMBRE",
   "TELEFONO",
   "EMAIL",
-  "QUÉ PIDE",
+  "ORIGEN",
   "CAMPAÑA",
   "DETALLE",
+  "ENVIO WHATSAPP",
+  "MOTIVO DE CONSULTA",
   "INTENTO DE CONTACTO #1",
   "INTENTO DE CONTACTO #2",
   "INTENTO DE CONTACTO #3",
   "INTENTO DE CONTACTO #4",
-  "ENLACE WHATSAPP",
   "FECHA CITA",
   "¿AGENDADO?",
-  "RECORDATORIO DE ASISTENCIA 24H",
-  "RECORDATORIO DE ASISTENCIA 3H",
+  "RECORDATORIO 24H",
   "¿ACUDIÓ?",
   "¿COMPRÓ?",
   "¿COMPRÓ MÁS?",
+  "FORMA DE PAGO",
   "OBSERVACIONES",
   "PRESUPUESTO (€)",
   "ACEPTADO (€)",
   "FACTURACIÓN (€)",
   "ESTADO",
-  "OBSERVACIONES POST PRESUPUESTO",
-  "ACTUALIZACIÓN SEMANAL",
+  "ANOTACIONES",
+  "",
   "ID",
   "SLUG",
   "UTM_SOURCE",
@@ -427,10 +427,11 @@ describe("lahera-dental · adaptador de leads (T6, S4)", () => {
     expect(LAHERA_DENTAL_SHEET_HEADER).toEqual(LIVE_HEADER);
     expect(LAHERA_DENTAL_SHEET_HEADER).toHaveLength(34);
     // Cada columna que la app aporta existe en la fila 1 viva, y sólo esas: el
-    // resto (17 columnas) es de la clínica y la app no la toca.
+    // resto (20 columnas) es de la clínica y la app no la toca. La cabecera es
+    // la estándar de la casa (BL y TF): ORIGEN, sin ENLACE WHATSAPP.
     for (const name of LAHERA_DENTAL_OWNED_COLUMNS) expect(LIVE_HEADER).toContain(name);
-    expect(LAHERA_DENTAL_OWNED_COLUMNS).toHaveLength(17);
-    expect(CLINIC_OWNED_COLUMNS).toHaveLength(17);
+    expect(LAHERA_DENTAL_OWNED_COLUMNS).toHaveLength(14);
+    expect(CLINIC_OWNED_COLUMNS).toHaveLength(20);
     expect(CLINIC_OWNED_COLUMNS).not.toContain("ENLACE WHATSAPP");
     expect(CLINIC_OWNED_COLUMNS).toContain("FECHA CITA");
   });
@@ -450,10 +451,10 @@ describe("lahera-dental · adaptador de leads (T6, S4)", () => {
     expect(cells["NOMBRE"]).toBe("Ana Pérez");
     expect(cells["TELEFONO"]).toBe("'+34 619 181 532");
     expect(cells["EMAIL"]).toBe("ana@example.com");
-    expect(cells["QUÉ PIDE"]).toBe("Implantes");
+    expect(cells["ORIGEN"]).toBe("Implantes");
     expect(cells["CAMPAÑA"]).toBe(KNOWN_CAMPAIGN_LABEL);
     expect(cells["CAMPAÑA"]).not.toBe(cells["UTM_CAMPAIGN"]);
-    expect(cells["ESTADO"]).toBe("NUEVO");
+    expect(cells["ESTADO"]).toBe("");
     expect(cells["SLUG"]).toBe("impl");
     expect(cells["UTM_SOURCE"]).toBe("meta");
     expect(cells["UTM_MEDIUM"]).toBe("cpc");
@@ -477,9 +478,11 @@ describe("lahera-dental · adaptador de leads (T6, S4)", () => {
     // quedan vacías en vez de con un dato inventado.
     expect(cells["MOTIVO DE CONSULTA"]).toBe("");
     expect(cells["DETALLE"]).toBe("");
-    // La hoja tiene el enlace de WhatsApp como fórmula por fila: la app no la
-    // escribe, para no pisarla.
-    expect(String(cells["ENLACE WHATSAPP"] ?? "")).toBe("");
+    // La cabecera nueva (la estándar de BL y TF) no tiene ENLACE WHATSAPP, y la
+    // app tampoco escribe ESTADO: es de la clínica.
+    expect(cells["ENLACE WHATSAPP"]).toBeUndefined();
+    expect(cells["ESTADO"]).toBe("");
+    expect(cells["ESTADO"]).toBe("");
     // La fila nueva no hereda formato: el teléfono viaja como texto (apóstrofo
     // de USER_ENTERED) para que no se lea como fórmula.
     expect(cells["TELEFONO"].startsWith("'")).toBe(true);
@@ -492,33 +495,39 @@ describe("lahera-dental · adaptador de leads (T6, S4)", () => {
     }
   });
 
-  it("el motivo va a su columna y el DETALLE es texto legible, nunca JSON", async () => {
+  it("no pisa MOTIVO DE CONSULTA (es de la clínica) y el DETALLE es legible, nunca JSON", async () => {
     vi.useFakeTimers({ now: new Date(FECHA) });
     const fake = liveLaheraSheet();
     const lead: LeadRow = { ...LEAD, consulta: "Revisión de implante", horario: "tarde" };
     await persistLaheraDentalLead(lead, { GOOGLE_SA_JSON: await makeSaJson() }, TEST_SHEET_ID);
 
     const cells = cellsByColumn(LIVE_HEADER, appendedRow(fake.calls));
-    expect(cells["MOTIVO DE CONSULTA"]).toBe("Revisión de implante");
-    // El motivo tiene su propia columna, así que DETALLE lleva el RESTO de
-    // campos extra de la landing, en texto que la clínica lee.
+    // La landing no pregunta motivo y la columna es de la clínica: se deja como
+    // esté, nunca se rellena con un dato que el paciente no dio.
+    expect(cells["MOTIVO DE CONSULTA"]).toBe("");
+    expect(cells["DETALLE"]).not.toContain("Revisión de implante");
     expect(cells["DETALLE"]).toBe("Horario: Tarde");
     expect(cells["DETALLE"]).not.toContain("{");
     expect(cells["DETALLE"]).not.toContain("Motivo");
   });
 
-  it("aborta sin escribir si la fila 1 viva no declara una columna de la app", async () => {
+  it("escribe el resto si la fila 1 viva no declara una columna de la app", async () => {
     vi.useFakeTimers({ now: new Date(FECHA) });
-    // Una fila sin `DETALLE`: la escritura se corta en voz alta en vez de dejar
-    // el detalle por el camino.
+    // Sin `DETALLE`: se guarda el paciente igual y se avisa por log. Abortar
+    // dejaba al paciente sin alta cuando la clínica renombraba una columna.
     const header = LIVE_HEADER.filter((name) => name !== "DETALLE");
     const fake = liveLaheraSheet(header);
-    await expect(
-      persistLaheraDentalLead(LEAD, { GOOGLE_SA_JSON: await makeSaJson() }, TEST_SHEET_ID),
-    ).rejects.toThrow(/sheets_header_mismatch:LEADS missing \(DETALLE\)/);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
-    expect(fake.calls.filter((call) => call.kind === "values-append")).toEqual([]);
-    expect(fake.tabs[SHEET_TAB_LAHERA_DENTAL].rows).toEqual([]);
+    await persistLaheraDentalLead(LEAD, { GOOGLE_SA_JSON: await makeSaJson() }, TEST_SHEET_ID);
+
+    expect(fake.calls.filter((call) => call.kind === "values-append")).toHaveLength(1);
+    expect(fake.tabs[SHEET_TAB_LAHERA_DENTAL].rows).toHaveLength(1);
+    expect(warn).toHaveBeenCalledWith(
+      "lahera_dental_leads_columnas_faltantes",
+      expect.stringContaining("DETALLE"),
+    );
+    warn.mockRestore();
   });
 
   it("gasta una lectura de la fila 1 y un append: ni una petición de más", async () => {
