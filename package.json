@@ -22,7 +22,9 @@
     "smoke": "node smoke/run.mjs",
     "smoke:build": "node smoke/build.mjs",
     "transcribir": "python scripts/transcribir.py",
-    "smoke:limpiar": "node smoke/limpiar.mjs"
+    "smoke:limpiar": "node smoke/limpiar.mjs",
+    "desplegar": "node smoke/desplegar.mjs",
+    "hooks": "node scripts/instalar-hooks.mjs"
   },
   "dependencies": {
     "@astrojs/cloudflare": "^11.0.0",

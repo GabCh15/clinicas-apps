@@ -9,7 +9,9 @@ tab via `functions/api/adapters/<clinic>.ts`. No backend secrets ever ship to th
 ## Deploy (read this before pushing)
 
 - **A push to `main` deploys.** Nothing else: never build or upload an artifact by hand,
-  never touch the server directly.
+  never touch the server directly. The only supported way to push `main` is
+  `npm run desplegar` (see «Subir a `main`» below): the `pre-push` hook blocks a
+  push to `main` that has not just passed the build smoke.
 - A push to any other branch, or to a PR, **does not deploy**.
 - The diff decides which clinics ship: a change confined to one clinic's own page or
   `src/clinics/<clinic>/` deploys only that clinic; anything shared
@@ -141,3 +143,29 @@ Rules:
   at all, and then the run says so in the summary.
 - A red smoke is a real failure: fix it or report it. Never weaken a check to
   get it green, and never declare a landing working with the smoke in red.
+
+## Subir a `main`: sólo con `npm run desplegar`
+
+- A `main` sólo se sube con `npm run desplegar`. Hace, en este orden: `smoke:build`
+  (si sale rojo, se para ahí y no sube nada), escribe `.git/smoke-ok` con el
+  commit y el árbol probados, `git push` sin `--force`, espera al run de GitHub
+  (`gh run watch`, tope de 45 minutos), corre `npm run smoke -- --opcionales`
+  contra producción y limpia las filas de prueba con `npm run smoke:limpiar`.
+  Termina con un resumen de qué se probó antes, qué se subió, qué se probó
+  después y cuántas filas se limpiaron. Desde otra rama se para y dice qué hacer.
+- El hook `pre-push` lo comprueba, para cualquier agente y sin recordatorios:
+  si el push incluye `main` y no hay marca, o la marca es de otro commit, de
+  otro árbol, no está en verde o tiene más de 30 minutos, el push se bloquea con
+  una sola instrucción: «Ejecuta «npm run desplegar» para probar el build y
+  subir a main». A cualquier otra rama se sube libremente, sin marca.
+- Instalación, una vez por clon: `npm run hooks`. Copia `scripts/git-hooks/pre-push`
+  (shim de `/bin/sh`) a `.git/hooks/pre-push`; la lógica está en
+  `scripts/git-hooks/pre-push.mjs` y la marca la leen y escriben los dos desde
+  `scripts/lib/marca-smoke.mjs`. Si `core.hooksPath` apunta a otro sitio, el
+  instalador lo dice y termina en rojo, porque entonces git no ejecutaría el hook.
+- En Windows no hay bit de ejecución: Git para Windows lanza los hooks con su
+  propio `sh`, así que el hook funciona igual. Compruébalo con
+  `git push --dry-run` (dry-run ejecuta el hook y no sube nada).
+- La única forma de saltárselo es `git push --no-verify`. Saltárselo es una
+  decisión consciente que se reporta, no un atajo: si se usa, se dice y se
+  justifica en el mismo mensaje en que se cuenta lo subido.
