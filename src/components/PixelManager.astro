@@ -59,14 +59,35 @@ const { pixelId } = Astro.props;
     function trackPageView() {
       loadPixel();
       window.fbq("track", "PageView");
+      registrar("PageView");
+    }
+    // Marca de verificación: deja constancia EN LA PÁGINA de cada evento
+    // emitido, para que el smoke pueda exigir que se disparó (o que NO se
+    // disparó) sin depender del panel de Meta, que es lento y agregado.
+    // Es sólo lectura local: no envía nada, no cambia el comportamiento del
+    // píxel y si falla se ignora. El registro vive por documento, así que
+    // cada navegación empieza vacío.
+    window.__pixelEventos = window.__pixelEventos || [];
+    function registrar(nombre) {
+      try {
+        window.__pixelEventos.push({
+          nombre: nombre,
+          pagina: window.location.pathname,
+          cuando: Date.now()
+        });
+      } catch (e) {
+        /* la marca nunca puede romper la página */
+      }
     }
     function maybeFireLead() {
       if (!isLeadPath(window.location.pathname + window.location.search)) return;
       if (!leadOk() || fired()) return;
       if (isRecruitmentPath(window.location.pathname + window.location.search)) {
         window.fbq("track", "SubmitApplication");
+        registrar("SubmitApplication");
       } else {
         window.fbq("trackCustom", "user_lead");
+        registrar("user_lead");
       }
       try {
         sessionStorage.setItem("lead_fired", "1");
