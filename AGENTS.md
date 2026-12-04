@@ -77,3 +77,34 @@ as-is; the GOI write path uses `GOI_SHEET_HEADER`.
 - `npm test` (vitest) and `npx tsc --noEmit` must pass before handoff.
 - Lead contract: submit → Sheet row → redirect to `/gracias?lead_ok=1`, and the
   `Lead` conversion event fires exactly once from `/gracias?lead_ok=1`.
+
+## Browser smoke — obligatory after touching a landing, a form or `/api/lead`
+
+Unit tests do not prove that the browser works, and a green suite has shipped a
+broken form more than once (a `ReferenceError` in the submit handler, a native
+POST to `/api/lead` that 404s, a sheet header mismatch that returned 502). The
+browser check is a **command**, never manual clicking and never Playwright
+(removed on purpose):
+
+```bash
+npm run smoke                      # production, the landings with a live campaign
+npm run smoke -- kp-dental         # one clinic
+npm run smoke -- --local           # against a running `CLINIC=<slug> npm run dev`
+```
+
+Rules:
+
+- Run it **before** saying a change is done, whenever you touched a landing, a
+  form component, `/api/lead`, an adapter, the pixel manager or the sheet
+  header. It drives ego-lite in ONE reused tab and checks: HTTP 200, the
+  declared destination, zero console errors and zero page exceptions, exactly
+  one POST per step with `lead_id`, the pixel event it must fire (and that it
+  does NOT fire the forbidden one), and the row in the sheet when credentials
+  are available.
+- It uses `?test=1`, so the notice goes only to internal mailboxes — but the ROW
+  is written to the real sheet. The run reports each test row's `lead_id` and
+  phone: clean it by hand, never from the script.
+- `--local` cannot check `lead_id` or the sheet (the dev backend is a mock), so a
+  local green means "the browser flow works", not "the lead is stored".
+- A red smoke is a real failure: fix it or report it. Never weaken a check to
+  get it green, and never declare a landing working with the smoke in red.

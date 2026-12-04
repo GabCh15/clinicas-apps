@@ -18,7 +18,8 @@
     "build:node": "cross-env DEPLOY_TARGET=node astro build",
     "clinicas-afectadas": "node scripts/clinicas-afectadas.mjs",
     "test": "vitest run",
-    "e2e": "playwright test",
+    "test:smoke": "vitest run --config smoke/vitest.config.mjs",
+    "smoke": "node smoke/run.mjs",
     "transcribir": "python scripts/transcribir.py"
   },
   "dependencies": {
@@ -30,7 +31,6 @@
     "tailwindcss": "^3.4.0"
   },
   "devDependencies": {
-    "@playwright/test": "^1.63.0",
     "cross-env": "^10.1.0",
     "typescript": "^5.5.0",
     "vitest": "^2.1.0"
