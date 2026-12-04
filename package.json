@@ -21,7 +21,8 @@
     "test:smoke": "vitest run --config smoke/vitest.config.mjs",
     "smoke": "node smoke/run.mjs",
     "smoke:build": "node smoke/build.mjs",
-    "transcribir": "python scripts/transcribir.py"
+    "transcribir": "python scripts/transcribir.py",
+    "smoke:limpiar": "node smoke/limpiar.mjs"
   },
   "dependencies": {
     "@astrojs/cloudflare": "^11.0.0",

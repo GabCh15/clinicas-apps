@@ -219,12 +219,55 @@ export function crearArnes({ taskSpace, listTaskSpaces, nombreEspacio = NOMBRE_E
       try {
         if (campo.accion === "marcar") {
           await page.click(campo.sel, { timeout: 5_000 });
+        } else if (campo.accion === "fijar") {
+          // El honeypot vive en un contenedor oculto: `fill` exige un elemento
+          // visible y fallaría, así que el valor se escribe en el DOM (que es
+          // lo que lee `FormData`, igual que un robot que rellena a ciegas).
+          await fijarValor(campo.sel, campo.valor);
         } else {
           await page.fill(campo.sel, String(campo.valor ?? ""), { timeout: 5_000 });
         }
       } catch (error) {
         throw new Error(`campo no encontrado: ${campo.sel} (${textoDe(error)})`);
       }
+    }
+  }
+
+  /** Escribe el valor de un input sin exigir que sea visible (honeypot). */
+  async function fijarValor(selector, valor) {
+    const encontrado = await page.evaluate(
+      ([sel, texto]) => {
+        const elemento = document.querySelector(sel);
+        if (!elemento) return false;
+        elemento.value = texto;
+        elemento.dispatchEvent(new Event("input", { bubbles: true }));
+        elemento.dispatchEvent(new Event("change", { bubbles: true }));
+        return true;
+      },
+      [selector, String(valor ?? "")],
+    );
+    if (!encontrado) throw new Error(`campo no encontrado: ${selector}`);
+  }
+
+  /** Texto del mensaje de rechazo que el formulario muestra (o null). */
+  async function mensajeError(selector) {
+    try {
+      return await page.evaluate((sel) => {
+        const elemento = document.querySelector(sel);
+        if (!elemento) return null;
+        return { texto: (elemento.textContent || "").trim(), oculto: Boolean(elemento.hidden) };
+      }, selector);
+    } catch {
+      return null;
+    }
+  }
+
+  /** URL actual, tolerante a que la pestaña esté navegando. */
+  async function urlActual() {
+    try {
+      return await page.url();
+    } catch {
+      return "";
     }
   }
 
@@ -400,9 +443,14 @@ export function crearArnes({ taskSpace, listTaskSpaces, nombreEspacio = NOMBRE_E
   return {
     abrirLanding,
     rellenar,
+    fijarValor,
+    mensajeError,
+    urlActual,
     enviar,
     segundoIntento,
     esperarRedirect,
+    soltar,
+    pausa,
     capturarErrores,
     peticiones,
     eventosPixel,

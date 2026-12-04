@@ -17,7 +17,7 @@
  *
  * Las filas de prueba se escriben en la hoja real (con `?test=1`, así que el
  * aviso va sólo a buzones internos). No se borran aquí: `run.mjs` las reporta
- * con su id y su teléfono para limpiarlas a mano.
+ * con su id y su teléfono, y se limpian con `npm run smoke:limpiar`.
  */
 import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:net";
@@ -209,7 +209,7 @@ async function main() {
     return 1;
   }
   console.log("smoke:build · VERDE: el build nuevo se comportó en todas las landings probadas.");
-  console.log("  Recuerda limpiar a mano las filas de prueba que reportó cada corrida.");
+  console.log("  Recuerda limpiar las filas de prueba: npm run smoke:limpiar");
   return 0;
 }
 
