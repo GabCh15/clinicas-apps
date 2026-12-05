@@ -8,7 +8,6 @@
  *   npm run smoke -- kp-dental                     # sólo una clínica
  *   npm run smoke -- --opcionales                  # incluye la landing en borrador
  *   npm run smoke -- --timeout=45000               # navegación más lenta (build en frío)
- *   npm run smoke -- --sin-correo                  # sin el correo de resumen de la corrida
  *
  * Qué comprueba cada landing (todas obligatorias para el verde):
  *   1. el documento responde 200,
@@ -28,18 +27,12 @@
  * No borra filas: cada alta de prueba se reporta con su `lead_id` y su teléfono,
  * y se limpia con `npm run smoke:limpiar -- --telefono=…`.
  *
- * Al terminar manda UN correo con el resumen a los buzones internos
- * (`smoke/resumen.mjs`): las altas de prueba ya no avisan una por una. Sin
- * `BREVO_API_KEY`, o con `--sin-correo`, la corrida sigue y lo dice: el correo
- * nunca puede hacer fallar el smoke.
- *
  * Este proceso es Node normal: resuelve las bases, lanza `ego-browser nodejs`
  * con el recorrido y, al volver, lee la hoja y decide el veredicto.
  */
 import { spawnSync } from "node:child_process";
 import { cargarCredenciales, verificarAusenciaFila, verificarFila } from "./hoja.mjs";
 import { LANDINGS } from "./landings.config.mjs";
-import { commitCorto, enviarResumenCorrida } from "./resumen.mjs";
 import {
   altaEnMemoria,
   codigoSalida,
@@ -63,36 +56,7 @@ function argumentos() {
     console.error(`smoke: --timeout debe ser un número de milisegundos (recibido: ${timeoutCrudo})`);
     process.exit(2);
   }
-  return {
-    argv: argv.filter((token) => !token.startsWith("--timeout=") && token !== "--sin-correo"),
-    timeoutMs,
-    sinCorreo: argv.includes("--sin-correo"),
-  };
-}
-
-/**
- * El resumen de la corrida, en UN correo. Nunca decide el resultado: si no hay
- * clave, no hay red o se pidió `--sin-correo`, se dice por pantalla y se sigue.
- */
-async function mandarResumen(resultados, veredicto, sinCorreo) {
-  if (sinCorreo) {
-    console.log("smoke · --sin-correo: no se manda el resumen por correo");
-    return;
-  }
-  try {
-    const resultado = await enviarResumenCorrida({
-      resultados,
-      veredicto,
-      commit: commitCorto(),
-    });
-    if (resultado.enviado) {
-      console.log(`smoke · resumen enviado a los buzones internos · ${resultado.asunto}`);
-    } else {
-      console.log(`smoke · sin correo de resumen (${resultado.motivo}); la corrida no cambia`);
-    }
-  } catch (error) {
-    console.log(`smoke · el resumen no se pudo enviar (${error?.message ?? error}); la corrida no cambia`);
-  }
+  return { argv: argv.filter((token) => !token.startsWith("--timeout=")), timeoutMs };
 }
 
 /** El recorrido corre dentro de ego-lite, con la configuración ya resuelta. */
@@ -132,7 +96,7 @@ async function estadoDeHoja({ landing, variante, observacion, leadId, telefono, 
 }
 
 async function main() {
-  const { argv, timeoutMs, sinCorreo } = argumentos();
+  const { argv, timeoutMs } = argumentos();
   const { seleccion, errores } = resolverBases(LANDINGS, argv);
   if (errores.length > 0) {
     for (const error of errores) console.error(`smoke: ${error}`);
@@ -216,10 +180,7 @@ async function main() {
     console.log("smoke · sin credenciales de Google: la fila en la hoja queda como «no verificable» en todas las landings");
   }
 
-  const codigo = codigoSalida(evaluados);
-  await mandarResumen(evaluados, codigo === 0 ? "verde" : "ROJO", sinCorreo);
-
-  process.exit(codigo);
+  process.exit(codigoSalida(evaluados));
 }
 
 main().catch((error) => {

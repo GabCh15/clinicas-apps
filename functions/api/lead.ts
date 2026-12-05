@@ -414,11 +414,14 @@ async function notifyLead(
     if (apiKey) {
       const from = DEFAULT_NOTIFY_FROM;
       // Destinatarios: lo declarado por la clínica + el env global (ver notify.ts).
-      // Un lead de PRUEBA ya no llega aquí: `sendLeadNotification` lo corta sin
-      // enviar nada (la corrida de prueba se cuenta en UN correo de resumen).
+      // Los leads de PRUEBA (test_in_prod) van SOLO a los buzones internos:
+      // un test nunca debe llegarle al cliente.
       // Recruitment leads are hiring leads: the clinic mailbox is the patient
-      // inbox, so they go internal-only.
-      const to = isRecruitmentSlug(row.slug) ? DEFAULT_NOTIFY_TO : resolveNotifyTo(clinic);
+      // inbox, so they go internal-only too.
+      const to =
+        row.test || isRecruitmentSlug(row.slug)
+          ? DEFAULT_NOTIFY_TO
+          : resolveNotifyTo(clinic);
       // Paso 2 de Moratalaz = el mismo lead completando la financiación: la
       // fila se actualiza en la hoja y NO se manda un segundo aviso por el mismo
       // paciente (decisión del dueño). Otros flujos con paso 2 —reclutamiento—
@@ -428,9 +431,7 @@ async function notifyLead(
       const sent = esFinanciacionMoratalaz
         ? { sent: true as const }
         : await sendLeadNotification({ fetchFn: fn, apiKey, from, to, row, clinic, redirect });
-      // `reason: "test"` no es un fallo: el lead de prueba no avisa por diseño
-      // (lo cubre el resumen de la corrida), así que no deja rastro de error.
-      if (!sent.sent && sent.reason !== "test") console.warn(`lead_notify_failed:${clinic}`);
+      if (!sent.sent) console.warn(`lead_notify_failed:${clinic}`);
     } else {
       // Sin clave no hay aviso: que quede en los logs de Pages, no en silencio.
       console.warn(`lead_notify_skipped_no_brevo_key:${clinic}`);

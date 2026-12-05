@@ -141,9 +141,7 @@ function subjectFor(row: LeadRow, clinic: string): string {
   const icon = subjectEmoji(clinic, row.slug, emoji);
   const slugCode = slugSubject(row.slug);
   const name = row.nombre?.trim() ? row.nombre.trim() : "Nuevo lead";
-  // Los leads de prueba no mandan correo (`sendLeadNotification` los corta
-  // antes), pero la marca se mantiene para que ningún otro camino pueda
-  // confundir un lead de test con uno real.
+  // Los leads de prueba se marcan para no confundirlos con un lead real.
   const testTag = row.test ? "🧪 TEST · " : "";
   return `${testTag}${icon} ${code} · ${slugCode} — ${name}`;
 }
@@ -246,16 +244,8 @@ async function readBrevoErrorCode(res: Response): Promise<string | undefined> {
  * Un fallo NUNCA se queda en silencio: deja un rastro con clínica y motivo en
  * los logs de Pages (`lead_notify_failed:<clínica>:<motivo>`), que es lo que
  * permitió medir el 2026-11-08 que ningún lead de KP llegaba a Brevo.
- *
- * Un lead de PRUEBA (`?test=1`) no manda correo: devuelve `{sent:false,
- * reason:"test"}` sin tocar Brevo y sin dejar rastro de fallo. La corrida de
- * prueba se cuenta en UN correo de resumen (`smoke/resumen.mjs`); el aviso de
- * un lead real sigue siendo uno por lead.
  */
 export async function sendLeadNotification(args: NotifyArgs): Promise<NotifyResult> {
-  // Antes de todo: un lead de prueba no avisa. 19 altas de test por corrida y
-  // dos corridas por despliegue eran ~99 correos que nadie lee.
-  if (args.row.test === true) return { sent: false, reason: "test" };
   const result = await deliverLeadNotification(args);
   if (!result.sent) {
     const clinic = args.clinic.trim().toLowerCase() || "desconocida";
