@@ -16,6 +16,13 @@ export const SANCHEZ_SHEET_HEADER = ["FECHA", "NOMBRE", "MÓVIL", "EMAIL", "HIJO
 
 export const SANCHEZ_SHEET_TAB_DEFAULT = "LEADS_JORNADA";
 
+/**
+ * Marcador estable de columnas ausentes: la fila 1 viva manda y lo que no
+ * declara no se escribe, pero el alta sigue y queda la lista en el log. Nunca
+ * se aborta un lead por una columna renombrada.
+ */
+export const SANCHEZ_ARRANZ_LEADS_COLUMN_WARN_KEY = "sanchez_arranz_leads_columnas_faltantes";
+
 /** Tab por familia: implantes (lote) vs infantil (jornada). Nombre REAL del Sheet (espacio, sin guion bajo). */
 export const SANCHEZ_TAB_IMPLANTES = "LEADS IMPLANTES";
 export const SANCHEZ_TAB_INFANTIL = "LEADS_JORNADA";
@@ -310,6 +317,7 @@ export const sanchezArranzAdapter: LeadAdapter = {
         tab: SANCHEZ_TAB_EDAD_TEMPRANA,
         header: [...SANCHEZ_EDAD_TEMPRANA_HEADER],
         row: leadRowToEdadTempranaValues(row, fechaISO, id),
+        missingColumnsLogKey: SANCHEZ_ARRANZ_LEADS_COLUMN_WARN_KEY,
       });
       return { id };
     }
@@ -363,6 +371,8 @@ export const sanchezArranzAdapter: LeadAdapter = {
       // El formato del cliente (checkboxes/validaciones en muchas filas)
       // empuja el append de tab entero al fondo: acotar a A:F (ver sheets.ts).
       scopeAppendToDeclaredWidth: useEstetica,
+      // Columna ausente = aviso, nunca alta perdida.
+      missingColumnsLogKey: SANCHEZ_ARRANZ_LEADS_COLUMN_WARN_KEY,
     });
     // Fila bruta en LEADS (header ya existe en el Sheet: ensureHeaderAndAppend
     // solo lo escribe si el tab está vacío, nunca lo fuerza). El override
@@ -375,6 +385,7 @@ export const sanchezArranzAdapter: LeadAdapter = {
       tab: SANCHEZ_RAW_TAB,
       header: [...SANCHEZ_RAW_HEADER],
       row: leadRowToRawValues(row, fechaISO),
+      missingColumnsLogKey: SANCHEZ_ARRANZ_LEADS_COLUMN_WARN_KEY,
     });
     return undefined;
   },

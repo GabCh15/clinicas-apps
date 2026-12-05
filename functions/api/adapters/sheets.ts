@@ -198,6 +198,17 @@ export interface AppendArgs {
    * histórico (cualquier celda no vacía dentro del ancho declarado).
    */
   anchorColumn?: number;
+  /**
+   * Marcador de log opcional para columnas ausentes. Cuando la fila 1 viva no
+   * declara un nombre de `header`, la escritura sigue igual (esa columna no se
+   * escribe) y se avisa con `console.warn(missingColumnsLogKey, missing)`.
+   *
+   * La lectura de la fila 1 ya se hace aquí, así que avisar no cuesta ninguna
+   * petición extra. Sin esta opción no se avisa (comportamiento histórico).
+   * Regla de la casa: perder la atribución de una columna es malo, abortar el
+   * alta y perder el paciente es peor.
+   */
+  missingColumnsLogKey?: string;
 }
 
 /**
@@ -454,6 +465,11 @@ export async function ensureHeaderAndAppend(args: AppendArgs): Promise<string | 
       return key.length > 0 && byName.has(key) ? byName.get(key)! : "";
     });
     const missing = header.filter((name) => !liveIndexByKey.has(nameKey(name)));
+    if (missing.length > 0 && args.missingColumnsLogKey) {
+      // Los nombres vacíos no son columnas: no ensucian el aviso.
+      const ausentes = missing.filter((name) => name.trim().length > 0);
+      if (ausentes.length > 0) console.warn(args.missingColumnsLogKey, ausentes);
+    }
     if (missing.length > 0 && keepDeclaredPosition) {
       // Filas ya colocadas por nombre: no se pisan con un fallback posicional.
       const claimed = new Set<number>();

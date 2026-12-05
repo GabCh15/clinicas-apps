@@ -71,6 +71,15 @@ export const FADES_SHEET_HEADER = [
 
 export const FADES_SHEET_ID_DEFAULT = "1Esnd6HXGhjEfDfidVPio8-Or2Oe-wi62cvldmKyJThk";
 
+/**
+ * Marcador estable de columnas ausentes en la pestaña de la clínica.
+ *
+ * La fila 1 del cliente manda: un nombre que no está no se escribe y el alta
+ * sigue (perder la atribución de una columna es malo, perder el paciente es
+ * peor). El aviso deja la lista de lo que falta.
+ */
+export const FADES_LEADS_COLUMN_WARN_KEY = "fades_leads_columnas_faltantes";
+
 export const SHEET_TAB_FADES = "LEADS_IMPLANTES";
 
 /** Column indexes of the app-owned cells inside FADES_SHEET_HEADER. */
@@ -227,6 +236,8 @@ export const fadesAdapter: LeadAdapter = {
       // row that carries a NOMBRE, and a stray value in a far column of a lower
       // row cannot move it.
       anchorColumn: 3,
+      // Columna ausente = aviso, nunca alta perdida.
+      missingColumnsLogKey: FADES_LEADS_COLUMN_WARN_KEY,
     });
     // Escritura doble best-effort a la consolidada `LEADS`: la pestaña de la
     // clínica YA está escrita, así que un fallo aquí se registra y NUNCA pierde

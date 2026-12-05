@@ -302,6 +302,18 @@ export function leadRowToGoiIngestaValues(row: LeadRow, fechaISO = new Date().to
   return goiIngestaRawHeader().map((name) => cell[name] ?? "");
 }
 
+/**
+ * Marcador estable de columnas ausentes en las pestañas de GOI.
+ *
+ * Regla de la casa: perder el dato de una columna es malo, perder el alta es
+ * peor. La pestaña de campaña se escribe igual con lo que la hoja declare; las
+ * dos pestañas secundarias (la ingesta `LEADS` y la legible `LEADS_PRUEBA`) no
+ * se escriben a medias, porque el alta ya está guardada en las anteriores. En
+ * los tres casos queda este aviso con la lista de nombres que la fila 1 viva no
+ * declara.
+ */
+export const GOI_LEADS_COLUMN_WARN_KEY = "goi_leads_columnas_faltantes";
+
 interface GoiWriteCtx {
   fetchFn: FetchLike;
   accessToken: string;
@@ -313,9 +325,10 @@ interface GoiWriteCtx {
  * alinear la fila nueva:
  * - Pestaña vacía → PUT de la cabecera del contrato (nunca se fuerza encima
  *   de datos existentes).
- * - Pestaña viva → debe llevar todo el vocabulario del contrato; si no,
- *   `sheets_header_mismatch:<TAB>` (la ingesta es de la app: una cabecera
- *   ajena desparramaría la fila, misma guarda que el raw de dentalara).
+ * - Pestaña viva → debe llevar todo el vocabulario del contrato. Si le falta
+ *   algo, se avisa con `goi_leads_columnas_faltantes` y NO se escribe a medias:
+ *   la fila de campaña y `LEADS` ya tienen el lead, así que perder una fila de
+ *   esta pestaña es preferible a desparramarla por columnas ajenas.
  */
 async function ensureGoiIngestaReady(ctx: GoiWriteCtx): Promise<string[]> {
   const tab = goiIngestaTab();
@@ -332,6 +345,8 @@ async function ensureGoiIngestaReady(ctx: GoiWriteCtx): Promise<string[]> {
   const present = new Set(live.map(columnNameKey));
   const missing = contract.filter((name) => !present.has(columnNameKey(name)));
   if (missing.length > 0) {
+    // Marcador estable + lista: el alta NO depende de esta pestaña.
+    console.warn(GOI_LEADS_COLUMN_WARN_KEY, missing);
     throw new Error(`sheets_header_mismatch:${tab} missing (${missing.join(", ")})`);
   }
   return live;
@@ -660,14 +675,16 @@ function alignGoiPruebaRow(live: string[], cells: Record<string, string>): strin
  *
  * Sin dedup por ID a propósito: el presupuesto es una lectura + una escritura, y
  * el reintento seguro (ID determinista) ya lo sostiene `LEADS`. Si la fila 1 no
- * declara alguna columna que la app aporta, se corta con
- * `sheets_header_mismatch` en vez de escribir una fila incompleta.
+ * declara alguna columna que la app aporta, se avisa con
+ * `goi_leads_columnas_faltantes` y NO se escribe a medias: la pestaña de campaña
+ * y `LEADS` ya tienen la fila.
  */
 async function appendGoiPrueba(ctx: GoiWriteCtx, row: LeadRow, fechaISO: string): Promise<void> {
   const tab = GOI_SHEET_TAB_PRUEBA;
   const live = await getTabHeaderRow({ ...ctx, tab });
   const missing = missingGoiPruebaColumns(live);
   if (missing.length > 0) {
+    console.warn(GOI_LEADS_COLUMN_WARN_KEY, missing);
     throw new Error(`sheets_header_mismatch:${tab} missing (${missing.join(", ")})`);
   }
   const outRow = alignGoiPruebaRow(live, goiPruebaCells(row, fechaISO));
@@ -740,6 +757,8 @@ export const goiAdapter: LeadAdapter = {
       // Explicit `'TAB'!A:AD` scope: with the bare tab name Sheets detected the
       // table over the whole sheet and could start the row outside column A.
       scopeAppendToDeclaredWidth: true,
+      // Una columna renombrada no aborta el alta: se escribe el resto y se avisa.
+      missingColumnsLogKey: GOI_LEADS_COLUMN_WARN_KEY,
     });
     // Dual-write best-effort a la ingesta `LEADS`: la cola de campaña es la
     // fuente de verdad y YA está escrita, así que un fallo de la ingesta se

@@ -45,6 +45,13 @@ export const DOCTOR_TOURON_SHEET_ID_DEFAULT = "1IRZj-LwTvS5AFjEdJKo92d1biE69gysu
 
 export const SHEET_TAB_DOCTOR_TOURON = "LEADS_IMPLANTES";
 
+/**
+ * Marcador estable de columnas ausentes: la fila 1 viva manda y lo que no
+ * declara no se escribe, pero el alta sigue y queda la lista en el log. Nunca
+ * se aborta un lead por una columna renombrada.
+ */
+export const DOCTOR_TOURON_LEADS_COLUMN_WARN_KEY = "doctor_touron_leads_columnas_faltantes";
+
 /** Row values in DOCTOR_TOURON_SHEET_HEADER order. Campaign never blocks: "" when absent. */
 export function leadRowToAppendValues(row: LeadRow, fechaISO = new Date().toISOString()): string[] {
   return [
@@ -155,6 +162,8 @@ export const doctorTouronAdapter: LeadAdapter = {
       // celda con contenido" no es un ancla fiable y empujaba el lead al fondo.
       // NOMBRE es obligatorio en todo lead, así que siempre queda por encima.
       anchorColumn: 3,
+      // Columna ausente = aviso, nunca alta perdida.
+      missingColumnsLogKey: DOCTOR_TOURON_LEADS_COLUMN_WARN_KEY,
     });
     // Dual-write a la ingesta bruta (atribución UTM + slug).
     // Sin `anchorColumn`: LEADS la escribe solo la app (sin filas de totales) y
@@ -169,6 +178,7 @@ export const doctorTouronAdapter: LeadAdapter = {
       header: [...DOCTOR_TOURON_RAW_HEADER],
       row: leadRowToTouronRawValues(row, fechaISO),
       placeAfterLastContentRow: true,
+      missingColumnsLogKey: DOCTOR_TOURON_LEADS_COLUMN_WARN_KEY,
     });
     return undefined;
   },

@@ -30,8 +30,11 @@ import {
  *
  * - **Todo por NOMBRE.** Cada columna se resuelve contra la fila 1 VIVA de la
  *   pestaña (`FECHA ENTRADA`, `MÓVIL`, `CONTACTO WHATSAPP`…). Lo que la
- *   cabecera no declara no se escribe, y una cabecera vacía o sin teléfono se
- *   rechaza con `sheets_header_mismatch:*` antes de tocar nada.
+ *   cabecera no declara no se escribe. Una cabecera vacía se rechaza con
+ *   `sheets_header_mismatch:*` antes de tocar nada (no hay ninguna columna donde
+ *   escribir y el lead queda copiado en el log y en el correo interno); una
+ *   cabecera viva a la que le falta una columna se degrada a propósito: se
+ *   escribe el resto y se avisa con `kp_dental_leads_columnas_faltantes`.
  * - **La fila se calcula.** Primera fila libre = última con `NOMBRE` más uno.
  *   Nada de `values.append`: con el tab formateado de punta a punta Google
  *   appendea detrás de la última fila CON FORMATO y el lead se va al fondo.
@@ -334,6 +337,15 @@ export function kpCampaignCells(
 /** Clave de log cuando la escritura best-effort de la ingesta falla. */
 export const KP_INGESTA_LOG_KEY = "kp_dental_leads_ingesta_error";
 
+/**
+ * Marcador estable de columnas ausentes en la pestaña de campaña.
+ *
+ * Regla de la casa: una columna que la clínica renombra o borra NO puede tirar
+ * el alta — se escribe todo lo demás por nombre y queda este aviso. Abortar deja
+ * al paciente sin alta (el 502 real de Lahera).
+ */
+export const KP_LEADS_COLUMN_WARN_KEY = "kp_dental_leads_columnas_faltantes";
+
 /** Nombre de la ingesta: SIEMPRE el declarado en el contrato, nunca un literal local. */
 export function kpIngestaTab(): string {
   const declared = clinicSheet("kp-dental")?.ingestaTab;
@@ -568,8 +580,9 @@ function gridCellHasFormula(cell: KpGridCell | undefined): boolean {
  * reglas de desplegable y columna `NOMBRE` en una sola petición.
  *
  * Falla en voz alta (código `sheets_*` → 502 en la ruta) cuando la cabecera no
- * sirve para colocar un lead: fila 1 vacía (no se adivina un layout) o sin
- * columna de teléfono (el lead no se podría llamar de vuelta).
+ * sirve para colocar un lead: fila 1 vacía (no se adivina un layout). Una
+ * cabecera viva sin columna de teléfono NO falla: el lead se escribe igual con
+ * lo que la hoja permita y el aviso queda en el log.
  */
 async function readKpCampaignLayout(ctx: KpWriteCtx, tab: string): Promise<KpCampaignLayout> {
   const range = `${a1Tab(tab)}!A1:${KP_CAMPAIGN_SCAN_LAST_COLUMN}${KP_CAMPAIGN_SCAN_ROWS}`;
@@ -603,17 +616,18 @@ async function readKpCampaignLayout(ctx: KpWriteCtx, tab: string): Promise<KpCam
     throw new Error(`sheets_header_mismatch:${tab} missing (header)`);
   }
   const phones = KP_PHONE_COLUMN_NAMES.filter((name) => present.has(columnNameKey(name)));
-  if (phones.length === 0) {
-    throw new Error(
-      `sheets_header_mismatch:${tab} missing (${KP_PHONE_COLUMN_NAMES.join(" | ")})`,
-    );
-  }
   // Ancla: `NOMBRE` (la última con nombre más uno) y, si la cabecera no lo
   // declara, el teléfono. NUNCA la columna del enlace: está llena de fórmulas.
+  // Sin ninguno de los dos (cabecera viva pero sin nombre ni teléfono) el ancla
+  // es la primera columna con nombre: la fila se coloca igual y la falta se
+  // avisa en el alta (`placeKpCampaignLead`); nunca se aborta por una columna.
   const anchorName = [KP_NAME_COLUMN_NAME, ...phones].find((name) =>
     present.has(columnNameKey(name)),
-  )!;
-  const anchorIndex = present.get(columnNameKey(anchorName))!;
+  );
+  const anchorIndex =
+    anchorName !== undefined
+      ? present.get(columnNameKey(anchorName))!
+      : Math.min(...present.values());
   let last = 1;
   for (let index = 1; index < rowData.length; index++) {
     if (gridCellText(rowData[index]?.values?.[anchorIndex]).trim() !== "") last = index + 1;
@@ -889,6 +903,13 @@ async function placeKpCampaignLead(
   // El lead se guarda igual, pero queda el rastro en el registro.
   if (!tieneColumnaDeFecha(layout.header)) {
     console.warn(`kp_campaign_sin_columna_fecha:${tab}`);
+  }
+  // Sin columna de teléfono el lead no se puede llamar de vuelta: se escribe el
+  // resto (nombre, email, enlace) y queda el aviso, en vez de perder el alta.
+  const columnas = new Set(layout.header.map(columnNameKey));
+  const sinTelefono = KP_PHONE_COLUMN_NAMES.every((name) => !columnas.has(columnNameKey(name)));
+  if (sinTelefono) {
+    console.warn(KP_LEADS_COLUMN_WARN_KEY, [...KP_PHONE_COLUMN_NAMES]);
   }
   const runs = kpCampaignValueRuns(layout, kpCampaignCells(row, fechaISO));
   if (runs.length > 0) await writeKpCampaignValues(ctx, layout, runs, tab);
