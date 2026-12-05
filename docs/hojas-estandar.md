@@ -91,6 +91,11 @@ se hace es caer en la columna vecina.
 
 ## Qué escribe en la pestaña consolidada `LEADS`
 
+> **Superado.** Con la migración a una sola pestaña `LEADS` (2026-12) la forma
+> vigente es la de «Estándar de columnas y tipos», al final de este documento.
+> Esta tabla describe el modelo anterior de dos pestañas y se conserva como
+> historia de por qué la consolidada técnica existió.
+
 La consolidada tiene una forma única, la misma en las ocho hojas, y la manda el
 dueño — no este documento:
 
@@ -132,7 +137,6 @@ La versión anterior leía hasta 1.500 filas en bloques de 200 —ocho peticione
 y en producción devolvía 502. No se repite.
 
 ## Zona horaria
-
 La hoja tiene **una sola** zona horaria para todo el archivo
 (`spreadsheetProperties.timeZone`), no una por espectador. La de KP está en
 `Europe/Madrid` con `locale` `es_ES`; sin eso las horas se muestran con el
@@ -146,3 +150,57 @@ creó el archivo.
 | KP Dental | `LEADS_IMPLANTES`, con este estándar | creada |
 | Goi | pendiente de estandarizar | creada |
 | Sánchez Arranz, Dentalara, Fades, Doctor Touron, Bárbara Lizaur | pendientes | pendientes |
+
+## Estándar de columnas y tipos (una sola `LEADS`, 2026-12)
+
+La pestaña `LEADS` de cada clínica tiene **34 columnas, en este orden**. La
+columna y su tipo no se negocian; el orden tampoco. Quien escribe cada una
+decide cómo se lee la hoja: lo que escribe la app se puede recalcular, lo que
+escribe la clínica no se toca jamás.
+
+| # | Columna | Tipo | Quién escribe |
+| --- | --- | --- | --- |
+| A | `FECHA` | fecha real (no texto) | la app |
+| B | `NOMBRE` | texto | la app |
+| C | `TELEFONO` | **texto** (conserva `+` y ceros) | la app |
+| D | `EMAIL` | texto, opcional | la app |
+| E | `ORIGEN` | texto corto: el servicio de la landing | la app |
+| F | `CAMPAÑA` | texto: nombre legible de la campaña | la app |
+| G | `DETALLE` | texto `etiqueta: valor · etiqueta: valor` | la app |
+| H | `ENVIO WHATSAPP` | texto o fecha | la clínica |
+| I | `MOTIVO DE CONSULTA` | texto | la clínica |
+| J–M | `INTENTO DE CONTACTO #1..#4` | texto libre (fecha + nota) | la clínica |
+| N | `FECHA CITA` | **texto original**, nunca normalizado | la clínica |
+| O | `¿AGENDADO?` | desplegable SÍ/NO | la clínica |
+| P | `RECORDATORIO 24H` | desplegable SÍ/NO | la clínica |
+| Q | `¿ACUDIÓ?` | desplegable SÍ/NO | la clínica |
+| R | `¿COMPRÓ?` | desplegable SÍ/NO | la clínica |
+| S | `¿COMPRÓ MÁS?` | desplegable SÍ/NO | la clínica |
+| T | `FORMA DE PAGO` | desplegable de la clínica | la clínica |
+| U | `OBSERVACIONES` | texto | la clínica |
+| V | `PRESUPUESTO (€)` | número | la clínica |
+| W | `ACEPTADO (€)` | número | la clínica |
+| X | `FACTURACIÓN (€)` | número | la clínica |
+| Y | `ESTADO` | desplegable con la lista de la clínica | la clínica |
+| Z | `ANOTACIONES` | texto | la clínica |
+| AA | *(vacía)* | reservada | nadie |
+| AB | `ID` | texto opaco (hash determinista) | la app |
+| AC | `SLUG` | texto: la landing | la app |
+| AD–AH | `UTM_SOURCE`, `UTM_MEDIUM`, `UTM_CAMPAIGN`, `UTM_CONTENT`, `UTM_TERM` | texto | la app |
+
+### Regla de fechas
+
+1. **`FECHA` es una fecha real**, no texto: serial de Sheets con el patrón
+   `dd/mm/yyyy hh:mm`. Así se ordena y se filtra por fecha de verdad. Vale igual
+   para GOI, TF, BL y las que migren después.
+2. **`FECHA CITA` es de la clínica**: se guarda el texto tal cual lo escribió,
+   sin normalizar y sin formato impuesto. La clínica escribe ahí lo que quiere.
+3. **La fecha de alta nunca se toma de una cita futura.** Si un lead no trae
+   fecha, se usa la cita solo si ya pasó; si no, la del lead anterior + 1 día.
+   Un alta no puede ser futura.
+4. Al migrar, se ordena por `FECHA` antes de escribir, y se escribe **sin
+   insertar filas** (`OVERWRITE`): insertar empuja el diseño de la hoja hacia
+   abajo y los datos caen sin desplegables.
+5. Una corrección posterior toca **una columna y una celda a la vez**. Nunca se
+   reescribe el bloque entero desde un respaldo: eso borra lo que la clínica
+   haya editado a mano.
