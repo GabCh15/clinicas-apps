@@ -126,10 +126,15 @@ Rules:
   `npm run smoke:limpiar` for every test row of every declared sheet).
 - `smoke:limpiar` deletes a row only when its `NOMBRE` starts with `SMOKE` **and**
   its phone matches the request. It finds both columns by reading the live
-  header of the tab (never a fixed position), deletes with `deleteDimension` on
-  the real `sheetId` (bottom-up, contiguous rows in one range) and reports every
-  row it deletes. A row that only looks like a test row is reported and left
-  untouched. Without credentials it exits with an error and touches nothing.
+  header of the tab (never a fixed position) and deletes with `deleteDimension`
+  on the real `sheetId`, **one row per request and bottom-up**, re-reading and
+  re-checking each row immediately before deleting it: if the row no longer
+  matches, or it no longer exists because someone deleted it by hand, it skips
+  it and says so. It reports every row it deletes and every one it skips.
+  Without credentials it exits with an error and touches nothing.
+- Every run sweeps first: `smoke:build` and `npm run desplegar` run the cleanup
+  as their **first** step, so rows left behind by a run that died are cleared by
+  the next one instead of waiting for a run that finishes green.
 - Besides the happy path, each landing declares its real `variantes` in
   `smoke/landings.config.mjs` (financing that does not qualify for Meta, the
   honeypot, empty optional email, invalid phone, Trinidad spam). Every variant

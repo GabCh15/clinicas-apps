@@ -16,14 +16,18 @@
  * responde ALL; por eso un cambio compartido prueba las siete landings.
  *
  * Las filas de prueba se escriben en la hoja real (con `?test=1`, así que el
- * aviso va sólo a buzones internos). No se borran aquí: `run.mjs` las reporta
- * con su id y su teléfono, y se limpian con `npm run smoke:limpiar`.
+ * aviso va sólo a buzones internos). El PRIMER paso es `smoke:limpiar`: barre
+ * las sobras que dejó una corrida anterior que se cortó. Si la limpieza falla,
+ * avisa y la corrida sigue. Lo que escriba esta corrida se limpia luego con
+ * `npm run smoke:limpiar` (o al empezar la siguiente).
  */
 import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:net";
 import fs from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { LANDINGS } from "./landings.config.mjs";
+import { PASOS_BUILD } from "./limpiar-plan.mjs";
 
 const RAIZ = process.cwd();
 const ENTRY = path.join(RAIZ, "dist", "server", "entry.mjs");
@@ -116,6 +120,37 @@ function clinicasConLanding() {
 }
 
 async function main() {
+  const contexto = { estado: {} };
+  for (const nombre of PASOS_BUILD) {
+    const ejecutar = EJECUTORES[nombre];
+    if (!ejecutar) throw new Error(`paso desconocido en PASOS_BUILD: ${nombre}`);
+    const resultado = await ejecutar(contexto);
+    if (resultado && typeof resultado.codigo === "number") return resultado.codigo;
+  }
+  return 0;
+}
+
+/**
+ * Primer paso de la corrida: borra las filas de prueba que dejó una corrida
+ * anterior (la de ayer, que se cortó). No puede impedir el build ni el smoke:
+ * si falla, se avisa y se sigue.
+ */
+function limpiarSobras() {
+  console.log("smoke:build · limpiar las filas de prueba de corridas anteriores");
+  const limpieza = spawnSync(process.execPath, ["smoke/limpiar.mjs"], { cwd: RAIZ, stdio: "inherit" });
+  if (limpieza.error) {
+    console.log(
+      `smoke:build · aviso: no se pudo ejecutar la limpieza (${limpieza.error.message ?? limpieza.error}); se sigue con la corrida`,
+    );
+    return;
+  }
+  if (limpieza.status !== 0) {
+    console.log(`smoke:build · aviso: la limpieza terminó con código ${limpieza.status}; se sigue con la corrida`);
+  }
+}
+
+/** Qué se prueba: forzado, o preguntando al mismo script que decide el despliegue. */
+function resolverAlcance(contexto) {
   const decision = forzarTodas
     ? { valor: "ALL", motivo: "forzado con --todas" }
     : forzadas.length > 0
@@ -123,10 +158,11 @@ async function main() {
       : clinicasSegunDiff();
 
   const porClinica = clinicasConLanding();
+  contexto.estado.porClinica = porClinica;
 
   if (decision.valor === "NONE") {
     console.log(`smoke:build · nada que probar: ${decision.motivo || "el cambio no afecta a ninguna landing"}`);
-    return 0;
+    return { codigo: 0 };
   }
 
   const pedidas = decision.valor === "ALL" ? [...porClinica.keys()] : decision.valor;
@@ -148,21 +184,32 @@ async function main() {
   }
   if (alcance.length === 0) {
     console.log("smoke:build · ninguna clínica afectada tiene landing declarada");
-    return 0;
+    return { codigo: 0 };
   }
 
   console.log(`smoke:build · alcance: ${alcance.join(", ")} (${decision.motivo || "según el diff"})`);
+  contexto.estado.alcance = alcance;
+  return undefined;
+}
+
+/** Compila el build nuevo y comprueba que dejó el entry que se va a servir. */
+function compilar() {
   console.log("smoke:build · compilando (npm run build:node)…");
   const build = spawnSync("npm", ["run", "build:node"], { cwd: RAIZ, stdio: "inherit", shell: process.platform === "win32" });
   if (build.status !== 0) {
     console.log("smoke:build · ROJO: el build falló, no se prueba nada");
-    return 1;
+    return { codigo: 1 };
   }
   if (!fs.existsSync(ENTRY)) {
     console.log(`smoke:build · ROJO: el build no dejó ${path.relative(RAIZ, ENTRY)}`);
-    return 1;
+    return { codigo: 1 };
   }
+  return undefined;
+}
 
+/** Sirve el build en local, clínica por clínica, y le pasa el smoke de siempre. */
+async function probarLandings(contexto) {
+  const { alcance, porClinica } = contexto.estado;
   const envLocal = cargarEnvLocal();
   let rojas = 0;
   const filas = [];
@@ -217,16 +264,33 @@ async function main() {
   for (const { clinica, puerto } of filas) console.log(`  · ${clinica}: probado contra el build nuevo en el puerto ${puerto}`);
   if (rojas > 0) {
     console.log(`smoke:build · ROJO: ${rojas} clínica(s) con alguna landing en rojo. No desplegar.`);
-    return 1;
+    return { codigo: 1 };
   }
   console.log("smoke:build · VERDE: el build nuevo se comportó en todas las landings probadas.");
-  console.log("  Recuerda limpiar las filas de prueba: npm run smoke:limpiar");
-  return 0;
+  console.log("  Las filas de esta corrida las limpia la siguiente, o `npm run smoke:limpiar`.");
+  return { codigo: 0 };
 }
 
-main()
-  .then((codigo) => process.exit(codigo))
-  .catch((error) => {
-    console.log(`smoke:build · ROJO: ${error?.message ?? error}`);
-    process.exit(1);
-  });
+/**
+ * Qué hace cada paso de `PASOS_BUILD` (el orden vive en `limpiar-plan.mjs`, y
+ * `limpiar` es el primero: las sobras de una corrida que se cortó ayer las
+ * limpia la de hoy, sin depender de que ninguna termine bien).
+ */
+const EJECUTORES = {
+  limpiar: limpiarSobras,
+  alcance: resolverAlcance,
+  compilar,
+  probar: probarLandings,
+};
+
+const ejecutadoDirectamente =
+  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+
+if (ejecutadoDirectamente) {
+  main()
+    .then((codigo) => process.exit(codigo))
+    .catch((error) => {
+      console.log(`smoke:build · ROJO: ${error?.message ?? error}`);
+      process.exit(1);
+    });
+}

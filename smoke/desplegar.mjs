@@ -5,17 +5,20 @@
  *
  * Pasos, en este orden (si uno falla, se para con código de salida 1):
  *
- *   1. `smoke:build` — compila y prueba el build nuevo en local. Si sale rojo,
+ *   1. `smoke:limpiar` — barre las sobras de una corrida anterior. Si falla,
+ *      avisa y se sigue: no puede impedir el despliegue.
+ *   2. comprueba que la rama actual es main.
+ *   3. `smoke:build` — compila y prueba el build nuevo en local. Si sale rojo,
  *      aquí se acaba: no se escribe la marca y no se sube nada.
- *   2. escribe `.git/smoke-ok` con el commit y el árbol de HEAD. Es lo que el
+ *   4. escribe `.git/smoke-ok` con el commit y el árbol de HEAD. Es lo que el
  *      hook `pre-push` exige para dejar pasar un push a main.
- *   3. `git push` (sin `--force`) a la rama actual, que tiene que ser main.
- *   4. espera al run de despliegue de GitHub de ESE commit (`gh run watch`), con
+ *   5. `git push` (sin `--force`) a la rama actual, que tiene que ser main.
+ *   6. espera al run de despliegue de GitHub de ESE commit (`gh run watch`), con
  *      límite de tiempo y error claro si no acaba o acaba mal.
- *   5. `npm run smoke -- --opcionales` — el smoke real, contra producción.
- *   6. `npm run smoke:limpiar` — borra las filas de prueba que dejó el smoke.
- *   7. resumen: qué se probó antes, qué se desplegó, qué se probó después y
- *      cuántas filas se limpiaron.
+ *   7. `npm run smoke -- --opcionales` — el smoke real, contra producción.
+ *   8. `npm run smoke:limpiar` — borra las filas de prueba que dejó el smoke.
+ *   (y el resumen: qué se probó antes, qué se desplegó, qué se probó después y
+ *   cuántas filas se limpiaron.)
  *
  * La marca se escribe ANTES del push (no después) para que el hook, que corre
  * dentro de ese mismo `git push`, vea un commit ya probado. El hook vuelve a
@@ -23,9 +26,11 @@
  * mueve HEAD entre el smoke y el push, el push se bloquea.
  */
 import { spawnSync } from "node:child_process";
+import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ORIGEN_DESPLEGAR, escribirMarca, rutaMarca } from "../scripts/lib/marca-smoke.mjs";
+import { PASOS_DESPLEGAR } from "./limpiar-plan.mjs";
 
 const RAIZ = process.cwd();
 const WORKFLOW = "deploy-vps.yml";
@@ -145,53 +150,92 @@ async function esperarRun(commit) {
 }
 
 async function main() {
-  log("desplegar · 1/7 comprobar la rama");
+  const contexto = { estado: {} };
+  for (const nombre of PASOS_DESPLEGAR) {
+    const ejecutar = EJECUTORES[nombre];
+    if (!ejecutar) throw new Error(`paso desconocido en PASOS_DESPLEGAR: ${nombre}`);
+    const resultado = await ejecutar(contexto);
+    if (resultado && typeof resultado.codigo === "number") return resultado.codigo;
+  }
+  return 0;
+}
+
+function comprobarRamaActual() {
+  log("desplegar · 2/8 comprobar la rama");
   const rama = shaDe(["rev-parse", "--abbrev-ref", "HEAD"]);
   const comprobacion = comprobarRama(rama);
   if (!comprobacion.ok) {
     log(comprobacion.mensaje);
-    return 1;
+    return { codigo: 1 };
   }
+  return undefined;
+}
 
+/**
+ * Primer paso: borra las filas de prueba que dejó una corrida anterior (la de
+ * ayer, que se cortó). Si falla, se avisa y se sigue: no puede impedir el
+ * despliegue.
+ */
+function limpiarSobras() {
+  log("desplegar · 1/8 limpiar las filas de prueba de corridas anteriores");
+  const limpieza = npmCapturado(["run", "smoke:limpiar"]);
+  if (limpieza.status !== 0) {
+    log(`desplegar · aviso: la limpieza terminó con código ${limpieza.status}; se sigue con el despliegue`);
+  }
+  return undefined;
+}
+
+function probarBuildNuevo() {
   log("");
-  log("desplegar · 2/7 smoke del build nuevo (local)");
+  log("desplegar · 3/8 smoke del build nuevo (local)");
   const build = npm(["run", "smoke:build"]);
   if (build.status !== 0) {
     log("");
     log("desplegar · ROJO: el smoke del build no está en verde. No se escribe la marca y no se sube nada.");
-    return 1;
+    return { codigo: 1 };
   }
+  return undefined;
+}
 
+function marcarCommit(contexto) {
   log("");
-  log("desplegar · 3/7 marcar el commit probado");
+  log("desplegar · 4/8 marcar el commit probado");
   const commit = shaDe(["rev-parse", "HEAD"]);
   const tree = shaDe(["rev-parse", "HEAD^{tree}"]);
   if (!commit || !tree) {
     log("desplegar · ROJO: no se pudo leer HEAD (¿repositorio git roto?).");
-    return 1;
+    return { codigo: 1 };
   }
   const directorioGit = shaDe(["rev-parse", "--absolute-git-dir"]);
   const ruta = rutaMarca(directorioGit || path.join(RAIZ, ".git"));
   escribirMarca(ruta, { commit, tree, verde: true, hora: Date.now(), origen: ORIGEN_DESPLEGAR });
   log(`desplegar · marca escrita en ${path.relative(RAIZ, ruta)} para ${commit.slice(0, 7)} (árbol ${tree.slice(0, 7)})`);
+  contexto.estado.commit = commit;
+  contexto.estado.ruta = ruta;
+  return undefined;
+}
 
+function subir() {
   log("");
-  log("desplegar · 4/7 git push (sin --force)");
+  log("desplegar · 5/8 git push (sin --force)");
   const push = spawnSync("git", ["push"], { cwd: RAIZ, encoding: "utf8" });
   const salidaPush = `${push.stdout ?? ""}${push.stderr ?? ""}`;
   if (salidaPush.trim()) process.stdout.write(salidaPush.endsWith("\n") ? salidaPush : `${salidaPush}\n`);
   if (push.status !== 0) {
     log("");
     log("desplegar · ROJO: «git push» falló. No se comprueba nada más.");
-    return 1;
+    return { codigo: 1 };
   }
+  return undefined;
+}
 
+async function esperarDespliegue(contexto) {
   log("");
-  log(`desplegar · 5/7 esperar al despliegue de GitHub (${WORKFLOW})`);
-  const buscado = await esperarRun(commit);
+  log(`desplegar · 6/8 esperar al despliegue de GitHub (${WORKFLOW})`);
+  const buscado = await esperarRun(contexto.estado.commit);
   if (buscado.error) {
     log(`desplegar · ROJO: ${buscado.error}`);
-    return 1;
+    return { codigo: 1 };
   }
   const { run } = buscado;
   log(`desplegar · run ${run.databaseId} (estado ${run.status}, conclusión ${run.conclusion ?? "—"}): esperando…`);
@@ -208,44 +252,55 @@ async function main() {
         ? `desplegar · ROJO: el despliegue no terminó en ${LIMITE_DESPLIEGUE_MS / 60_000} minutos. Revisa «gh run view ${run.databaseId}».`
         : `desplegar · ROJO: no se pudo vigilar el run: ${motivo}`,
     );
-    return 1;
+    return { codigo: 1 };
   }
   if (vigilado.status !== 0) {
     log(`desplegar · ROJO: el despliegue terminó mal. Revisa «gh run view ${run.databaseId} --log-failed».`);
-    return 1;
+    return { codigo: 1 };
   }
   log("desplegar · el despliegue terminó en verde");
+  contexto.estado.run = run;
+  return undefined;
+}
 
+function probarProduccion(contexto) {
   log("");
   // Si el cambio no toca ninguna landing, el sitio no cambió: probar producción
   // no verifica nada nuevo y cuesta minutos y decenas de correos de prueba.
   const alcance = alcanceProbado();
   const sinLandings = alcance !== null && alcance.length === 0;
-  let proboProduccion = false;
+  contexto.estado.proboProduccion = false;
   if (sinLandings) {
-    log("desplegar · 6/7 smoke en producción: omitido");
+    log("desplegar · 7/8 smoke en producción: omitido");
     log("  el cambio no afecta a ninguna landing, así que el sitio no cambió");
-  } else {
-    log("desplegar · 6/7 smoke en producción (con --opcionales)");
-    const produccion = npm(["run", "smoke", "--", "--opcionales"]);
-    if (produccion.status !== 0) {
-      log("");
-      log("desplegar · ROJO: el smoke en producción no está en verde. Producción ya sirve este commit.");
-      return 1;
-    }
-    proboProduccion = true;
+    return undefined;
   }
+  log("desplegar · 7/8 smoke en producción (con --opcionales)");
+  const produccion = npm(["run", "smoke", "--", "--opcionales"]);
+  if (produccion.status !== 0) {
+    log("");
+    log("desplegar · ROJO: el smoke en producción no está en verde. Producción ya sirve este commit.");
+    return { codigo: 1 };
+  }
+  contexto.estado.proboProduccion = true;
+  return undefined;
+}
 
+function limpiarAlFinal(contexto) {
   log("");
-  log("desplegar · 7/7 limpiar las filas de prueba");
+  log("desplegar · 8/8 limpiar las filas de prueba");
   const limpieza = npmCapturado(["run", "smoke:limpiar"]);
-  const filas = filasLimpiadas(limpieza.texto);
+  contexto.estado.filas = filasLimpiadas(limpieza.texto);
   if (limpieza.status !== 0) {
     log("");
     log("desplegar · ROJO: la limpieza de filas de prueba falló; revisa las filas «SMOKE» a mano.");
-    return 1;
+    return { codigo: 1 };
   }
+  return undefined;
+}
 
+function resumen(contexto) {
+  const { commit, ruta, run, proboProduccion, filas } = contexto.estado;
   log("");
   log("desplegar · resumen");
   log(`  · antes:  smoke:build en verde para ${commit.slice(0, 7)} (marca escrita en ${path.relative(RAIZ, ruta)})`);
@@ -256,8 +311,25 @@ async function main() {
       : "  · después: omitido (el cambio no toca ninguna landing)",
   );
   log(`  · filas de prueba limpiadas: ${filas === null ? "no se pudo leer el número (revisa la salida de arriba)" : filas}`);
-  return 0;
+  return { codigo: 0 };
 }
+
+/**
+ * Qué hace cada paso de `PASOS_DESPLEGAR` (el orden vive en `limpiar-plan.mjs`,
+ * y `limpiar` es el primero: las sobras de una corrida que se cortó ayer las
+ * limpia la de hoy, sin depender de que ninguna termine bien).
+ */
+const EJECUTORES = {
+  limpiar: limpiarSobras,
+  "comprobar-rama": comprobarRamaActual,
+  "smoke-build": probarBuildNuevo,
+  marcar: marcarCommit,
+  push: subir,
+  "esperar-despliegue": esperarDespliegue,
+  "smoke-produccion": probarProduccion,
+  "limpiar-final": limpiarAlFinal,
+  resumen,
+};
 
 const ejecutadoDirectamente =
   process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));

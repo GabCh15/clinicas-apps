@@ -5,6 +5,11 @@
  * NOMBRE, no por posición fija, y sólo se borra una fila cuando se cumplen las
  * DOS condiciones (el nombre empieza por SMOKE **y** el teléfono es el pedido).
  * Todo lo que no cumple las dos se informa y se deja intacto.
+ *
+ * Aquí también vive el ORDEN de los pasos de `smoke:build` y de `desplegar`:
+ * los dos ejecutan `limpiar` el primero, y ese orden se prueba con vitest.
+ * Este módulo no toca el disco, ni la red, ni las credenciales: por eso se
+ * puede cargar en una prueba.
  */
 
 /** Prefijo que marca una fila como alta de prueba del smoke. */
@@ -53,6 +58,67 @@ export function columnasDeCabecera(cabecera) {
   return { columnas, faltan, celdas };
 }
 
+/** La celda `indice` de una fila, como texto recortado (o "" si no existe). */
+function valorDeCelda(fila, indice) {
+  return indice >= 0 ? String(fila?.[indice] ?? "").trim() : "";
+}
+
+/**
+ * Las DOS condiciones de una fila de prueba: el nombre empieza por `SMOKE` y el
+ * teléfono es el buscado.
+ *
+ * Lo usan el plan (`filasDePrueba`) y la comprobación justo antes de borrar
+ * (`comprobarFilaSigueIgual`): una sola definición, para que el plan y la
+ * verificación no puedan discrepar.
+ *
+ * `objetivo` son los últimos 9 dígitos del teléfono pedido. Sin objetivo (el
+ * filtro de la línea de comandos está vacío) sirve cualquier teléfono con al
+ * menos 6 dígitos: una fila sin teléfono no es un alta del smoke.
+ */
+function cumpleCondiciones({ nombre, telefono }, { objetivo }) {
+  const digitos = soloDigitos(telefono);
+  const empiezaPorSmoke = normalizar(nombre).startsWith(PREFIJO_PRUEBA);
+  const coincideTelefono = objetivo ? digitos.slice(-9) === objetivo : digitos.length >= 6;
+  return { empiezaPorSmoke, coincideTelefono };
+}
+
+/**
+ * ¿La fila que se va a borrar sigue siendo la de prueba que se leyó?
+ *
+ * Se llama JUSTO ANTES de cada `deleteDimension`, sobre una relectura de esa
+ * fila por su número: entre la lectura del principio y el borrado la hoja pudo
+ * cambiar (alguien borró una fila a mano, otra corrida escribió), y entonces el
+ * número apunta a otra fila. Se exigen las dos condiciones de siempre —el
+ * nombre sigue empezando por `SMOKE` y el teléfono sigue siendo el buscado— y,
+ * si falla una, la fila no se toca.
+ *
+ * `telefonoEsperado` es el teléfono de la fila tal como se leyó: sin filtro en
+ * la línea de comandos, el «buscado» es ese, no «cualquiera con 6 dígitos».
+ */
+export function comprobarFilaSigueIgual(celdas, { columnas, telefonoEsperado = "" } = {}) {
+  const nombre = valorDeCelda(celdas, columnas?.nombre);
+  const telefono = valorDeCelda(celdas, columnas?.telefono);
+  const objetivo = soloDigitos(telefonoEsperado).slice(-9);
+  const { empiezaPorSmoke, coincideTelefono } = cumpleCondiciones({ nombre, telefono }, { objetivo });
+  if (!empiezaPorSmoke) {
+    return {
+      coincide: false,
+      motivo: `el nombre ya no empieza por ${PREFIJO_PRUEBA} («${nombre || "(vacío)"}»)`,
+      nombre,
+      telefono,
+    };
+  }
+  if (!coincideTelefono) {
+    return {
+      coincide: false,
+      motivo: `el teléfono ya no es el buscado («${telefono || "(vacío)"}» en vez de «${telefonoEsperado || "(vacío)"}»)`,
+      nombre,
+      telefono,
+    };
+  }
+  return { coincide: true, motivo: "", nombre, telefono };
+}
+
 /**
  * Separa las filas de prueba (se borran) de las que sólo se parecen (se
  * informan y no se tocan).
@@ -67,16 +133,16 @@ export function filasDePrueba(filas, { columnas, telefono = "" } = {}) {
   const objetivo = filtro ? filtro.slice(-9) : "";
   const borrar = [];
   const ignoradas = [];
-  const valor = (fila, indice) => (indice >= 0 ? String(fila?.[indice] ?? "").trim() : "");
 
   for (let indice = 1; indice < (filas?.length ?? 0); indice += 1) {
     const fila = filas[indice] ?? [];
-    const nombre = valor(fila, columnas.nombre);
-    const telefonoFila = valor(fila, columnas.telefono);
-    const fecha = valor(fila, columnas.fecha);
-    const digitos = soloDigitos(telefonoFila);
-    const empiezaPorSmoke = normalizar(nombre).startsWith(PREFIJO_PRUEBA);
-    const coincideTelefono = objetivo ? digitos.slice(-9) === objetivo : digitos.length >= 6;
+    const nombre = valorDeCelda(fila, columnas.nombre);
+    const telefonoFila = valorDeCelda(fila, columnas.telefono);
+    const fecha = valorDeCelda(fila, columnas.fecha);
+    const { empiezaPorSmoke, coincideTelefono } = cumpleCondiciones(
+      { nombre, telefono: telefonoFila },
+      { objetivo },
+    );
     if (empiezaPorSmoke && coincideTelefono) {
       borrar.push({ numeroFila: indice + 1, nombre, telefono: telefonoFila, fecha });
       continue;
@@ -128,6 +194,82 @@ export function rangosDescendentes(filas) {
   }
   return rangos;
 }
+
+/**
+ * Borra las filas planeadas, verificando cada una justo antes de tocarla.
+ *
+ * Recorre las filas de ABAJO ARRIBA y borra de una en una: así un borrado no
+ * invalida los números de las que faltan y nunca se reutiliza un índice
+ * calculado antes. Antes de cada borrado se relee esa fila y se exigen las dos
+ * condiciones; si no se cumplen, la fila no se toca y se sigue con la
+ * siguiente. Una fila que ya no existe (la borró alguien a mano) tampoco es un
+ * error: se informa y se sigue.
+ *
+ * `leerFila(numeroFila)` devuelve las celdas releídas o `null` si la fila ya no
+ * está; `borrarRango(numeroFila)` borra esa fila. Se inyectan para poder probar
+ * el orden y las comprobaciones sin red ni Google.
+ */
+export async function borrarFilasVerificadas({ filas, columnas, leerFila, borrarRango, log = () => {} }) {
+  const ordenadas = [...(filas ?? [])].sort((a, b) => b.numeroFila - a.numeroFila);
+  let borradas = 0;
+  let saltadas = 0;
+  let fallos = 0;
+
+  for (const fila of ordenadas) {
+    let celdas;
+    try {
+      celdas = await leerFila(fila.numeroFila);
+    } catch (error) {
+      fallos += 1;
+      log(`fila ${fila.numeroFila}: no se pudo comprobar (${error?.message ?? error}), no se borra`);
+      continue;
+    }
+    if (!celdas) {
+      saltadas += 1;
+      log(`fila ${fila.numeroFila}: ya no existe (la borró alguien a mano), no se borra`);
+      continue;
+    }
+    const comprobacion = comprobarFilaSigueIgual(celdas, { columnas, telefonoEsperado: fila.telefono });
+    if (!comprobacion.coincide) {
+      saltadas += 1;
+      log(`fila ${fila.numeroFila}: ya no coincide, no se borra — ${comprobacion.motivo}`);
+      continue;
+    }
+    try {
+      await borrarRango(fila.numeroFila);
+      borradas += 1;
+      log(`fila ${fila.numeroFila}: verificada y borrada · ${comprobacion.nombre} · ${comprobacion.telefono}`);
+    } catch (error) {
+      fallos += 1;
+      log(`fila ${fila.numeroFila}: error al borrar (${error?.message ?? error})`);
+    }
+  }
+
+  return { borradas, saltadas, fallos };
+}
+
+/**
+ * Pasos de `npm run smoke:build`, en orden. `limpiar` va el PRIMERO: las
+ * sobras que dejó una corrida que se cortó ayer las limpia la de hoy, sin
+ * depender de que ninguna termine bien. `build.mjs` ejecuta esta lista tal cual.
+ */
+export const PASOS_BUILD = ["limpiar", "alcance", "compilar", "probar"];
+
+/**
+ * Pasos de `npm run desplegar`, en orden. Igual que en `smoke:build`, `limpiar`
+ * va el primero; `desplegar.mjs` ejecuta esta lista tal cual.
+ */
+export const PASOS_DESPLEGAR = [
+  "limpiar",
+  "comprobar-rama",
+  "smoke-build",
+  "marcar",
+  "push",
+  "esperar-despliegue",
+  "smoke-produccion",
+  "limpiar-final",
+  "resumen",
+];
 
 /**
  * Hojas que se limpian y filtro de teléfono, a partir de los argumentos.

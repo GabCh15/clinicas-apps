@@ -1,7 +1,11 @@
 import { describe, expect, it } from "vitest";
 import { LANDINGS } from "./landings.config.mjs";
 import {
+  PASOS_BUILD,
+  PASOS_DESPLEGAR,
+  borrarFilasVerificadas,
   columnasDeCabecera,
+  comprobarFilaSigueIgual,
   filasDePrueba,
   normalizar,
   rangosDescendentes,
@@ -107,6 +111,141 @@ describe("rangos de borrado", () => {
 
   it("sin filas no hay ningún rango", () => {
     expect(rangosDescendentes([])).toEqual([]);
+  });
+});
+
+describe("verificación justo antes de cada borrado", () => {
+  const { columnas } = columnasDeCabecera(CABECERA);
+
+  it("borra la fila que sigue coincidiendo al releerla", async () => {
+    const borradas = [];
+    const lineas = [];
+    const resultado = await borrarFilasVerificadas({
+      filas: [{ numeroFila: 2, nombre: "SMOKE QA", telefono: "600111222" }],
+      columnas,
+      leerFila: async (numeroFila) => {
+        expect(numeroFila).toBe(2);
+        return fila();
+      },
+      borrarRango: async (numeroFila) => borradas.push(numeroFila),
+      log: (linea) => lineas.push(linea),
+    });
+    expect(borradas).toEqual([2]);
+    expect(resultado).toEqual({ borradas: 1, saltadas: 0, fallos: 0 });
+    expect(lineas.join("\n")).toContain("fila 2: verificada y borrada");
+  });
+
+  it("si el nombre cambió entre la lectura y el borrado, no la borra y lo dice", async () => {
+    const borradas = [];
+    const lineas = [];
+    const resultado = await borrarFilasVerificadas({
+      filas: [{ numeroFila: 45, nombre: "SMOKE QA", telefono: "600111222" }],
+      columnas,
+      leerFila: async () => fila({ nombre: "Paciente Real" }),
+      borrarRango: async (numeroFila) => borradas.push(numeroFila),
+      log: (linea) => lineas.push(linea),
+    });
+    expect(borradas).toEqual([]);
+    expect(resultado).toEqual({ borradas: 0, saltadas: 1, fallos: 0 });
+    expect(lineas).toEqual([
+      "fila 45: ya no coincide, no se borra — el nombre ya no empieza por SMOKE («Paciente Real»)",
+    ]);
+  });
+
+  it("si el teléfono ya no es el buscado, tampoco la borra", async () => {
+    const borradas = [];
+    const lineas = [];
+    await borrarFilasVerificadas({
+      filas: [{ numeroFila: 7, nombre: "SMOKE QA", telefono: "600111222" }],
+      columnas,
+      leerFila: async () => fila({ telefono: "600999999" }),
+      borrarRango: async (numeroFila) => borradas.push(numeroFila),
+      log: (linea) => lineas.push(linea),
+    });
+    expect(borradas).toEqual([]);
+    expect(lineas[0]).toContain("fila 7: ya no coincide, no se borra");
+    expect(lineas[0]).toContain("600999999");
+  });
+
+  it("una fila que ya no existe no se borra y no lanza", async () => {
+    const borradas = [];
+    const lineas = [];
+    const resultado = await borrarFilasVerificadas({
+      filas: [{ numeroFila: 9, nombre: "SMOKE QA", telefono: "600111222" }],
+      columnas,
+      leerFila: async () => null,
+      borrarRango: async (numeroFila) => borradas.push(numeroFila),
+      log: (linea) => lineas.push(linea),
+    });
+    expect(borradas).toEqual([]);
+    expect(resultado).toEqual({ borradas: 0, saltadas: 1, fallos: 0 });
+    expect(lineas).toEqual(["fila 9: ya no existe (la borró alguien a mano), no se borra"]);
+  });
+
+  it("dos filas de la misma pestaña se borran de abajo arriba y los índices no se pisan", async () => {
+    // Hoja de verdad en miniatura: la fila N de la hoja es hoja[N-1].
+    const hoja = [CABECERA, fila(), fila(), fila({ nombre: "Paciente Real", telefono: "600999999" })];
+    const orden = [];
+    const resultado = await borrarFilasVerificadas({
+      filas: [
+        { numeroFila: 2, nombre: "SMOKE QA", telefono: "600111222" },
+        { numeroFila: 3, nombre: "SMOKE QA", telefono: "600111222" },
+      ],
+      columnas,
+      leerFila: async (numeroFila) => hoja[numeroFila - 1] ?? null,
+      borrarRango: async (numeroFila) => {
+        orden.push(numeroFila);
+        hoja.splice(numeroFila - 1, 1);
+      },
+    });
+    expect(orden).toEqual([3, 2]);
+    expect(resultado).toEqual({ borradas: 2, saltadas: 0, fallos: 0 });
+    // La fila real sigue donde estaba: no se ha borrado nada que no fuera de prueba.
+    expect(hoja).toHaveLength(2);
+    expect(hoja[1][1]).toBe("Paciente Real");
+  });
+
+  it("un error al releer la fila no borra y se cuenta como fallo, sin parar el resto", async () => {
+    const borradas = [];
+    const resultado = await borrarFilasVerificadas({
+      filas: [
+        { numeroFila: 2, nombre: "SMOKE QA", telefono: "600111222" },
+        { numeroFila: 5, nombre: "SMOKE QA", telefono: "600111222" },
+      ],
+      columnas,
+      leerFila: async (numeroFila) => {
+        if (numeroFila === 5) throw new Error("Sheets respondió HTTP 503");
+        return fila();
+      },
+      borrarRango: async (numeroFila) => borradas.push(numeroFila),
+    });
+    expect(borradas).toEqual([2]);
+    expect(resultado).toEqual({ borradas: 1, saltadas: 0, fallos: 1 });
+  });
+
+  it("la comprobación exige las dos condiciones sobre la fila releída", () => {
+    expect(comprobarFilaSigueIgual(fila(), { columnas, telefonoEsperado: "600111222" })).toMatchObject({
+      coincide: true,
+    });
+    expect(comprobarFilaSigueIgual(fila(), { columnas, telefonoEsperado: "600 11 12 22" }).coincide).toBe(true);
+    expect(comprobarFilaSigueIgual(fila({ nombre: "" }), { columnas, telefonoEsperado: "600111222" }).coincide).toBe(false);
+    expect(comprobarFilaSigueIgual(fila({ telefono: "" }), { columnas, telefonoEsperado: "600111222" }).coincide).toBe(false);
+    expect(comprobarFilaSigueIgual([], { columnas, telefonoEsperado: "600111222" }).coincide).toBe(false);
+  });
+});
+
+describe("la limpieza es el primer paso de la corrida", () => {
+  it("en smoke:build va antes de compilar y de probar el build", () => {
+    expect(PASOS_BUILD[0]).toBe("limpiar");
+    expect(PASOS_BUILD.indexOf("limpiar")).toBeLessThan(PASOS_BUILD.indexOf("compilar"));
+    expect(PASOS_BUILD.indexOf("limpiar")).toBeLessThan(PASOS_BUILD.indexOf("probar"));
+  });
+
+  it("en npm run desplegar va antes del smoke del build, del push y del smoke de producción", () => {
+    expect(PASOS_DESPLEGAR[0]).toBe("limpiar");
+    for (const despues of ["smoke-build", "push", "smoke-produccion"]) {
+      expect(PASOS_DESPLEGAR.indexOf("limpiar"), despues).toBeLessThan(PASOS_DESPLEGAR.indexOf(despues));
+    }
   });
 });
 

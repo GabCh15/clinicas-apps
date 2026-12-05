@@ -9,15 +9,22 @@
  * Reglas de seguridad (todas obligatorias):
  * - Sólo se borra una fila si su NOMBRE empieza por `SMOKE` **y** su teléfono
  *   coincide con el pedido. Si falla una de las dos, no se toca y se dice por qué.
+ * - Esas dos condiciones se vuelven a comprobar JUSTO ANTES de cada borrado,
+ *   releyendo esa fila por su número: entre la lectura y el borrado la hoja pudo
+ *   cambiar y el número apuntar a otra fila. Si ya no coincide, no se borra.
+ *   Si la fila ya no existe (la borraron a mano), se informa y se sigue.
  * - NOMBRE y TELÉFONO se localizan en la CABECERA VIVA de la pestaña, nunca por
  *   posición fija: una columna nueva en medio no borra la columna de al lado.
- * - Se borra con `deleteDimension` sobre el `sheetId` real, de abajo arriba, y
- *   las filas contiguas van en un solo rango.
+ * - Se borra con `deleteDimension` sobre el `sheetId` real, una fila cada vez y
+ *   de abajo arriba: un borrado no invalida los números que faltan.
  * - Sin credenciales no se hace nada: sale con error claro.
  */
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { ALCANCE_ESCRITURA, cargarCredenciales, leerFilasDeHoja, tokenDeAcceso } from "./hoja.mjs";
 import { LANDINGS } from "./landings.config.mjs";
 import {
+  borrarFilasVerificadas,
   columnasDeCabecera,
   filasDePrueba,
   rangosDescendentes,
@@ -40,10 +47,29 @@ async function idsDePestanas({ token, id }) {
   return mapa;
 }
 
-async function borrarFilas({ token, id, sheetId, rangos }) {
-  const peticiones = rangos.map(({ startIndex, endIndex }) => ({
-    deleteDimension: { range: { sheetId, dimension: "ROWS", startIndex, endIndex } },
-  }));
+/**
+ * Relee UNA fila por su número, justo antes de borrarla.
+ *
+ * Devuelve sus celdas o `null` si la fila ya no existe: si alguien la borró a
+ * mano, la hoja es más corta y la API responde sin valores. Eso no es un error.
+ */
+async function leerFilaPorNumero({ token, id, tab, numeroFila }) {
+  const rango = encodeURIComponent(`'${tab}'!A${numeroFila}:AZ${numeroFila}`);
+  const url = `${BASE}/${id}/values/${rango}?majorDimension=ROWS`;
+  const respuesta = await fetch(url, { headers: { authorization: `Bearer ${token}` } });
+  if (!respuesta.ok) {
+    throw new Error(`Sheets respondió HTTP ${respuesta.status} al releer la fila ${numeroFila} de «${tab}»`);
+  }
+  const datos = await respuesta.json();
+  const fila = Array.isArray(datos.values) ? datos.values[0] : undefined;
+  if (!Array.isArray(fila) || fila.length === 0) return null;
+  return fila;
+}
+
+/** Borra UNA fila (índice 0-based, sin contar la cabecera) con `deleteDimension`. */
+async function borrarRangoDeFila({ token, id, sheetId, numeroFila }) {
+  const [rango] = rangosDescendentes([{ numeroFila }]);
+  const peticiones = [{ deleteDimension: { range: { sheetId, dimension: "ROWS", ...rango } } }];
   const respuesta = await fetch(`${BASE}/${id}:batchUpdate`, {
     method: "POST",
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
@@ -134,9 +160,24 @@ async function main() {
         continue;
       }
 
-      await borrarFilas({ token, id: hoja.id, sheetId: ids.get(hoja.tab), rangos: rangosDescendentes(borrar) });
-      borradas += borrar.length;
-      console.log(`smoke:limpiar · ${etiqueta}: borradas ${borrar.length} fila(s) de prueba`);
+      const resultado = await borrarFilasVerificadas({
+        filas: borrar,
+        columnas,
+        leerFila: (numeroFila) => leerFilaPorNumero({ token, id: hoja.id, tab: hoja.tab, numeroFila }),
+        borrarRango: (numeroFila) => borrarRangoDeFila({ token, id: hoja.id, sheetId: ids.get(hoja.tab), numeroFila }),
+        log: (linea) => console.log(`smoke:limpiar · ${etiqueta}: ${linea}`),
+      });
+      borradas += resultado.borradas;
+      fallos += resultado.fallos;
+      if (resultado.borradas === 0) {
+        console.log(`smoke:limpiar · ${etiqueta}: ninguna de las ${borrar.length} fila(s) candidatas se pudo borrar — no se ha tocado nada`);
+      } else if (resultado.saltadas > 0) {
+        console.log(
+          `smoke:limpiar · ${etiqueta}: borradas ${resultado.borradas} de ${borrar.length} fila(s) candidatas (${resultado.saltadas} ya no coincidían)`,
+        );
+      } else {
+        console.log(`smoke:limpiar · ${etiqueta}: borradas ${resultado.borradas} fila(s) de prueba`);
+      }
     } catch (error) {
       console.error(`smoke:limpiar · ${etiqueta}: ${error?.message ?? error}`);
       fallos += 1;
@@ -151,9 +192,14 @@ async function main() {
   return 0;
 }
 
-main()
-  .then((codigo) => process.exit(codigo))
-  .catch((error) => {
-    console.error(`smoke:limpiar · ${error?.stack ?? error}`);
-    process.exit(1);
-  });
+const ejecutadoDirectamente =
+  process.argv[1] && path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+
+if (ejecutadoDirectamente) {
+  main()
+    .then((codigo) => process.exit(codigo))
+    .catch((error) => {
+      console.error(`smoke:limpiar · ${error?.stack ?? error}`);
+      process.exit(1);
+    });
+}
