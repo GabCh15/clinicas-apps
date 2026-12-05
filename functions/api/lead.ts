@@ -6,6 +6,7 @@ import { isBarbaraNavidad, isFadesCarmonaTwoStep, validateLead, type LeadInput }
 import {
   DEFAULT_NOTIFY_FROM,
   DEFAULT_NOTIFY_TO,
+  avisarLeadSinGuardar,
   isRecruitmentSlug,
   resolveNotifyTo,
   sendLeadNotification,
@@ -182,6 +183,11 @@ export async function handleLeadRequest(
     }
   } catch (err) {
     const code = err instanceof Error ? err.message : "";
+    // El lead NO puede desaparecer cuando la hoja falla: antes de responder se
+    // deja la copia de emergencia (log con marcador + correo interno). Nunca
+    // lanza y nunca cambia la respuesta.
+    // Sin BREVO_API_KEY o con SHEETS_MOCK=1 queda solo el log, que ya es copia.
+    await avisarLeadSinGuardar(env, row, body.clinic, code, opts.fetchFn);
     if (code === "lead_not_found") {
       return { status: 404, json: { ok: false, error: "lead_not_found" } };
     }
@@ -191,7 +197,16 @@ export async function handleLeadRequest(
     if (code.startsWith("missing SHEET_ID_") || code === "missing GOOGLE_SA_JSON" || code === "invalid GOOGLE_SA_JSON") {
       return { status: 500, json: { ok: false, error: code } };
     }
-    return { status: 500, json: { ok: false, error: "persist_failed" } };
+    // Fallo sin código clasificado: el paciente no ve un error y Meta no cuenta
+    // la conversión de un lead que no se guardó. Mismo criterio que el spam:
+    // la misma página de gracias, SIN `lead_ok=1`. Si el destino natural ya
+    // venía sin `lead_ok=1` (Trinidad), se deja tal cual.
+    const destinoFallo = isTrinidadVueltaCole
+      ? TRINIDAD_SIN_CONVERSION
+      : sinConversion(
+          redirectFor(body.clinic, body.edad, row.slug ?? body.slug, row.hijo ?? body.hijo),
+        );
+    return { status: 200, json: { ok: true, redirect: destinoFallo } };
   }
   // El formulario progresivo que sí queda (Fades Carmona) guarda primero el
   // contacto y devuelve su ID estable; el segundo paso completa horario y

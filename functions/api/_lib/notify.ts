@@ -1,5 +1,5 @@
 import type { LeadRow } from "../adapters/base";
-import { MARCAS_CLINICA, renderLeadEmail } from "./leadEmail";
+import { MARCAS_CLINICA, nombreClinica, renderLeadEmail } from "./leadEmail";
 
 export const BREVO_ENDPOINT = "https://api.brevo.com/v3/smtp/email";
 export const NOTIFY_TIMEOUT_MS = 6000;
@@ -256,6 +256,183 @@ export async function sendLeadNotification(args: NotifyArgs): Promise<NotifyResu
     });
   }
   return result;
+}
+
+/* -------------------------------------------------------------------------- *
+ * LEAD SIN GUARDAR: la copia de emergencia
+ *
+ * Cuando la hoja falla, el lead no puede desaparecer: el dueño lo recupera a
+ * mano leyendo el log o el correo. Dos copias, las dos en texto copiable:
+ *
+ *   1. `console.error` con el marcador `LEAD_SIN_GUARDAR` y el lead completo en
+ *      UNA línea de JSON (buscable en los logs de Pages: `LEAD_SIN_GUARDAR`).
+ *   2. Un correo interno con asunto `⚠️ LEAD SIN GUARDAR — <clínica> — <nombre>`
+ *      y cuerpo `clave: valor`, sin HTML que estorbe al copiar. Destinatarios:
+ *      SOLO los internos (`DEFAULT_NOTIFY_TO`). El buzón de la clínica no
+ *      recibe nada: este aviso no es un aviso de lead, es una incidencia.
+ *
+ * Ni el log ni el correo llevan tokens: `fbc`/`fbp` son identificadores de clic
+ * de Meta y `utms` se copia solo con las cinco claves de campaña.
+ * -------------------------------------------------------------------------- */
+
+export const LEAD_SIN_GUARDAR = "LEAD_SIN_GUARDAR";
+
+/**
+ * Campos del lead que se copian, con la etiqueta que se lee en el correo.
+ * Fuera a propósito: `consent` (siempre true), `test` (sale como marca aparte),
+ * `utms` (solo sus claves de campaña) y `fbc`/`fbp` (tokens de clic).
+ */
+const CAMPOS_EMERGENCIA: Array<[keyof LeadRow, string]> = [
+  ["nombre", "Nombre"],
+  ["telefono", "Teléfono"],
+  ["email", "Email"],
+  ["hijo", "Hijo"],
+  ["horario", "Horario"],
+  ["edad", "Edad"],
+  ["slug", "Slug"],
+  ["consulta", "Consulta"],
+  ["situacion", "Situación"],
+  ["forma_pago", "Forma de pago"],
+  ["nomina", "Nómina"],
+  ["cuota_mensual", "Cuota mensual"],
+  ["documento", "Documento"],
+  ["clinic", "Clínica"],
+  ["lead_id", "Lead ID"],
+  ["step", "Paso"],
+  ["estado", "Estado"],
+  ["autonomo", "Autónomo"],
+  ["exp_venta", "Experiencia venta"],
+  ["cierre_3k", "Cierre 3k"],
+  ["exp_dental", "Experiencia dental"],
+  ["exp_cierres", "Experiencia cierres"],
+  ["titulacion", "Titulación"],
+  ["experiencia", "Experiencia"],
+  ["manejo_radio", "Manejo radio"],
+  ["manejo_orto", "Manejo orto"],
+  ["manejo_cirugia", "Manejo cirugía"],
+  ["manejo_esterilizacion", "Manejo esterilización"],
+  ["manejo_gesden", "Manejo Gesden"],
+  ["manejo", "Manejo"],
+  ["apoyo_recepcion", "Apoyo recepción"],
+  ["motivacion", "Motivación"],
+];
+
+/** Únicas claves de `utms` que se copian: atribución, nunca identificadores. */
+const UTM_EMERGENCIA = [
+  "utm_source",
+  "utm_medium",
+  "utm_campaign",
+  "utm_content",
+  "utm_term",
+] as const;
+
+/** El lead en texto plano, sin consentimiento ni tokens. */
+export function datosLeadSinGuardar(row: LeadRow): Record<string, string | boolean> {
+  const datos: Record<string, string | boolean> = {};
+  for (const [key] of CAMPOS_EMERGENCIA) {
+    const valor = row[key];
+    if (valor === undefined || valor === null) continue;
+    const texto = String(valor).trim();
+    if (texto.length === 0) continue;
+    datos[String(key)] = texto;
+  }
+  for (const key of UTM_EMERGENCIA) {
+    const valor = row.utms?.[key];
+    if (typeof valor === "string" && valor.trim().length > 0) datos[key] = valor.trim();
+  }
+  if (row.test === true) datos.test = true;
+  return datos;
+}
+
+/**
+ * La línea EXACTA del log: marcador buscable y el lead en JSON de una línea.
+ * Orden fijo de claves (clinic, slug, step, lead_id, datos, error).
+ */
+export function lineaLeadSinGuardar(row: LeadRow, clinic: string, error: string): string {
+  const payload = {
+    clinic: clinic.trim() || row.clinic,
+    slug: row.slug ?? "",
+    step: row.step ?? 1,
+    lead_id: row.lead_id ?? "",
+    datos: datosLeadSinGuardar(row),
+    error: error || "persist_failed",
+  };
+  return `${LEAD_SIN_GUARDAR} ${JSON.stringify(payload)}`;
+}
+
+/** Asunto del correo interno de emergencia. */
+export function asuntoLeadSinGuardar(row: LeadRow, clinic: string): string {
+  const nombre = String(row.nombre ?? "").trim() || "(sin nombre)";
+  return `⚠️ LEAD SIN GUARDAR — ${nombreClinica(clinic)} — ${nombre}`;
+}
+
+/** Cuerpo del correo: `clave: valor` línea por línea, todo copiable. */
+export function textoLeadSinGuardar(row: LeadRow, clinic: string, error: string): string {
+  const lineas: string[] = [`LEAD SIN GUARDAR · ${nombreClinica(clinic)}`, ""];
+  for (const [key, label] of CAMPOS_EMERGENCIA) {
+    const valor = row[key];
+    if (valor === undefined || valor === null) continue;
+    const texto = String(valor).trim();
+    if (texto.length === 0) continue;
+    lineas.push(`${label}: ${texto}`);
+  }
+  for (const key of UTM_EMERGENCIA) {
+    const valor = row.utms?.[key];
+    if (typeof valor === "string" && valor.trim().length > 0) lineas.push(`${key}: ${valor.trim()}`);
+  }
+  lineas.push(`Error: ${error || "persist_failed"}`);
+  lineas.push(`Fecha: ${new Date().toISOString()}`);
+  lineas.push("");
+  lineas.push("El paciente NO está en la hoja: estos datos son la única copia del lead.");
+  lineas.push("Se puede llamar al teléfono de arriba. No respondas a este correo: no le escribe al paciente.");
+  lineas.push("Aviso interno: el buzón de la clínica no recibe este correo.");
+  return lineas.join("\n");
+}
+
+/**
+ * Copia de emergencia de un lead que NO se pudo guardar. Nunca lanza: el log se
+ * escribe siempre y un fallo de Brevo se anota y se sigue (el paciente no puede
+ * quedarse esperando a que el correo de emergencia funcione).
+ */
+export async function avisarLeadSinGuardar(
+  env: Record<string, string | undefined>,
+  row: LeadRow,
+  clinic: string,
+  error: string,
+  fetchFn?: typeof fetch,
+): Promise<void> {
+  const codigo = error || "persist_failed";
+  // 1) Log: la copia que queda pase lo que pase con el correo.
+  console.error(lineaLeadSinGuardar(row, clinic, codigo));
+  // 2) Correo interno. `SHEETS_MOCK=1` es corrida local/e2e: mismo criterio que
+  //    el aviso normal, nunca se manda correo real desde ahí.
+  if (env.SHEETS_MOCK === "1") return;
+  const apiKey = env.BREVO_API_KEY;
+  if (!apiKey) {
+    console.warn(`lead_sin_guardar_aviso_saltado_sin_brevo_key:${clinic}`);
+    return;
+  }
+  const fn = fetchFn ?? (typeof globalThis.fetch === "function" ? globalThis.fetch : undefined);
+  if (!fn) {
+    console.warn(`lead_sin_guardar_aviso_saltado_sin_fetch:${clinic}`);
+    return;
+  }
+  try {
+    // SOLO internos: `DEFAULT_NOTIFY_TO`, nunca `resolveNotifyTo` (que suma el
+    // buzón de la clínica) ni una copia oculta a la clínica.
+    const res = await postBrevoEmail({
+      fetchFn: fn,
+      apiKey,
+      from: DEFAULT_NOTIFY_FROM,
+      to: DEFAULT_NOTIFY_TO,
+      subject: asuntoLeadSinGuardar(row, clinic),
+      text: textoLeadSinGuardar(row, clinic, codigo),
+    });
+    if (!res.sent) console.error(`lead_sin_guardar_aviso_fallido:${clinic}:${res.reason}`);
+  } catch (err) {
+    const motivo = err instanceof Error ? err.message : "fetch_failed";
+    console.error(`lead_sin_guardar_aviso_fallido:${clinic}:${motivo}`);
+  }
 }
 
 interface BrevoEmailArgs {
