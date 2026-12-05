@@ -150,6 +150,9 @@ export async function handleLeadRequest(
     return { status: 200, json: { ok: true, redirect: destino } };
   }
   const row: LeadRow = v.row;
+  // Corrida del smoke (`?test=1&smoke=1`): la fila y el píxel siguen igual, el
+  // aviso no sale. Ya viene exigida la pareja `test` + `smoke` en `validateLead`.
+  const smoke = v.smoke;
   const isNavidad = isBarbaraNavidad(row.clinic, row.slug);
   const isLaheraImpl = row.clinic === "lahera-dental" && row.slug === "impl";
   const isLaheraQuestions = isLaheraImpl && row.step === 2 && Boolean(row.lead_id);
@@ -187,7 +190,9 @@ export async function handleLeadRequest(
     // deja la copia de emergencia (log con marcador + correo interno). Nunca
     // lanza y nunca cambia la respuesta.
     // Sin BREVO_API_KEY o con SHEETS_MOCK=1 queda solo el log, que ya es copia.
-    await avisarLeadSinGuardar(env, row, body.clinic, code, opts.fetchFn);
+    // En smoke no se avisa de nada, ni siquiera de este fallo: la corrida no
+    // puede gastar cuota de Brevo ni dejar un rastro de error esperado.
+    if (!smoke) await avisarLeadSinGuardar(env, row, body.clinic, code, opts.fetchFn);
     if (code === "lead_not_found") {
       return { status: 404, json: { ok: false, error: "lead_not_found" } };
     }
@@ -256,7 +261,7 @@ export async function handleLeadRequest(
     if (!persistedId) return { status: 500, json: { ok: false, error: "missing_lead_id" } };
     const questionsRedirect = trinidadQuestionsRedirect(persistedId);
     // Un aviso por lead: el cuestionario es la continuación del mismo paciente.
-    await notifyLead(env, row, body.clinic, questionsRedirect, opts.fetchFn);
+    await notifyLead(env, row, body.clinic, questionsRedirect, opts.fetchFn, smoke);
     return { status: 200, json: { ok: true, redirect: questionsRedirect, lead_id: persistedId } };
   }
   // Peques (6-o-menos): el redirect lleva el ID estable (?id= uuid,
@@ -274,7 +279,7 @@ export async function handleLeadRequest(
   }
   if (isLaheraImpl && row.step === 1) {
     if (!persistedId) return { status: 500, json: { ok: false, error: "missing_lead_id" } };
-    await notifyLead(env, row, body.clinic, redirect, opts.fetchFn);
+    await notifyLead(env, row, body.clinic, redirect, opts.fetchFn, smoke);
     return { status: 200, json: { ok: true, lead_id: persistedId } };
   }
   // Paso 2 de KP: el lead se guarda siempre, pero `user_lead` solo debe contar
@@ -294,7 +299,7 @@ export async function handleLeadRequest(
     if (row.step === 2) return { status: 200, json: { ok: true, redirect } };
     if (!persistedId) return { status: 500, json: { ok: false, error: "missing_lead_id" } };
     const questionsPath = "/navidad-preguntas";
-    await notifyLead(env, row, body.clinic, questionsPath, opts.fetchFn);
+    await notifyLead(env, row, body.clinic, questionsPath, opts.fetchFn, smoke);
     return { status: 200, json: { ok: true, lead_id: persistedId, redirect: questionsPath } };
   }
   const isPeques =
@@ -303,7 +308,7 @@ export async function handleLeadRequest(
     redirect === "/gracias-vuelta-peques";
   if (isPeques && persistedId) {
     const finalRedirect = `${redirect}?id=${encodeURIComponent(persistedId)}`;
-    await notifyLead(env, row, body.clinic, finalRedirect, opts.fetchFn);
+    await notifyLead(env, row, body.clinic, finalRedirect, opts.fetchFn, smoke);
     return { status: 200, json: { ok: true, redirect: finalRedirect } };
   }
   // Un aviso por lead, no dos. El paso 2 de KP sólo completa la fila que ya
@@ -314,7 +319,7 @@ export async function handleLeadRequest(
       // Segundo envío del mismo formulario en minutos: la fila se guarda (la
       // clínica la verá) pero no se repite el aviso.
     } else {
-      await notifyLead(env, row, body.clinic, redirect, opts.fetchFn);
+      await notifyLead(env, row, body.clinic, redirect, opts.fetchFn, smoke);
     }
   }
   // KP en dos pasos: el paso 1 guarda el contacto, avisa como siempre y
@@ -400,7 +405,15 @@ async function notifyLead(
   clinic: string,
   redirect: string,
   fetchFn?: typeof fetch,
+  smoke = false,
 ): Promise<void> {
+  // Corrida del smoke (`?test=1&smoke=1`): nada de Brevo y nada de push. No es
+  // un fallo de aviso, así que NO se registra `lead_notify_failed`; queda una
+  // línea informativa para que el silencio no parezca un aviso perdido.
+  if (smoke) {
+    console.warn(`lead_notify_skipped:smoke:${clinic}`);
+    return;
+  }
   // Corrida local o e2e (SHEETS_MOCK=1): mismo espíritu que en los adapters
   // ("stub local/de desarrollo, no toca el mundo exterior"). Sin esto, un dev
   // o un e2e con la BREVO_API_KEY real le manda correos de prueba al cliente:

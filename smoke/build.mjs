@@ -15,11 +15,12 @@
  * así las dos decisiones no pueden discrepar. Si no sabe atribuir un archivo,
  * responde ALL; por eso un cambio compartido prueba las siete landings.
  *
- * Las filas de prueba se escriben en la hoja real (con `?test=1`, así que el
- * aviso va sólo a buzones internos). El PRIMER paso es `smoke:limpiar`: barre
- * las sobras que dejó una corrida anterior que se cortó. Si la limpieza falla,
- * avisa y la corrida sigue. Lo que escriba esta corrida se limpia luego con
- * `npm run smoke:limpiar` (o al empezar la siguiente).
+ * Las filas de prueba se escriben en la hoja real (con `?test=1&smoke=1`: la
+ * fila y el píxel cuentan, pero no sale ningún correo, para no gastar la cuota
+ * de Brevo que necesitan los leads reales). El PRIMER paso es `smoke:limpiar`:
+ * barre las sobras que dejó una corrida anterior que se cortó. Si la limpieza
+ * falla, avisa y la corrida sigue. Lo que escriba esta corrida se limpia luego
+ * con `npm run smoke:limpiar` (o al empezar la siguiente).
  */
 import { spawn, spawnSync } from "node:child_process";
 import { createServer } from "node:net";

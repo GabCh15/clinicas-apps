@@ -84,6 +84,33 @@ export function isTestRequest(request: Request): boolean {
   }
 }
 
+/**
+ * `?test=1&smoke=1` en la URL del ENDPOINT: corrida del smoke.
+ *
+ * Exige la pareja: con `smoke=1` a secas NO se activa nada, para que el
+ * parámetro no sirva de interruptor de silencio sobre un lead real. En el
+ * cuerpo se reenvían las dos marcas y `validateLead` vuelve a comprobar la
+ * pareja, porque el cliente puede escribir el cuerpo a mano.
+ */
+export function isSmokeRequest(request: Request): boolean {
+  try {
+    const params = new URL(request.url).searchParams;
+    return params.get("smoke") === "1" && params.get("test") === "1";
+  } catch {
+    return false;
+  }
+}
+
+/** El cuerpo del alta con las marcas que llegan por la URL del endpoint. */
+function entradaDelEndpoint(
+  request: Request,
+  body: unknown,
+): Parameters<typeof handleLeadRequest>[0] {
+  const entrada = body as Parameters<typeof handleLeadRequest>[0];
+  if (!isTestRequest(request)) return entrada;
+  return isSmokeRequest(request) ? { ...entrada, test: true, smoke: true } : { ...entrada, test: true };
+}
+
 export const POST: APIRoute = async ({ request, locals, clientAddress }) => {
   // A native form submit (no JS, or the script failed) sends
   // `application/x-www-form-urlencoded` and expects a page back, not JSON.
@@ -111,7 +138,8 @@ export const POST: APIRoute = async ({ request, locals, clientAddress }) => {
     // del cuerpo (`validateLead` → `row.test`): una sola decisión, la de
     // siempre, sobre quién recibe el aviso. `?test=1` manda sobre el cuerpo,
     // así un lead de prueba nunca puede colarse al buzón del cliente.
-    isTestRequest(request) ? { ...(body as Parameters<typeof handleLeadRequest>[0]), test: true } : (body as Parameters<typeof handleLeadRequest>[0]),
+    // `smoke=1` viaja en la misma marca y sólo si la URL trae también `test=1`.
+    entradaDelEndpoint(request, body),
     serverEnv(locals, import.meta.env as Record<string, unknown>),
     adapter,
     { ip: clientAddress },

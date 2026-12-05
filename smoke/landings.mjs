@@ -2,7 +2,7 @@
  * Recorrido de las landings dentro de ego-lite.
  *
  * Un solo TaskSpace y UNA sola pestaña para todas las landings (`arnes.mjs`).
- * Por cada landing: abre con `?test=1`, recorre sus pasos (rellenar, enviar,
+ * Por cada landing: abre con la query de `QUERY_SMOKE` (`test=1&smoke=1`), recorre sus pasos (rellenar, enviar,
  * esperar el destino declarado) —o el asistente multipaso que declare una
  * variante: avanzar, rellenar, enviar—, comprueba que el botón queda en vuelo
  * sin duplicar el alta y recoge errores y altas. Después recorre CADA variante
@@ -11,7 +11,7 @@
  * (Node), que además puede leer la hoja.
  */
 import { crearArnes } from "./arnes.mjs";
-import { pasosDe } from "./landings.config.mjs";
+import { pasosDe, QUERY_SMOKE } from "./landings.config.mjs";
 import { pasosDeVariante, sustituirTelefono } from "./plan.mjs";
 
 /**
@@ -136,7 +136,7 @@ export async function ejecutar({
 
   try {
     for (const { landing, base } of seleccion) {
-      const url = `${base}${landing.ruta}?test=1`;
+      const url = `${base}${landing.ruta}?${QUERY_SMOKE}`;
       avisar(`→ ${landing.clave}: ${url}`);
       resultados.push(await recorrer(landing, { base, url, telefono: telefonoDe(landing.clave) }, arnes, avisar));
 

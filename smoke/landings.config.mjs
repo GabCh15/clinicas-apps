@@ -12,9 +12,10 @@
  * Los IDs de hoja y los nombres de pestaña NO se inventan: son copia literal de
  * las constantes de cada adaptador (la nota de cada entrada dice de dónde).
  * `?test=1` marca el alta como prueba: el aviso va sólo a los buzones internos,
- * pero la FILA SÍ se escribe en la hoja real. El smoke no la borra por su
- * cuenta: la reporta con su `lead_id` y su teléfono para limpiarla con
- * `npm run smoke:limpiar -- --telefono=…`.
+ * pero la FILA SÍ se escribe en la hoja real. El smoke añade `smoke=1`
+ * (`QUERY_SMOKE`) para que la corrida no envíe ningún correo. El smoke no la
+ * borra por su cuenta: la reporta con su `lead_id` y su teléfono para limpiarla
+ * con `npm run smoke:limpiar -- --telefono=…`.
  */
 
 /** Host de producción de cada clínica, verificado contra `campaigns/clinicas/*.yaml`. */
@@ -36,6 +37,20 @@ export const HOST_POR_CLINICA = {
  */
 export const MARCADOR_TELEFONO = "{{TELEFONO}}";
 export const EMAIL_SMOKE = "smoke@example.com";
+
+/**
+ * La query con la que se abre CADA landing de la corrida (camino feliz y todas
+ * sus variantes). Es el único sitio donde vive: el recorrido no la repite por
+ * landing.
+ *
+ * - `test=1` marca el alta como prueba: la fila se escribe y el aviso va sólo
+ *   a los buzones internos.
+ * - `smoke=1` añade que NO salga ningún aviso (ni correo ni push). El plan
+ *   gratuito de Brevo son 300 correos al día y una corrida manda ~200: sin
+ *   esto, el smoke se comía la cuota y las clínicas dejaban de recibir los
+ *   avisos de sus pacientes reales.
+ */
+export const QUERY_SMOKE = "test=1&smoke=1";
 
 /**
  * Qué eventos del píxel debe emitir cada landing, y cuáles NO.

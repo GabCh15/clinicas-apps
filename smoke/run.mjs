@@ -32,7 +32,7 @@
  */
 import { spawnSync } from "node:child_process";
 import { cargarCredenciales, verificarAusenciaFila, verificarFila } from "./hoja.mjs";
-import { LANDINGS } from "./landings.config.mjs";
+import { LANDINGS, QUERY_SMOKE } from "./landings.config.mjs";
 import {
   altaEnMemoria,
   codigoSalida,
@@ -111,7 +111,7 @@ async function main() {
   for (const { landing, base } of seleccion) {
     const variantes = (landing.variantes ?? []).length;
     console.log(
-      `  · ${landing.clave}: ${base}${landing.ruta}?test=1${variantes > 0 ? ` (+${variantes} variante(s))` : ""}`,
+      `  · ${landing.clave}: ${base}${landing.ruta}?${QUERY_SMOKE}${variantes > 0 ? ` (+${variantes} variante(s))` : ""}`,
     );
   }
 

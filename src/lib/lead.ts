@@ -94,6 +94,12 @@ export interface LeadPayload {
   utms: Utms;
   /** Lead de prueba: el aviso va SOLO a los buzones internos (nunca al cliente). */
   test?: boolean;
+  /**
+   * Corrida del smoke: la fila se escribe y el píxel se dispara, pero no sale
+   * ningún aviso. Sólo viaja junto a `test` (ver `buildLeadPayload`); el
+   * servidor vuelve a exigir la pareja.
+   */
+  smoke?: boolean;
   fbc?: string;
   fbp?: string;
 }
@@ -123,7 +129,13 @@ export function buildLeadPayload(input: LeadFormInput): LeadPayload {
   // `?test=1` en la URL marca el lead como prueba: el aviso va solo a los
   // buzones internos, así un test nunca le llega por correo al cliente.
   const testParams = new URLSearchParams(input.query.startsWith("?") ? input.query : `?${input.query}`);
-  if (testParams.get("test") === "1") payload.test = true;
+  const esPrueba = testParams.get("test") === "1";
+  if (esPrueba) payload.test = true;
+  // `smoke=1` sólo viaja PEGADO a `test=1`: es la marca de una corrida del
+  // smoke, no un interruptor que un visitante pueda añadir a la URL para
+  // silenciar el aviso de su propio lead. Sin `test`, el parámetro se ignora
+  // aquí y el servidor lo vuelve a exigir por su cuenta.
+  if (esPrueba && testParams.get("smoke") === "1") payload.smoke = true;
   const fbc = readCookie(input.cookieHeader, "_fbc");
   const fbp = readCookie(input.cookieHeader, "_fbp");
   if (fbc) payload.fbc = fbc;
