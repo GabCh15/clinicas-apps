@@ -24,7 +24,8 @@
     "transcribir": "python scripts/transcribir.py",
     "smoke:limpiar": "node smoke/limpiar.mjs",
     "desplegar": "node smoke/desplegar.mjs",
-    "hooks": "node scripts/instalar-hooks.mjs"
+    "hooks": "node scripts/instalar-hooks.mjs",
+    "campanas:mapa": "node scripts/campanas-mapa.mjs"
   },
   "dependencies": {
     "@astrojs/cloudflare": "^11.0.0",
