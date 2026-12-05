@@ -439,13 +439,12 @@ describe("resolveNotifyTo (destinatarios por clínica)", () => {
   });
 });
 
-describe("leads de prueba: aviso solo a buzones internos", () => {
-  const INTERNOS = [
-    { email: "gabch15@hotmail.com" },
-    { email: "Seguimiento.leads@creativebrainly.com" },
-  ];
-
-  it("un lead marcado test NO incluye el buzón de la clínica", async () => {
+describe("leads de prueba: no mandan correo por lead", () => {
+  it("un lead marcado test NO llega a Brevo y lo dice con reason «test»", async () => {
+    // Decisión del dueño (2026-11-12): las altas de prueba ya no avisan una por
+    // una. La corrida entera se cuenta en UN correo de resumen
+    // (`smoke/resumen.mjs`), que es quien cubre esa función. El aviso de un
+    // lead real sigue siendo uno por lead (casos de arriba, intactos).
     const { fetchFn, brevoCalls } = mockFetchRouter();
     const ok = await sendLeadNotification({
       fetchFn,
@@ -456,10 +455,8 @@ describe("leads de prueba: aviso solo a buzones internos", () => {
       clinic: "sanchez-arranz",
       redirect: "/gracias?lead_ok=1",
     });
-    expect(ok).toEqual({ sent: true });
-    const payload = JSON.parse(brevoCalls[0].init.body as string);
-    expect(payload.to).toEqual(INTERNOS);
-    expect(payload.subject).toContain("TEST");
+    expect(ok).toEqual({ sent: false, reason: "test" });
+    expect(brevoCalls).toHaveLength(0);
   });
 
   it("buildLeadPayload marca test solo con ?test=1 y no con otros valores", async () => {
@@ -485,8 +482,8 @@ describe("leads de prueba: aviso solo a buzones internos", () => {
   });
 });
 
-describe("handleLeadRequest con lead de prueba: destinatarios internos", () => {
-  it("un lead de prueba de una clínica con buzón declarado NO se envía al cliente", async () => {
+describe("handleLeadRequest con lead de prueba: ni correo ni buzón de cliente", () => {
+  it("un lead de prueba de una clínica con buzón declarado no manda aviso", async () => {
     clearRateLimit();
     olvidarReenvios();
     const { fetchFn, brevoCalls } = mockFetchRouter();
@@ -496,15 +493,10 @@ describe("handleLeadRequest con lead de prueba: destinatarios internos", () => {
       okAdapter,
       { ip: "10.9.9.9", fetchFn },
     );
+    // El lead se guarda y el píxel se dispara igual; sólo se calla el correo.
     expect(res.status).toBe(200);
-    expect(brevoCalls).toHaveLength(1);
-    const payload = JSON.parse(brevoCalls[0].init.body as string);
-    // Solo internos: ni info@ ni alvaro@ de la clínica.
-    expect(payload.to).toEqual([
-      { email: "gabch15@hotmail.com" },
-      { email: "Seguimiento.leads@creativebrainly.com" },
-    ]);
-    expect(payload.subject).toContain("TEST");
+    expect(res.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
+    expect(brevoCalls).toHaveLength(0);
   });
 
   it("un lead normal de la misma clínica SÍ incluye el buzón del cliente", async () => {
@@ -606,7 +598,7 @@ describe("reclutamiento: aviso solo a buzones internos", () => {
     expect(payload.to).toEqual([{ email: "dentalara@gmx.com" }, ...INTERNOS]);
   });
 
-  it("PRESERVE: un lead test de slug de paciente sigue yendo solo a internos", async () => {
+  it("PRESERVE: un lead test de slug de paciente tampoco manda aviso", async () => {
     clearRateLimit();
     olvidarReenvios();
     const { fetchFn, brevoCalls } = mockFetchRouter();
@@ -617,9 +609,7 @@ describe("reclutamiento: aviso solo a buzones internos", () => {
       { ip: "10.9.3.4", fetchFn },
     );
     expect(res.status).toBe(200);
-    expect(brevoCalls).toHaveLength(1);
-    const payload = JSON.parse(brevoCalls[0].init.body as string);
-    expect(payload.to).toEqual(INTERNOS);
+    expect(brevoCalls).toHaveLength(0);
   });
 
   it("PRESERVE: un slug desconocido o vacío NO se trata como reclutamiento", async () => {
@@ -723,13 +713,21 @@ describe("asunto KP: cada sede lleva el emoji de su pestaña", () => {
     expect(await subjectForKp({})).toBe("⚫ KP · general — Ana");
   });
 
-  it("el prefijo 🧪 TEST · va delante de todo, también del emoji de la sede", async () => {
-    expect(await subjectForKp({ slug: "moratalaz", test: true })).toBe(
-      "🧪 TEST · 🟩 KP · moratalaz — Ana",
-    );
-    expect(await subjectForKp({ slug: "av-asturias", test: true })).toBe(
-      "🧪 TEST · ⭕ KP · av-asturias — Ana",
-    );
+  it("un lead de prueba de KP tampoco manda aviso (ni moratalaz ni av-asturias)", async () => {
+    for (const slug of ["moratalaz", "av-asturias"]) {
+      const { fetchFn, brevoCalls } = mockFetchRouter();
+      const ok = await sendLeadNotification({
+        fetchFn,
+        apiKey: "k",
+        from: "f@dominio.com",
+        to: DEFAULT_NOTIFY_TO,
+        row: { nombre: "Ana", telefono: "600000000", consent: true, clinic: "kp-dental", slug, test: true, utms: {} },
+        clinic: "kp-dental",
+        redirect: "/gracias?lead_ok=1",
+      });
+      expect(ok, slug).toEqual({ sent: false, reason: "test" });
+      expect(brevoCalls, slug).toHaveLength(0);
+    }
   });
 
   it("PRESERVE: la sede de KP no cambia el emoji de ninguna otra clínica", async () => {
@@ -855,9 +853,11 @@ describe("S7 · rastro verificable cuando el aviso falla", () => {
  * que un POST al endpoint lo perdía y un lead de prueba terminaba en la
  * bandeja del cliente.
  *
- * Regla fijada aquí: `?test=1` en la URL del endpoint marca el lead como
- * prueba — asunto con el prefijo 🧪 y destinatarios SOLO internos, con la
- * misma decisión de siempre (`row.test`).
+ * Regla vigente (ampliada el 2026-11-12): `?test=1` en la URL del endpoint
+ * marca el lead como prueba, y un lead de prueba NO manda correo: la fila se
+ * escribe y el píxel se dispara igual, pero el aviso por lead se calla y la
+ * corrida se cuenta en UN correo de resumen. Así un test nunca puede llegar al
+ * cliente ni inundar los buzones internos.
  * ------------------------------------------------------------------------ */
 describe("POST /api/lead?test=1: el flag de prueba en la URL del endpoint", () => {
   const INTERNOS = [
@@ -906,12 +906,19 @@ describe("POST /api/lead?test=1: el flag de prueba en la URL del endpoint", () =
 
   /**
    * Seam de Sheets del adaptador GOI (nunca red real): token, fila 1 del tab
-   * de campaña y fila 1 de la ingesta. Todo lo demás responde vacío.
+   * de campaña y fila 1 de la ingesta. Todo lo demás responde vacío. Anota las
+   * escrituras (`appendsSheets`) para poder exigir que el alta SÍ escribió fila.
    */
+  let appendsSheets: string[] = [];
+
   function stubSheets(): void {
+    appendsSheets = [];
     setSheetsFetch(async (url: string, init: RequestInit = {}) => {
       if (url === "https://oauth2.googleapis.com/token") return jsonResponse({ access_token: "tok" });
-      if (init.method && init.method !== "GET") return jsonResponse({});
+      if (init.method && init.method !== "GET") {
+        appendsSheets.push(String(init.body ?? ""));
+        return jsonResponse({});
+      }
       const decoded = decodeURIComponent(url);
       if (decoded.includes(`'${GOI_SHEET_TAB_ESTETICA}'`)) return jsonResponse({ values: [GOI_SHEET_HEADER] });
       if (decoded.includes(`'${goiIngestaTab()}'`)) return jsonResponse({ values: [goiIngestaHeader()] });
@@ -969,7 +976,7 @@ describe("POST /api/lead?test=1: el flag de prueba en la URL del endpoint", () =
     olvidarReenvios();
   });
 
-  it("un alta a /api/lead?test=1 sale con 🧪 TEST · y sin el buzón de la clínica", async () => {
+  it("un alta a /api/lead?test=1 escribe la fila y NO manda aviso (lo cubre el resumen)", async () => {
     const { status, json, brevoCalls } = await postRoute(
       "https://goi.publiparadentistas.com/api/lead?test=1",
       goiLead,
@@ -978,15 +985,12 @@ describe("POST /api/lead?test=1: el flag de prueba en la URL del endpoint", () =
 
     expect(status).toBe(200);
     expect(json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
-    expect(brevoCalls).toHaveLength(1);
-
-    const payload = JSON.parse(String(brevoCalls[0].init.body)) as {
-      subject: string;
-      to: Array<{ email: string }>;
-    };
-    expect(payload.subject).toBe("🧪 TEST · 🟢 GOI · estetica — SONDA RUTA TEST");
-    expect(payload.to).toEqual(INTERNOS);
-    expect(payload.to.map((r) => r.email.toLowerCase())).not.toContain("info@clinicadentalgoi.es");
+    // La fila se sigue escribiendo: sólo se calla el correo.
+    expect(appendsSheets.length).toBeGreaterThan(0);
+    expect(appendsSheets.join("\n")).toContain("SONDA RUTA TEST");
+    // Ningún POST a Brevo: el aviso de un lead de prueba no existe, la corrida
+    // se cuenta en el correo de resumen.
+    expect(brevoCalls).toHaveLength(0);
   });
 
   it("un valor distinto de 1 no marca el lead como prueba (?test=0)", async () => {

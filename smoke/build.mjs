@@ -131,6 +131,17 @@ async function main() {
 
   const pedidas = decision.valor === "ALL" ? [...porClinica.keys()] : decision.valor;
   const alcance = pedidas.filter((c) => porClinica.has(c));
+  // Se deja constancia del alcance resuelto para que `npm run desplegar` sepa si
+  // hay algo que probar en producción o si el cambio no toca ninguna landing.
+  try {
+    fs.mkdirSync(path.join(RAIZ, ".git"), { recursive: true });
+    fs.writeFileSync(
+      path.join(RAIZ, ".git", "smoke-alcance.json"),
+      JSON.stringify({ alcance, motivo: decision.motivo ?? "", hora: Date.now(), veredicto: "verde" }, null, 2) + "\n",
+    );
+  } catch {
+    /* el alcance es una ayuda para desplegar; si no se puede escribir, no pasa nada */
+  }
   const sinLanding = pedidas.filter((c) => !porClinica.has(c));
   for (const c of sinLanding) {
     console.log(`smoke:build · ${c}: sin landing declarada en landings.config.mjs, se omite`);
@@ -155,6 +166,7 @@ async function main() {
   const envLocal = cargarEnvLocal();
   let rojas = 0;
   const filas = [];
+  const resumenes = [];
   let hijo = null;
 
   const apagar = () => {
@@ -193,10 +205,14 @@ async function main() {
     }
 
     const argumentos = landings.map((l) => `--url-${l.clave}=http://localhost:${puerto}`);
-    const corrida = spawnSync(process.execPath, ["smoke/run.mjs", ...argumentos, clinica], {
+    // Un solo correo por corrida: cada clínica se prueba con el resumen apagado.
+    const corrida = spawnSync(process.execPath, ["smoke/run.mjs", ...argumentos, "--sin-correo", clinica], {
       cwd: RAIZ,
-      stdio: "inherit",
+      encoding: "utf8",
     });
+    if (corrida.stdout) process.stdout.write(corrida.stdout);
+    if (corrida.stderr) process.stderr.write(corrida.stderr);
+    resumenes.push(String(corrida.stdout ?? ""));
     if (corrida.status !== 0) rojas++;
     filas.push({ clinica, puerto });
     apagar();
@@ -206,11 +222,31 @@ async function main() {
   for (const { clinica, puerto } of filas) console.log(`  · ${clinica}: probado contra el build nuevo en el puerto ${puerto}`);
   if (rojas > 0) {
     console.log(`smoke:build · ROJO: ${rojas} clínica(s) con alguna landing en rojo. No desplegar.`);
-    return 1;
+  } else {
+    console.log("smoke:build · VERDE: el build nuevo se comportó en todas las landings probadas.");
+    console.log("  Recuerda limpiar las filas de prueba: npm run smoke:limpiar");
   }
-  console.log("smoke:build · VERDE: el build nuevo se comportó en todas las landings probadas.");
-  console.log("  Recuerda limpiar las filas de prueba: npm run smoke:limpiar");
-  return 0;
+
+  // Un solo correo por corrida: las clínicas se probaron con el correo apagado.
+  try {
+    const { enviarResumenCorrida, commitCorto } = await import("./resumen.mjs");
+    const enviado = await enviarResumenCorrida({
+      resultados: [],
+      veredicto: rojas > 0 ? "ROJO" : "verde",
+      commit: commitCorto(RAIZ),
+      env: { ...envLocal, ...process.env },
+      textoExtra: resumenes.join("\n"),
+    });
+    console.log(
+      enviado?.enviado
+        ? "smoke:build · resumen enviado a los buzones internos"
+        : `smoke:build · resumen no enviado (${enviado?.motivo ?? "sin BREVO_API_KEY"})`,
+    );
+  } catch (error) {
+    console.log(`smoke:build · el correo de resumen falló: ${error?.message ?? error}`);
+  }
+
+  return rojas > 0 ? 1 : 0;
 }
 
 main()

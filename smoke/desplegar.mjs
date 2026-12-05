@@ -72,6 +72,23 @@ export function filasLimpiadas(salida) {
 }
 
 /** Ejecuta npm mostrando la salida en directo. */
+/**
+ * Alcance que resolvió `smoke:build` (qué landings se probaron con el build
+ * nuevo). Devuelve `null` si no hay dato: sin dato se prueba producción, que es
+ * el lado prudente.
+ */
+function alcanceProbado() {
+  try {
+    const crudo = fs.readFileSync(path.join(RAIZ, ".git", "smoke-alcance.json"), "utf8");
+    const dato = JSON.parse(crudo);
+    if (!Array.isArray(dato?.alcance)) return null;
+    if (typeof dato.hora === "number" && Date.now() - dato.hora > 30 * 60 * 1000) return null;
+    return dato.alcance;
+  } catch {
+    return null;
+  }
+}
+
 function npm(args) {
   log(`desplegar · $ npm ${args.join(" ")}`);
   return spawnSync("npm", args, { cwd: RAIZ, stdio: "inherit", shell: esWindows });
@@ -200,12 +217,23 @@ async function main() {
   log("desplegar · el despliegue terminó en verde");
 
   log("");
-  log("desplegar · 6/7 smoke en producción (con --opcionales)");
-  const produccion = npm(["run", "smoke", "--", "--opcionales"]);
-  if (produccion.status !== 0) {
-    log("");
-    log("desplegar · ROJO: el smoke en producción no está en verde. Producción ya sirve este commit.");
-    return 1;
+  // Si el cambio no toca ninguna landing, el sitio no cambió: probar producción
+  // no verifica nada nuevo y cuesta minutos y decenas de correos de prueba.
+  const alcance = alcanceProbado();
+  const sinLandings = alcance !== null && alcance.length === 0;
+  let proboProduccion = false;
+  if (sinLandings) {
+    log("desplegar · 6/7 smoke en producción: omitido");
+    log("  el cambio no afecta a ninguna landing, así que el sitio no cambió");
+  } else {
+    log("desplegar · 6/7 smoke en producción (con --opcionales)");
+    const produccion = npm(["run", "smoke", "--", "--opcionales"]);
+    if (produccion.status !== 0) {
+      log("");
+      log("desplegar · ROJO: el smoke en producción no está en verde. Producción ya sirve este commit.");
+      return 1;
+    }
+    proboProduccion = true;
   }
 
   log("");
@@ -222,7 +250,11 @@ async function main() {
   log("desplegar · resumen");
   log(`  · antes:  smoke:build en verde para ${commit.slice(0, 7)} (marca escrita en ${path.relative(RAIZ, ruta)})`);
   log(`  · subido: ${commit.slice(0, 7)} a main · run ${run.databaseId} de ${WORKFLOW} en verde`);
-  log(`  · después: smoke en producción (con --opcionales) en verde`);
+  log(
+    proboProduccion
+      ? "  · después: smoke en producción (con --opcionales) en verde"
+      : "  · después: omitido (el cambio no toca ninguna landing)",
+  );
   log(`  · filas de prueba limpiadas: ${filas === null ? "no se pudo leer el número (revisa la salida de arriba)" : filas}`);
   return 0;
 }
