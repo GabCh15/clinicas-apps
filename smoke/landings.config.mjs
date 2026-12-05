@@ -420,8 +420,10 @@ export const LANDINGS = [
     ],
     espera: "/gracias?lead_ok=1",
     envio: { ariaBusy: true, etiqueta: "Enviando…" },
-    // functions/api/adapters/goi.ts (GOI_SHEET_ID_DEFAULT / GOI_SHEET_TAB_ESTETICA)
-    hoja: { id: "13UH-myAJHopT89n3OiAMpcLqub9jFEOmvrCvoqciB5Q", tab: "LEADS_ESTETICA" },
+    // functions/api/adapters/goi.ts (GOI_SHEET_ID_DEFAULT / GOI_SHEET_TAB_LEADS):
+    // la única pestaña de leads de GOI. Las de campaña quedaron congeladas, así
+    // que la fila del smoke se busca —y se limpia— en LEADS.
+    hoja: { id: "13UH-myAJHopT89n3OiAMpcLqub9jFEOmvrCvoqciB5Q", tab: "LEADS" },
     variantes: [
       {
         nombre: "email-vacio",

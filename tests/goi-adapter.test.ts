@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { goiAdapter, GOI_SHEET_HEADER, resetGoiFetch, setGoiFetch } from "../functions/api/adapters/goi";
+import { goiAdapter, GOI_LEADS_HEADER, resetGoiFetch, setGoiFetch } from "../functions/api/adapters/goi";
 
 const row = {
   nombre: "María López",
@@ -8,6 +8,7 @@ const row = {
   horario: "tarde" as const,
   consent: true as const,
   clinic: "goi",
+  slug: "implantes" as const,
   utms: { utm_source: "meta", utm_medium: "cpc", utm_campaign: "implantes-goi" },
 };
 
@@ -53,7 +54,7 @@ describe("goiAdapter", () => {
     }
   });
 
-  it("appends ID/UTM_* in the canonical columns under the live header", async () => {
+  it("appends every app value in the canonical columns under the live header", async () => {
     const kp = await crypto.subtle.generateKey(
       {
         name: "RSASSA-PKCS1-v1_5",
@@ -70,9 +71,10 @@ describe("goiAdapter", () => {
       client_email: "test@proj.iam.gserviceaccount.com",
       private_key: `-----BEGIN PRIVATE KEY-----\n${b64}\n-----END PRIVATE KEY-----\n`,
     });
-    // Header vivo de 29 columnas (A..AC): falta UTM_CAMPAIGN.
-    const liveHeader = GOI_SHEET_HEADER.slice(0, -1);
+    // Fila 1 viva de LEADS: 34 columnas, A..AH.
+    const liveHeader = GOI_LEADS_HEADER;
     let appendValues: string[] = [];
+    let appendUrl = "";
     let putHeader: string[] | undefined;
     setGoiFetch(async (url: string, init?: RequestInit) => {
       if (url === "https://oauth2.googleapis.com/token") {
@@ -83,18 +85,23 @@ describe("goiAdapter", () => {
         return Response.json({});
       }
       if (url.includes(":append")) {
+        appendUrl = decodeURIComponent(url);
         appendValues = (JSON.parse(String(init!.body)) as { values: string[][] }).values[0];
         return Response.json({ updates: { updatedRows: 1 } });
       }
       return Response.json({ values: [liveHeader] });
     });
     await goiAdapter.persistLead(row, { SHEET_ID_GOI: "sheet-123", GOOGLE_SA_JSON: sa });
-    expect(appendValues).toHaveLength(30);
-    expect(appendValues[26]).toMatch(/^goi-[0-9a-f]{16}$/);
-    expect(appendValues[27]).toBe("meta");
-    expect(appendValues[28]).toBe("cpc");
-    expect(appendValues[29]).toBe("implantes-goi");
-    expect(putHeader).toEqual([...liveHeader, "UTM_CAMPAIGN"]);
+    // La fila va a LEADS, del ancho vivo y con cada valor bajo su columna.
+    expect(appendUrl).toContain("'LEADS'!A:AH:append");
+    expect(appendValues).toHaveLength(34);
+    expect(appendValues[liveHeader.indexOf("ORIGEN")]).toBe("Implantes");
+    expect(appendValues[liveHeader.indexOf("ID")]).toMatch(/^goi-[0-9a-f]{16}$/);
+    expect(appendValues[liveHeader.indexOf("UTM_SOURCE")]).toBe("meta");
+    expect(appendValues[liveHeader.indexOf("UTM_MEDIUM")]).toBe("cpc");
+    expect(appendValues[liveHeader.indexOf("UTM_CAMPAIGN")]).toBe("implantes-goi");
+    // La cabecera del dueño nunca se reescribe.
+    expect(putHeader).toBeUndefined();
   });
 
   it("no-ops without touching Google when SHEETS_MOCK=1 (local/dev)", async () => {

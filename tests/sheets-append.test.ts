@@ -1,10 +1,9 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   goiAdapter,
-  GOI_SHEET_HEADER,
+  goiLeadsCells,
+  GOI_LEADS_HEADER,
   GOI_SHEET_ID_DEFAULT,
-  WHATSAPP_LINK_FORMULA,
-  leadRowToAppendValues,
   resetGoiFetch,
   setGoiFetch,
   type GoFetch,
@@ -13,50 +12,11 @@ import { toColLetters } from "../functions/api/adapters/sheets";
 import type { LeadRow } from "../functions/api/adapters/base";
 
 /**
- * Fila 1 VIVA de LEADS_IMPLANTES (2026-10-15, A..AC, 29 columnas): sin
- * `NOMBRE Y EDAD DEL NIÑO`, con 4 INTENTO, `TELEFONO` y
- * `MOTIVO DE ACTUALIZACIÓN - ESTADO DEL CLIENTE`.
+ * GOI escribe en UNA sola pestaña, `LEADS` (34 columnas, A..AH), y esta prueba
+ * fija la MECÁNICA de la escritura: rango acotado al ancho vivo, alineación por
+ * nombre contra la fila 1 real y un único append `USER_ENTERED`.
  */
-const LIVE_IMPLANTES_HEADER = [
-  "FECHA",
-  "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
-  "NOMBRE",
-  "TELEFONO",
-  "EMAIL",
-  "INTENTO DE CONTACTO #1",
-  "INTENTO DE CONTACTO #2",
-  "INTENTO DE CONTACTO #3",
-  "INTENTO DE CONTACTO #4",
-  "ENLACE WHATSAPP",
-  "ENVIO WHATSAPP",
-  "FECHA CITA",
-  "¿AGENDADO?",
-  "RECORDATORIO DE ASISTENCIA 24H",
-  "RECORDATORIO DE ASISTENCIA 3H",
-  "¿ACUDIÓ?",
-  "¿COMPRÓ?",
-  "¿COMPRÓ MÁS?",
-  "OBSERVACIONES",
-  "PRESUPUESTO (€)",
-  "ACEPTADO (€)",
-  "FACTURACIÓN (€)",
-  "ESTADO",
-  "OBSERVACIONES POST PRESUPUESTO",
-  "ACTUALIZACIÓN SEMANAL",
-  "MOTIVO DE ACTUALIZACIÓN - ESTADO DEL CLIENTE",
-  "ID",
-  "UTM_SOURCE",
-  "UTM_MEDIUM",
-];
-
-/** Cabecera canónica del adapter: viva + UTM_CAMPAIGN (AD). */
-const EXPECTED_HEADER = [...LIVE_IMPLANTES_HEADER, "UTM_CAMPAIGN"];
-
-/** 1-based 27..30 → AA, AB, AC, AD. */
-const ID_COL = toColLetters(27);
-const SOURCE_COL = toColLetters(28);
-const MEDIUM_COL = toColLetters(29);
-const CAMPAIGN_COL = toColLetters(30);
+const LEADS_WIDTH = GOI_LEADS_HEADER.length;
 
 const row: LeadRow = {
   nombre: "María López",
@@ -65,6 +25,7 @@ const row: LeadRow = {
   horario: "tarde",
   consent: true,
   clinic: "goi",
+  slug: "implantes",
   utms: { utm_source: "meta", utm_medium: "cpc", utm_campaign: "implantes-goi" },
   fbc: "fb.1.123.abc",
   fbp: "fb.1.456.def",
@@ -128,17 +89,18 @@ function mockFetch(routes: {
   return calls;
 }
 
-function appendRow(calls: Call[]): string[] {
+function appendCall(calls: Call[]): Call {
   const append = calls.find((c) => c.url.includes(":append"));
   expect(append).toBeDefined();
-  return (JSON.parse(String(append!.init?.body)) as { values: string[][] }).values[0];
+  return append!;
 }
 
-function putRow(calls: Call[]): string[] | undefined {
-  const put = calls.find((c) => (c.init?.method ?? "GET") === "PUT");
-  return put
-    ? (JSON.parse(String(put.init!.body)) as { values: string[][] }).values[0]
-    : undefined;
+function appendRow(calls: Call[]): string[] {
+  return (JSON.parse(String(appendCall(calls).init?.body)) as { values: string[][] }).values[0];
+}
+
+function putCall(calls: Call[]): Call | undefined {
+  return calls.find((c) => (c.init?.method ?? "GET") === "PUT");
 }
 
 afterEach(() => {
@@ -147,29 +109,49 @@ afterEach(() => {
 });
 
 describe("sheets append (RED→GREEN)", () => {
-  it("exact column order contract", () => {
-    expect(GOI_SHEET_HEADER).toEqual(EXPECTED_HEADER);
-    expect(GOI_SHEET_HEADER).toHaveLength(30);
-    expect(leadRowToAppendValues(row)).toEqual([
-      expect.any(String), // fechaISO
-      "tarde",
-      "María López",
-      "+34612345678",
-      "maria@example.com",
-      "", // INTENTO DE CONTACTO #1
-      "", // INTENTO DE CONTACTO #2
-      "", // INTENTO DE CONTACTO #3
-      "", // INTENTO DE CONTACTO #4
-      WHATSAPP_LINK_FORMULA, // ENLACE WHATSAPP: lo escribe la app
-      ...Array(16).fill(""), // ENVIO WHATSAPP .. MOTIVO DE ACTUALIZACIÓN
-      "lead-42", // ID
-      "meta", // UTM_SOURCE
-      "cpc", // UTM_MEDIUM
-      "implantes-goi", // UTM_CAMPAIGN
-    ]);
+  it("el ancho de la pestaña es el de LEADS: 34 columnas, A..AH", () => {
+    expect(LEADS_WIDTH).toBe(34);
+    expect(toColLetters(LEADS_WIDTH)).toBe("AH");
+    expect(GOI_LEADS_HEADER[26]).toBe("");
+    expect(GOI_LEADS_HEADER.at(-1)).toBe("UTM_TERM");
   });
 
-  it("defaults empty optionals: email/horario → '' and derives a non-empty ID", () => {
+  it("celdas por nombre: contacto, servicio, atribución y el resto vacío", () => {
+    const cells = goiLeadsCells(row, "2026-10-15T00:00:00.000Z");
+    expect(cells["FECHA"]).toBe("15/10/2026 02:00");
+    expect(cells["NOMBRE"]).toBe("María López");
+    expect(cells["TELEFONO"]).toBe("'+34612345678");
+    expect(cells["EMAIL"]).toBe("maria@example.com");
+    expect(cells["ORIGEN"]).toBe("Implantes");
+    expect(cells["ID"]).toBe("lead-42");
+    expect(cells["SLUG"]).toBe("implantes");
+    expect(cells["UTM_SOURCE"]).toBe("meta");
+    expect(cells["UTM_MEDIUM"]).toBe("cpc");
+    expect(cells["UTM_CAMPAIGN"]).toBe("implantes-goi");
+    // Ni una columna de la clínica en el mapa: no escribirlas es lo que las
+    // deja para el equipo.
+    for (const name of [
+      "MOTIVO DE CONSULTA",
+      "ESTADO",
+      "ENVIO WHATSAPP",
+      "INTENTO DE CONTACTO #1",
+      "FECHA CITA",
+      "¿AGENDADO?",
+      "RECORDATORIO 24H",
+      "¿ACUDIDO?",
+      "¿COMPRÓ?",
+      "FORMA DE PAGO",
+      "OBSERVACIONES",
+      "PRESUPUESTO (€)",
+      "ACEPTADO (€)",
+      "FACTURACIÓN (€)",
+      "ANOTACIONES",
+    ]) {
+      expect(cells[name], name).toBeUndefined();
+    }
+  });
+
+  it("defaults empty optionals: email/horario → '' y un ID derivado nunca vacío", () => {
     const minimal: LeadRow = {
       nombre: "A",
       telefono: "+34600111222",
@@ -177,24 +159,22 @@ describe("sheets append (RED→GREEN)", () => {
       clinic: "goi",
       utms: {},
     };
-    const values = leadRowToAppendValues(minimal);
-    expect(values).toHaveLength(30);
-    expect(values.slice(1, 5)).toEqual(["", "A", "+34600111222", ""]);
-    const clinicCols = Array(21).fill("");
-    clinicCols[4] = WHATSAPP_LINK_FORMULA;
-    expect(values.slice(5, 26)).toEqual(clinicCols);
-    expect(values[26]).toMatch(/^goi-[0-9a-f]{16}$/);
-    expect(values.slice(27)).toEqual(["", "", ""]);
+    const cells = goiLeadsCells(minimal);
+    expect(cells["EMAIL"]).toBe("");
+    expect(cells["DETALLE"]).toBe("");
+    expect(cells["CAMPAÑA"]).toBe("");
+    expect(cells["ID"]).toMatch(/^goi-[0-9a-f]{16}$/);
+    // Sin slug no se inventa servicio: ORIGEN queda vacío.
+    expect(cells["ORIGEN"]).toBe("");
   });
 
   it("throws PII-free errors for missing SA JSON / invalid JSON and uses the code default for SHEET_ID", async () => {
     const sa = await makeSaJson();
     // Default en código: sin SHEET_ID_GOI en env usa GOI_SHEET_ID_DEFAULT.
-    const defaultCalls = mockFetch({ headerValues: [EXPECTED_HEADER] });
+    const defaultCalls = mockFetch({ headerValues: [GOI_LEADS_HEADER] });
     await goiAdapter.persistLead(row, { GOOGLE_SA_JSON: sa });
-    const defaultAppend = defaultCalls.find((c) => c.url.includes(":append"));
-    expect(defaultAppend).toBeDefined();
-    expect(defaultAppend!.url).toContain(GOI_SHEET_ID_DEFAULT);
+    const defaultAppend = appendCall(defaultCalls);
+    expect(defaultAppend.url).toContain(GOI_SHEET_ID_DEFAULT);
     await expect(
       goiAdapter.persistLead(row, { SHEET_ID_GOI: "s" }),
     ).rejects.toThrow(/GOOGLE_SA_JSON/);
@@ -209,9 +189,9 @@ describe("sheets append (RED→GREEN)", () => {
     }
   });
 
-  it("authenticates via JWT grant and appends the row (default tab)", async () => {
+  it("authenticates via JWT grant and appends the row to LEADS, scoped to A:AH", async () => {
     const sa = await makeSaJson();
-    const calls = mockFetch({ headerValues: [EXPECTED_HEADER] });
+    const calls = mockFetch({ headerValues: [GOI_LEADS_HEADER] });
     await goiAdapter.persistLead(
       row,
       { SHEET_ID_GOI: "sheet-123", GOOGLE_SA_JSON: sa },
@@ -221,69 +201,41 @@ describe("sheets append (RED→GREEN)", () => {
     expect(String(token!.init?.body)).toContain(
       "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer",
     );
-    const append = calls.find((c) => c.url.includes(":append"));
-    expect(append).toBeDefined();
-    expect(append!.url).toContain(GOI_SHEET_ID_DEFAULT);
-    expect(append!.url).toContain("LEADS_IMPLANTES");
+    const append = appendCall(calls);
+    expect(append.url).toContain(GOI_SHEET_ID_DEFAULT);
+    expect(decodeURIComponent(append.url)).toContain("'LEADS'!A:AH:append");
+    // USER_ENTERED: la FECHA se guarda como fecha de verdad.
+    expect(append.url).toContain("valueInputOption=USER_ENTERED");
     const values = appendRow(calls);
-    expect(values[2]).toBe("María López");
-    expect(values).toHaveLength(30);
-    expect(values[26]).toBe("lead-42");
-    expect(values[27]).toBe("meta");
-    expect(values[28]).toBe("cpc");
-    expect(values[29]).toBe("implantes-goi");
+    expect(values).toHaveLength(LEADS_WIDTH);
+    expect(values[GOI_LEADS_HEADER.indexOf("NOMBRE")]).toBe("María López");
+    expect(values[GOI_LEADS_HEADER.indexOf("ORIGEN")]).toBe("Implantes");
+    expect(values[GOI_LEADS_HEADER.indexOf("ID")]).toBe("lead-42");
+    expect(values[GOI_LEADS_HEADER.indexOf("UTM_CAMPAIGN")]).toBe("implantes-goi");
   });
 
-  it("(b) canonical offsets: ID→AA, UTM_SOURCE→AB, UTM_MEDIUM→AC, UTM_CAMPAIGN→AD", async () => {
+  it("no reescribe la cabecera del dueño cuando ya está completa", async () => {
     const sa = await makeSaJson();
-    expect([ID_COL, SOURCE_COL, MEDIUM_COL, CAMPAIGN_COL]).toEqual(["AA", "AB", "AC", "AD"]);
-    // Header vivo de 29 columnas: falta UTM_CAMPAIGN → se extiende (PUT) y el
-    // valor cae al final (AD). ID/UTM_* van bajo su nombre (AA..AC).
-    const calls = mockFetch({ headerValues: [LIVE_IMPLANTES_HEADER] });
+    const calls = mockFetch({ headerValues: [GOI_LEADS_HEADER] });
     await goiAdapter.persistLead(row, { SHEET_ID_GOI: "sheet-123", GOOGLE_SA_JSON: sa });
-    const values = appendRow(calls);
-    expect(values).toHaveLength(30);
-    expect(values[26]).toBe("lead-42");
-    expect(values[27]).toBe("meta");
-    expect(values[28]).toBe("cpc");
-    expect(values[29]).toBe("implantes-goi");
-    expect(putRow(calls)).toEqual(EXPECTED_HEADER);
+    expect(putCall(calls)).toBeUndefined();
   });
 
-  it("(c) sin UTMs appendea una fila de ancho canónico con atribución vacía", async () => {
+  it("fila 1 vacía: no hay columna donde alinear, así que el alta se corta", async () => {
     const sa = await makeSaJson();
-    const noUtms: LeadRow = { ...row, utms: {}, lead_id: undefined };
-    const calls = mockFetch({ headerValues: [EXPECTED_HEADER] });
-    await goiAdapter.persistLead(noUtms, { SHEET_ID_GOI: "sheet-123", GOOGLE_SA_JSON: sa });
-    const values = appendRow(calls);
-    expect(values).toHaveLength(30);
-    expect(values[26]).toMatch(/^goi-[0-9a-f]{16}$/);
-    expect(values[27]).toBe("");
-    expect(values[28]).toBe("");
-    expect(values[29]).toBe("");
-    // Header ya canónico: ninguna escritura extra.
-    expect(putRow(calls)).toBeUndefined();
-  });
-
-  it("writes the header row when the sheet is empty, skips it when present", async () => {
-    const sa = await makeSaJson();
-    const env = { SHEET_ID_GOI: "sheet-123", GOOGLE_SA_JSON: sa };
-    const emptyCalls = mockFetch({ headerValues: [] });
-    await goiAdapter.persistLead(row, env);
-    expect(emptyCalls.some((c) => (c.init?.method ?? "") === "PUT")).toBe(true);
-    expect(putRow(emptyCalls)).toEqual(EXPECTED_HEADER);
-
-    const fullCalls = mockFetch({ headerValues: [EXPECTED_HEADER] });
-    await goiAdapter.persistLead(row, env);
-    expect(fullCalls.some((c) => (c.init?.method ?? "") === "PUT")).toBe(false);
+    const calls = mockFetch({ headerValues: [] });
+    await expect(
+      goiAdapter.persistLead(row, { SHEET_ID_GOI: "sheet-123", GOOGLE_SA_JSON: sa }),
+    ).rejects.toThrow(/sheets_header_mismatch:LEADS/);
+    expect(calls.some((c) => c.url.includes(":append"))).toBe(false);
   });
 
   it("maps token/sheets non-2xx to PII-free sheets_* errors", async () => {
     const sa = await makeSaJson();
     const env = { SHEET_ID_GOI: "sheet-123", GOOGLE_SA_JSON: sa };
-    mockFetch({ headerValues: [EXPECTED_HEADER], tokenStatus: 400 });
+    mockFetch({ headerValues: [GOI_LEADS_HEADER], tokenStatus: 400 });
     await expect(goiAdapter.persistLead(row, env)).rejects.toThrow(/sheets_token_failed/);
-    mockFetch({ headerValues: [EXPECTED_HEADER], sheetsStatus: 403 });
+    mockFetch({ headerValues: [GOI_LEADS_HEADER], sheetsStatus: 403 });
     try {
       await goiAdapter.persistLead(row, env);
       expect.unreachable();
@@ -295,7 +247,7 @@ describe("sheets append (RED→GREEN)", () => {
 
   it("never hits real network: all calls go through the injected fetch", async () => {
     const sa = await makeSaJson();
-    const calls = mockFetch({ headerValues: [EXPECTED_HEADER] });
+    const calls = mockFetch({ headerValues: [GOI_LEADS_HEADER] });
     await goiAdapter.persistLead(
       row,
       { SHEET_ID_GOI: "sheet-123", GOOGLE_SA_JSON: sa },

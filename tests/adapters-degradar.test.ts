@@ -35,13 +35,9 @@ import {
 } from "../functions/api/adapters/kp-dental";
 import {
   GOI_LEADS_COLUMN_WARN_KEY,
-  GOI_PRUEBA_HEADER,
-  GOI_SHEET_HEADER,
-  GOI_SHEET_TAB_PRUEBA,
+  GOI_LEADS_HEADER,
+  GOI_SHEET_TAB_LEADS,
   goiAdapter,
-  goiIngestaHeader,
-  goiIngestaTab,
-  resolveGoiTab,
 } from "../functions/api/adapters/goi";
 import {
   DOCTOR_TOURON_LEADS_COLUMN_WARN_KEY,
@@ -398,40 +394,36 @@ function KP_DENTAL_TAB_HEADER(): string[] {
 }
 
 /* -------------------------------------------------------------------------- *
- * goi: campaña por `ensureHeaderAndAppend` + `LEADS` + `LEADS_PRUEBA`.
+ * goi: `LEADS` es la ÚNICA pestaña de leads.
  * ------------------------------------------------------------------------ */
 
 describe("goi degrada sin abortar el alta", () => {
-  function tabs(campaignHeader: readonly string[]) {
-    const campaign = sheet(campaignHeader);
+  function tabs(header: readonly string[]) {
+    const leads = sheet(header);
     return {
-      campaign,
-      tabs: {
-        [resolveGoiTab(lead.slug)]: campaign,
-        [goiIngestaTab()]: sheet(goiIngestaHeader()),
-        [GOI_SHEET_TAB_PRUEBA]: sheet(GOI_PRUEBA_HEADER),
-      },
+      leads,
+      tabs: { [GOI_SHEET_TAB_LEADS]: leads },
     };
   }
 
-  it("sin EMAIL en la pestaña de campaña: escribe el resto y avisa", async () => {
-    const { campaign, tabs: fixture } = tabs(sinColumna(GOI_SHEET_HEADER, "EMAIL"));
+  it("sin EMAIL en LEADS: escribe el resto y avisa", async () => {
+    const { leads, tabs: fixture } = tabs(sinColumna(GOI_LEADS_HEADER, "EMAIL"));
     setSheetsFetch(fakeSheets(fixture).fetchFn);
 
     await goiAdapter.persistLead(lead, env());
 
     expect(avisoDe(GOI_LEADS_COLUMN_WARN_KEY)).toEqual(["EMAIL"]);
-    expect(wroteName(campaign)).toBe(true);
+    expect(wroteName(leads)).toBe(true);
   });
 
-  it("con las cabeceras completas no avisa", async () => {
-    const { campaign, tabs: fixture } = tabs(GOI_SHEET_HEADER);
+  it("con la cabecera completa no avisa", async () => {
+    const { leads, tabs: fixture } = tabs(GOI_LEADS_HEADER);
     setSheetsFetch(fakeSheets(fixture).fetchFn);
 
     await goiAdapter.persistLead(lead, env());
 
     expect(warn).not.toHaveBeenCalled();
-    expect(wroteName(campaign)).toBe(true);
+    expect(wroteName(leads)).toBe(true);
   });
 });
 

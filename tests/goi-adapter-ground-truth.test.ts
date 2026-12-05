@@ -1,58 +1,64 @@
 /**
- * S6 regression probes — GOI adapter canonical layout (odd/tasks/goi-metricas.md).
- * Ground truth: live LEADS_IMPLANTES row 1, columns A..AC, measured 2026-10-15.
- * Independent of the adapter's own declarations (fixture is hardcoded).
+ * Ground truth del destino de GOI: `LEADS`, medido en vivo el 2026-12-05.
+ *
+ * Las fixtures están escritas a mano a propósito: la prueba compara el adaptador
+ * contra la HOJA, no contra su propia declaración. Cubre la cabecera de 34
+ * columnas, las columnas que la app reclama, el ID determinista y que cada valor
+ * aterrice bajo su NOMBRE en la fila 1 viva.
  */
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   GOI_CAMPAIGN_MAX_LENGTH,
-  GOI_PRUEBA_HEADER,
-  GOI_PRUEBA_OWNED_COLUMNS,
-  GOI_SHEET_HEADER,
-  WHATSAPP_LINK_FORMULA,
-  leadRowToAppendValues,
+  GOI_LEADS_COLUMN_WARN_KEY,
+  GOI_LEADS_HEADER,
+  GOI_LEADS_OWNED_COLUMNS,
+  goiAdapter,
+  resetGoiFetch,
   resolveGoiCampaign,
   resolveGoiLeadId,
+  setGoiFetch,
 } from "../functions/api/adapters/goi";
-import {
-  ensureHeaderAndAppend,
-  toColLetters,
-  type FetchLike,
-} from "../functions/api/adapters/sheets";
+import { toColLetters, type FetchLike } from "../functions/api/adapters/sheets";
 import type { LeadRow } from "../functions/api/adapters/base";
 
-const LIVE_IMPLANTES_HEADER = [
+/** Fila 1 VIVA de `LEADS` (2026-12-05): 34 columnas, A..AH. */
+const LIVE_LEADS_HEADER = [
   "FECHA",
-  "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
   "NOMBRE",
   "TELEFONO",
   "EMAIL",
+  "ORIGEN",
+  "CAMPAÑA",
+  "DETALLE",
+  "ENVIO WHATSAPP",
+  "MOTIVO DE CONSULTA",
   "INTENTO DE CONTACTO #1",
   "INTENTO DE CONTACTO #2",
   "INTENTO DE CONTACTO #3",
   "INTENTO DE CONTACTO #4",
-  "ENLACE WHATSAPP",
-  "ENVIO WHATSAPP",
   "FECHA CITA",
   "¿AGENDADO?",
-  "RECORDATORIO DE ASISTENCIA 24H",
-  "RECORDATORIO DE ASISTENCIA 3H",
+  "RECORDATORIO 24H",
   "¿ACUDIÓ?",
   "¿COMPRÓ?",
   "¿COMPRÓ MÁS?",
+  "FORMA DE PAGO",
   "OBSERVACIONES",
   "PRESUPUESTO (€)",
   "ACEPTADO (€)",
   "FACTURACIÓN (€)",
   "ESTADO",
-  "OBSERVACIONES POST PRESUPUESTO",
-  "ACTUALIZACIÓN SEMANAL",
-  "MOTIVO DE ACTUALIZACIÓN - ESTADO DEL CLIENTE",
+  "ANOTACIONES",
+  "",
   "ID",
+  "SLUG",
   "UTM_SOURCE",
   "UTM_MEDIUM",
+  "UTM_CAMPAIGN",
+  "UTM_CONTENT",
+  "UTM_TERM",
 ];
-const CANONICAL_HEADER = [...LIVE_IMPLANTES_HEADER, "UTM_CAMPAIGN"];
+
 const FECHA = "2026-10-15T00:00:00.000Z";
 
 function lead(over: Partial<LeadRow> = {}): LeadRow {
@@ -63,6 +69,7 @@ function lead(over: Partial<LeadRow> = {}): LeadRow {
     horario: "tarde",
     consent: true,
     clinic: "goi",
+    slug: "implantes",
     utms: { utm_source: "meta", utm_medium: "cpc", utm_campaign: "implantes-goi" },
     ...over,
   };
@@ -80,47 +87,101 @@ function fnv1a64Hex(input: string): string {
   return h.toString(16).padStart(16, "0");
 }
 
-describe("S6 GOI — header matches the measured live sheet", () => {
-  it("declares the 29 live cells byte-for-byte, then UTM_CAMPAIGN at AD", () => {
-    expect(GOI_SHEET_HEADER).toHaveLength(30);
-    expect(GOI_SHEET_HEADER.slice(0, 29)).toEqual(LIVE_IMPLANTES_HEADER);
-    expect(GOI_SHEET_HEADER[29]).toBe("UTM_CAMPAIGN");
+async function makeSaJson(): Promise<string> {
+  const kp = await crypto.subtle.generateKey(
+    { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
+    true,
+    ["sign", "verify"],
+  );
+  const der = await crypto.subtle.exportKey("pkcs8", kp.privateKey);
+  const b64 = Buffer.from(der).toString("base64");
+  return JSON.stringify({
+    client_email: "goi-test@proj.iam.gserviceaccount.com",
+    private_key: `-----BEGIN PRIVATE KEY-----\n${b64}\n-----END PRIVATE KEY-----\n`,
+  });
+}
+
+/** Sheets falso mínimo: token, fila 1, columnas y append. */
+function fakeSheets(header: string[]) {
+  const appended: string[][] = [];
+  const puts: string[][] = [];
+  const fetchFn: FetchLike = async (url, init) => {
+    if (url === "https://oauth2.googleapis.com/token") {
+      return Response.json({ access_token: "tok", expires_in: 3600 });
+    }
+    const method = init?.method ?? "GET";
+    if (method === "PUT") {
+      puts.push((JSON.parse(String(init!.body)) as { values: string[][] }).values[0]);
+      return Response.json({});
+    }
+    if (url.includes(":append")) {
+      appended.push((JSON.parse(String(init!.body)) as { values: string[][] }).values[0]);
+      return Response.json({ updates: { updatedRange: "'LEADS'!A2:AH2" } });
+    }
+    const decoded = decodeURIComponent(url);
+    const range = decoded.slice(decoded.lastIndexOf("!") + 1);
+    const column = /^([A-Z]+):([A-Z]+)$/.exec(range);
+    if (column) {
+      let index = 0;
+      for (const ch of column[1]) index = index * 26 + (ch.charCodeAt(0) - 64);
+      return Response.json({ values: [[header[index - 1] ?? ""]] });
+    }
+    return Response.json({ values: header.length > 0 ? [header] : [] });
+  };
+  return { fetchFn, appended, puts };
+}
+
+function byName(row: string[]): Record<string, string> {
+  return Object.fromEntries(LIVE_LEADS_HEADER.map((name, i) => [name, row[i] ?? ""]));
+}
+
+afterEach(() => resetGoiFetch());
+
+describe("cabecera de LEADS medida en vivo", () => {
+  it("el adaptador declara las 34 celdas byte a byte, con el hueco del dueño", () => {
+    expect(GOI_LEADS_HEADER).toEqual(LIVE_LEADS_HEADER);
+    expect(GOI_LEADS_HEADER).toHaveLength(34);
+    expect(toColLetters(GOI_LEADS_HEADER.length)).toBe("AH");
   });
 
-  it("resolves ID/UTM_* to AA..AD by name", () => {
-    expect(GOI_SHEET_HEADER.slice(26)).toEqual(["ID", "UTM_SOURCE", "UTM_MEDIUM", "UTM_CAMPAIGN"]);
-    expect([toColLetters(27), toColLetters(28), toColLetters(29), toColLetters(30)]).toEqual([
-      "AA", "AB", "AC", "AD",
-    ]);
-  });
-});
-
-describe("S6 leadRowToAppendValues", () => {
-  it("emits 30 cells; ID/UTM at 26..29; clinic-owned columns empty except the WhatsApp link", () => {
-    const v = leadRowToAppendValues(lead(), FECHA);
-    expect(v).toHaveLength(30);
-    expect(v.slice(0, 5)).toEqual([FECHA, "tarde", "María López", "+34612345678", "maria@example.com"]);
-    // ENLACE WHATSAPP (índice 9) es la única columna de la clínica que escribe la app.
-    const clinicCols = Array(21).fill("");
-    clinicCols[4] = WHATSAPP_LINK_FORMULA;
-    expect(v.slice(5, 26)).toEqual(clinicCols);
-    expect(v[26]).toMatch(/^goi-[0-9a-f]{16}$/);
-    expect(v.slice(27)).toEqual(["meta", "cpc", "implantes-goi"]);
-  });
-
-  it("never writes clinic-owned LeadRow fields even when present", () => {
-    const v = leadRowToAppendValues(
-      lead({ estado: "cerrado", consulta: "x", motivacion: "y" } as Partial<LeadRow>),
-      FECHA,
+  it("la app sólo reclama columnas que la hoja tiene y ninguna de la clínica", () => {
+    for (const name of GOI_LEADS_OWNED_COLUMNS) {
+      expect(LIVE_LEADS_HEADER).toContain(name);
+    }
+    expect([...GOI_LEADS_OWNED_COLUMNS].sort()).toEqual(
+      [
+        "CAMPAÑA",
+        "DETALLE",
+        "EMAIL",
+        "FECHA",
+        "ID",
+        "NOMBRE",
+        "ORIGEN",
+        "SLUG",
+        "TELEFONO",
+        "UTM_CAMPAIGN",
+        "UTM_CONTENT",
+        "UTM_MEDIUM",
+        "UTM_SOURCE",
+        "UTM_TERM",
+      ].sort(),
     );
-    const clinicCols = Array(21).fill("");
-    clinicCols[4] = WHATSAPP_LINK_FORMULA;
-    expect(v.slice(5, 26)).toEqual(clinicCols);
+    for (const clinicColumn of [
+      "MOTIVO DE CONSULTA",
+      "ESTADO",
+      "ENVIO WHATSAPP",
+      "INTENTO DE CONTACTO #1",
+      "¿AGENDADO?",
+      "PRESUPUESTO (€)",
+      "ANOTACIONES",
+    ]) {
+      expect(GOI_LEADS_OWNED_COLUMNS).not.toContain(clinicColumn);
+    }
   });
 });
 
-describe("S6 resolveGoiLeadId", () => {
-  it("is deterministic and matches the documented FNV-1a 64 formula", () => {
+describe("resolveGoiLeadId", () => {
+  it("es determinista y coincide con la fórmula FNV-1a 64 documentada", () => {
     const r = lead();
     const canonical = [
       "goi-lead-v1", r.telefono, r.email ?? "", r.nombre, r.horario ?? "", r.slug ?? "", r.hijo ?? "",
@@ -129,7 +190,7 @@ describe("S6 resolveGoiLeadId", () => {
     expect(resolveGoiLeadId(r)).toBe(resolveGoiLeadId(r));
   });
 
-  it("is opaque, distinct across contacts, and honors an explicit lead_id", () => {
+  it("es opaco, distinto entre contactos y respeta un lead_id explícito", () => {
     const id = resolveGoiLeadId(lead());
     expect(id).not.toContain("612345678");
     expect(id.toLowerCase()).not.toContain("maria");
@@ -138,147 +199,83 @@ describe("S6 resolveGoiLeadId", () => {
   });
 });
 
-describe("S6 resolveGoiCampaign", () => {
-  it("never throws and yields '' for missing/invalid campaigns", () => {
+describe("resolveGoiCampaign", () => {
+  it("nunca lanza y devuelve '' para campañas ausentes o inválidas", () => {
     for (const utms of [{}, { utm_campaign: "" }, { utm_campaign: "   " }, { utm_campaign: 42 as unknown as string }]) {
       expect(() => resolveGoiCampaign(lead({ utms }))).not.toThrow();
       expect(resolveGoiCampaign(lead({ utms }))).toBe("");
     }
   });
 
-  it("truncates at GOI_CAMPAIGN_MAX_LENGTH (120)", () => {
+  it("trunca en GOI_CAMPAIGN_MAX_LENGTH (120)", () => {
     expect(GOI_CAMPAIGN_MAX_LENGTH).toBe(120);
     expect(resolveGoiCampaign(lead({ utms: { utm_campaign: "c".repeat(120) } }))).toHaveLength(120);
     expect(resolveGoiCampaign(lead({ utms: { utm_campaign: "c".repeat(200) } }))).toBe("c".repeat(120));
   });
 });
 
-describe("S6 by-name append alignment against the live 29-col header", () => {
-  interface Call { url: string; method: string; body: unknown }
-  function mock(liveHeader: string[][]): { fetchFn: FetchLike; calls: Call[] } {
-    const calls: Call[] = [];
-    const fetchFn: FetchLike = async (url, init) => {
-      const method = init?.method ?? "GET";
-      const body = init?.body ? JSON.parse(String(init.body)) : undefined;
-      calls.push({ url, method, body });
-      if (method === "GET") return Response.json({ values: liveHeader });
-      return Response.json({ updates: { updatedRange: "X!A2:AD2" } });
-    };
-    return { fetchFn, calls };
-  }
-  async function run(liveHeader: string[][]) {
-    const { fetchFn, calls } = mock(liveHeader);
-    await ensureHeaderAndAppend({
-      fetchFn, accessToken: "t", sheetId: "s", tab: "LEADS_IMPLANTES",
-      header: [...GOI_SHEET_HEADER], row: leadRowToAppendValues(lead(), FECHA),
-    });
-    const appended = (calls.find((c) => c.url.includes(":append"))!.body as { values: string[][] }).values[0];
-    const put = calls.find((c) => c.method === "PUT");
-    return { appended, putValues: put ? (put.body as { values: string[][] }).values[0] : undefined };
-  }
+describe("alineación por nombre contra la fila 1 viva de LEADS", () => {
+  it("cada valor aterriza bajo su columna y la cabecera no se reescribe", async () => {
+    const sa = await makeSaJson();
+    const { fetchFn, appended, puts } = fakeSheets([...LIVE_LEADS_HEADER]);
+    setGoiFetch(fetchFn);
 
-  it("extends the header with UTM_CAMPAIGN and lands ID/UTM_* in AA..AD", async () => {
-    const { appended, putValues } = await run([[...LIVE_IMPLANTES_HEADER]]);
-    expect(appended).toHaveLength(30);
-    expect(appended[26]).toMatch(/^goi-[0-9a-f]{16}$/);
-    expect(appended.slice(27)).toEqual(["meta", "cpc", "implantes-goi"]);
-    const clinicCols = Array(21).fill("");
-    clinicCols[4] = WHATSAPP_LINK_FORMULA;
-    expect(appended.slice(5, 26)).toEqual(clinicCols);
-    expect(putValues).toEqual(CANONICAL_HEADER);
-  });
+    await goiAdapter.persistLead(lead(), { GOOGLE_SA_JSON: sa });
 
-  it("does not PUT when the header is already canonical", async () => {
-    const { putValues } = await run([[...CANONICAL_HEADER]]);
-    expect(putValues).toBeUndefined();
-  });
-});
-
-/**
- * `LEADS_PRUEBA` row 1, read live: 35 cells, A..AI. Kept independent of the
- * adapter's own declaration on purpose — the adapter is compared against this
- * hardcoded fixture, not against itself.
- *
- * The reminders are `RECORDATORIO DE ASISTENCIA 1/2`, NOT the `24H`/`3H` of the
- * campaign tabs, and there is no `MOTIVO DE ACTUALIZACIÓN - ESTADO DEL CLIENTE`:
- * that is why every value is placed by column NAME.
- */
-const LIVE_PRUEBA_HEADER = [
-  "FECHA",
-  "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
-  "NOMBRE",
-  "TELEFONO",
-  "EMAIL",
-  "QUÉ PIDE",
-  "CAMPAÑA",
-  "DETALLE",
-  "INTENTO DE CONTACTO #1",
-  "INTENTO DE CONTACTO #2",
-  "INTENTO DE CONTACTO #3",
-  "INTENTO DE CONTACTO #4",
-  "ENLACE WHATSAPP",
-  "FECHA CITA",
-  "¿AGENDADO?",
-  "RECORDATORIO DE ASISTENCIA 1",
-  "RECORDATORIO DE ASISTENCIA 2",
-  "¿ACUDIÓ?",
-  "¿COMPRÓ?",
-  "¿COMPRÓ MÁS?",
-  "OBSERVACIONES",
-  "PRESUPUESTO (€)",
-  "ACEPTADO (€)",
-  "FACTURACIÓN (€)",
-  "ESTADO",
-  "OBSERVACIONES POST PRESUPUESTO",
-  "ACTUALIZACIÓN SEMANAL",
-  "ID",
-  "SLUG",
-  "UTM_SOURCE",
-  "UTM_MEDIUM",
-  "UTM_CAMPAIGN",
-  "UTM_CONTENT",
-  "UTM_TERM",
-];
-
-describe("LEADS_PRUEBA — declared header matches the measured live tab", () => {
-  it("declares the 34 live cells byte-for-byte (A..AH)", () => {
-    expect(GOI_PRUEBA_HEADER).toEqual(LIVE_PRUEBA_HEADER);
-    expect(GOI_PRUEBA_HEADER).toHaveLength(34);
-    expect(toColLetters(GOI_PRUEBA_HEADER.length)).toBe("AH");
-  });
-
-  it("claims only columns that the live header really has", () => {
-    // Every column the app writes exists in the live tab: nothing is dropped
-    // silently and nothing is written into a column the clinic owns.
-    for (const name of GOI_PRUEBA_OWNED_COLUMNS) {
-      expect(LIVE_PRUEBA_HEADER).toContain(name);
-    }
-    expect(GOI_PRUEBA_OWNED_COLUMNS).toEqual([
-      "FECHA",
-      "NOMBRE",
-      "TELEFONO",
-      "EMAIL",
-      "QUÉ PIDE",
-      "CAMPAÑA",
-      "DETALLE",
-      "ENLACE WHATSAPP",
-      "ESTADO",
-      "ID",
-      "SLUG",
-      "UTM_SOURCE",
-      "UTM_MEDIUM",
-      "UTM_CAMPAIGN",
-      "UTM_CONTENT",
-      "UTM_TERM",
+    expect(appended).toHaveLength(1);
+    expect(puts).toHaveLength(0);
+    const cell = byName(appended[0]);
+    expect(appended[0]).toHaveLength(34);
+    expect(cell["NOMBRE"]).toBe("María López");
+    expect(cell["TELEFONO"]).toBe("'+34612345678");
+    expect(cell["EMAIL"]).toBe("maria@example.com");
+    expect(cell["ORIGEN"]).toBe("Implantes");
+    expect(cell["CAMPAÑA"]).toBe("implantes-goi");
+    expect(cell["DETALLE"]).toBe("Horario: Tarde");
+    expect(cell["ID"]).toMatch(/^goi-[0-9a-f]{16}$/);
+    expect(cell["SLUG"]).toBe("implantes");
+    expect([cell["UTM_SOURCE"], cell["UTM_MEDIUM"], cell["UTM_CAMPAIGN"]]).toEqual([
+      "meta",
+      "cpc",
+      "implantes-goi",
     ]);
-    // No clinic-owned column is ever claimed by the app.
-    for (const clinicColumn of [
-      "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
-      "¿AGENDADO?",
-      "PRESUPUESTO (€)",
-      "ACTUALIZACIÓN SEMANAL",
-    ]) {
-      expect(GOI_PRUEBA_OWNED_COLUMNS).not.toContain(clinicColumn);
+    for (const name of ["MOTIVO DE CONSULTA", "ESTADO", "ENVIO WHATSAPP", "ANOTACIONES"]) {
+      expect(cell[name], name).toBe("");
     }
+  });
+
+  it("una columna ausente no aborta: se escribe el resto y se avisa", async () => {
+    const sa = await makeSaJson();
+    const sinOrigen = LIVE_LEADS_HEADER.filter((name) => name !== "ORIGEN");
+    const { fetchFn, appended } = fakeSheets(sinOrigen);
+    setGoiFetch(fetchFn);
+    const warn: string[] = [];
+    const original = console.warn;
+    console.warn = (marker: string, missing: string[]) => {
+      if (marker === GOI_LEADS_COLUMN_WARN_KEY) warn.push(...missing);
+    };
+    try {
+      await goiAdapter.persistLead(lead(), { GOOGLE_SA_JSON: sa });
+    } finally {
+      console.warn = original;
+    }
+    expect(warn).toEqual(["ORIGEN"]);
+    expect(appended).toHaveLength(1);
+    expect(appended[0]).toHaveLength(sinOrigen.length);
+    const cell = Object.fromEntries(sinOrigen.map((name, i) => [name, appended[0][i] ?? ""]));
+    expect(cell["ORIGEN"]).toBeUndefined();
+    expect(cell["NOMBRE"]).toBe("María López");
+    expect(cell["CAMPAÑA"]).toBe("implantes-goi");
+  });
+
+  it("la fecha es texto de fecha (`dd/mm/yyyy hh:mm`), no un ISO", async () => {
+    const sa = await makeSaJson();
+    const { fetchFn, appended } = fakeSheets([...LIVE_LEADS_HEADER]);
+    setGoiFetch(fetchFn);
+
+    await goiAdapter.persistLead(lead(), { GOOGLE_SA_JSON: sa });
+
+    expect(byName(appended[0])["FECHA"]).toMatch(/^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/);
+    expect(byName(appended[0])["FECHA"]).not.toContain("T");
   });
 });

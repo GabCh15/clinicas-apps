@@ -3,10 +3,8 @@ import { buildLeadPayload } from "../src/lib/lead";
 import { POST } from "../src/pages/api/lead";
 import { handleLeadRequest, clearRateLimit, olvidarReenvios } from "../functions/api/lead";
 import {
-  GOI_SHEET_HEADER,
-  GOI_SHEET_TAB_ESTETICA,
-  goiIngestaHeader,
-  goiIngestaTab,
+  GOI_LEADS_HEADER,
+  GOI_SHEET_TAB_LEADS,
 } from "../functions/api/adapters/goi";
 import { resetSheetsFetch, setSheetsFetch } from "../functions/api/adapters/sheets";
 import type { Env, LeadAdapter } from "../functions/api/adapters/base";
@@ -247,8 +245,7 @@ describe("POST /api/lead con smoke en la URL del endpoint", () => {
         return jsonResponse({});
       }
       const decoded = decodeURIComponent(url);
-      if (decoded.includes(`'${GOI_SHEET_TAB_ESTETICA}'`)) return jsonResponse({ values: [GOI_SHEET_HEADER] });
-      if (decoded.includes(`'${goiIngestaTab()}'`)) return jsonResponse({ values: [goiIngestaHeader()] });
+      if (decoded.includes(`'${GOI_SHEET_TAB_LEADS}'`)) return jsonResponse({ values: [GOI_LEADS_HEADER] });
       return jsonResponse({ values: [] });
     });
   }

@@ -10,9 +10,8 @@ import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import {
-  GOI_SHEET_TAB_DEFAULT,
-  GOI_SHEET_TAB_ESTETICA,
-  resolveGoiTab,
+  GOI_SHEET_TAB_LEADS,
+  goiOrigenDeLanding,
 } from "../functions/api/adapters/goi";
 import { validateLead } from "../functions/api/_lib/validate";
 import { allowedSlugsFor, isSlugAllowed } from "../src/config/clinic";
@@ -91,12 +90,15 @@ describe("GOI /navidad", () => {
     expect(isSlugAllowed("goi", "vecino")).toBe(false);
   });
 
-  it("envía la campaña a la misma cola de trabajo que alineadores", () => {
-    expect(resolveGoiTab("navidad")).toBe(GOI_SHEET_TAB_ESTETICA);
+  it("envía la campaña a la única cola de trabajo, con el mismo servicio que alineadores", () => {
+    // Navidad es una campaña de estética: comparte destino y servicio, no slug.
+    expect(GOI_SHEET_TAB_LEADS).toBe("LEADS");
+    expect(goiOrigenDeLanding("navidad")).toEqual({ origen: "Estética", deducido: true });
     // Preserva lo que ya hacían las otras dos campañas de estética.
-    expect(resolveGoiTab("alineadores")).toBe(GOI_SHEET_TAB_ESTETICA);
-    expect(resolveGoiTab("estetica")).toBe(GOI_SHEET_TAB_ESTETICA);
-    expect(resolveGoiTab(undefined)).toBe(GOI_SHEET_TAB_DEFAULT);
+    expect(goiOrigenDeLanding("alineadores")).toEqual({ origen: "Estética", deducido: true });
+    expect(goiOrigenDeLanding("estetica")).toEqual({ origen: "Estética", deducido: true });
+    // Un slug que nadie declaró se escribe tal cual: nunca se pierde el alta.
+    expect(goiOrigenDeLanding(undefined)).toEqual({ origen: "", deducido: false });
   });
 
   it("acepta solo teléfono y mantiene la atribución propia de /navidad", () => {
