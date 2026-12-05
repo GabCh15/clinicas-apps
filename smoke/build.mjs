@@ -131,6 +131,17 @@ async function main() {
 
   const pedidas = decision.valor === "ALL" ? [...porClinica.keys()] : decision.valor;
   const alcance = pedidas.filter((c) => porClinica.has(c));
+  // Se deja constancia del alcance resuelto para que `npm run desplegar` sepa si
+  // hay algo que probar en producción o si el cambio no toca ninguna landing.
+  try {
+    fs.mkdirSync(path.join(RAIZ, ".git"), { recursive: true });
+    fs.writeFileSync(
+      path.join(RAIZ, ".git", "smoke-alcance.json"),
+      JSON.stringify({ alcance, motivo: decision.motivo ?? "", hora: Date.now() }, null, 2) + "\n",
+    );
+  } catch {
+    /* es una ayuda para desplegar; si no se puede escribir, no pasa nada */
+  }
   const sinLanding = pedidas.filter((c) => !porClinica.has(c));
   for (const c of sinLanding) {
     console.log(`smoke:build · ${c}: sin landing declarada en landings.config.mjs, se omite`);
