@@ -114,6 +114,32 @@ describe("smoke=1 exige test=1 (decisión de servidor)", () => {
     warn.mockRestore();
   });
 
+  it("el endpoint de Astro respeta el smoke del CUERPO aunque su URL no traiga la query", async () => {
+    // En local el navegador hace POST a `/api/lead` sin query: si el endpoint
+    // sólo mira su propia URL, la corrida local manda los avisos. Pasó el
+    // 2026-12-06: una ráfaga de correos de prueba al buzón interno.
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const { fetchFn, brevoCalls, expoCalls } = mockFetchRouter();
+    vi.stubGlobal("fetch", fetchFn);
+
+    const res = await POST({
+      request: new Request("https://goi.publiparadentistas.com/api/lead", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ ...goiLead, test: true, smoke: true }),
+      }),
+      // `SHEETS_MOCK` para no tocar Google: aquí lo que se prueba es el aviso.
+      locals: { runtime: { env: { ...env, SHEETS_MOCK: "1" } } },
+      clientAddress: "198.51.100.9",
+    } as never);
+
+    expect(res.status).toBe(200);
+    expect(brevoCalls).toHaveLength(0);
+    expect(expoCalls).toHaveLength(0);
+    expect(traces(warn)).toContain("lead_notify_skipped:smoke:goi");
+    warn.mockRestore();
+  });
+
   it("smoke=1 a secas se ignora: el alta avisa a la clínica como siempre", async () => {
     const { fetchFn, brevoCalls } = mockFetchRouter();
 

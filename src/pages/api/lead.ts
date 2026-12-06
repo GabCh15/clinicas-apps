@@ -107,8 +107,15 @@ function entradaDelEndpoint(
   body: unknown,
 ): Parameters<typeof handleLeadRequest>[0] {
   const entrada = body as Parameters<typeof handleLeadRequest>[0];
-  if (!isTestRequest(request)) return entrada;
-  return isSmokeRequest(request) ? { ...entrada, test: true, smoke: true } : { ...entrada, test: true };
+  // Las dos marcas pueden llegar por la URL del endpoint O en el cuerpo: el
+  // cliente del smoke las pone en el cuerpo (`buildLeadPayload`), y exigirlas
+  // sólo en la URL del endpoint hacía que en local se enviaran los avisos: el
+  // navegador hace POST a `/api/lead` a secas y aquí se descartaba el `smoke`
+  // del cuerpo, así que cada corrida local gastaba la cuota de Brevo (pasó el
+  // 2026-12-06: una ráfaga de avisos de prueba al buzón interno).
+  const smoke = isSmokeRequest(request) || (entrada.test === true && entrada.smoke === true);
+  if (!isTestRequest(request) && entrada.test !== true) return entrada;
+  return smoke ? { ...entrada, test: true, smoke: true } : { ...entrada, test: true };
 }
 
 export const POST: APIRoute = async ({ request, locals, clientAddress }) => {

@@ -45,10 +45,10 @@ import { formatKpCampaignDate } from "./kp-dental";
 import { goiLeadDetail, goiPhoneCell, resolveGoiCampaign } from "./goi";
 import {
   a1Tab,
-  appendValuesRow,
   columnNameKey,
   createServiceAccountJwt,
   findRowIndexById,
+  escribirFilaAnclada,
   readTabGrid,
   requestAccessToken,
   resolveSheetsFetch,
@@ -363,62 +363,19 @@ export async function persistLaheraDentalLead(
   const cells = laheraDentalCells(row, fechaISO);
   if (isContactStep && leadId) cells.ID = leadId;
   const outRow = alignLaheraRow(live, cells);
-  const targetRow = Math.max(lastLaheraDataRow(live, rows) + 1, 2);
-  const anchoredRange = `${a1Tab(tab)}!A${targetRow}:${toColLetters(live.length)}${targetRow}`;
-  try {
-    // Escritura ANCLADA: la fila se escribe bajo su columna, calculando la
-    // fila en vez de dejar que Sheets la elija. `values:append` no ancla en la
-    // columna A del rango: busca el bloque de datos y añade donde lo encuentra,
-    // así que en una hoja cuyo bloque empieza más a la derecha escribía la fila
-    // corrida una columna — y con el ID fuera de su columna el paso de
-    // preguntas no encontraba la fila (404 `lead_not_found` y respuestas
-    // perdidas). Pasó en Lahera el 2026-12-05.
-    await updateRangeValues({
-      fetchFn,
-      accessToken,
-      sheetId: id,
-      range: anchoredRange,
-      values: [outRow],
-      valueInputOption: "USER_ENTERED",
-    });
-  } catch (error) {
-    // Degradar antes que abortar: se pierde la alineación, no el paciente.
-    console.warn(
-      "lahera_dental_leads_append_respaldo",
-      `${anchoredRange} rechazado (${String(error)}): se usa append`,
-    );
-    await appendValuesRow({
-      fetchFn,
-      accessToken,
-      sheetId: id,
-      tab,
-      row: outRow,
-      range: `${a1Tab(tab)}!A:${toColLetters(live.length)}`,
-    });
-  }
+  await escribirFilaAnclada({
+    fetchFn,
+    accessToken,
+    sheetId: id,
+    tab,
+    header: live,
+    rows,
+    valores: outRow,
+    warningKey: "lahera_dental_leads_append_respaldo",
+  });
   return isContactStep ? { id: leadId } : undefined;
 }
 
-/**
- * Última fila con datos del alta, según la columna `NOMBRE` de la cabecera viva
- * (1-based; 0 si no hay ninguna). Se ancla en UNA columna obligatoria del lead:
- * las filas de totales o de plantilla que arrastra la pestaña no son leads y no
- * deben empujar el alta hacia el fondo de la hoja. Si la cabecera no declara
- * `NOMBRE` se acepta cualquier celda con contenido, que es el mismo criterio
- * que usa `findLastContentRow` sin ancla.
- */
-function lastLaheraDataRow(live: string[], rows: string[][]): number {
-  const anchor = laheraColumnIndex(live).get(columnNameKey("NOMBRE")) ?? -1;
-  const occupied = (cells: string[]) =>
-    anchor >= 0
-      ? String(cells[anchor] ?? "").trim().length > 0
-      : cells.some((cell) => String(cell ?? "").trim().length > 0);
-  let last = 0;
-  rows.forEach((cells, index) => {
-    if (occupied(cells)) last = index + 2;
-  });
-  return last;
-}
 
 export const laheraDentalAdapter: LeadAdapter = {
   async persistLead(row: LeadRow, env: Env): Promise<void | PersistResult> {

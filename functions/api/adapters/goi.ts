@@ -3,10 +3,10 @@ import { campaignLabel } from "../_lib/campanas";
 import { formatKpCampaignDate } from "./kp-dental";
 import {
   a1Tab,
-  appendValuesRow,
   columnNameKey,
   createServiceAccountJwt,
   findRowIndexById,
+  escribirFilaAnclada,
   readTabGrid,
   updateRangeValues,
   requestAccessToken,
@@ -439,53 +439,16 @@ async function appendGoiLeads(ctx: GoiWriteCtx, row: LeadRow, fechaISO: string):
     if (existing !== null) return;
   }
   const outRow = alignGoiRow(live, cells);
-  const targetRow = Math.max(lastGoiDataRow(live, rows) + 1, 2);
-  const anchoredRange = `${a1Tab(tab)}!A${targetRow}:${toColLetters(live.length)}${targetRow}`;
-  try {
-    // Escritura ANCLADA en la columna A de la fila calculada. `values:append` no
-    // ancla donde se le dice: busca el bloque de datos y añade donde lo
-    // encuentra, así que en esta hoja escribía la fila entera una columna a la
-    // derecha (el `ID` caía bajo `SLUG`). Se descubrió el 2026-12-05 con la
-    // comprobación por columna del smoke; los leads escritos así quedaban con la
-    // atribución corrida y sin `NOMBRE` en su columna.
-    await updateRangeValues({
-      ...ctx,
-      range: anchoredRange,
-      values: [outRow],
-      valueInputOption: "USER_ENTERED",
-    });
-  } catch (error) {
-    // Degradar antes que abortar: se pierde la alineación, no el paciente.
-    console.warn(
-      "goi_leads_append_respaldo",
-      `${anchoredRange} rechazado (${String(error)}): se usa append`,
-    );
-    await appendValuesRow({
-      ...ctx,
-      tab,
-      row: outRow,
-      range: `${a1Tab(tab)}!A:${toColLetters(live.length)}`,
-    });
-  }
+  await escribirFilaAnclada({
+    ...ctx,
+    tab,
+    header: live,
+    rows,
+    valores: outRow,
+    warningKey: "goi_leads_append_respaldo",
+  });
 }
 
-/**
- * Última fila con datos del alta, anclada en la columna `NOMBRE` de la cabecera
- * viva (1-based; 0 si no hay ninguna). Las filas de plantilla o de totales que
- * arrastre la pestaña no son leads y no deben empujar el alta al fondo.
- */
-function lastGoiDataRow(live: string[], rows: string[][]): number {
-  const anchor = goiColumnIndex(live).get(columnNameKey("NOMBRE")) ?? -1;
-  const occupied = (cells: string[]) =>
-    anchor >= 0
-      ? String(cells[anchor] ?? "").trim().length > 0
-      : cells.some((cell) => String(cell ?? "").trim().length > 0);
-  let last = 0;
-  rows.forEach((cells, index) => {
-    if (occupied(cells)) last = index + 2;
-  });
-  return last;
-}
 
 // Fetch seam for tests: inject a mock so unit tests never hit real network.
 export type GoFetch = FetchLike;
