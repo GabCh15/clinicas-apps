@@ -110,8 +110,23 @@ function fakeSheets(header: string[]) {
       return Response.json({ access_token: "tok", expires_in: 3600 });
     }
     const method = init?.method ?? "GET";
+    // Lectura del grid: cabecera + filas en UNA petición (el adaptador la usa
+    // para calcular en qué fila escribe).
+    const gridRange = /[?&]ranges=([^&]+)/.exec(decodeURIComponent(url))?.[1];
+    if (url.includes("includeGridData") && gridRange) {
+      const filas = [header, ...appended].map((cells) => ({
+        values: cells.map((cell) => ({ userEnteredValue: { stringValue: cell } })),
+      }));
+      return Response.json({ sheets: [{ properties: { title: "LEADS" }, data: [{ rowData: filas }] }] });
+    }
     if (method === "PUT") {
-      puts.push((JSON.parse(String(init!.body)) as { values: string[][] }).values[0]);
+      const fila = (JSON.parse(String(init!.body)) as { values: string[][] }).values[0];
+      // Una fila entera es el alta anclada; una celda suelta es una corrección.
+      if (fila.length > 1) {
+        appended.push(fila);
+        return Response.json({});
+      }
+      puts.push(fila);
       return Response.json({});
     }
     if (url.includes(":append")) {

@@ -65,6 +65,7 @@ function mockFetch(routes: {
   sheetsStatus?: number;
 }) {
   const calls: Call[] = [];
+  const filas: string[][] = [];
   const fn: GoFetch = async (url: string, init?: RequestInit) => {
     calls.push({ url, init });
     if (url === "https://oauth2.googleapis.com/token") {
@@ -72,12 +73,32 @@ function mockFetch(routes: {
         return new Response("no", { status: routes.tokenStatus });
       return Response.json({ access_token: "tok-test", expires_in: 3600 });
     }
+    const decoded = decodeURIComponent(url);
+    // Lectura del grid: cabecera + filas en UNA petición. Es la lectura con la
+    // que el adaptador calcula la fila donde ancla la escritura.
+    const gridRange = /[?&]ranges=([^&]+)/.exec(decoded)?.[1];
+    if (decoded.includes("includeGridData") && gridRange) {
+      const header = routes.headerValues?.[0] ?? [];
+      const rowData = [header, ...filas].map((cells) => ({
+        values: cells.map((cell) => ({ userEnteredValue: { stringValue: cell } })),
+      }));
+      return Response.json({ sheets: [{ properties: { title: "LEADS" }, data: [{ rowData }] }] });
+    }
     if (url.includes("/values/") && (init?.method ?? "GET") === "GET") {
       return Response.json(
         routes.headerValues === undefined ? {} : { values: routes.headerValues },
       );
     }
-    if ((init?.method ?? "GET") === "PUT") return Response.json({});
+    if ((init?.method ?? "GET") === "PUT") {
+      if ((routes.sheetsStatus ?? 200) !== 200)
+        return new Response("no", { status: routes.sheetsStatus });
+      const rango = decoded.slice(decoded.indexOf("/values/") + "/values/".length).split("?")[0] ?? "";
+      const fila = (JSON.parse(String(init!.body)) as { values: string[][] }).values[0];
+      // Fila entera sobre `A{n}` = el alta anclada; cualquier otra cosa (una
+      // celda, la fila 1) no es la escritura del alta.
+      if (fila.length > 1 && /^'LEADS'!A\d+/.test(rango)) filas.push(fila);
+      return Response.json({});
+    }
     if (url.includes(":append")) {
       if ((routes.sheetsStatus ?? 200) !== 200)
         return new Response("no", { status: routes.sheetsStatus });
@@ -89,18 +110,36 @@ function mockFetch(routes: {
   return calls;
 }
 
-function appendCall(calls: Call[]): Call {
-  const append = calls.find((c) => c.url.includes(":append"));
-  expect(append).toBeDefined();
-  return append!;
+/** Rango A1 de la URL de una escritura (`'LEADS'!A2:AH2`). */
+function urlRange(call: Call): string {
+  const decoded = decodeURIComponent(call.url);
+  return decoded.slice(decoded.indexOf("/values/") + "/values/".length).split("?")[0] ?? "";
 }
 
-function appendRow(calls: Call[]): string[] {
-  return (JSON.parse(String(appendCall(calls).init?.body)) as { values: string[][] }).values[0];
+/**
+ * La escritura del alta: el PUT ANCLADO sobre `A{n}:{últimaLetra}{n}`.
+ *
+ * El alta ya no usa `values:append`: en esta hoja Google elegía la columna de
+ * arranque y dejaba la fila corrida una a la derecha. Ahora se escribe con PUT
+ * sobre la fila calculada, empezando en A.
+ */
+function anchoredCall(calls: Call[]): Call {
+  const anchored = calls.find(
+    (c) => (c.init?.method ?? "GET") === "PUT" && /^'LEADS'!A\d+:A[A-Z]+\d+$/.test(urlRange(c)),
+  );
+  expect(anchored).toBeDefined();
+  return anchored!;
 }
 
-function putCall(calls: Call[]): Call | undefined {
-  return calls.find((c) => (c.init?.method ?? "GET") === "PUT");
+function anchoredRow(calls: Call[]): string[] {
+  return (JSON.parse(String(anchoredCall(calls).init?.body)) as { values: string[][] }).values[0];
+}
+
+/** PUT sobre la fila 1: la cabecera del dueño (no debe ocurrir). */
+function headerPut(calls: Call[]): Call | undefined {
+  return calls.find(
+    (c) => (c.init?.method ?? "GET") === "PUT" && /^'LEADS'!A1:[A-Z]+1$/.test(urlRange(c)),
+  );
 }
 
 afterEach(() => {
@@ -173,8 +212,8 @@ describe("sheets append (RED→GREEN)", () => {
     // Default en código: sin SHEET_ID_GOI en env usa GOI_SHEET_ID_DEFAULT.
     const defaultCalls = mockFetch({ headerValues: [GOI_LEADS_HEADER] });
     await goiAdapter.persistLead(row, { GOOGLE_SA_JSON: sa });
-    const defaultAppend = appendCall(defaultCalls);
-    expect(defaultAppend.url).toContain(GOI_SHEET_ID_DEFAULT);
+    const defaultAnchored = anchoredCall(defaultCalls);
+    expect(defaultAnchored.url).toContain(GOI_SHEET_ID_DEFAULT);
     await expect(
       goiAdapter.persistLead(row, { SHEET_ID_GOI: "s" }),
     ).rejects.toThrow(/GOOGLE_SA_JSON/);
@@ -189,7 +228,7 @@ describe("sheets append (RED→GREEN)", () => {
     }
   });
 
-  it("authenticates via JWT grant and appends the row to LEADS, scoped to A:AH", async () => {
+  it("authenticates via JWT grant and writes the row anchored in LEADS, scoped to A:AH", async () => {
     const sa = await makeSaJson();
     const calls = mockFetch({ headerValues: [GOI_LEADS_HEADER] });
     await goiAdapter.persistLead(
@@ -201,12 +240,13 @@ describe("sheets append (RED→GREEN)", () => {
     expect(String(token!.init?.body)).toContain(
       "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer",
     );
-    const append = appendCall(calls);
-    expect(append.url).toContain(GOI_SHEET_ID_DEFAULT);
-    expect(decodeURIComponent(append.url)).toContain("'LEADS'!A:AH:append");
+    const escritura = anchoredCall(calls);
+    expect(escritura.url).toContain(GOI_SHEET_ID_DEFAULT);
+    // Anclada en A y acotada al ancho vivo: la fila no puede arrancar fuera de A.
+    expect(urlRange(escritura)).toBe("'LEADS'!A2:AH2");
     // USER_ENTERED: la FECHA se guarda como fecha de verdad.
-    expect(append.url).toContain("valueInputOption=USER_ENTERED");
-    const values = appendRow(calls);
+    expect(escritura.url).toContain("valueInputOption=USER_ENTERED");
+    const values = anchoredRow(calls);
     expect(values).toHaveLength(LEADS_WIDTH);
     expect(values[GOI_LEADS_HEADER.indexOf("NOMBRE")]).toBe("María López");
     expect(values[GOI_LEADS_HEADER.indexOf("ORIGEN")]).toBe("Implantes");
@@ -218,7 +258,7 @@ describe("sheets append (RED→GREEN)", () => {
     const sa = await makeSaJson();
     const calls = mockFetch({ headerValues: [GOI_LEADS_HEADER] });
     await goiAdapter.persistLead(row, { SHEET_ID_GOI: "sheet-123", GOOGLE_SA_JSON: sa });
-    expect(putCall(calls)).toBeUndefined();
+    expect(headerPut(calls)).toBeUndefined();
   });
 
   it("fila 1 vacía: no hay columna donde alinear, así que el alta se corta", async () => {
@@ -228,6 +268,7 @@ describe("sheets append (RED→GREEN)", () => {
       goiAdapter.persistLead(row, { SHEET_ID_GOI: "sheet-123", GOOGLE_SA_JSON: sa }),
     ).rejects.toThrow(/sheets_header_mismatch:LEADS/);
     expect(calls.some((c) => c.url.includes(":append"))).toBe(false);
+    expect(calls.some((c) => (c.init?.method ?? "GET") === "PUT")).toBe(false);
   });
 
   it("maps token/sheets non-2xx to PII-free sheets_* errors", async () => {

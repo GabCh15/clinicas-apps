@@ -83,6 +83,36 @@ function cumpleCondiciones({ nombre, telefono }, { objetivo }) {
 }
 
 /**
+ * Firma de una fila CORRIDA una columna.
+ *
+ * Si la app escribió la fila desplazada, `NOMBRE` y `TELEFONO` no caen en su
+ * columna: buscar solo ahí hace que esas filas de prueba queden invisibles para
+ * la limpieza (así sobrevivieron 12 en `LEADS` de GOI). Se reconocen por el
+ * marcador `SMOKE` en CUALQUIER celda de la fila —un paciente real nunca lo
+ * lleva— más el teléfono buscado en otra celda. Sin el marcador no se toca nada.
+ */
+function firmaCorrida(fila, { objetivo }) {
+  const celdas = (fila ?? []).map((celda) => String(celda ?? "").trim());
+  // El correo de prueba (`smoke@example.com`) viaja en filas de pacientes
+  // reales que se probaron a mano: no es marca de fila de prueba. El marcador
+  // tiene que estar en una celda que no sea un correo.
+  const marcador = celdas.find(
+    (celda) => !celda.includes("@") && normalizar(celda).startsWith(PREFIJO_PRUEBA),
+  );
+  if (!marcador) return null;
+  const telefono = celdas.find((celda) => {
+    // Una fecha también son dígitos: `06/12/2026` no es un teléfono.
+    if (/^\d{1,2}[/-]\d{1,2}[/-]\d{2,4}/.test(celda)) return false;
+    const digitos = soloDigitos(celda);
+    return digitos.length >= 9 && (objetivo ? digitos.slice(-9) === objetivo : true);
+  });
+  if (!telefono) return null;
+  const nombre = marcador;
+  const fecha = celdas.find((celda) => /^\d{2}\/\d{2}\/\d{4}/.test(celda)) ?? "";
+  return { nombre, telefono, fecha };
+}
+
+/**
  * ¿La fila que se va a borrar sigue siendo la de prueba que se leyó?
  *
  * Se llama JUSTO ANTES de cada `deleteDimension`, sobre una relectura de esa
@@ -100,6 +130,14 @@ export function comprobarFilaSigueIgual(celdas, { columnas, telefonoEsperado = "
   const telefono = valorDeCelda(celdas, columnas?.telefono);
   const objetivo = soloDigitos(telefonoEsperado).slice(-9);
   const { empiezaPorSmoke, coincideTelefono } = cumpleCondiciones({ nombre, telefono }, { objetivo });
+  if (!empiezaPorSmoke || !coincideTelefono) {
+    // Una fila escrita desplazada una columna conserva la firma del smoke aunque
+    // sus valores no estén bajo su nombre: se reconoce y se borra igual.
+    const corrida = firmaCorrida(celdas, { objetivo });
+    if (corrida) {
+      return { coincide: true, motivo: "fila corrida una columna", ...corrida };
+    }
+  }
   if (!empiezaPorSmoke) {
     return {
       coincide: false,
@@ -146,6 +184,19 @@ export function filasDePrueba(filas, { columnas, telefono = "" } = {}) {
     if (empiezaPorSmoke && coincideTelefono) {
       borrar.push({ numeroFila: indice + 1, nombre, telefono: telefonoFila, fecha });
       continue;
+    }
+    if (!empiezaPorSmoke || !coincideTelefono) {
+      const corrida = firmaCorrida(fila, { objetivo });
+      if (corrida) {
+        borrar.push({
+          numeroFila: indice + 1,
+          nombre: corrida.nombre,
+          telefono: corrida.telefono,
+          fecha: corrida.fecha,
+          corrida: true,
+        });
+        continue;
+      }
     }
     if (empiezaPorSmoke && objetivo) {
       ignoradas.push({

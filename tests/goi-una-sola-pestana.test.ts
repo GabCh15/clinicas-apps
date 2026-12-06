@@ -90,6 +90,19 @@ function fakeSheets(header: string[] = [...GOI_LEADS_HEADER]) {
     const method = init?.method ?? "GET";
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     const decoded = decodeURIComponent(url);
+    // Lectura del grid (`spreadsheets.get?includeGridData`): cabecera + filas en
+    // UNA petición, que es la lectura con la que el adaptador calcula la fila
+    // donde ancla la escritura.
+    const gridRange = /[?&]ranges=([^&]+)/.exec(decoded)?.[1];
+    if (decoded.includes("includeGridData") && gridRange) {
+      const nombre = decodeURIComponent(gridRange).split("!")[0].replace(/^'|'$/g, "");
+      const sheet = tabs[nombre];
+      if (!sheet) return new Response("tab_not_found", { status: 404 });
+      const rowData = [sheet.header, ...sheet.rows].map((cells) => ({
+        values: cells.map((cell) => ({ userEnteredValue: { stringValue: cell } })),
+      }));
+      return Response.json({ sheets: [{ properties: { title: nombre }, data: [{ rowData }] }] });
+    }
     const afterValues = decoded.slice(decoded.indexOf("/values/") + "/values/".length);
     const append = afterValues.includes(":append");
     const raw = append ? afterValues.slice(0, afterValues.indexOf(":append")) : afterValues.split("?")[0];
@@ -105,7 +118,16 @@ function fakeSheets(header: string[] = [...GOI_LEADS_HEADER]) {
       return Response.json({ updates: { updatedRange: `'${tab}'!A${sheet.rows.length + 1}` } });
     }
     if (method === "PUT") {
-      sheet.header = (body as { values: string[][] }).values[0];
+      const fila = (body as { values: string[][] }).values[0];
+      // El PUT de una fila ENTERA sobre `A{n}` es el alta anclada: se registra
+      // como la escritura del alta (`append`). Un PUT de una celda suelta es una
+      // corrección y un PUT sobre `A1:…1` sería la cabecera del dueño.
+      if (fila.length > 1 && /^A\d+/.test(range)) {
+        calls[calls.length - 1].append = true;
+        sheet.rows.push(fila);
+        return Response.json({});
+      }
+      sheet.header = fila;
       return Response.json({});
     }
     if (/^[A-Z]+:[A-Z]+$/.test(range)) {
@@ -161,7 +183,11 @@ describe("(a) ningún camino del adaptador nombra una pestaña vieja", () => {
 
       await goiAdapter.persistLead(lead({ slug }), env(sa));
 
-      const tabsEscritos = [...new Set(calls.filter((call) => call.append).map((call) => call.tab))];
+      const escrituras = calls.filter((call) => call.append);
+      expect(escrituras).toHaveLength(1);
+      expect(escrituras[0].method).toBe("PUT");
+      expect(escrituras[0].range).toMatch(/^A\d+:A[A-Z]+\d+$/);
+      const tabsEscritos = [...new Set(escrituras.map((call) => call.tab))];
       expect(tabsEscritos).toEqual([GOI_SHEET_TAB_LEADS]);
     },
   );
@@ -205,7 +231,12 @@ describe("(b) un slug viejo no falla", () => {
       for (const vieja of PESTANAS_VIEJAS) {
         expect(tabs[vieja].rows, vieja).toHaveLength(0);
       }
-      expect(calls.filter((call) => call.append)).toHaveLength(1);
+      const escrituras = calls.filter((call) => call.append);
+      expect(escrituras).toHaveLength(1);
+      // Escritura ANCLADA: un PUT sobre `A{n}:{últimaLetra}{n}`, no un append
+      // (que en esta hoja colocaba la fila una columna a la derecha).
+      expect(escrituras[0].method).toBe("PUT");
+      expect(escrituras[0].range).toMatch(/^A\d+:A[A-Z]+\d+$/);
     },
   );
 });

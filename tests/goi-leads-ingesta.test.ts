@@ -166,6 +166,20 @@ function fakeSheets(tabs: Record<string, FakeTab>) {
     const method = init?.method ?? "GET";
     const body = init?.body ? JSON.parse(String(init.body)) : undefined;
     const decoded = decodeURIComponent(url);
+    // Lectura del grid (`spreadsheets.get?includeGridData`): cabecera + filas en
+    // UNA petición, que es como el adaptador calcula dónde escribir.
+    const gridRange = /[?&]ranges=([^&]+)/.exec(decoded)?.[1];
+    if (decoded.includes("includeGridData") && gridRange) {
+      const raw = decodeURIComponent(gridRange);
+      const nombre = raw.split("!")[0].replace(/^'|'$/g, "");
+      const sheet = tabs[nombre];
+      calls.push({ tab: nombre, range: raw.split("!")[1] ?? "", method, append: false, url: decoded, body });
+      if (!sheet) return new Response("tab_not_found", { status: 404 });
+      const rowData = [sheet.header, ...sheet.rows].map((cells) => ({
+        values: cells.map((cell) => ({ userEnteredValue: { stringValue: cell } })),
+      }));
+      return Response.json({ sheets: [{ properties: { title: nombre }, data: [{ rowData }] }] });
+    }
     const afterValues = decoded.slice(decoded.indexOf("/values/") + "/values/".length);
     const append = afterValues.includes(":append");
     const raw = append ? afterValues.slice(0, afterValues.indexOf(":append")) : afterValues.split("?")[0];
@@ -182,7 +196,17 @@ function fakeSheets(tabs: Record<string, FakeTab>) {
       return Response.json({ updates: { updatedRange: `'${tab}'!A${sheet.rows.length + 1}` } });
     }
     if (method === "PUT") {
-      sheet.header = (body as { values: string[][] }).values[0];
+      const fila = (body as { values: string[][] }).values[0];
+      // Un PUT de una fila entera es el alta anclada: se registra como escritura
+      // del alta (`append`) para que las comprobaciones de la fila valgan igual.
+      // Un PUT de una celda es la actualización de DETALLE del paso 2, y un PUT
+      // sobre `1:1` sería la cabecera.
+      if (fila.length > 1 && /^A\d+/.test(range)) {
+        calls[calls.length - 1].append = true;
+        sheet.rows.push(fila);
+        return Response.json({});
+      }
+      sheet.header = fila;
       return Response.json({});
     }
     if (/^[A-Z]+:[A-Z]+$/.test(range)) {
@@ -295,7 +319,10 @@ describe("GOI · una sola escritura, en `LEADS`, para cualquier slug", () => {
       expect(escrituras).toHaveLength(1);
       expect(escrituras[0].tab).toBe("LEADS");
       // Acotado al ancho vivo: la fila no puede arrancar fuera de la columna A.
-      expect(escrituras[0].range).toBe("A:AH");
+      // Anclada: la fila se escribe en la columna A de la fila calculada (LEADS
+      // tiene 34 columnas, A..AH, y se lee una más para no cortar una nueva).
+      expect(escrituras[0].method).toBe("PUT");
+      expect(escrituras[0].range).toMatch(/^A\d+:A[A-Z]\d+$/);
       expect(emptyAppends(calls)).toHaveLength(0);
       expect(rowOf(escrituras[0])).toHaveLength(34);
     },
@@ -405,7 +432,9 @@ describe("GOI · importes y fechas", () => {
 
     const escrituras = calls.filter((call) => call.append);
     expect(escrituras).toHaveLength(1);
-    expect(escrituras[0].url).toContain(":append?valueInputOption=USER_ENTERED");
+    // Escritura anclada con USER_ENTERED: la fecha entra como fecha real.
+    expect(escrituras[0].method).toBe("PUT");
+    expect(escrituras[0].url).toContain("valueInputOption=USER_ENTERED");
     // `dd/mm/yyyy hh:mm` en hora de Madrid: con USER_ENTERED la hoja la guarda
     // como fecha, que es lo que ordena y filtra la clínica.
     const fecha = byName(GOI_LEADS_HEADER, rowOf(escrituras[0]))["FECHA"];

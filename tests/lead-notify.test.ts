@@ -903,14 +903,23 @@ describe("POST /api/lead?test=1: el flag de prueba en la URL del endpoint", () =
   }
 
   /**
-   * Seam de Sheets del adaptador GOI (nunca red real): token y fila 1 de la
-   * única pestaña de leads. Todo lo demás responde vacío.
+   * Seam de Sheets del adaptador GOI (nunca red real): token, la lectura del
+   * grid (cabecera + filas en una petición) y la escritura anclada. Todo lo
+   * demás responde vacío.
    */
   function stubSheets(): void {
     setSheetsFetch(async (url: string, init: RequestInit = {}) => {
       if (url === "https://oauth2.googleapis.com/token") return jsonResponse({ access_token: "tok" });
-      if (init.method && init.method !== "GET") return jsonResponse({});
       const decoded = decodeURIComponent(url);
+      if (decoded.includes("includeGridData")) {
+        const rowData = [GOI_LEADS_HEADER].map((cells) => ({
+          values: cells.map((cell) => ({ userEnteredValue: { stringValue: cell } })),
+        }));
+        return jsonResponse({
+          sheets: [{ properties: { title: GOI_SHEET_TAB_LEADS }, data: [{ rowData }] }],
+        });
+      }
+      if (init.method && init.method !== "GET") return jsonResponse({});
       if (decoded.includes(`'${GOI_SHEET_TAB_LEADS}'`)) return jsonResponse({ values: [GOI_LEADS_HEADER] });
       return jsonResponse({ values: [] });
     });

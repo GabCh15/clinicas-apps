@@ -343,18 +343,18 @@ describe("cobertura del smoke · destinos de gracias", () => {
  * cuestionario devolviendo 404. Los dos habrían salido en la primera corrida si
  * la entrada hubiera declarado el píxel y la columna de cada campo.
  */
+// Su formulario no marca estado de envío y su smoke pasa igual: el arnés espera
+// el POST, no el botón. Se documenta en vez de fingir una etiqueta.
+const ENVIO_SIN_ETIQUETA: Record<string, string> = {
+  "trinidad-sonrisa":
+    "el formulario de Trinidad no cambia el botón mientras envía; el arnés espera la respuesta del POST",
+};
+
 describe("estándar del smoke · una landing entra completa", () => {
-  const COLUMNAS_DE_LA_APP: Record<string, string> = {
+  const CAMPOS_DEL_ALTA: Record<string, string> = {
     nombre: "NOMBRE",
     telefono: "TELEFONO",
     email: "EMAIL",
-  };
-
-  // Su formulario no marca estado de envío y su smoke pasa igual: el arnés
-  // espera el POST, no el botón. Se documenta en vez de fingir una etiqueta.
-  const ENVIO_SIN_ETIQUETA: Record<string, string> = {
-    "trinidad-sonrisa":
-      "el formulario de Trinidad no cambia el botón mientras envía; el arnés espera la respuesta del POST",
   };
 
   it("cada landing declara dónde envía, qué espera y en qué hoja cae", () => {
@@ -368,28 +368,33 @@ describe("estándar del smoke · una landing entra completa", () => {
     }
   });
 
-  it("cada campo del alta declara la columna de la hoja donde tiene que caer", () => {
+  it("cada landing dice si está en el estándar, y las del estándar declaran la columna de cada campo", () => {
     for (const landing of LANDINGS as any[]) {
-      for (const [indice, campo] of (landing.campos ?? []).entries()) {
-        const nombre = /name="([^"]+)"|-(nombre|telefono|email)'$/.exec(String(campo.sel ?? ""))?.[1] ??
-          /-(nombre|telefono|email)'$/.exec(String(campo.sel ?? ""))?.[1];
-        const columnaEsperada = COLUMNAS_DE_LA_APP[nombre ?? ""];
-        if (!columnaEsperada) continue;
-        expect(
-          campo.columna,
-          `${landing.clave}: el campo ${indice} («${campo.sel}») tiene que declarar columna: "${columnaEsperada}"`,
-        ).toBe(columnaEsperada);
+      expect(typeof landing.estandar, `${landing.clave}: tiene que declarar estandar: true|false`).toBe("boolean");
+      for (const campo of landing.campos ?? []) {
+        const nombre = /name="([^"]+)"|-(nombre|telefono|email)$/.exec(String(campo.sel ?? ""));
+        const clave = nombre?.[1] ?? nombre?.[2] ?? "";
+        const columna = CAMPOS_DEL_ALTA[clave];
+        if (!columna) continue;
+        if (landing.estandar === true) {
+          // En el estándar sí: es lo que hace que una fila corrida sea rojo.
+          expect(campo.columna, `${landing.clave}: «${campo.sel}» tiene que declarar columna`).toBe(columna);
+        } else {
+          // Fuera del estándar no se adapta nada: se migrará a la `LEADS` única
+          // y mientras tanto el smoke comprueba la fila, no la columna.
+          expect(campo.columna, `${landing.clave}: fuera del estándar no declara columna`).toBeUndefined();
+        }
       }
     }
   });
 
-  it("las columnas declaradas son las que la app escribe, no inventadas", () => {
-    const conocidas = new Set(Object.values(COLUMNAS_DE_LA_APP));
+  it("las landings del estándar identifican la fila por su columna ID", () => {
     for (const landing of LANDINGS as any[]) {
-      for (const campo of landing.campos ?? []) {
-        if (!campo.columna) continue;
-        expect(conocidas.has(campo.columna), `${landing.clave}: columna desconocida «${campo.columna}»`).toBe(true);
+      if (landing.estandar !== true) {
+        expect(landing.hoja?.columnaId, `${landing.clave}: fuera del estándar, sin columna de ID`).toBeUndefined();
+        continue;
       }
+      expect(landing.hoja?.columnaId, `${landing.clave}: el estándar identifica la fila por su ID`).toBe("ID");
     }
   });
 

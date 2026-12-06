@@ -90,16 +90,31 @@ describe("GOI /estetica", () => {
     ["alineadores", "Estética"],
   ])("ruta el envío real de %s a LEADS, con ORIGEN %s y sin tocar pestañas viejas", async (slug, origen) => {
     const sa = await makeSaJson();
-    const appends: string[] = [];
+    const escrituras: string[] = [];
     const rows: string[][] = [];
     setGoiFetch(async (url: string, init?: RequestInit) => {
       if (url === "https://oauth2.googleapis.com/token") {
         return Response.json({ access_token: "tok", expires_in: 3600 });
       }
-      if (url.includes(":append")) {
-        appends.push(decodeURIComponent(url));
-        rows.push((JSON.parse(String(init!.body)) as { values: string[][] }).values[0]);
-        return Response.json({ updates: { updatedRows: 1 } });
+      const decoded = decodeURIComponent(url);
+      // Lectura del grid: cabecera + filas en UNA petición.
+      const gridRange = /[?&]ranges=([^&]+)/.exec(decoded)?.[1];
+      if (decoded.includes("includeGridData") && gridRange) {
+        const rowData = [GOI_LEADS_HEADER, ...rows].map((cells) => ({
+          values: cells.map((cell) => ({ userEnteredValue: { stringValue: cell } })),
+        }));
+        return Response.json({ sheets: [{ properties: { title: "LEADS" }, data: [{ rowData }] }] });
+      }
+      if ((init?.method ?? "GET") === "PUT") {
+        const rango = decoded.slice(decoded.indexOf("/values/") + "/values/".length).split("?")[0] ?? "";
+        const fila = (JSON.parse(String(init!.body)) as { values: string[][] }).values[0];
+        // Fila entera sobre `A{n}` = el alta anclada.
+        if (fila.length > 1 && /^'LEADS'!A\d+/.test(rango)) {
+          escrituras.push(rango);
+          rows.push(fila);
+          return Response.json({});
+        }
+        return Response.json({});
       }
       return Response.json({ values: [GOI_LEADS_HEADER] });
     });
@@ -121,9 +136,9 @@ describe("GOI /estetica", () => {
 
     expect(res.status).toBe(200);
     expect(res.json.redirect).toBe("/gracias?lead_ok=1");
-    // Una sola escritura, en la única pestaña de leads de la clínica.
-    expect(appends).toHaveLength(1);
-    expect(appends[0]).toContain("'LEADS'!A:AH:append");
+    // Una sola escritura, ANCLADA en la columna A, en la única pestaña de leads
+    // de la clínica: `:append` colocaba la fila una columna a la derecha.
+    expect(escrituras).toEqual(["'LEADS'!A2:AH2"]);
     const cell = Object.fromEntries(GOI_LEADS_HEADER.map((name, i) => [name, rows[0][i] ?? ""]));
     expect(cell["ORIGEN"]).toBe(origen);
     expect(cell["SLUG"]).toBe(slug);

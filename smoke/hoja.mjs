@@ -90,9 +90,39 @@ function soloDigitos(valor) {
 }
 
 /** Busca el rastro del alta en las filas ya leídas. */
-export function buscaFila(filas, { leadId, telefono }) {
+export function buscaFila(filas, { leadId, telefono, columnaId }) {
   const objetivoId = String(leadId ?? "").trim();
   const objetivoTel = soloDigitos(telefono).slice(-9);
+  // El alta se identifica por su `ID` en SU columna, como el sistema entero:
+  // buscarlo «en cualquier celda de la fila» hace que una fila corrida una
+  // columna también cuente como buena. Pasó en Lahera y en GOI. Si el id
+  // aparece en otra columna, la fila está corrida y se dice así.
+  const indiceId = columnaId
+    ? (filas[0] ?? []).findIndex(
+        (nombre) => String(nombre ?? "").trim().toUpperCase() === String(columnaId).trim().toUpperCase(),
+      )
+    : -1;
+  if (objetivoId && indiceId >= 0) {
+    for (let indice = 0; indice < filas.length; indice += 1) {
+      const fila = filas[indice] ?? [];
+      if (String(fila[indiceId] ?? "").trim() === objetivoId) {
+        return { estado: "encontrada", fila: indice + 1, por: "lead_id", valores: fila };
+      }
+    }
+    for (let indice = 0; indice < filas.length; indice += 1) {
+      const fila = filas[indice] ?? [];
+      const columna = fila.findIndex((celda) => String(celda ?? "").trim() === objetivoId);
+      if (columna >= 0) {
+        const letra = String.fromCharCode(65 + columna);
+        return {
+          estado: "corrida",
+          fila: indice + 1,
+          motivo: `el ID está en la columna ${letra} y su columna es «${columnaId}»: la fila está corrida`,
+          valores: fila,
+        };
+      }
+    }
+  }
   for (let indice = 0; indice < filas.length; indice += 1) {
     const fila = filas[indice] ?? [];
     if (objetivoId && fila.some((celda) => String(celda ?? "").trim() === objetivoId)) {
@@ -179,6 +209,7 @@ export async function leerFilasDeHoja({ token, hoja }) {
  * Reintenta un par de veces: la hoja tarda un instante en reflejar el alta.
  */
 export async function verificarFila({ credenciales, hoja, leadId, telefono, intentos = 3, esperaMs = 2_000 }) {
+  const columnaId = hoja?.columnaId;
   if (!credenciales) {
     return { estado: "no-verificable", motivo: "sin GOOGLE_SA_JSON (ni en el entorno ni en .env)" };
   }
@@ -195,7 +226,7 @@ export async function verificarFila({ credenciales, hoja, leadId, telefono, inte
     } catch (error) {
       return { estado: "no-verificable", motivo: String(error?.message ?? error) };
     }
-    const resultado = buscaFila(filas, { leadId, telefono });
+    const resultado = buscaFila(filas, { leadId, telefono, columnaId });
     if (resultado.estado === "encontrada") {
       // La fila y la cabecera viajan juntas: quien llama comprueba que cada
       // campo cayó en SU columna (`compruebaColumnas`), no solo que la fila

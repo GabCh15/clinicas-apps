@@ -248,6 +248,10 @@ export function camposEsperados(landing, variante, telefono) {
  * paciente no puede completar después (el caso de Lahera: 404 en el paso 2).
  */
 function causasDeColumnas(landing, variante, hoja, telefono) {
+  // Solo las landings del ESTÁNDAR (una `LEADS` de 34 columnas) declaran la
+  // columna de cada campo. Las que aún tienen pestañas de la clínica y se van a
+  // migrar no se adaptan: se comprueba la fila, no la columna.
+  if (landing?.estandar !== true) return [];
   return compruebaColumnas({
     cabecera: hoja?.cabecera,
     valores: hoja?.valores,
@@ -470,6 +474,8 @@ export function evaluarVariante(landing, variante, observacion, { hoja, local = 
     if (debiaEscribir) notas.push(`fila ${hoja.fila} en la hoja «${landing.hoja.tab}» ✓`);
     if (debiaEscribir) causas.push(...causasDeColumnas(landing, variante, hoja, telefono));
     else causas.push(`${prefijo}: escribió la fila ${hoja.fila} en la hoja «${landing.hoja.tab}» y no debía`);
+  } else if (hoja?.estado === "corrida") {
+    if (debiaEscribir) causas.push(`${prefijo}: la fila ${hoja.fila} está corrida: ${hoja.motivo}`);
   } else if (hoja?.estado === "ausente") {
     if (debiaEscribir) {
       causas.push(`${prefijo}: la fila no aparece en la hoja «${landing.hoja.tab}»${hoja.motivo ? `: ${hoja.motivo}` : ""}`);

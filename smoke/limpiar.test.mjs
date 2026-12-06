@@ -287,3 +287,28 @@ describe("qué hojas se limpian", () => {
     expect(errores[0]).toContain("argumento desconocido");
   });
 });
+
+describe("filas corridas una columna", () => {
+  // La cabecera real de `LEADS` (GOI): el ID primero, luego el bloque técnico.
+  const columnas = { nombre: 7, telefono: 8, fecha: 0 };
+
+  it("una fila de prueba escrita desplazada también se borra, y se marca como corrida", () => {
+    const filas = [
+      ["FECHA", "NOMBRE", "TELEFONO"],
+      // Lo que había en la hoja: la fecha bajo NOMBRE y el nombre bajo TELEFONO.
+      ["", "goi-abc", "06/12/2026 1:14", "SMOKE QA", "600094614", "smoke@example.com"],
+    ];
+    const { borrar } = filasDePrueba(filas, { columnas });
+    expect(borrar).toHaveLength(1);
+    expect(borrar[0].corrida).toBe(true);
+    expect(borrar[0].telefono).toBe("600094614");
+  });
+
+  it("un paciente real con el correo de prueba NO se toca", () => {
+    const filas = [
+      ["FECHA", "NOMBRE", "TELEFONO"],
+      ["", "goi-real", "06/12/2026 1:14", "Marta", "600094615", "smoke@example.com"],
+    ];
+    expect(filasDePrueba(filas, { columnas }).borrar).toEqual([]);
+  });
+});

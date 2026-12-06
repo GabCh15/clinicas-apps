@@ -240,11 +240,21 @@ describe("POST /api/lead con smoke en la URL del endpoint", () => {
     setSheetsFetch(async (url: string, init: RequestInit = {}) => {
       if (url === "https://oauth2.googleapis.com/token") return jsonResponse({ access_token: "tok" });
       const metodo = (init.method ?? "GET").toUpperCase();
+      const decoded = decodeURIComponent(url);
+      // Lectura del grid: cabecera + filas en UNA petición (la usa el adaptador
+      // para calcular la fila donde ancla la escritura).
+      if (metodo === "GET" && decoded.includes("includeGridData")) {
+        const rowData = [GOI_LEADS_HEADER].map((cells) => ({
+          values: cells.map((cell) => ({ userEnteredValue: { stringValue: cell } })),
+        }));
+        return jsonResponse({
+          sheets: [{ properties: { title: GOI_SHEET_TAB_LEADS }, data: [{ rowData }] }],
+        });
+      }
       if (metodo !== "GET") {
-        escrituras.push(`${metodo} ${decodeURIComponent(url)}`);
+        escrituras.push(`${metodo} ${decoded}`);
         return jsonResponse({});
       }
-      const decoded = decodeURIComponent(url);
       if (decoded.includes(`'${GOI_SHEET_TAB_LEADS}'`)) return jsonResponse({ values: [GOI_LEADS_HEADER] });
       return jsonResponse({ values: [] });
     });

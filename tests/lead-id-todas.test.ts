@@ -94,8 +94,9 @@ function sheetsKpPaso2(header: string[], filas: string[][]) {
   return { fetchFn, escrituras };
 }
 
-/** Sheets falso de un alta GOI: cabecera viva, dedup por ID y append. */
+/** Sheets falso de un alta GOI: cabecera viva, dedup por ID y escritura anclada. */
 function sheetsGoi() {
+  const filas: string[][] = [];
   let filaEscrita: string[] | undefined;
   const fetchFn = (async (url: string, init: RequestInit = {}) => {
     const texto = String(url);
@@ -103,10 +104,34 @@ function sheetsGoi() {
       return Response.json({ access_token: "tok", expires_in: 3600 });
     }
     const decodificada = decodeURIComponent(texto);
+    // Lectura del grid: cabecera + filas en UNA petición (la usada para calcular
+    // la fila donde se ancla la escritura).
+    const gridRange = /[?&]ranges=([^&]+)/.exec(decodificada)?.[1];
+    if (decodificada.includes("includeGridData") && gridRange) {
+      return Response.json({
+        sheets: [
+          {
+            properties: { title: "LEADS" },
+            data: [{ rowData: [GOI_LEADS_HEADER, ...filas].map(filaGrid) }],
+          },
+        ],
+      });
+    }
     if (decodificada.includes(":append")) {
       const body = JSON.parse(String(init.body)) as { values: string[][] };
       filaEscrita = body.values[0];
       return Response.json({ updates: { updatedRows: 1 } });
+    }
+    if (init.method === "PUT") {
+      const rango = decodificada.slice(decodificada.indexOf("/values/") + "/values/".length).split("?")[0] ?? "";
+      const body = JSON.parse(String(init.body)) as { values: string[][] };
+      const fila = body.values[0];
+      // Fila entera sobre `A{n}` = el alta anclada: es la escritura que se lee.
+      if (fila.length > 1 && /^'LEADS'!A\d+/.test(rango)) {
+        filaEscrita = fila;
+        filas.push(fila);
+      }
+      return Response.json({});
     }
     if (decodificada.endsWith("!1:1")) return Response.json({ values: [GOI_LEADS_HEADER] });
     // Búsqueda del ID ya escrito: ninguna fila todavía.

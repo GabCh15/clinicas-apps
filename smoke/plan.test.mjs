@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { HOST_POR_CLINICA, LANDINGS, landingPorClave, pasosDe } from "./landings.config.mjs";
-import { compruebaColumnas } from "./hoja.mjs";
+import { buscaFila, compruebaColumnas } from "./hoja.mjs";
 import {
   altaEnMemoria,
   codigoSalida,
@@ -606,5 +606,33 @@ describe("la fila de la hoja · cada campo en SU columna", () => {
         campos: camposEsperados(landing, variante),
       }),
     ).toEqual([]);
+  });
+});
+
+describe("la fila se identifica por su ID, no por estar en cualquier celda", () => {
+  const FILAS = [
+    ["ID", "SLUG", "FECHA", "NOMBRE", "TELEFONO"],
+    ["ld-1", "impl", "06/12/2026 02:15", "Ana", "600111222"],
+    ["", "ld-2", "impl", "06/12/2026 02:20", "Luis"],
+  ];
+
+  it("con el ID en su columna, la fila se encuentra", () => {
+    expect(buscaFila(FILAS, { leadId: "ld-1", columnaId: "ID" })).toMatchObject({
+      estado: "encontrada",
+      fila: 2,
+      por: "lead_id",
+    });
+  });
+
+  it("si el ID está en otra columna, la fila está corrida y se dice cuál es su columna", () => {
+    // El caso real de GOI: el ID caía bajo SLUG.
+    const corrida = buscaFila(FILAS, { leadId: "ld-2", columnaId: "ID" });
+    expect(corrida.estado).toBe("corrida");
+    expect(corrida.fila).toBe(3);
+    expect(corrida.motivo).toContain("«ID»");
+  });
+
+  it("sin columna de ID declarada se busca como siempre (landings fuera del estándar)", () => {
+    expect(buscaFila(FILAS, { leadId: "ld-2" })).toMatchObject({ estado: "encontrada", fila: 3 });
   });
 });

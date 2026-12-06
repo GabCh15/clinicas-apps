@@ -32,11 +32,28 @@ describe("goiAdapter", () => {
       client_email: "test@proj.iam.gserviceaccount.com",
       private_key: `-----BEGIN PRIVATE KEY-----\n${b64}\n-----END PRIVATE KEY-----\n`,
     });
-    setGoiFetch(async (url: string) => {
+    setGoiFetch(async (url: string, init?: RequestInit) => {
       if (url === "https://oauth2.googleapis.com/token") {
         return Response.json({ access_token: "tok", expires_in: 3600 });
       }
-      if (url.includes(":append")) return Response.json({ updates: { updatedRows: 1 } });
+      // Lectura del grid: la cabecera viva y las filas, en una petición.
+      if (url.includes("includeGridData")) {
+        return Response.json({
+          sheets: [
+            {
+              properties: { title: "LEADS" },
+              data: [
+                {
+                  rowData: [
+                    { values: GOI_LEADS_HEADER.map((cell) => ({ userEnteredValue: { stringValue: cell } })) },
+                  ],
+                },
+              ],
+            },
+          ],
+        });
+      }
+      if ((init?.method ?? "GET") === "PUT") return Response.json({});
       return Response.json({ values: [["fecha"]] });
     });
     await expect(
@@ -54,7 +71,7 @@ describe("goiAdapter", () => {
     }
   });
 
-  it("appends every app value in the canonical columns under the live header", async () => {
+  it("writes every app value anchored in A under the live header", async () => {
     const kp = await crypto.subtle.generateKey(
       {
         name: "RSASSA-PKCS1-v1_5",
@@ -73,35 +90,55 @@ describe("goiAdapter", () => {
     });
     // Fila 1 viva de LEADS: 34 columnas, A..AH.
     const liveHeader = GOI_LEADS_HEADER;
+    const filas: string[][] = [];
+    let anchoredRange = "";
+    let anchoredValues: string[] = [];
     let appendValues: string[] = [];
-    let appendUrl = "";
-    let putHeader: string[] | undefined;
+    let headerPut: string[] | undefined;
     setGoiFetch(async (url: string, init?: RequestInit) => {
       if (url === "https://oauth2.googleapis.com/token") {
         return Response.json({ access_token: "tok", expires_in: 3600 });
       }
+      const decoded = decodeURIComponent(url);
+      const gridRange = /[?&]ranges=([^&]+)/.exec(decoded)?.[1];
+      if (decoded.includes("includeGridData") && gridRange) {
+        const rowData = [liveHeader, ...filas].map((cells) => ({
+          values: cells.map((cell) => ({ userEnteredValue: { stringValue: cell } })),
+        }));
+        return Response.json({ sheets: [{ properties: { title: "LEADS" }, data: [{ rowData }] }] });
+      }
       if ((init?.method ?? "GET") === "PUT") {
-        putHeader = (JSON.parse(String(init!.body)) as { values: string[][] }).values[0];
+        const rango = decoded.slice(decoded.indexOf("/values/") + "/values/".length).split("?")[0] ?? "";
+        const fila = (JSON.parse(String(init!.body)) as { values: string[][] }).values[0];
+        // Fila entera sobre `A{n}` = el alta anclada; una celda o la fila 1 = otra escritura.
+        if (fila.length > 1 && /^'LEADS'!A\d+/.test(rango)) {
+          anchoredRange = rango;
+          anchoredValues = fila;
+          filas.push(fila);
+          return Response.json({});
+        }
+        headerPut = fila;
         return Response.json({});
       }
       if (url.includes(":append")) {
-        appendUrl = decodeURIComponent(url);
         appendValues = (JSON.parse(String(init!.body)) as { values: string[][] }).values[0];
         return Response.json({ updates: { updatedRows: 1 } });
       }
       return Response.json({ values: [liveHeader] });
     });
     await goiAdapter.persistLead(row, { SHEET_ID_GOI: "sheet-123", GOOGLE_SA_JSON: sa });
-    // La fila va a LEADS, del ancho vivo y con cada valor bajo su columna.
-    expect(appendUrl).toContain("'LEADS'!A:AH:append");
-    expect(appendValues).toHaveLength(34);
-    expect(appendValues[liveHeader.indexOf("ORIGEN")]).toBe("Implantes");
-    expect(appendValues[liveHeader.indexOf("ID")]).toMatch(/^goi-[0-9a-f]{16}$/);
-    expect(appendValues[liveHeader.indexOf("UTM_SOURCE")]).toBe("meta");
-    expect(appendValues[liveHeader.indexOf("UTM_MEDIUM")]).toBe("cpc");
-    expect(appendValues[liveHeader.indexOf("UTM_CAMPAIGN")]).toBe("implantes-goi");
+    // La fila va a LEADS, ANCLADA en la columna A de la fila calculada, del
+    // ancho vivo y con cada valor bajo su columna. Nada de `:append`.
+    expect(anchoredRange).toBe("'LEADS'!A2:AH2");
+    expect(appendValues).toEqual([]);
+    expect(anchoredValues).toHaveLength(34);
+    expect(anchoredValues[liveHeader.indexOf("ORIGEN")]).toBe("Implantes");
+    expect(anchoredValues[liveHeader.indexOf("ID")]).toMatch(/^goi-[0-9a-f]{16}$/);
+    expect(anchoredValues[liveHeader.indexOf("UTM_SOURCE")]).toBe("meta");
+    expect(anchoredValues[liveHeader.indexOf("UTM_MEDIUM")]).toBe("cpc");
+    expect(anchoredValues[liveHeader.indexOf("UTM_CAMPAIGN")]).toBe("implantes-goi");
     // La cabecera del dueño nunca se reescribe.
-    expect(putHeader).toBeUndefined();
+    expect(headerPut).toBeUndefined();
   });
 
   it("no-ops without touching Google when SHEETS_MOCK=1 (local/dev)", async () => {
