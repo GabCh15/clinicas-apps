@@ -50,10 +50,9 @@ describe("Moratalaz · página de gracias sin conversión", () => {
     expect(GRACIAS_SIN_CONVERSION).toBe("/gracias-financiacion?lead_ok=1");
   });
 
-  it("la página del píxel sigue disparando solo en sus tres rutas", () => {
+  it("la página del píxel sigue disparando solo en sus dos rutas", () => {
     expect(pixelManager).toContain('clean === "/gracias"');
     expect(pixelManager).toContain('clean === "/gracias-2"');
-    expect(pixelManager).toContain('clean === "/gracias-reclutamiento"');
   });
 });
 

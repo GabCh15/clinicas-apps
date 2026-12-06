@@ -1,11 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { generateKeyPairSync } from "node:crypto";
-import {
-  SANCHEZ_TAB_EDAD_TEMPRANA,
-  clearSanchezMock,
-  getSanchezMock,
-  sanchezArranzAdapter,
-} from "../functions/api/adapters/sanchez-arranz";
+
 import {
   barbaraLizaurAdapter,
   resolveBarbaraLizaurLeadId,
@@ -38,7 +33,6 @@ const BASE_PACIENTE = {
 beforeEach(() => {
   clearRateLimit();
   olvidarReenvios();
-  clearSanchezMock();
 });
 
 afterEach(() => {
@@ -230,29 +224,6 @@ describe("toda alta guardada responde con lead_id", () => {
     expect(escritas[0] && resolveBarbaraLizaurLeadId(escritas[0])).toBe(res.json.lead_id);
     // Califica para Meta: el destino es el de siempre.
     expect(res.json.redirect).toBe("/gracias?lead_ok=1");
-  });
-
-  it("Peques de Sánchez: el id del alta viaja en la respuesta y en el redirect", async () => {
-    const res = await handleLeadRequest(
-      {
-        clinic: "sanchez-arranz",
-        slug: "vuelta-cole",
-        edad: "6-o-menos",
-        nombre: "Lucía Gil",
-        telefono: "+34612345678",
-        hijo: "Hugo, 5 años",
-        consent: true,
-      },
-      { SHEETS_MOCK: "1" } as unknown as Env,
-      sanchezArranzAdapter,
-    );
-
-    const fila = getSanchezMock(SANCHEZ_TAB_EDAD_TEMPRANA)[0];
-    expect(res.status).toBe(200);
-    expect(fila).toBeDefined();
-    expect(res.json.lead_id).toBe(fila.lead_id);
-    // El mini-form de cumple sigue recibiendo el mismo id por la URL.
-    expect(res.json.redirect).toBe(`/gracias-vuelta-peques?id=${fila.lead_id}`);
   });
 
   it("Lahera paso 2: trae el id de la fila que completó", async () => {

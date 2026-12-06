@@ -338,8 +338,7 @@ describe("KP Dental /av-asturias · formulario de un paso", () => {
       ok: false,
       error: "invalid_horario",
     });
-    // sanchez-arranz mantiene su propia regla (horario opcional).
-    expect(validateLead({ ...PACIENTE, clinic: "sanchez-arranz" }).ok).toBe(true);
+    // GOI sí exige horario fuera de /peques: la exención es de la sede de KP.
   });
 
   it("la otra sede de KP se comporta igual", () => {

@@ -1,6 +1,5 @@
 import { isAllowedClinic } from "../../../src/config/clinic";
 import { decodeTrinidadAnswers } from "../../../src/lib/trinidad-questionnaire";
-import { isDentalaraImplantesSlug } from "../adapters/dentalara";
 import { esSlugTrinidad } from "../adapters/trinidad-fonolla";
 import type { DocumentoTipo, LeadRow } from "../adapters/base";
 import { extractPequesAge } from "./peques";
@@ -152,15 +151,21 @@ export function esSmokeDePrueba(input: LeadInput): boolean {
   return input.test === true && input.smoke === true;
 }
 
+
+/** Catálogo comercial cerrado del selector `motivo` (RGPD: sin texto libre). Vale para todas las clínicas: son etiquetas genéricas de catálogo. */
+export const MOTIVOS_CATALOGO = [
+  "Valoración de implantes",
+  "Valoración general",
+  "Ortodoncia / Alineación",
+  "Estética dental",
+  "Otro",
+] as const;
+
 export function validateLead(input: LeadInput): ValidateResult {
   const smoke = esSmokeDePrueba(input);
   if (!isAllowedClinic(input.clinic)) return { ok: false, error: "invalid_clinic" };
   const spam = typeof input.hp === "string" && input.hp.trim().length > 0;
-  // Vuelta-cole (sanchez-arranz): todos los datos de contacto pasan a
-  // opcionales menos el teléfono; el radio de edad sigue requerido (routing
-  // 6-/7+, ver abajo). Otros slugs/clínicas sin cambios.
   const slugEarly = typeof input.slug === "string" ? input.slug.trim() : "";
-  const isVueltaCole = input.clinic === "sanchez-arranz" && slugEarly === "vuelta-cole";
   // Las landings de Trinidad: "sonrisa" hoy y "vuelta-cole" en las filas viejas.
   // Comparar solo contra el slug histórico exigía `horario` a un formulario que
   // no lo pregunta, y toda alta acababa en "Elige en qué horario prefieres…".
@@ -203,7 +208,7 @@ export function validateLead(input: LeadInput): ValidateResult {
   const isPatientTwoStep = isFadesTwoStep;
   const nombre = (input.nombre ?? "").trim();
   if (nombre.length === 0) {
-    if (!isVueltaCole && !isGoiPhoneOnlyCampaign && !isTrinidadQuestions) {
+    if (!isGoiPhoneOnlyCampaign && !isTrinidadQuestions) {
       return { ok: false, error: "invalid_nombre" };
     }
   } else if (nombre.length < 2 || nombre.length > 120) {
@@ -216,23 +221,16 @@ export function validateLead(input: LeadInput): ValidateResult {
   }
   const email = (input.email ?? "").trim();
   // Email opcional en todos los formularios de pacientes (RGPD): si viene,
-  // debe tener formato válido. El reclutamiento sigue exigiéndolo (ver
-  // validateDentalara) y sus formularios no se tocan.
+  // debe tener formato válido.
   if (email && !isEmail(email)) {
     return { ok: false, error: "invalid_email" };
   }
   const HORARIOS = ["manana", "mediodia", "tarde"] as const;
-  const isSanchez = input.clinic === "sanchez-arranz";
-  const isDentalara = input.clinic === "dentalara";
-  if (isDentalara) {
-    return validateDentalara(input, { nombre, tel: tel ?? "", email, spam });
-  }
   if (typeof input.horario === "string" && input.horario.length > 0) {
     if (!(HORARIOS as readonly string[]).includes(input.horario)) {
       return { ok: false, error: "invalid_horario" };
     }
   } else if (
-    !isSanchez &&
     !isTrinidadVueltaCole &&
     !isGoiPeques &&
     !isGoiPhoneOnlyCampaign &&
@@ -318,12 +316,6 @@ export function validateLead(input: LeadInput): ValidateResult {
   if (edad && !(EDADES as readonly string[]).includes(edad)) {
     return { ok: false, error: "invalid_edad" };
   }
-  // Vuelta-cole (sanchez-arranz) exige el tramo de edad: sin él no se puede
-  // filtrar (6 o menos → /gracias-vuelta-peques). 7 exactos van al flujo normal
-  // ("7-o-mas"). Resto de slugs/clínicas intactos (edad opcional).
-  if (input.clinic === "sanchez-arranz" && slug === "vuelta-cole" && !edad) {
-    return { ok: false, error: "invalid_edad" };
-  }
   const row: LeadRow = {
     nombre,
     telefono: tel ?? "",
@@ -368,110 +360,4 @@ export function validateLead(input: LeadInput): ValidateResult {
   // `smoke` NO viaja en la fila: no es una columna de la hoja ni debe acabar
   // escrita por un adaptador. Viaja aparte, como decisión de este alta.
   return { ok: true, spam, row, smoke };
-}
-
-const DENTALARA_MAX_SELECT = 200;
-
-/** Catálogo comercial cerrado del selector `motivo` (RGPD: sin texto libre). Vale para todas las clínicas: son etiquetas genéricas de catálogo. */
-export const MOTIVOS_CATALOGO = [
-  "Valoración de implantes",
-  "Valoración general",
-  "Ortodoncia / Alineación",
-  "Estética dental",
-  "Otro",
-] as const;
-
-function dentalaraSelect(input: LeadInput, key: keyof LeadInput, code: string): string | { ok: false; error: string } {
-  const v = typeof input[key] === "string" ? (input[key] as string).trim() : "";
-  if (!v || v.length > DENTALARA_MAX_SELECT) return { ok: false, error: code };
-  return v;
-}
-
-/**
- * Reclutamiento dentalara en 2 pasos (exime `horario`):
- * paso 1 = nombre+teléfono+email+consent (crea fila);
- * paso 2 = selects obligatorios por slug + motivacion ≤2000 (misma fila).
- */
-function validateDentalara(
-  input: LeadInput,
-  base: { nombre: string; tel: string; email: string; spam: boolean },
-): ValidateResult {
-  const row: LeadRow = {
-    nombre: base.nombre,
-    telefono: base.tel,
-    consent: true,
-    clinic: input.clinic,
-    utms: sanitizeUtms((input.utms ?? {}) as Record<string, unknown>),
-  };
-  const slug = typeof input.slug === "string" ? input.slug.trim() : "";
-  if (slug.length > 120) return { ok: false, error: "invalid_slug" };
-  // Reclutamiento: el email sigue siendo obligatorio (flujo de empleo
-  // intacto). Solo la landing de implantes lo tiene opcional.
-  if (!isDentalaraImplantesSlug(slug) && !base.email) {
-    return { ok: false, error: "invalid_email" };
-  }
-  if (base.email) row.email = base.email;
-  if (slug) row.slug = slug;
-  const step = typeof input.step === "number" && Number.isFinite(input.step) ? input.step : 1;
-  row.step = step;
-  if (input.test === true) row.test = true;
-  const smoke = esSmokeDePrueba(input);
-  if (typeof input.fbc === "string" && input.fbc) row.fbc = input.fbc;
-  if (typeof input.fbp === "string" && input.fbp) row.fbp = input.fbp;
-  if (step === 1) {
-    // Landing de implantes (UN paso): la columna "HORARIO PARA LLAMAR /
-    // MOTIVO DE CONSULTA" de `LEADS_IMPLANTES` se alimenta SOLO del selector
-    // cerrado `motivo` (catálogo comercial RGPD) o, en compatibilidad con
-    // envíos previos, del `consulta` legacy. Nunca texto libre nuevo: un
-    // motivo fuera del catálogo se rechaza con el mismo código histórico.
-    if (isDentalaraImplantesSlug(slug)) {
-      const motivo = typeof input.motivo === "string" ? input.motivo.normalize("NFC").trim() : "";
-      if (motivo) {
-        if (!(MOTIVOS_CATALOGO as readonly string[]).includes(motivo)) {
-          return { ok: false, error: "invalid_consulta" };
-        }
-        row.consulta = motivo;
-      } else {
-        const consulta = typeof input.consulta === "string" ? input.consulta.trim() : "";
-        if (consulta.length > 120) return { ok: false, error: "invalid_consulta" };
-        if (consulta) row.consulta = consulta;
-      }
-    }
-    return { ok: true, spam: base.spam, row, smoke };
-  }
-  const leadId = typeof input.lead_id === "string" ? input.lead_id.trim() : "";
-  if (!leadId) return { ok: false, error: "missing_lead_id" };
-  row.lead_id = leadId;
-  const motivacion = typeof input.motivacion === "string" ? input.motivacion.trim() : "";
-  if (motivacion.length > 2000) return { ok: false, error: "invalid_motivacion" };
-  if (motivacion) row.motivacion = motivacion;
-  if (slug === "reclutamiento-tcae") {
-    for (const [key, code] of [
-      ["titulacion", "invalid_titulacion"],
-      ["experiencia", "invalid_experiencia"],
-      ["manejo_gesden", "invalid_manejo_gesden"],
-      ["manejo_radio", "invalid_manejo_radio"],
-      ["manejo_esterilizacion", "invalid_manejo_esterilizacion"],
-      ["manejo_cirugia", "invalid_manejo_cirugia"],
-      ["manejo_orto", "invalid_manejo_orto"],
-      ["apoyo_recepcion", "invalid_apoyo_recepcion"],
-    ] as const) {
-      const v = dentalaraSelect(input, key, code);
-      if (typeof v !== "string") return v;
-      (row[key] as string) = v;
-    }
-    return { ok: true, spam: base.spam, row, smoke };
-  }
-  for (const [key, code] of [
-    ["autonomo", "invalid_autonomo"],
-    ["exp_venta", "invalid_exp_venta"],
-    ["cierre_3k", "invalid_cierre_3k"],
-    ["exp_dental", "invalid_exp_dental"],
-    ["exp_cierres", "invalid_exp_cierres"],
-  ] as const) {
-    const v = dentalaraSelect(input, key, code);
-    if (typeof v !== "string") return v;
-    (row[key] as string) = v;
-  }
-  return { ok: true, spam: base.spam, row, smoke };
 }

@@ -25,13 +25,13 @@ async function makeSaJson(): Promise<string> {
 
 describe("GOI /estetica", () => {
   afterEach(() => resetGoiFetch());
-  it("la ruta compartida conserva Sánchez y monta la landing GOI", () => {
+  it("la ruta monta la landing GOI y corta el resto de clínicas", () => {
     const route = read("src/pages/estetica.astro");
     const goi = read("src/clinics/goi/estetica.astro");
 
     expect(route).toContain('import GoiEstetica from "../clinics/goi/estetica.astro"');
     expect(route).toContain('clinic === "goi" ? <GoiEstetica />');
-    expect(route).toContain('instanceId="estetica-hero"');
+    expect(route).toContain('if (clinic !== "goi") return new Response("Not found", { status: 404 });');
     expect(goi).toContain("Tú sabes qué es");
     expect(goi).toContain("la haría perfecta");
     expect(goi).toContain('slug = "estetica"');
@@ -45,7 +45,6 @@ describe("GOI /estetica", () => {
     expect(goi).toContain('nombre: "Helena D."');
     expect(goi).not.toContain("https://share.google/");
     expect(isSlugAllowed("goi", "estetica")).toBe(true);
-    expect(isSlugAllowed("sanchez-arranz", "estetica")).toBe(true);
     expect(isSlugAllowed("fades", "estetica")).toBe(false);
   });
 

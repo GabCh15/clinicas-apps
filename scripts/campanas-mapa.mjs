@@ -11,12 +11,10 @@ import fs from "node:fs";
 const ARCHIVO = "functions/api/_lib/campanas.ts";
 const CUENTAS = {
   "barbara-lizaur": "act_2481806949006088",
-  dentalara: "act_1399834758314341",
   "doctor-touron": "act_979967101184867",
   goi: "act_895761574683975",
   "kp-dental": "act_1731633664661123",
   "lahera-dental": "act_1666583078313270",
-  "sanchez-arranz": "act_769203887761682",
   "trinidad-fonolla": "act_2764933137201911",
   fades: "act_874454464986719",
 };

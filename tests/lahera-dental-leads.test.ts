@@ -688,8 +688,6 @@ describe("lahera-dental · despliegue cableado (T7, S4)", () => {
     expect(lista, "falta la lista CLINICS en scripts/deploy-vps.sh").not.toBeNull();
     expect(lista![1].split(/\s+/)).toEqual([
       "goi",
-      "sanchez-arranz",
-      "dentalara",
       "doctor-touron",
       "fades",
       "barbara-lizaur",

@@ -9,7 +9,6 @@ import { resetSheetsFetch, setSheetsFetch } from "../functions/api/adapters/shee
 import {
   sendLeadNotification,
   DEFAULT_NOTIFY_FROM,
-  DEFAULT_NOTIFY_FROM,
   DEFAULT_NOTIFY_TO,
   isRecruitmentSlug,
   resolveNotifyTo,
@@ -17,27 +16,22 @@ import {
 import type { Env, LeadAdapter } from "../functions/api/adapters/base";
 
 const NOTIFY_ENV: Env = {
-  CLINIC: "sanchez-arranz",
-  SHEET_ID_SANCHEZ_ARRANZ: "sheet-test",
+  CLINIC: "goi",
+  SHEET_ID_GOI: "sheet-test",
   BREVO_API_KEY: "brevo_test_key",
 };
 
-const sanchez7 = {
-  clinic: "sanchez-arranz",
+/** Lead de una clínica viva: la regla del aviso es la misma para todas. */
+const leadGoi = {
+  clinic: "goi",
   nombre: "Lucía Gil",
   telefono: "612345678",
   email: "lucia@example.com",
   slug: "implantes",
-  edad: "7-o-mas",
+  horario: "manana",
   consent: true,
   hp: "",
   utms: { utm_source: "meta" },
-};
-
-const peque6 = {
-  ...sanchez7,
-  edad: "6-o-menos",
-  slug: "vuelta-cole",
 };
 
 interface SeenCall {
@@ -70,11 +64,11 @@ const okAdapter: LeadAdapter = {
 };
 
 describe("lead notify (Brevo)", () => {
-  it("llama a Brevo en lead ok con redirect (sanchez 7+), con nombre/telefono/slug", async () => {
+  it("llama a Brevo en lead ok con redirect (clínica viva), con nombre/telefono/slug", async () => {
     clearRateLimit();
     olvidarReenvios();
     const { fetchFn, brevoCalls } = mockFetchRouter();
-    const res = await handleLeadRequest(sanchez7, NOTIFY_ENV, okAdapter, {
+    const res = await handleLeadRequest(leadGoi, NOTIFY_ENV, okAdapter, {
       ip: "10.9.0.1",
       fetchFn,
     });
@@ -87,15 +81,14 @@ describe("lead notify (Brevo)", () => {
     expect((init.headers as Record<string, string>)["api-key"]).toBe("brevo_test_key");
     const payload = JSON.parse(init.body as string);
     expect(payload.sender).toEqual({ email: DEFAULT_NOTIFY_FROM });
-    // Regla del 2026-10-19: Sánchez Arranz SUMA el buzón de la clínica a los
-    // destinatarios actuales (nadie pierde la copia del lead).
+    // Regla del 2026-10-19: la clínica SUMA su buzón a los destinatarios
+    // actuales (nadie pierde la copia del lead).
     expect(payload.to).toEqual([
-      { email: "info@clinicasanchezarranz.com" },
-      { email: "alvaro@clinicasanchezarranz.com" },
+      { email: "info@clinicadentalgoi.es" },
       { email: "gabch15@hotmail.com" },
       { email: "Seguimiento.leads@creativebrainly.com" },
     ]);
-    expect(payload.subject).toBe("🔵 SA · IMP — Lucía Gil");
+    expect(payload.subject).toBe("🟢 GOI · IMP — Lucía Gil");
     expect(payload.textContent).toContain("Nombre: Lucía Gil");
     expect(payload.textContent).toContain("Teléfono: 612345678");
     expect(payload.textContent).toContain("Slug: implantes");
@@ -103,46 +96,11 @@ describe("lead notify (Brevo)", () => {
     expect(payload.textContent).not.toContain("consent");
   });
 
-  it("llama a Brevo en peques ≤6 (redirect con ?id=)", async () => {
-    clearRateLimit();
-    olvidarReenvios();
-    const { fetchFn, brevoCalls } = mockFetchRouter();
-    const res = await handleLeadRequest(peque6, NOTIFY_ENV, okAdapter, {
-      ip: "10.9.0.2",
-      fetchFn,
-    });
-    expect(res.status).toBe(200);
-    expect(res.json).toEqual({ ok: true, redirect: "/gracias-vuelta-peques?id=uuid-test-1", lead_id: "uuid-test-1" });
-    expect(brevoCalls).toHaveLength(1);
-    const payload = JSON.parse(brevoCalls[0].init.body as string);
-    expect(payload.subject).toBe("🔵 SA · VC — Lucía Gil");
-    expect(payload.textContent).toContain("Slug: vuelta-cole");
-  });
-
-  it("sanchez-arranz con env incompleto: el env SOLO agrega (clínica + base) y no duplica gabch15 ni con mayúsculas distintas", async () => {
-    clearRateLimit();
-    olvidarReenvios();
-    const { fetchFn, brevoCalls } = mockFetchRouter();
-    const env: Env = { ...NOTIFY_ENV, NOTIFY_TO: "GABCH15@Hotmail.com" };
-    const res = await handleLeadRequest(sanchez7, env, okAdapter, { ip: "10.9.1.1", fetchFn });
-    expect(res.status).toBe(200);
-    expect(brevoCalls).toHaveLength(1);
-    const payload = JSON.parse(brevoCalls[0].init.body as string);
-    // Regla: lo declarado en el código (clínica + base) siempre recibe; el env
-    // no puede quitar a nadie, solo agregar.
-    expect(payload.to).toEqual([
-      { email: "info@clinicasanchezarranz.com" },
-      { email: "alvaro@clinicasanchezarranz.com" },
-      { email: "gabch15@hotmail.com" },
-      { email: "Seguimiento.leads@creativebrainly.com" },
-    ]);
-  });
-
   it("otra clínica con env incompleto: recibe la base completa y el buzón de sánchez no se filtra", async () => {
     clearRateLimit();
     olvidarReenvios();
     const { fetchFn, brevoCalls } = mockFetchRouter();
-    const goi = { ...sanchez7, clinic: "goi", nombre: "Ana Ruiz", email: "ana@example.com", horario: "manana" };
+    const goi = { ...leadGoi, clinic: "goi", nombre: "Ana Ruiz", email: "ana@example.com", horario: "manana" };
     const res = await handleLeadRequest(
       goi,
       { ...NOTIFY_ENV, NOTIFY_TO: "gabch15@hotmail.com" },
@@ -157,19 +115,19 @@ describe("lead notify (Brevo)", () => {
       { email: "gabch15@hotmail.com" },
       { email: "Seguimiento.leads@creativebrainly.com" },
     ]);
-    expect(payload.textContent).not.toContain("clinicasanchezarranz.com");
+    expect(payload.textContent).not.toContain("fades@clinicafades.com");
   });
 
   it("NO llama en spam (honeypot) ni en 400", async () => {
     clearRateLimit();
     olvidarReenvios();
     const { fetchFn, brevoCalls } = mockFetchRouter();
-    const spam = await handleLeadRequest({ ...sanchez7, hp: "bot" }, NOTIFY_ENV, okAdapter, {
+    const spam = await handleLeadRequest({ ...leadGoi, hp: "bot" }, NOTIFY_ENV, okAdapter, {
       ip: "10.9.0.3",
       fetchFn,
     });
     expect(spam.status).toBe(200);
-    const bad = await handleLeadRequest({ ...sanchez7, clinic: "evil" }, NOTIFY_ENV, okAdapter, {
+    const bad = await handleLeadRequest({ ...leadGoi, clinic: "evil" }, NOTIFY_ENV, okAdapter, {
       ip: "10.9.0.4",
       fetchFn,
     });
@@ -177,34 +135,11 @@ describe("lead notify (Brevo)", () => {
     expect(brevoCalls).toHaveLength(0);
   });
 
-  it("NO llama en paso 1 dentalara (sin redirect)", async () => {
-    clearRateLimit();
-    olvidarReenvios();
-    const { fetchFn, brevoCalls } = mockFetchRouter();
-    const res = await handleLeadRequest(
-      {
-        clinic: "dentalara",
-        nombre: "Juan Pérez",
-        telefono: "612345678",
-        email: "juan@example.com",
-        consent: true,
-        step: 1,
-      },
-      { ...NOTIFY_ENV, SHEET_ID_DENTALARA: "sheet-dent" },
-      okAdapter,
-      { ip: "10.9.0.5", fetchFn },
-    );
-    expect(res.status).toBe(200);
-    expect(res.json).toHaveProperty("lead_id");
-    expect(res.json).not.toHaveProperty("redirect");
-    expect(brevoCalls).toHaveLength(0);
-  });
-
   it("Brevo caído (500) o timeout → lead sigue 200 ok", async () => {
     clearRateLimit();
     olvidarReenvios();
     const down = mockFetchRouter({ brevoOk: false, brevoStatus: 500 });
-    const r1 = await handleLeadRequest(sanchez7, NOTIFY_ENV, okAdapter, {
+    const r1 = await handleLeadRequest(leadGoi, NOTIFY_ENV, okAdapter, {
       ip: "10.9.0.6",
       fetchFn: down.fetchFn,
     });
@@ -215,7 +150,7 @@ describe("lead notify (Brevo)", () => {
     const abortErr = new Error("aborted");
     abortErr.name = "AbortError";
     const hanging = mockFetchRouter({ failBrevo: abortErr });
-    const r2 = await handleLeadRequest(sanchez7, NOTIFY_ENV, okAdapter, {
+    const r2 = await handleLeadRequest(leadGoi, NOTIFY_ENV, okAdapter, {
       ip: "10.9.0.7",
       fetchFn: hanging.fetchFn,
     });
@@ -227,8 +162,8 @@ describe("lead notify (Brevo)", () => {
     clearRateLimit();
     olvidarReenvios();
     const { fetchFn, brevoCalls } = mockFetchRouter();
-    const bare: Env = { CLINIC: "sanchez-arranz", SHEET_ID_SANCHEZ_ARRANZ: "sheet-test" };
-    const res = await handleLeadRequest(sanchez7, bare, okAdapter, {
+    const bare: Env = { CLINIC: "goi", SHEET_ID_GOI: "sheet-test" };
+    const res = await handleLeadRequest(leadGoi, bare, okAdapter, {
       ip: "10.9.0.8",
       fetchFn,
     });
@@ -245,7 +180,7 @@ describe("lead notify (Brevo)", () => {
     olvidarReenvios();
     const { fetchFn, brevoCalls, otherCalls } = mockFetchRouter();
     const env: Env = { ...NOTIFY_ENV, SHEETS_MOCK: "1", EXPO_PUSH_TOKENS: "ExponentPushToken[abc]" };
-    const res = await handleLeadRequest(sanchez7, env, okAdapter, { ip: "10.9.2.1", fetchFn });
+    const res = await handleLeadRequest(leadGoi, env, okAdapter, { ip: "10.9.2.1", fetchFn });
     expect(res.status).toBe(200);
     expect(res.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1", lead_id: "uuid-test-1" });
     expect(brevoCalls).toHaveLength(0);
@@ -256,8 +191,8 @@ describe("lead notify (Brevo)", () => {
     clearRateLimit();
     olvidarReenvios();
     const { fetchFn, brevoCalls } = mockFetchRouter();
-    const env: Env = { CLINIC: "sanchez-arranz", BREVO_API_KEY: "brevo_test_key" };
-    const res = await handleLeadRequest(sanchez7, env, okAdapter, {
+    const env: Env = { CLINIC: "goi", BREVO_API_KEY: "brevo_test_key" };
+    const res = await handleLeadRequest(leadGoi, env, okAdapter, {
       ip: "10.9.0.9",
       fetchFn,
     });
@@ -298,62 +233,24 @@ describe("lead notify (Brevo)", () => {
     expect(bad).toEqual({ sent: false, reason: "boom" });
   });
 
-  it("dentalara TCAE: subject 🔴 DE · TCAE y cuerpo con campos de reclutamiento", async () => {
-    const { fetchFn, brevoCalls } = mockFetchRouter();
-    const ok = await sendLeadNotification({
-      fetchFn,
-      apiKey: "k",
-      from: "f@dominio.com",
-      to: "t@example.com",
-      row: {
-        nombre: "Nerea Varela",
-        telefono: "600111222",
-        email: "nerea@example.com",
-        slug: "reclutamiento-tcae",
-        consent: true,
-        clinic: "dentalara",
-        utms: { utm_source: "meta" },
-        titulacion: "TCAE",
-        experiencia: "2 años",
-        manejo_radio: "Sí",
-        manejo_gesden: "No",
-        apoyo_recepcion: "Sí",
-        motivacion: "Quiero crecer",
-      },
-      clinic: "dentalara",
-      redirect: "/gracias?lead_ok=1",
-    });
-    expect(ok).toEqual({ sent: true });
-    const payload = JSON.parse(brevoCalls[0].init.body as string);
-    expect(payload.subject).toBe("🔴 DE · TCAE — Nerea Varela");
-    expect(payload.textContent).toContain("Slug: reclutamiento-tcae");
-    expect(payload.textContent).toContain("Titulación: TCAE");
-    expect(payload.textContent).toContain("Experiencia: 2 años");
-    expect(payload.textContent).toContain("Manejo radio: Sí");
-    expect(payload.textContent).toContain("Manejo Gesden: No");
-    expect(payload.textContent).toContain("Apoyo recepción: Sí");
-    expect(payload.textContent).toContain("Motivación: Quiero crecer");
-    expect(payload.textContent).toContain("utm_source=meta");
-  });
 
   it("PRESERVE: la salida sigue siendo lista por comas sin espacios y Brevo recibe un destinatario por entrada", async () => {
     const { fetchFn, brevoCalls } = mockFetchRouter();
-    const to = resolveNotifyTo("sanchez-arranz");
+    const to = resolveNotifyTo("goi");
     expect(to).not.toContain(" ");
     const ok = await sendLeadNotification({
       fetchFn,
       apiKey: "k",
       from: "f@dominio.com",
       to,
-      row: { nombre: "A", telefono: "123456", consent: true, clinic: "sanchez-arranz", utms: {} },
-      clinic: "sanchez-arranz",
+      row: { nombre: "A", telefono: "123456", consent: true, clinic: "goi", utms: {} },
+      clinic: "goi",
       redirect: "/gracias?lead_ok=1",
     });
     expect(ok).toEqual({ sent: true });
     const payload = JSON.parse(brevoCalls[0].init.body as string);
     expect(payload.to).toEqual([
-      { email: "info@clinicasanchezarranz.com" },
-      { email: "alvaro@clinicasanchezarranz.com" },
+      { email: "info@clinicadentalgoi.es" },
       { email: "gabch15@hotmail.com" },
       { email: "Seguimiento.leads@creativebrainly.com" },
     ]);
@@ -385,8 +282,7 @@ describe("lead notify (Brevo)", () => {
 });
 
 describe("resolveNotifyTo (destinatarios por clínica)", () => {
-  const CLINIC_MAILBOX = "info@clinicasanchezarranz.com";
-  const ALVARO_MAILBOX = "alvaro@clinicasanchezarranz.com";
+  const CLINIC_MAILBOX = "info@clinicadentalgoi.es";
   // Clínica sin buzón declarado (usa solo la base del código).
   const UNDECLARED = "template";
 
@@ -395,37 +291,27 @@ describe("resolveNotifyTo (destinatarios por clínica)", () => {
   });
 
   it("regla: env incompleto en clínica declarada → clínica(s) + base, sin duplicar gabch15", () => {
-    expect(resolveNotifyTo("sanchez-arranz")).toBe(
-      `${CLINIC_MAILBOX},${ALVARO_MAILBOX},${DEFAULT_NOTIFY_TO}`,
-    );
+    expect(resolveNotifyTo("goi")).toBe(`${CLINIC_MAILBOX},${DEFAULT_NOTIFY_TO}`);
   });
 
   it("regla: el código es la fuente de verdad — ni clínica ni base dependen del entorno", () => {
-    expect(resolveNotifyTo("sanchez-arranz")).toBe(
-      `${CLINIC_MAILBOX},${ALVARO_MAILBOX},${DEFAULT_NOTIFY_TO}`,
-    );
+    expect(resolveNotifyTo("goi")).toBe(`${CLINIC_MAILBOX},${DEFAULT_NOTIFY_TO}`);
     expect(resolveNotifyTo(UNDECLARED)).toBe(DEFAULT_NOTIFY_TO);
   });
 
   it("regla: sin env → exactamente el default del código (más el buzón de la clínica si declara)", () => {
     expect(resolveNotifyTo(UNDECLARED)).toBe(DEFAULT_NOTIFY_TO);
     expect(resolveNotifyTo("acme-dental")).toBe(DEFAULT_NOTIFY_TO);
-    expect(resolveNotifyTo("sanchez-arranz")).toBe(
-      `${CLINIC_MAILBOX},${ALVARO_MAILBOX},${DEFAULT_NOTIFY_TO}`,
-    );
+    expect(resolveNotifyTo("goi")).toBe(`${CLINIC_MAILBOX},${DEFAULT_NOTIFY_TO}`);
   });
 
   it("no duplica y mantiene el orden clínica → base, sin mirar el entorno", () => {
-    expect(
-      resolveNotifyTo("sanchez-arranz"),
-    ).toBe(`${CLINIC_MAILBOX},${ALVARO_MAILBOX},${DEFAULT_NOTIFY_TO}`);
+    expect(resolveNotifyTo("goi")).toBe(`${CLINIC_MAILBOX},${DEFAULT_NOTIFY_TO}`);
   });
 
   it("cada clínica recibe en su propio buzón, además de la base interna", () => {
     const esperado: Record<string, string[]> = {
       goi: ["info@clinicadentalgoi.es"],
-      "sanchez-arranz": ["info@clinicasanchezarranz.com", "alvaro@clinicasanchezarranz.com"],
-      dentalara: ["dentalara@gmx.com"],
       fades: ["fades@clinicafades.com"],
       "doctor-touron": ["clinicadoctortouron@gmail.com"],
       "trinidad-fonolla": ["info@clinicatrinidadfonolla.com"],
@@ -450,8 +336,8 @@ describe("leads de prueba: aviso solo a buzones internos", () => {
       apiKey: "k",
       from: "f@dominio.com",
       to: DEFAULT_NOTIFY_TO,
-      row: { nombre: "Test", telefono: "600000000", consent: true, clinic: "sanchez-arranz", utms: {}, test: true },
-      clinic: "sanchez-arranz",
+      row: { nombre: "Test", telefono: "600000000", consent: true, clinic: "goi", utms: {}, test: true },
+      clinic: "goi",
       redirect: "/gracias?lead_ok=1",
     });
     expect(ok).toEqual({ sent: true });
@@ -469,7 +355,7 @@ describe("leads de prueba: aviso solo a buzones internos", () => {
     expect(buildLeadPayload({ ...base, query: "" }).test).toBeUndefined();
   });
 
-  it("validateLead propaga test a la fila (genérica y dentalara)", async () => {
+  it("validateLead propaga test a la fila", async () => {
     const { validateLead } = await import("../functions/api/_lib/validate");
     const goi = validateLead({ clinic: "goi", nombre: "Ana", telefono: "612345678", horario: "manana", consent: true, test: true });
     expect(goi.ok).toBe(true);
@@ -489,7 +375,7 @@ describe("handleLeadRequest con lead de prueba: destinatarios internos", () => {
     olvidarReenvios();
     const { fetchFn, brevoCalls } = mockFetchRouter();
     const res = await handleLeadRequest(
-      { ...sanchez7, test: true },
+      { ...leadGoi, test: true },
       NOTIFY_ENV,
       okAdapter,
       { ip: "10.9.9.9", fetchFn },
@@ -509,12 +395,11 @@ describe("handleLeadRequest con lead de prueba: destinatarios internos", () => {
     clearRateLimit();
     olvidarReenvios();
     const { fetchFn, brevoCalls } = mockFetchRouter();
-    const res = await handleLeadRequest(sanchez7, NOTIFY_ENV, okAdapter, { ip: "10.9.9.10", fetchFn });
+    const res = await handleLeadRequest(leadGoi, NOTIFY_ENV, okAdapter, { ip: "10.9.9.10", fetchFn });
     expect(res.status).toBe(200);
     const payload = JSON.parse(brevoCalls[0].init.body as string);
     expect(payload.to).toEqual([
-      { email: "info@clinicasanchezarranz.com" },
-      { email: "alvaro@clinicasanchezarranz.com" },
+      { email: "info@clinicadentalgoi.es" },
       { email: "gabch15@hotmail.com" },
       { email: "Seguimiento.leads@creativebrainly.com" },
     ]);
@@ -563,53 +448,12 @@ describe("reclutamiento: aviso solo a buzones internos", () => {
     apoyo_recepcion: "Sí",
   };
 
-  it("reclutamiento-comercial (dentalara) NO incluye el buzón de la clínica", async () => {
-    clearRateLimit();
-    olvidarReenvios();
-    const { fetchFn, brevoCalls } = mockFetchRouter();
-    const res = await handleLeadRequest(comercial2, DENTALARA_ENV, okAdapter, { ip: "10.9.3.1", fetchFn });
-    expect(res.status).toBe(200);
-    expect(res.json).toEqual({ ok: true, redirect: "/gracias-reclutamiento?lead_ok=1", lead_id: "uuid-test-1" });
-    expect(brevoCalls).toHaveLength(1);
-    const payload = JSON.parse(brevoCalls[0].init.body as string);
-    expect(payload.to).toEqual(INTERNOS);
-    expect(payload.to).not.toContainEqual({ email: "dentalara@gmx.com" });
-  });
-
-  it("reclutamiento-tcae (dentalara) NO incluye el buzón de la clínica", async () => {
-    clearRateLimit();
-    olvidarReenvios();
-    const { fetchFn, brevoCalls } = mockFetchRouter();
-    const res = await handleLeadRequest(tcae2, DENTALARA_ENV, okAdapter, { ip: "10.9.3.2", fetchFn });
-    expect(res.status).toBe(200);
-    expect(brevoCalls).toHaveLength(1);
-    const payload = JSON.parse(brevoCalls[0].init.body as string);
-    expect(payload.to).toEqual(INTERNOS);
-    expect(payload.to).not.toContainEqual({ email: "dentalara@gmx.com" });
-  });
-
-  it("PRESERVE: un slug de paciente de la misma clínica SÍ incluye el buzón de la clínica primero", async () => {
-    clearRateLimit();
-    olvidarReenvios();
-    const { fetchFn, brevoCalls } = mockFetchRouter();
-    const res = await handleLeadRequest(
-      { clinic: "dentalara", nombre: "Juan Pérez", telefono: "612345678", email: "juan@example.com", slug: "implantes", consent: true },
-      DENTALARA_ENV,
-      okAdapter,
-      { ip: "10.9.3.3", fetchFn },
-    );
-    expect(res.status).toBe(200);
-    expect(brevoCalls).toHaveLength(1);
-    const payload = JSON.parse(brevoCalls[0].init.body as string);
-    expect(payload.to).toEqual([{ email: "dentalara@gmx.com" }, ...INTERNOS]);
-  });
-
   it("PRESERVE: un lead test de slug de paciente sigue yendo solo a internos", async () => {
     clearRateLimit();
     olvidarReenvios();
     const { fetchFn, brevoCalls } = mockFetchRouter();
     const res = await handleLeadRequest(
-      { ...sanchez7, slug: "estetica", test: true },
+      { ...leadGoi, slug: "estetica", test: true },
       NOTIFY_ENV,
       okAdapter,
       { ip: "10.9.3.4", fetchFn },
@@ -633,7 +477,7 @@ describe("reclutamiento: aviso solo a buzones internos", () => {
     expect(isRecruitmentSlug("  Reclutamiento-Comercial ")).toBe(true);
     const { fetchFn, brevoCalls } = mockFetchRouter();
     const res = await handleLeadRequest(
-      { ...sanchez7, clinic: "goi", slug: undefined, horario: "manana" },
+      { ...leadGoi, clinic: "goi", slug: undefined, horario: "manana" },
       { ...NOTIFY_ENV, SHEET_ID_GOI: "sheet-goi" },
       okAdapter,
       { ip: "10.9.3.5", fetchFn },
@@ -647,10 +491,8 @@ describe("reclutamiento: aviso solo a buzones internos", () => {
 
 describe("asunto: cada clínica tiene su emoji y código", () => {
   const casos: Array<[string, string, string]> = [
-    ["sanchez-arranz", "implantes", "🔵 SA · IMP — Ana"],
     ["goi", "implantes", "🟢 GOI · IMP — Ana"],
     ["fades", "implantes", "🟠 FA · IMP — Ana"],
-    ["dentalara", "implantes", "🔴 DE · IMP — Ana"],
     ["doctor-touron", "jornada-impl-octubre", "🟣 DT · JIO — Ana"],
     ["trinidad-fonolla", "implantes", "🟡 TF · IMP — Ana"],
     ["barbara-lizaur", "implantes", "🟤 BL · IMP — Ana"],

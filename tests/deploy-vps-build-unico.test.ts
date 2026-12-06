@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 /**
- * B3 · Un solo build para las nueve clínicas (specs S1, S2 y S5).
+ * B3 · Un solo build para las siete clínicas (specs S1, S2 y S5).
  *
  * El caso que cambia: el despliegue compilaba nueve veces el mismo código
  * cambiando `CLINIC`. Ahora se compila UNA vez y ese artefacto se reparte a cada
@@ -15,7 +15,7 @@ import { join } from "node:path";
  *
  * Lo que NO puede pasar (L3/L6): que el build compartido lleve `CLINIC` en el
  * entorno. Vite la inyecta en `import.meta.env` y ese valor queda horneado: con
- * un `dist` compartido, las otras ocho clínicas servirían el HTML, el píxel y el
+ * un `dist` compartido, las otras seis clínicas servirían el HTML, el píxel y el
  * WhatsApp de esa. Por eso el build va con `env -u CLINIC`, y el test lo
  * comprueba con un `astro` de mentira que SÍ tiene `CLINIC` en su entorno: si el
  * script no la quita, el registro de la invocación la muestra.
@@ -57,7 +57,7 @@ const CLINICS = (() => {
   const match = /^CLINICS=\(([^)]*)\)/m.exec(SCRIPT);
   expect(match, "el script debe declarar CLINICS=(…)").not.toBeNull();
   const slugs = match![1].split(/\s+/).filter(Boolean);
-  expect(slugs).toHaveLength(9);
+  expect(slugs).toHaveLength(7);
   return slugs;
 })();
 
@@ -172,8 +172,8 @@ function runBuild(mode: "shared" | "per-clinic", opts: { targets?: string[]; fal
   };
 }
 
-describe("modo compartido: un solo build, con CLINIC ausente, repartido a las nueve", () => {
-  it("compila UNA vez aunque haya nueve clínicas", () => {
+describe("modo compartido: un solo build, con CLINIC ausente, repartido a las siete", () => {
+  it("compila UNA vez aunque haya siete clínicas", () => {
     const run = runBuild("shared");
     expect(run.status, run.log).toBe(0);
     expect(run.invocations).toHaveLength(1);
@@ -192,7 +192,7 @@ describe("modo compartido: un solo build, con CLINIC ausente, repartido a las nu
     expect(run.invocations[0]).toContain("shared_build=1");
   });
 
-  it("las nueve reciben su propio dist a partir del mismo artefacto", () => {
+  it("las siete reciben su propio dist a partir del mismo artefacto", () => {
     const run = runBuild("shared");
     expect(run.status, run.log).toBe(0);
     expect(existsSync(join(run.work, "dist-shared", "server", "entry.mjs"))).toBe(true);
@@ -253,7 +253,7 @@ interface DistributionRun {
  * Cadena completa del reparto: el build compartido real y después el
  * `deploy_one` real de cada clínica, con `rsync` y `ssh` de mentira que anotan
  * con qué origen, qué destino y qué slug se los llamó. El servidor no existe:
- * lo que se verifica es que las nueve reciben su `dist` y su script de deploy
+ * lo que se verifica es que las siete reciben su `dist` y su script de deploy
  * (el swap por clínica), no cómo responde el VPS.
  */
 function runDistribution(targets: string[] = CLINICS): DistributionRun {
@@ -318,7 +318,7 @@ function runDistribution(targets: string[] = CLINICS): DistributionRun {
 }
 
 describe("el reparto por clínica no cambia: cada una recibe su dist y su deploy", () => {
-  it("un solo build y nueve rsync + nueve deploys, uno por clínica", () => {
+  it("un solo build y siete rsync + siete deploys, uno por clínica", () => {
     const run = runDistribution();
     expect(run.status).toBe(0);
     expect(run.invocations).toHaveLength(1);
@@ -331,7 +331,7 @@ describe("el reparto por clínica no cambia: cada una recibe su dist y su deploy
     for (const slug of CLINICS) {
       // Origen: el reparto local del build compartido, uno por clínica.
       expect(run.rsyncs.some((line) => line.includes(`/dist-${slug}/`)), `${slug} sin rsync`).toBe(true);
-      // Y el contenido que se sube es el mismo artefacto en las nueve.
+      // Y el contenido que se sube es el mismo artefacto en las siete.
       const entry = readFileSync(join(run.work, `dist-${slug}`, "server", "entry.mjs"), "utf8");
       expect(entry).toBe("build\n");
     }
@@ -364,7 +364,7 @@ describe("el reparto por clínica no cambia: cada una recibe su dist y su deploy
 describe("--dry-run y --help describen el modo nuevo", () => {
   const dryRun = (args: string[]) => execFileSync("bash", [SCRIPT_POSIX, "--dry-run", ...args], { encoding: "utf8" });
 
-  it("por defecto anuncia UN build para las nueve y el reparto", () => {
+  it("por defecto anuncia UN build para las siete y el reparto", () => {
     const out = dryRun([]);
     expect(out).toContain(
       `==> modo compartido: un solo build (DEPLOY_TARGET=node, CLINIC ausente) para ${CLINICS.length} clínica(s)`,
@@ -373,7 +373,7 @@ describe("--dry-run y --help describen el modo nuevo", () => {
     const builds = out.split("\n").filter((line) => line.startsWith("==> build "));
     expect(builds).toHaveLength(1);
     expect(builds[0]).toContain("CLINIC ausente");
-    // El reparto por clínica sigue anunciándose para las nueve.
+    // El reparto por clínica sigue anunciándose para las siete.
     for (const slug of CLINICS) {
       expect(out).toContain(`==> desplegar ${slug}`);
     }

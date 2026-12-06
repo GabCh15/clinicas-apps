@@ -54,7 +54,7 @@ export const SHEET_LANDING_FIELD_ORDER: readonly LandingField[] = ["motivo", "ni
  *
  * Order and columns are the owner's, not ours: `ID` first, and no `CATEGORIA` —
  * that column was invented by this contract and never filled by anyone. His own
- * tabs (Dentalara, Doctor Touron) already had this exact shape.
+ * tabs (como los de Doctor Touron) already had this exact shape.
  *
  * `CAMPAÑA` is APPENDED at the end (column 12) and never inserted: it holds the
  * readable campaign name while `UTM_CAMPAIGN` keeps the raw id, so the first 11
@@ -330,16 +330,6 @@ export const CLINIC_SHEETS: readonly ClinicSheet[] = [
     note: "la ingesta LEADS está declarada y todavía no existe: por eso hubo que inferir la atribución de 200 leads",
   },
   {
-    clinic: "sanchez-arranz",
-    sheetId: "1ed8OE99TxnyLEQvlZCS_2f344UvcYBUgJkrS01vVLxU",
-    ingestaTab: "LEADS",
-    queues: [
-      { tab: "LEADS IMPLANTES", identity: { motivo: true } },
-      { tab: "LEADS_VUELTA AL COLE", identity: { nino: true } },
-      { tab: "LEADS_ESTETICA", identity: { motivo: true } },
-    ],
-  },
-  {
     clinic: "doctor-touron",
     sheetId: "1IRZj-LwTvS5AFjEdJKo92d1biE69gysuatbtMjmrutE",
     ingestaTab: "LEADS",
@@ -388,13 +378,6 @@ export const CLINIC_SHEETS: readonly ClinicSheet[] = [
     // the app writes for this clinic: the owner's single lead tab, aligned by
     // name, so his own columns stay his.
     note: "the app writes only LEADS (34 columns, aligned by name); the owner's other tabs are never written",
-  },
-  {
-    clinic: "dentalara",
-    sheetId: "1TaTVk-G-WGbAHD_JEVXnxX68ukNaJeNFxYJN-gm9MxU",
-    ingestaTab: "LEADS",
-    queues: [{ tab: "LEADS_CAMPAÑA XX", identity: { motivo: true } }],
-    note: "reclutamiento usa grillas propias (LEADS_RRHH_*): fuera de este contrato",
   },
   {
     clinic: "kp-dental",

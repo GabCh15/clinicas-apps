@@ -125,8 +125,9 @@ describe("no vuelve la lectura inline de CLINIC", () => {
 
   it("las páginas que necesitan la clínica usan el helper", () => {
     const users = astroFiles.filter((path) => read(path).includes("clinicFromEnv"));
-    // 34 lecturas inline había en frontmatter antes de B1 (src/**/*.astro).
-    expect(users).toHaveLength(34);
+    // 34 páginas usaban `clinicFromEnv` antes de retirar Sánchez Arranz y
+    // Dentalara (sus páginas viven ahora en old/ y no se recorren): quedan 27.
+    expect(users).toHaveLength(27);
   });
 });
 

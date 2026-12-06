@@ -196,8 +196,8 @@ function clickRequest(body: unknown, init: RequestInit = {}): Request {
   });
 }
 
-const sanchezClick = {
-  clinic: "sanchez-arranz",
+const goiClick = {
+  clinic: "goi",
   slug: "implantes",
   landing: "/implantes?utm_source=meta",
   utms: {
@@ -209,7 +209,7 @@ const sanchezClick = {
   },
 };
 
-const SANCHEZ_ROW = [
+const GOI_ROW = [
   CLICK_DATE,
   "/implantes?utm_source=meta",
   "implantes",
@@ -224,8 +224,7 @@ let warn: ReturnType<typeof vi.spyOn>;
 
 beforeAll(async () => {
   ENV = {
-    SHEET_ID_SANCHEZ_ARRANZ: SHEET_ID,
-    SHEET_ID_GOI: "sheet-goi",
+    SHEET_ID_GOI: SHEET_ID,
     GOOGLE_SA_JSON: await makeSaJson(),
     // Restos del camino viejo: si algo intentara mandar correo, el fake lo
     // registra como llamada inesperada y el test falla.
@@ -253,7 +252,7 @@ function warnedWith(fragment: string): boolean {
 describe("S22 · una fila por clic en la pestaña WHATSAPP de la clínica", () => {
   it("crea la pestaña si falta, con su cabecera, y escribe una fila por clic", async () => {
     const sheet = fakeSheets();
-    const res = await handleWhatsAppClick(clickRequest(sanchezClick), ENV, {
+    const res = await handleWhatsAppClick(clickRequest(goiClick), ENV, {
       fetchFn: sheet.fetchFn,
       now: CLICK_AT,
     });
@@ -264,7 +263,7 @@ describe("S22 · una fila por clic en la pestaña WHATSAPP de la clínica", () =
     const tab = sheet.tabs.get(WHATSAPP_SHEET_TAB);
     expect(tab).toBeDefined();
     expect(tab!.header).toEqual([...WHATSAPP_SHEET_HEADER]);
-    expect(tab!.rows).toEqual([SANCHEZ_ROW]);
+    expect(tab!.rows).toEqual([GOI_ROW]);
     // La pestaña se crea con addSheet (nunca se toca ninguna pestaña del dueño).
     const created = sheet.calls.filter((call) => call.kind === "batch-update");
     expect(created).toHaveLength(1);
@@ -278,11 +277,11 @@ describe("S22 · una fila por clic en la pestaña WHATSAPP de la clínica", () =
 
   it("un segundo clic escribe otra fila (sin freno de un minuto)", async () => {
     const sheet = fakeSheets();
-    const first = await handleWhatsAppClick(clickRequest(sanchezClick), ENV, {
+    const first = await handleWhatsAppClick(clickRequest(goiClick), ENV, {
       fetchFn: sheet.fetchFn,
       now: CLICK_AT,
     });
-    const second = await handleWhatsAppClick(clickRequest(sanchezClick), ENV, {
+    const second = await handleWhatsAppClick(clickRequest(goiClick), ENV, {
       fetchFn: sheet.fetchFn,
       now: new Date(CLICK_AT.getTime() + 5_000),
     });
@@ -291,7 +290,7 @@ describe("S22 · una fila por clic en la pestaña WHATSAPP de la clínica", () =
     expect(second.json).toEqual({ ok: true, recorded: true });
     const tab = sheet.tabs.get(WHATSAPP_SHEET_TAB)!;
     expect(tab.rows).toHaveLength(2);
-    expect(tab.rows[0]).toEqual(SANCHEZ_ROW);
+    expect(tab.rows[0]).toEqual(GOI_ROW);
     // Cada clic es su propia escritura: dos append, no uno agrupado.
     expect(sheet.calls.filter((call) => call.kind === "append")).toHaveLength(2);
   });
@@ -312,7 +311,7 @@ describe("S22 · una fila por clic en la pestaña WHATSAPP de la clínica", () =
       [WHATSAPP_SHEET_TAB]: { header: ownerHeader, rows: [["viejo", "01/01/2026 09:00", "hola"]] },
     });
 
-    const res = await handleWhatsAppClick(clickRequest(sanchezClick), ENV, {
+    const res = await handleWhatsAppClick(clickRequest(goiClick), ENV, {
       fetchFn: sheet.fetchFn,
       now: CLICK_AT,
     });
@@ -347,7 +346,7 @@ describe("S22 · una fila por clic en la pestaña WHATSAPP de la clínica", () =
       [WHATSAPP_SHEET_TAB]: { header: ["FECHA", "LANDING"], rows: [["01/01/2026 09:00", "/vieja"]] },
     });
 
-    const res = await handleWhatsAppClick(clickRequest(sanchezClick), ENV, {
+    const res = await handleWhatsAppClick(clickRequest(goiClick), ENV, {
       fetchFn: sheet.fetchFn,
       now: CLICK_AT,
     });
@@ -357,7 +356,7 @@ describe("S22 · una fila por clic en la pestaña WHATSAPP de la clínica", () =
     // Lo del dueño conserva su orden; lo que faltaba se agrega al final.
     expect(tab.header).toEqual(["FECHA", "LANDING", "SLUG", "UTM_SOURCE", "UTM_MEDIUM", "UTM_CAMPAIGN", "UTM_CONTENT", "UTM_TERM"]);
     expect(tab.rows[0]).toEqual(["01/01/2026 09:00", "/vieja"]);
-    expect(tab.rows[1]).toEqual(SANCHEZ_ROW);
+    expect(tab.rows[1]).toEqual(GOI_ROW);
   });
 
   it("no guarda datos personales: no hay formulario y nada se inventa", async () => {
@@ -366,7 +365,7 @@ describe("S22 · una fila por clic en la pestaña WHATSAPP de la clínica", () =
     const sheet = fakeSheets();
     await handleWhatsAppClick(
       clickRequest({
-        ...sanchezClick,
+        ...goiClick,
         nombre: "Lucía Gil",
         telefono: "612345678",
         email: "lucia@example.com",
@@ -378,7 +377,7 @@ describe("S22 · una fila por clic en la pestaña WHATSAPP de la clínica", () =
 
     const row = sheet.tabs.get(WHATSAPP_SHEET_TAB)!.rows[0];
     expect(row).toHaveLength(WHATSAPP_SHEET_HEADER.length);
-    expect(row).toEqual(SANCHEZ_ROW);
+    expect(row).toEqual(GOI_ROW);
     expect(row.join(" ")).not.toContain("Lucía");
     expect(row.join(" ")).not.toContain("612345678");
     expect(row.join(" ")).not.toContain("lucia@example.com");
@@ -401,39 +400,39 @@ describe("S22 · una fila por clic en la pestaña WHATSAPP de la clínica", () =
 
   it("un fallo de Sheets no lanza, responde 200 y deja rastro (sin reintentar)", async () => {
     const failing = failingSheets(500);
-    const res = await handleWhatsAppClick(clickRequest(sanchezClick), ENV, {
+    const res = await handleWhatsAppClick(clickRequest(goiClick), ENV, {
       fetchFn: failing.fetchFn,
       now: CLICK_AT,
     });
 
     expect(res.status).toBe(200);
     expect(res.json).toEqual({ ok: true, recorded: false });
-    expect(warnedWith("whatsapp_click_sheet_error:sanchez-arranz:implantes")).toBe(true);
+    expect(warnedWith("whatsapp_click_sheet_error:goi:implantes")).toBe(true);
     // Un fallo de red no entra en bucle: token + UNA llamada a Sheets.
     expect(failing.calls.filter((url) => !url.includes("oauth2.googleapis.com"))).toHaveLength(1);
   });
 
   it("sin SHEET_ID_<CLINICA> no rompe: 200, sin escritura y con rastro", async () => {
     const sheet = fakeSheets();
-    const res = await handleWhatsAppClick(clickRequest(sanchezClick), {}, {
+    const res = await handleWhatsAppClick(clickRequest(goiClick), {}, {
       fetchFn: sheet.fetchFn,
     });
 
     expect(res.status).toBe(200);
     expect(res.json).toEqual({ ok: true, recorded: false });
     expect(sheet.calls).toEqual([]);
-    expect(warnedWith("whatsapp_click_sheet_skipped_missing_sheet_id:sanchez-arranz")).toBe(true);
+    expect(warnedWith("whatsapp_click_sheet_skipped_missing_sheet_id:goi")).toBe(true);
   });
 
   it("SHEETS_MOCK=1 (dev/e2e): no toca Google y lo registra", async () => {
     const sheet = fakeSheets();
-    const res = await handleWhatsAppClick(clickRequest(sanchezClick), { ...ENV, SHEETS_MOCK: "1" }, {
+    const res = await handleWhatsAppClick(clickRequest(goiClick), { ...ENV, SHEETS_MOCK: "1" }, {
       fetchFn: sheet.fetchFn,
     });
 
     expect(res.json).toEqual({ ok: true, recorded: false });
     expect(sheet.calls).toEqual([]);
-    expect(warnedWith("whatsapp_click_sheet_skipped_mock:sanchez-arranz:implantes")).toBe(true);
+    expect(warnedWith("whatsapp_click_sheet_skipped_mock:goi:implantes")).toBe(true);
   });
 
   it("resuelve la hoja por SHEET_ID_<CLINICA> de la clínica del clic", async () => {
@@ -454,7 +453,7 @@ describe("S22 · una fila por clic en la pestaña WHATSAPP de la clínica", () =
 
   it("FECHA va en hora de Madrid, mismo formato humano que las pestañas de campaña", async () => {
     const sheet = fakeSheets();
-    await handleWhatsAppClick(clickRequest(sanchezClick), ENV, {
+    await handleWhatsAppClick(clickRequest(goiClick), ENV, {
       fetchFn: sheet.fetchFn,
       // 23:30 UTC = 00:30 del día siguiente en Madrid (verano/invierno aparte).
       now: new Date("2026-11-12T23:30:00Z"),
@@ -541,10 +540,7 @@ describe("S22 · componente WhatsAppTracking y layouts", () => {
     expect(component).toContain("<script is:inline>");
   });
 
-  for (const layout of [
-    "src/layouts/LandingLayout.astro",
-    "src/layouts/ImplantesSanchezLayout.astro",
-  ]) {
+  for (const layout of ["src/layouts/LandingLayout.astro"]) {
     it(`${layout} monta el componente`, () => {
       const src = read(layout);
       expect(src).toContain('import WhatsAppTracking from "../components/WhatsAppTracking.astro"');
@@ -573,10 +569,6 @@ describe("S22 · componente WhatsAppTracking y layouts", () => {
       }
     }
     expect(checked.length).toBeGreaterThan(0);
-    // La landing de implantes de sanchez-arranz va por su layout propio.
-    expect(read("src/clinics/sanchez-arranz/implantes.astro")).toContain(
-      'from "../../layouts/ImplantesSanchezLayout.astro"',
-    );
   });
 });
 

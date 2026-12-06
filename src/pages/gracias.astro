@@ -1,6 +1,6 @@
 ---
 // Se renderiza por request: prerenderizada, el HTML de una clínica (y su píxel)
-// viajaría en el artefacto compartido de las nueve.
+// viajaría en el artefacto compartido de todas.
 export const prerender = false;
 
 import LandingLayout from "../layouts/LandingLayout.astro";
@@ -17,25 +17,14 @@ const config = getClinicConfig(clinic);
 // cumple el criterio económico. Un `pixelId` vacío desactiva PixelManager, así
 // que `user_lead` no se dispara y el diseño es exactamente el mismo.
 
-// Consolidación TKP (2026-09-29): /tkp-implantes muere, /gracias vive.
-// - sanchez-arranz → contenido EXACTO de la antigua tkp-implantes (card navy
-//   Fraunces, WA 34683265008 jornada, NAP Burgos, testid tkp-card).
-// - dentalara → port del diseño de la clínica (Plus Jakarta + Playfair, tokens
-//   terracota/whatsapp): tarjeta "tu día y hora" con su propio
-//   testid y CTA de WhatsApp al +34 613 72 20 37 (S3+S7). Sin teléfono inventado.
-// - resto de clínicas → contenido Goi actual intacto (testid thanks-card).
-const isSanchez = clinic === "sanchez-arranz";
-const isDentalara = clinic === "dentalara";
 const isKpDental = clinic === "kp-dental";
 const isBarbaraLizaur = clinic === "barbara-lizaur";
 const isTrinidadFonolla = clinic === "trinidad-fonolla";
 // Laheradental comparte la tarjeta de KP (una sola que mantener): sólo cambia
 // el testid y el tuteo, porque la de KP habla en plural.
 const isLaheraDental = clinic === "lahera-dental";
-// La tarjeta serif (Fraunces) la comparten la tarjeta de Sánchez y la de dentalara.
-const isSerifCard = isSanchez || isDentalara;
 // Rama genérica neutra (sin marca goi) para clínicas nuevas sin diseño
-// propio de gracias. isSanchez intacto; resto sigue estilo goi como hoy.
+// propio de gracias; el resto sigue el estilo goi de siempre.
 const isGeneric = ["fades", "doctor-touron", "template"].includes(clinic);
 
 // Mismo número que la landing (implantes.astro WA_LINK): 34687559836.
@@ -43,109 +32,23 @@ const WA_LINK_GOI =
   "https://wa.me/34687559836?text=Acabo%20de%20dejar%20mis%20datos%20para%20la%20valoraci%C3%B3n%20en%20Cl%C3%ADnica%20Dental%20Goi%20y%20quiero%20confirmar%20mi%20visita";
 const WA_LINK_TRINIDAD_FONOLLA =
   `https://wa.me/34655933003?text=${encodeURIComponent("Acabo de solicitar una valoración en Clínica Trinidad Fonollá y quiero confirmar la visita.")}`;
-
-// Mismo número que la landing jornada (export WP: 34683265008).
-const WA_LINK_SANCHEZ =
-  "https://wa.me/34683265008?text=Acabo%20de%20dejar%20mis%20datos%20para%20la%20Jornada%20Infantil%20y%20quiero%20confirmar%20mi%20visita";
-
-// Dentalara: mismo número para implantes y para reclutamiento (+34 613 72 20 37),
-// con un mensaje breve para asegurar la cita tras enviar el formulario.
-const WA_LINK_DENTALARA =
-  `https://wa.me/34613722037?text=${encodeURIComponent("He dejado mis datos y quiero asegurar mi cita")}`;
-
 const WA_LINK_BARBARA_LIZAUR =
   `https://wa.me/34667257944?text=${encodeURIComponent("hola, os he visto en un video")}`;
 
-const DENTALARA_SEDES = [
-  "/images/dentalara/sede-1.png?v=20261025",
-  "/images/dentalara/sede-2.png?v=20261025",
-  "/images/dentalara/sede-3.png?v=20261025",
-  "/images/dentalara/sede-4.png?v=20261025",
-];
-
-const DENTALARA_REVIEWS = [
-  {
-    name: "Jose G.",
-    age: "Hace 4 años",
-    text: "Muy profesionales, un trato excelente y un trabajo impecable, te dan muchas facilidades en el tema del pago de tu presupuesto y una implicación hacia el cliente inmejorable.",
-  },
-  {
-    name: "Ricardo R.",
-    age: "Hace 4 meses",
-    text: "Muy educados, grandes profesionales con gran interés de ayudar a mejorar volveré y lo saben",
-  },
-  {
-    name: "Himno A.",
-    age: "Hace 4 años",
-    text: "Llevo yendo varios años a la clínica de los Mallos y me atienden muy bien. He hecho unas cuantas limpiezas y algunos empastes y siempre muy amables, tanto la chica de recepción como la auxiliar. Estoy súper contento con el doctor, siempre me atendió muy bien y con mucho cuidado (que yo soy un quejica) y nunca tuve ningún problema.",
-  },
-  {
-    name: "Salustiano V.",
-    age: "Hace 3 años",
-    text: "Siempre muy atentos, tanto el doctor como la auxiliar. Trabajos bien hechos. Precios razonables.",
-  },
-  {
-    name: "Aurora M.",
-    age: "Hace 6 años",
-    text: "Excelente atención.",
-  },
-  {
-    name: "Alain H.",
-    age: "Hace 5 años",
-    text: "maravilloso gente estupenda profesional como nadie te ponen en confianza y un trabajo de podium se merecen la medalla al profesionalismo y la simpatía os lo recomiendo",
-  },
-  {
-    name: "Alain H.",
-    age: "Hace 5 años",
-    text: "Atención de 10. precios asequible. Profesional. 100% recomendable.",
-  },
-  {
-    name: "Elena S.",
-    age: "Hace 4 años",
-    text: "¡Mejor clínica dental en Coruña! Muy profesionales. Quizás la mejor limpieza bucal que haya recibido. Explican todo al detalle, de forma personalizada y atenta.",
-  },
-  {
-    name: "Erik V.",
-    age: "Hace 4 años",
-    text: "¡El mejor dentista de Coruña! Sin duda, lograron limpiarme los dientes sin dolor y con un enfoque brillante y elegante para el tratamiento posterior. La mejor explicación científica de por qué es necesario realizar algunos tratamientos. Después de años viajando, debo decir que me encantaría volver a esta clínica. ¡Gracias!",
-  },
-  {
-    name: "Elena B.",
-    age: "Hace un año",
-    text: "Atención increíble, chica majísima y con resultados al momento. Además, a muy buen precio. Repetiré sin duda.",
-  },
-];
-
-// Fuentes del diseño de la clínica (las mismas que la landing de implantes).
-const DENTALARA_FONTS =
-  "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@300;400;500;600;700;800&family=Playfair+Display:ital,wght@0,600;1,500&display=swap";
-
-const title = isDentalara
-  ? "Confirmación de Valoración · Dentalara Implantes A Coruña"
-  : isSanchez
-    ? "Tu valoración aún no ha sido reservada — Clínica Dental Sánchez Arranz"
-    : isBarbaraLizaur
-      ? "Gracias · Clínica Dental Bárbara Lizaur"
+const title = isBarbaraLizaur
+  ? "Gracias · Clínica Dental Bárbara Lizaur"
     : isKpDental || isGeneric || isLaheraDental || isTrinidadFonolla
       ? "Gracias — hemos recibido tu solicitud"
       : "Gracias — te llamamos enseguida";
-const description = isDentalara
-  ? "Hemos recibido tus datos correctamente. Te llamaremos para confirmar tu cita de implantes en A Coruña."
-  : isSanchez
-    ? "Te falta un último paso: te llamaremos para confirmar el día y la hora. Escríbenos por WhatsApp para asegurar tu cita."
-    : isBarbaraLizaur
-      ? "Hemos recibido tus datos. Te llamaremos para confirmar tu visita a la Clínica Dental Bárbara Lizaur."
+const description = isBarbaraLizaur
+  ? "Hemos recibido tus datos. Te llamaremos para confirmar tu visita a la Clínica Dental Bárbara Lizaur."
     : isKpDental || isGeneric || isLaheraDental || isTrinidadFonolla
       ? "Hemos recibido tu solicitud. Te llamaremos para confirmar tu visita."
       : "Hemos recibido tu solicitud. Te contactaremos hoy mismo.";
-const bodyClass = isDentalara
-  ? "min-h-screen bg-brand-lino font-sans text-brand-slate antialiased"
-  : isBarbaraLizaur
+const bodyClass = isBarbaraLizaur
     ? "min-h-screen bg-[#EEF9FF] font-[Poppins,sans-serif] text-[#0F5966] antialiased"
   : isKpDental || isLaheraDental
     ? "min-h-screen bg-[#EEEEF6] font-[Bricolage_Grotesque,sans-serif] text-[#161627] antialiased"
-  : isSerifCard
-    ? "min-h-screen bg-[#1f516f] font-[Fraunces,serif] text-slate-900 antialiased"
     : "min-h-screen bg-[#1f516f] font-[Poppins,sans-serif] text-slate-900 antialiased";
 ---
 <LandingLayout
@@ -156,219 +59,16 @@ const bodyClass = isDentalara
   bleed
   bodyClass={bodyClass}
   fontsHref={
-    isDentalara
-      ? DENTALARA_FONTS
-       : isBarbaraLizaur
-         ? "https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap"
-       : isKpDental
+    isBarbaraLizaur
+      ? "https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800&display=swap"
+      : isKpDental
         ? "https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,500;12..96,600;12..96,700;12..96,800&display=swap"
-      : isSerifCard
-        ? "https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,600;9..144,700;9..144,900&display=swap"
         : isTrinidadFonolla
           ? "https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&display=swap"
           : "https://fonts.googleapis.com/css2?family=Poppins:wght@400;500;600;700;800;900&display=swap"
   }
 >
-  {isDentalara ? (
-    <div class="flex min-h-screen flex-col justify-between">
-      <main class="flex flex-1 items-center justify-center px-4 py-8 sm:py-12">
-        <div class="w-full max-w-[440px]">
-          <div
-            data-testid="thanks-dentalara"
-            class="custom-shadow card-border relative overflow-hidden rounded-3xl bg-white p-6 text-center sm:p-8"
-          >
-            <div class="mb-5 inline-flex items-center gap-2 rounded-full border border-brand-terracotta/15 bg-brand-terracotta-light px-3.5 py-1.5 text-[11px] font-bold tracking-wide text-brand-terracotta">
-              <svg class="h-3.5 w-3.5 text-brand-terracotta" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4l3 3m6-3a9 9 0 11-18 0 9 9 0 0118 0z"></path>
-              </svg>
-              Solicitud recibida · Cita en valoración
-            </div>
-
-            <h1 class="mb-3 text-2xl font-extrabold leading-[1.2] tracking-tight text-brand-charcoal sm:text-[26px]">
-              Solo nos queda confirmar{" "}
-              <span class="text-brand-terracotta">tu día y hora</span>
-            </h1>
-
-            <p class="mb-6 px-1 text-sm leading-relaxed text-brand-slate sm:text-[15px]">
-              Hemos recibido tus datos correctamente. Para coordinar tu consulta en{" "}
-              <strong class="font-semibold text-brand-charcoal">Clínica Dental Dentalara</strong>, te
-              llamaremos en breve.
-              <span class="mt-2 block">Haremos hasta 3 intentos de llamada.</span>
-            </p>
-
-            <div class="mb-5 space-y-3 rounded-2xl border border-brand-charcoal/5 bg-brand-lino p-4">
-              <p class="text-[11.5px] font-semibold text-brand-charcoal">
-                ¿Prefieres resolverlo ahora mismo sin esperar a la llamada?
-              </p>
-              <a
-                href={WA_LINK_DENTALARA}
-                target="_blank"
-                rel="noopener noreferrer"
-                class="inline-flex w-full transform items-center justify-center gap-2.5 rounded-xl bg-brand-whatsapp px-5 py-3.5 text-sm font-bold text-white shadow-sm transition-all hover:bg-brand-whatsapp-dark hover:shadow-md active:scale-[0.98]"
-              >
-                <svg class="h-5 w-5 shrink-0 fill-current" viewBox="0 0 24 24">
-                  <path d="M12.031 6.172c-3.181 0-5.767 2.586-5.768 5.766-.001 1.298.38 2.27 1.019 3.287l-.582 2.128 2.182-.573c.978.58 1.911.928 3.145.929 3.178 0 5.767-2.587 5.768-5.766.001-3.187-2.575-5.77-5.764-5.771zm3.392 8.244c-.144.405-.837.774-1.17.824-.299.045-.677.063-1.092-.069-.252-.08-.575-.187-.988-.365-1.739-.751-2.874-2.502-2.961-2.617-.087-.116-.708-.94-.708-1.793s.448-1.273.607-1.446c.159-.173.346-.217.462-.217l.332.006c.106.005.249-.04.39.298.144.347.491 1.2.534 1.287.043.087.072.188.014.304-.058.116-.087.188-.173.289l-.26.304c-.087.086-.177.18-.076.354.101.174.449.741.964 1.201.662.591 1.2.821 1.745.945.546.124.71-.06.797-.193.087-.133.376-.433.477-.577.101-.145.202-.122.347-.069s.924.434 1.083.513c.159.079.265.118.304.184.039.066.039.383-.105.788z" />
-                </svg>
-                <span>Confirmar ahora por WhatsApp</span>
-              </a>
-              <span class="block text-[10.5px] text-brand-slate">
-                Atención directa por el equipo de coordinación clínica
-              </span>
-            </div>
-
-            <section class="border-t border-brand-charcoal/5 pt-6" aria-labelledby="dentalara-sedes-title">
-              <h2 id="dentalara-sedes-title" class="mb-3 text-lg font-bold text-brand-charcoal">
-                Nuestras sedes
-              </h2>
-              <div class="dentalara-carousel" data-venue-carousel>
-                <div class="relative overflow-hidden rounded-2xl bg-brand-lino">
-                  <div
-                    class="flex snap-x snap-mandatory overflow-x-auto scroll-smooth [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-                    data-venue-track
-                  >
-                    {DENTALARA_SEDES.map((src, index) => (
-                      <figure class="min-w-full snap-center" data-venue-slide>
-                        <img
-                          src={src}
-                          alt={`Fachada de una sede de Clínica Dental Dentalara (${index + 1} de ${DENTALARA_SEDES.length})`}
-                          width="800"
-                          height="500"
-                          loading={index === 0 ? "eager" : "lazy"}
-                          decoding="async"
-                          class="aspect-[8/5] w-full object-cover"
-                        />
-                      </figure>
-                    ))}
-                  </div>
-                  <button
-                    type="button"
-                    class="absolute left-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-brand-charcoal shadow-md backdrop-blur transition hover:bg-white"
-                    aria-label="Ver sede anterior"
-                    data-carousel-prev
-                  >
-                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="m15 18-6-6 6-6" />
-                    </svg>
-                  </button>
-                  <button
-                    type="button"
-                    class="absolute right-2 top-1/2 flex h-9 w-9 -translate-y-1/2 items-center justify-center rounded-full bg-white/90 text-brand-charcoal shadow-md backdrop-blur transition hover:bg-white"
-                    aria-label="Ver sede siguiente"
-                    data-carousel-next
-                  >
-                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" aria-hidden="true">
-                      <path stroke-linecap="round" stroke-linejoin="round" d="m9 18 6-6-6-6" />
-                    </svg>
-                  </button>
-                </div>
-                <div class="mt-3 flex items-center justify-center gap-2" aria-label="Seleccionar sede">
-                  {DENTALARA_SEDES.map((_, index) => (
-                    <button
-                      type="button"
-                      class:list={[
-                        "h-2 rounded-full transition-all",
-                        index === 0
-                          ? "w-6 bg-brand-terracotta"
-                          : "w-2 bg-brand-charcoal/20 hover:bg-brand-charcoal/35",
-                      ]}
-                      aria-label={`Ver sede ${index + 1}`}
-                      aria-current={index === 0 ? "true" : undefined}
-                      data-carousel-dot
-                      data-index={index}
-                    ></button>
-                  ))}
-                </div>
-              </div>
-            </section>
-
-            <section class="mt-7 border-t border-brand-charcoal/5 pt-6" aria-labelledby="dentalara-reviews-title">
-              <h2 id="dentalara-reviews-title" class="mb-3 text-lg font-bold text-brand-charcoal">
-                Lo que dicen de nosotros
-              </h2>
-              <div class="space-y-3">
-                {DENTALARA_REVIEWS.map((review) => (
-                  <article class="rounded-2xl border border-brand-charcoal/5 bg-brand-lino p-5 text-left">
-                    <div class="mb-4 flex items-start justify-between gap-4">
-                      <div>
-                        <p class="font-bold text-brand-charcoal">{review.name}</p>
-                        <p class="mt-0.5 text-[11px] text-brand-slate">{review.age}</p>
-                      </div>
-                      <span
-                        role="img"
-                        aria-label="Google"
-                        class="bg-clip-text text-2xl font-extrabold leading-none text-transparent"
-                        style="background-image:conic-gradient(from -45deg,#4285f4 0 25%,#34a853 25% 45%,#fbbc05 45% 65%,#ea4335 65% 82%,#4285f4 82% 100%);"
-                      >G</span>
-                    </div>
-                    <p class="mb-3 text-sm tracking-[0.08em] text-[#f4b400]" aria-label="5 de 5 estrellas">
-                      ★★★★★
-                    </p>
-                    <blockquote class="text-sm leading-relaxed text-brand-slate">
-                      “{review.text}”
-                    </blockquote>
-                  </article>
-                ))}
-              </div>
-            </section>
-          </div>
-        </div>
-      </main>
-
-      <footer class="border-t border-brand-charcoal/5 bg-brand-lino py-5 text-center text-xs text-brand-slate/80">
-        <div class="mx-auto flex max-w-4xl flex-col items-center justify-between gap-2 px-4 text-[11px] sm:flex-row">
-          <p>© 2026 Clínica Dental Dentalara · Implantes</p>
-          <p class="font-medium text-brand-charcoal">
-            Calle Posse 32, Bajo · A Coruña
-          </p>
-        </div>
-      </footer>
-    </div>
-  ) : isSanchez ? (
-    <section class="flex min-h-screen items-center justify-center bg-[#1f516f] px-5 py-10 text-white" style="min-height:100vh;min-height:100svh;min-height:100dvh">
-      <div
-        data-testid="tkp-card"
-        class="w-full max-w-[760px] rounded-[30px] bg-white px-6 py-9 text-center text-[#1f516f] shadow-[0_20px_50px_rgba(0,0,0,0.22)] sm:px-10 sm:py-12 md:px-16 md:py-16"
-      >
-        <p class="mb-4 text-[0.78rem] font-extrabold uppercase tracking-[0.16em] text-[#6f8796]">
-          Clínica Dental Sánchez Arranz
-        </p>
-        <p class="mx-auto mb-4 flex h-14 w-14 items-center justify-center rounded-full bg-[#e8dcc8]" aria-hidden="true">
-          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#1f516f" stroke-width="2" stroke-linecap="round">
-            <path d="M6 2h12M6 22h12M7 2v4l5 5 5-5V2M7 22v-4l5-5 5 5v4" />
-          </svg>
-        </p>
-        <h1 class="mx-auto mb-6 font-[Fraunces,serif] text-4xl font-black leading-[1.12] tracking-tight sm:text-5xl">
-          Tu valoración aún no ha sido reservada
-        </h1>
-        <p class="mx-auto mb-4 max-w-[620px] text-base leading-relaxed text-[#406579] sm:text-lg">
-          Te falta un último paso: te llamaremos para confirmar el día y la hora, pero la reserva
-          no queda cerrada hasta que hablemos contigo.
-        </p>
-        <div class="mx-auto mb-8 mt-5 max-w-[640px] rounded-2xl bg-[#f6fbff] px-5 py-4 text-[0.98rem] leading-relaxed text-[#1f516f]">
-          <strong>Importante:</strong> haremos tres intentos de llamada, pero no podemos insistir
-          más porque hay más gente esperando su turno.
-        </div>
-        <p class="mx-auto mb-7 max-w-[620px] text-base leading-relaxed text-[#406579] sm:text-lg">
-          Si quieres asegurar tu cita cuanto antes, escríbenos ahora mismo por WhatsApp.
-        </p>
-        <a
-          href={WA_LINK_SANCHEZ}
-          target="_blank"
-          rel="noopener noreferrer"
-          class="inline-flex min-h-[58px] w-full max-w-[460px] items-center justify-center rounded-full bg-[#25d366] px-6 py-4 text-[0.95rem] font-extrabold uppercase tracking-[0.05em] text-white shadow-[0_12px_24px_rgba(37,211,102,0.3)] transition-colors hover:bg-[#1eb856]"
-        >
-          Escribir por WhatsApp
-        </a>
-        <p class="mt-4 text-sm leading-relaxed text-[#6f8796]">
-          Te responderemos lo antes posible
-        </p>
-        <p class="mt-6 text-sm leading-relaxed text-[#6f8796]">
-          Clínica Dental Sánchez Arranz · C/ Progreso, 10 – Burgos 09002<br />
-          947 200 375 / 683 26 50 08 · info@clinicasanchezarranz.com
-        </p>
-      </div>
-    </section>
-  ) : isBarbaraLizaur ? (
+  {isBarbaraLizaur ? (
     <section
       class="flex min-h-screen items-center justify-center bg-[#EEF9FF] px-5 py-10 text-[#0F5966] sm:px-8 sm:py-16"
       style="min-height:100vh;min-height:100svh;min-height:100dvh"
@@ -780,54 +480,6 @@ const bodyClass = isDentalara
 </style>
 
 <script>
-  function initDentalaraCarousels() {
-    document.querySelectorAll<HTMLElement>("[data-venue-carousel]").forEach((carousel) => {
-      if (carousel.dataset.bound === "1") return;
-      carousel.dataset.bound = "1";
-
-      const track = carousel.querySelector<HTMLElement>("[data-venue-track]");
-      const slides = Array.from(carousel.querySelectorAll<HTMLElement>("[data-venue-slide]"));
-      const dots = Array.from(carousel.querySelectorAll<HTMLButtonElement>("[data-carousel-dot]"));
-      const previous = carousel.querySelector<HTMLButtonElement>("[data-carousel-prev]");
-      const next = carousel.querySelector<HTMLButtonElement>("[data-carousel-next]");
-      if (!track || slides.length === 0) return;
-
-      let activeIndex = 0;
-      let scrollFrame = 0;
-
-      function paintDots(index: number) {
-        dots.forEach((dot, dotIndex) => {
-          const active = dotIndex === index;
-          dot.classList.toggle("w-6", active);
-          dot.classList.toggle("bg-brand-terracotta", active);
-          dot.classList.toggle("w-2", !active);
-          dot.classList.toggle("bg-brand-charcoal/20", !active);
-          dot.setAttribute("aria-current", active ? "true" : "false");
-        });
-      }
-
-      function showSlide(index: number) {
-        activeIndex = (index + slides.length) % slides.length;
-        track?.scrollTo({ left: slides[activeIndex].offsetLeft, behavior: "smooth" });
-        paintDots(activeIndex);
-      }
-
-      previous?.addEventListener("click", () => showSlide(activeIndex - 1));
-      next?.addEventListener("click", () => showSlide(activeIndex + 1));
-      dots.forEach((dot, index) => dot.addEventListener("click", () => showSlide(index)));
-
-      track.addEventListener("scroll", () => {
-        cancelAnimationFrame(scrollFrame);
-        scrollFrame = requestAnimationFrame(() => {
-          const width = track.clientWidth;
-          if (width === 0) return;
-          activeIndex = Math.max(0, Math.min(slides.length - 1, Math.round(track.scrollLeft / width)));
-          paintDots(activeIndex);
-        });
-      }, { passive: true });
-    });
-  }
-
   function initKpWhatsappSelector() {
     const dialog = document.querySelector<HTMLDialogElement>("[data-kp-whatsapp-selector]");
     if (!dialog || dialog.dataset.bound === "1") return;
@@ -869,8 +521,5 @@ const bodyClass = isDentalara
     dialog.addEventListener("close", cancelFallback);
   }
 
-  initDentalaraCarousels();
-  initKpWhatsappSelector();
-  document.addEventListener("astro:page-load", initDentalaraCarousels);
   document.addEventListener("astro:page-load", initKpWhatsappSelector);
 </script>

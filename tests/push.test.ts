@@ -28,12 +28,12 @@ const okAdapter: LeadAdapter = {
 };
 
 const lead = {
-  clinic: "sanchez-arranz",
+  clinic: "goi",
   nombre: "Lucía Gil",
   telefono: "612345678",
   email: "lucia@example.com",
   slug: "implantes",
-  edad: "7-o-mas",
+  horario: "manana",
   consent: true,
   hp: "",
   utms: { utm_source: "meta" },
@@ -69,8 +69,8 @@ describe("push MVP (Expo)", () => {
     clearRateLimit();
     const { fetchFn, calls } = mockFetch();
     const env = {
-      CLINIC: "sanchez-arranz",
-      SHEET_ID_SANCHEZ_ARRANZ: "sheet-test",
+      CLINIC: "goi",
+      SHEET_ID_GOI: "sheet-test",
       BREVO_API_KEY: "brevo_test_key",
       EXPO_PUSH_TOKENS: TOKEN_A,
     };

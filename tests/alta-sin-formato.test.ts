@@ -6,10 +6,11 @@
  * empezara a mandar `textFormat` pisaría lo que la clínica tenga puesto (un
  * `NOMBRE` en negrita, una columna más estrecha) y lo haría sin avisar.
  *
- * La única excepción es la pestaña técnica de Dentalara, que es nuestra y se
- * escribe con formato a propósito (`buildDentalaraCellFormat`). Por eso la regla
- * no es «no existe formato en el repo» sino «los adaptadores de leads no lo
- * usan»: el que lo necesite tendrá que tocar este test y explicar por qué.
+ * Hubo una sola excepción: la pestaña técnica de Dentalara, que se escribía con
+ * formato a propósito (`buildDentalaraCellFormat`). Con la clínica retirada ese
+ * bloque se archivó en `old/dentalara/functions/api/adapters/sheets.ts`, así
+ * que hoy la regla es absoluta: ningún código de este repo escribe formato, ni
+ * siquiera el cliente de Sheets compartido.
  */
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -39,9 +40,12 @@ describe("el alta manda el valor, no el formato", () => {
     expect(culpables, "estos adaptadores escriben formato en el alta").toEqual([]);
   });
 
-  it("la pestaña técnica de Dentalara sigue siendo la excepción, y vive en sheets.ts", () => {
+  it("la excepción de la pestaña técnica de Dentalara ya no vive aquí: se archivó", () => {
+    // Ese bloque solo lo usaba la pestaña técnica de Dentalara. Con la clínica
+    // retirada se movió a `old/dentalara/functions/api/adapters/sheets.ts`, así
+    // que el cliente compartido tampoco escribe formato.
     const hoja = readFileSync(join(ADAPTADORES, "sheets.ts"), "utf8");
-    expect(hoja).toContain("buildDentalaraCellFormat");
-    expect(hoja).toContain("userEnteredFormat");
+    expect(hoja).not.toContain("buildDentalaraCellFormat");
+    expect(hoja).not.toContain("userEnteredFormat");
   });
 });

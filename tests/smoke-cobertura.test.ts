@@ -82,19 +82,6 @@ export const SIN_SMOKE: Array<{ ruta: string; razon: string }> = [
     razon: "Igual que /profesion: captación de profesionales de KP, sin campaña de pacientes.",
   },
   {
-    ruta: "/reclutamiento-comercial",
-    razon: "Reclutamiento de dentalara: el lead es una candidatura, no un paciente.",
-  },
-  {
-    ruta: "/reclutamiento-tcae",
-    razon: "Reclutamiento de dentalara: el lead es una candidatura, no un paciente.",
-  },
-  {
-    ruta: "/vuelta-cole",
-    razon:
-      "Campaña de vuelta al cole de sanchez-arranz, fuera de temporada. Además su variante de edad «6 o menos» queda fuera a propósito (ver VARIANTES_SIN_SMOKE).",
-  },
-  {
     ruta: "/[slug]",
     razon:
       "Ruta comodín: con la allowlist cerrada de slugs sólo responde 404, así que no hay landing que recorrer.",
@@ -110,18 +97,9 @@ export const SIN_SMOKE: Array<{ ruta: string; razon: string }> = [
       "Gracias informativa de GOI /peques para menores de 8 años, sin conversión; esa campaña está cerrada.",
   },
   {
-    ruta: "/gracias-reclutamiento",
-    razon: "Gracias del reclutamiento (dentalara y sanchez-arranz), no de una landing de pacientes.",
-  },
-  {
     ruta: "/gracias-trinidad-fonolla",
     razon:
       "Página mínima de trinidad-fonolla para observar el píxel sin copy clínico; el flujo real del paciente cierra en /gracias.",
-  },
-  {
-    ruta: "/gracias-vuelta-peques",
-    razon:
-      "Gracias de sanchez-arranz para la edad «6 o menos». Queda fuera a propósito: el dueño dice que ese flujo no se usa y probablemente se limpie.",
   },
 ];
 
@@ -131,15 +109,7 @@ export const SIN_SMOKE: Array<{ ruta: string; razon: string }> = [
  * Se declaran aparte porque una variante no es una ruta: el smoke puede recorrer
  * la landing y aun así no recorrer uno de sus caminos.
  */
-export const VARIANTES_SIN_SMOKE: Array<{ clinica: string; ruta: string; variante: string; razon: string }> = [
-  {
-    clinica: "sanchez-arranz",
-    ruta: "/vuelta-cole",
-    variante: "edad-6-o-menos",
-    razon:
-      "La variante de edad «6 o menos» queda fuera a propósito: el dueño dice que ese flujo no se usa y probablemente se limpie. Cubrirlo daría por bueno un camino destinado a desaparecer.",
-  },
-];
+export const VARIANTES_SIN_SMOKE: Array<{ clinica: string; ruta: string; variante: string; razon: string }> = [];
 
 function leer(relativo: string): string {
   return readFileSync(join(RAIZ, relativo), "utf8");
@@ -267,20 +237,6 @@ describe("cobertura del smoke · landings con formulario de lead", () => {
     expect(new Set(rutas).size, "SIN_SMOKE no puede repetir rutas").toBe(rutas.length);
   });
 
-  it("la variante de edad «6 o menos» queda documentada fuera, no cubierta por accidente", () => {
-    const declarada = VARIANTES_SIN_SMOKE.find((entrada) => entrada.variante === "edad-6-o-menos");
-    expect(declarada, "falta la entrada que documenta la variante de edad «6 o menos»").toBeDefined();
-    expect(declarada!.razon).toContain("6 o menos");
-    // Si mañana alguien la cubre, la entrada tiene que desaparecer en el mismo diff.
-    for (const entrada of VARIANTES_SIN_SMOKE) {
-      const landing = (LANDINGS as any[]).find((candidata) => candidata.clinica === entrada.clinica && candidata.ruta === entrada.ruta);
-      if (!landing) continue;
-      const variantes = (landing.variantes ?? []).map((variante: { nombre: string }) => variante.nombre);
-      expect(variantes, `${entrada.clinica}${entrada.ruta} ya declara la variante ${entrada.variante}`).not.toContain(
-        entrada.variante,
-      );
-    }
-  });
 });
 
 describe("cobertura del smoke · destinos de gracias", () => {
@@ -290,7 +246,7 @@ describe("cobertura del smoke · destinos de gracias", () => {
 
   it("encuentra los destinos reales del repo", () => {
     const rutas = destinos.map((destino) => destino.ruta);
-    for (const ruta of ["/gracias", "/gracias-financiacion", "/gracias-cordoba", "/preguntas", "/gracias-vuelta-peques"]) {
+    for (const ruta of ["/gracias", "/gracias-financiacion", "/gracias-cordoba", "/preguntas"]) {
       expect(rutas).toContain(ruta);
     }
   });

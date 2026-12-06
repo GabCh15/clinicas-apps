@@ -87,9 +87,6 @@ export interface LandingDeclaration {
   consultaRows?: number;
 }
 
-const CONSENT_VUELTA_COLE =
-  "Al enviar este formulario aceptas nuestra política de privacidad y aceptas que podamos llamarte para agendar una valoración infantil.";
-
 /**
  * Declared landings. Order is irrelevant; the slug is the key.
  *
@@ -98,70 +95,12 @@ const CONSENT_VUELTA_COLE =
  *                    is never a column the app fills).
  *  - `identity.*`  = what its QUEUE tab reserves in the app-owned prefix (a column
  *                    the clinic fills by hand is reserved empty by the app).
- * `vuelta-cole` is the live example: it does not ask for the kid's name (`fields.hijo
- * false`, the trampoline `edadTramo` is routing only), yet its tab keeps the kid
- * column because the clinic types it when calling.
  *
- * `vuelta-cole` and `estetica` are the two live Sánchez Arranz landings used as
- * the reference cases. The remaining slugs of the clinic (`lp-a1..a4`) still live
- * only in the legacy allowlist and are pending declaration.
+ * Vacía hoy: las dos landings declaradas eran de Sánchez Arranz, retirada a
+ * `old/sanchez-arranz/`. El contrato (tipos y helpers) se queda para la primera
+ * landing que se declare.
  */
-export const LANDINGS: readonly LandingDeclaration[] = [
-  {
-    slug: "vuelta-cole",
-    clinic: "sanchez-arranz",
-    category: "infantil",
-    queue: "LEADS_VUELTA AL COLE",
-    identity: { nino: true },
-    fields: { nombre: true, telefono: true, hijo: false, edadTramo: true },
-    consent: "notice",
-    consentText: CONSENT_VUELTA_COLE,
-    submitLabel: "QUIERO QUE ME LLAMÉIS",
-    noticePurpose: "una valoración infantil",
-    thankYou: "/gracias?lead_ok=1",
-    event: { name: "user_lead", kind: "custom" },
-    whatsapp: {
-      number: "34683265008",
-      text: "Hola, he visto la campaña de vuelta al cole de Clínica Sánchez Arranz y me gustaría reservar una revisión para mi peque",
-    },
-    instances: [
-      { id: "f68", variant: "superior" },
-      { id: "f12", variant: "medio" },
-      { id: "f13", variant: "medio" },
-    ],
-  },
-  {
-    slug: "estetica",
-    clinic: "sanchez-arranz",
-    category: "estetica",
-    queue: "LEADS_ESTETICA",
-    identity: { motivo: true },
-    fields: { nombre: true, telefono: true, email: "opcional", hijo: false, consulta: true },
-    consent: "notice",
-    submitLabel: "QUIERO MI VALORACIÓN",
-    noticePurpose: "una valoración estética",
-    thankYou: "/gracias?lead_ok=1",
-    event: { name: "user_lead", kind: "custom" },
-    whatsapp: {
-      number: "34683265008",
-      text: "Hola os he visto por instagram y quiero visitaros",
-    },
-    instances: [
-      { id: "estetica-hero", variant: "medio" },
-      { id: "estetica-intro", variant: "medio" },
-      { id: "estetica-pillars", variant: "medio" },
-      { id: "estetica-gallery", variant: "medio" },
-      { id: "estetica-final", variant: "medio" },
-    ],
-    placeholders: {
-      nombre: "Dinos tu nombre y apellido",
-      email: "Tu email (opcional)",
-      consulta:
-        "Escribe brevemente que te gustaría mejorar (ej: tengo los dientes amarillos, la forma de mis dientes, un diente oscuro)",
-    },
-    consultaRows: 2,
-  },
-] as const;
+export const LANDINGS: readonly LandingDeclaration[] = [];
 
 /** Lookup by slug. */
 export function landingFor(slug: string): LandingDeclaration | undefined {

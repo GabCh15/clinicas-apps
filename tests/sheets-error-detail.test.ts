@@ -1,18 +1,17 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import {
-  clearDentalaraSheetGidCache,
   ensureHeaderAndAppend,
   requestAccessToken,
   resetSheetsFetch,
   resolveSheetsFetch,
   setSheetsFetch,
 } from "../functions/api/adapters/sheets";
-import { clearDentalaraMock, dentalaraAdapter } from "../functions/api/adapters/dentalara";
+import type { LeadAdapter } from "../functions/api/adapters/base";
 import { clearRateLimit, handleLeadRequest } from "../functions/api/lead";
 
 const HEADER = ["ID", "FECHA", "NOMBRE"];
 
-/** Google 403 real observado en el Sheet dentalara (solo code+status, sin PII). */
+/** Error real de Google (solo code+status, sin PII). */
 function googleErrorResponse(status: number, statusEnum: string): Response {
   return new Response(
     JSON.stringify({
@@ -40,8 +39,6 @@ describe("sheets propaga el detalle de Google sin secretos (RED→GREEN)", () =>
   beforeEach(() => {
     resetSheetsFetch();
     clearRateLimit();
-    clearDentalaraMock();
-    clearDentalaraSheetGidCache();
   });
 
   it("append 403 PERMISSION_DENIED → error con código+status de Google", async () => {
@@ -95,29 +92,26 @@ describe("sheets propaga el detalle de Google sin secretos (RED→GREEN)", () =>
     );
   });
 
-  it("paso 1 dentalara con 403 real responde 502 con el detalle para diagnóstico", async () => {
-    const saJson = await ephemeralSaJson();
-    setSheetsFetch(async (url: string, init?: RequestInit) => {
-      if (url === "https://oauth2.googleapis.com/token")
-        return Response.json({ access_token: "tok-test" });
-      if (url.includes(":batchUpdate")) return googleErrorResponse(403, "PERMISSION_DENIED");
-      if ((init?.method ?? "GET") === "GET") {
-        return Response.json({ sheets: [{ properties: { sheetId: 22, title: "LEADS_RRHH_TCAE" } }] });
-      }
-      return Response.json({});
-    });
+  it("un 403 real de Google en el alta responde 502 con el detalle para diagnóstico", async () => {
+    // El adaptador es lo único que cambia: la ruta común debe mapear el código
+    // `sheets_*` a un 502 con el detalle, para cualquier clínica viva.
+    const adapterQueGoogleRechaza: LeadAdapter = {
+      async persistLead() {
+        throw new Error("sheets_append_failed:403:PERMISSION_DENIED");
+      },
+    };
     const r = await handleLeadRequest(
       {
-        clinic: "dentalara",
-        slug: "reclutamiento-tcae",
-        step: 1,
+        clinic: "goi",
+        slug: "implantes",
         nombre: "Test User",
         telefono: "600000000",
         email: "t@example.com",
+        horario: "tarde",
         consent: true as const,
       },
-      { GOOGLE_SA_JSON: saJson },
-      dentalaraAdapter,
+      {},
+      adapterQueGoogleRechaza,
     );
     expect(r.status).toBe(502);
     expect(r.json).toEqual({

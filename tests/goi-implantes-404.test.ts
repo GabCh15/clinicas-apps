@@ -11,12 +11,10 @@ const legacy = read("src/pages/implantes.astro");
 /** Clinic -> component the router must wire to that clinic's own landing. */
 const CLINIC_LANDINGS: Record<string, string> = {
   goi: "GoiImplantes",
-  "sanchez-arranz": "SanchezImplantes",
   fades: "FadesImplantes",
   "doctor-touron": "DoctorTouronImplantes",
   "barbara-lizaur": "BarbaraLizaurImplantes",
   "trinidad-fonolla": "TrinidadFonollaImplantes",
-  dentalara: "DentalaraImplantes",
   "lahera-dental": "LaheraImplantes",
   template: "TemplateImplantes",
 };

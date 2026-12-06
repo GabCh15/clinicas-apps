@@ -22,15 +22,6 @@ const realTitles: Record<string, string[]> = {
     "MÉTRICAS",
     "Calc_Data",
   ],
-  "sanchez-arranz": [
-    "LEADS IMPLANTES",
-    "LEADS_VUELTA AL COLE",
-    "NO DESEADOS",
-    "MÉTRICAS",
-    "LEADS",
-    "DATA - LEADS_EDAD_TEMPRANA",
-    "LEADS_ESTETICA",
-  ],
   "doctor-touron": ["LEADS_IMPLANTES", "LEADS_VUELTA COLE", "LEADS_BODAS", "LEADS_ESTETICA DENTAL", "MÉTRICAS"],
   fades: ["LEADS SD KIDS", "LEADS_IMPLANTES", "LEADS_VUELTA AL COLE", "LEADS_CLASE GRATIS", "MÉTRICAS"],
   "barbara-lizaur": ["LEADS_IMPLANTES", "Vuelta_Cole", "MÉTRICAS"],
@@ -43,7 +34,7 @@ const realTitles: Record<string, string[]> = {
     "MÉTRICAS",
     "LEADS_JORNADA_1",
   ],
-  dentalara: ["LEADS_RRHH_TCAE", "LEADS_RRHH_COMERCIAL", "MÉTRICAS", "LEADS_CAMPAÑA XX", "LEADS"],
+
 };
 
 describe("sheet materialization · builders", () => {
@@ -125,12 +116,12 @@ describe("sheet materialization · declaración", () => {
   });
 
   it("el plan de una cola existente valida el prefijo, no el bloque de trabajo de la clínica", () => {
-    const sanchez = clinicSheet("sanchez-arranz")!;
-    const plan = planClinicMaterialization(sanchez, realTitles[sanchez.clinic], {
+    const touring = clinicSheet("doctor-touron")!;
+    const plan = planClinicMaterialization(touring, realTitles[touring.clinic], {
       // sólo el prefijo es materia del contrato; el resto de la fila es de la clínica
-      "LEADS IMPLANTES": ["FECHA ENTRADA", "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA", "NOMBRE", "MÓVIL", "EMAIL", "ESTADO"],
+      LEADS_IMPLANTES: ["FECHA ENTRADA", "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA", "NOMBRE", "MÓVIL", "EMAIL", "ESTADO"],
     });
-    const implantes = plan.tabs.find((tab) => tab.title === "LEADS IMPLANTES")!;
+    const implantes = plan.tabs.find((tab) => tab.title === "LEADS_IMPLANTES")!;
     expect(implantes.state).toBe("presente");
     expect(implantes.additions).toEqual([]);
     expect(implantes.renames).toEqual([]);

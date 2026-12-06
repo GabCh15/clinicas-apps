@@ -14,11 +14,11 @@ describe("ClinicConfig", () => {
     expect(isAllowedClinic("unknown-xxx")).toBe(false);
   });
 
-  it("resolves sanchez-arranz with its Meta pixel id", () => {
-    expect(isAllowedClinic("sanchez-arranz")).toBe(true);
-    const cfg = getClinicConfig("sanchez-arranz");
-    expect(cfg.clinic).toBe("sanchez-arranz");
-    expect(cfg.pixelId).toBe("1937574170277776");
+  it("resolves a second clinic with its own Meta pixel id", () => {
+    expect(isAllowedClinic("fades")).toBe(true);
+    const cfg = getClinicConfig("fades");
+    expect(cfg.clinic).toBe("fades");
+    expect(cfg.pixelId).toBe("1527587988288882");
     expect(cfg.noindex).toBe(true);
   });
 

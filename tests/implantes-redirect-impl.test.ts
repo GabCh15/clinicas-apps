@@ -18,12 +18,10 @@ const LEGACY_ROUTE = "src/pages/implantes.astro";
 /** Clínica -> componente que el router monta para ella. */
 const CLINIC_LANDINGS: Record<string, string> = {
   goi: "GoiImplantes",
-  "sanchez-arranz": "SanchezImplantes",
   fades: "FadesImplantes",
   "doctor-touron": "DoctorTouronImplantes",
   "barbara-lizaur": "BarbaraLizaurImplantes",
   "trinidad-fonolla": "TrinidadFonollaImplantes",
-  dentalara: "DentalaraImplantes",
   "lahera-dental": "LaheraImplantes",
   template: "TemplateImplantes",
 };
@@ -71,7 +69,7 @@ describe("/impl es la landing de implantes (ruta real)", () => {
     expect(impl).not.toContain("FormLead");
     expect(impl).not.toContain("LandingLayout");
     expect(impl).not.toContain("config.copy.headline");
-    expect(impl).toMatch(/clinics\/sanchez-arranz\/implantes/);
+    expect(impl).toMatch(/clinics\/goi\/implantes/);
   });
 
   it("conserva el router por CLINIC: mismas clínicas y las mismas ramas", () => {

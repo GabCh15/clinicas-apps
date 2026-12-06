@@ -1,8 +1,7 @@
 import type { Env, LeadAdapter, LeadRow } from "./base";
 import { isAllowedClinic } from "../../../src/config/clinic";
 import { goiAdapter } from "./goi";
-import { sanchezArranzAdapter } from "./sanchez-arranz";
-import { dentalaraAdapter } from "./dentalara";
+
 import { fadesAdapter } from "./fades";
 import { doctorTouronAdapter } from "./doctor-touron";
 import { barbaraLizaurAdapter } from "./barbara-lizaur";
@@ -38,8 +37,7 @@ export const genericSheetAdapter: LeadAdapter = {
 
 export const ADAPTERS: Record<string, LeadAdapter> = {
   goi: goiAdapter,
-  "sanchez-arranz": sanchezArranzAdapter,
-  dentalara: dentalaraAdapter,
+
   fades: fadesAdapter,
   "doctor-touron": doctorTouronAdapter,
   "barbara-lizaur": barbaraLizaurAdapter,

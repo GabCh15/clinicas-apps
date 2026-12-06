@@ -35,11 +35,9 @@ describe("nombre comercial por clínica", () => {
     expect(discrepancias).toEqual([]);
   });
 
-  it("cubre las ocho clínicas: ninguna cae al slug como nombre", () => {
+  it("cubre las seis clínicas vivas: ninguna cae al slug como nombre", () => {
     const clinicas = [
       "goi",
-      "sanchez-arranz",
-      "dentalara",
       "fades",
       "doctor-touron",
       "trinidad-fonolla",

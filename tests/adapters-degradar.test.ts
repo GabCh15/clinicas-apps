@@ -15,12 +15,14 @@
  *
  * Lahera, Bárbara Lizaur y Trinidad Fonollá ya degradaban con su propio
  * marcador: se fija aquí para que nadie lo revierta.
+ *
+ * Sánchez Arranz y Dentalara salieron de aquí con su retirada: sus adaptadores
+ * y sus pruebas viven en `old/<clínica>/`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env, LeadRow } from "../functions/api/adapters/base";
 import {
   clearAccessTokenCache,
-  clearDentalaraSheetGidCache,
   resetSheetsFetch,
   setSheetsFetch,
   type FetchLike,
@@ -51,21 +53,7 @@ import {
   SHEET_TAB_FADES,
   fadesAdapter,
 } from "../functions/api/adapters/fades";
-import {
-  SANCHEZ_ARRANZ_LEADS_COLUMN_WARN_KEY,
-  SANCHEZ_IMPLANTES_HEADER,
-  SANCHEZ_RAW_HEADER,
-  SANCHEZ_RAW_TAB,
-  sanchezArranzAdapter,
-} from "../functions/api/adapters/sanchez-arranz";
-import {
-  DENTALARA_COMERCIAL_HEADER,
-  DENTALARA_LEADS_COLUMN_WARN_KEY,
-  DENTALARA_RAW_HEADER,
-  DENTALARA_RAW_TAB,
-  DENTALARA_TAB_COMERCIAL,
-  dentalaraAdapter,
-} from "../functions/api/adapters/dentalara";
+
 import {
   BARBARA_LIZAUR_INGESTA_LOG_KEY,
   BARBARA_LIZAUR_LEADS_HEADER,
@@ -290,7 +278,6 @@ let warn: ReturnType<typeof vi.spyOn>;
 
 beforeEach(async () => {
   clearAccessTokenCache();
-  clearDentalaraSheetGidCache();
   if (!saJson) {
     const pair = await crypto.subtle.generateKey(
       { name: "RSASSA-PKCS1-v1_5", modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: "SHA-256" },
@@ -310,7 +297,6 @@ afterEach(() => {
   warn.mockRestore();
   resetSheetsFetch();
   clearAccessTokenCache();
-  clearDentalaraSheetGidCache();
 });
 
 const env = (): Env => ({ GOOGLE_SA_JSON: saJson });
@@ -511,82 +497,6 @@ describe("doctor-touron degrada sin abortar el alta", () => {
 
     expect(warn).not.toHaveBeenCalled();
     expect(wroteName(clinica)).toBe(true);
-  });
-});
-
-/* -------------------------------------------------------------------------- *
- * sanchez-arranz: familia (implantes) + ingesta bruta `LEADS`.
- * ------------------------------------------------------------------------ */
-
-describe("sanchez-arranz degrada sin abortar el alta", () => {
-  function tabs(header: readonly string[]) {
-    const familia = sheet(header);
-    return {
-      familia,
-      tabs: {
-        "LEADS IMPLANTES": familia,
-        [SANCHEZ_RAW_TAB]: sheet(SANCHEZ_RAW_HEADER),
-      },
-    };
-  }
-
-  it("sin EMAIL en la pestaña de la familia: escribe el resto y avisa", async () => {
-    const { familia, tabs: fixture } = tabs(sinColumna(SANCHEZ_IMPLANTES_HEADER, "EMAIL"));
-    setSheetsFetch(fakeSheets(fixture).fetchFn);
-
-    await sanchezArranzAdapter.persistLead(lead, env());
-
-    expect(avisoDe(SANCHEZ_ARRANZ_LEADS_COLUMN_WARN_KEY)).toEqual(["EMAIL"]);
-    expect(wroteName(familia)).toBe(true);
-  });
-
-  it("con las cabeceras completas no avisa", async () => {
-    const { familia, tabs: fixture } = tabs(SANCHEZ_IMPLANTES_HEADER);
-    setSheetsFetch(fakeSheets(fixture).fetchFn);
-
-    await sanchezArranzAdapter.persistLead(lead, env());
-
-    expect(warn).not.toHaveBeenCalled();
-    expect(wroteName(familia)).toBe(true);
-  });
-});
-
-/* -------------------------------------------------------------------------- *
- * dentalara: pestaña RRHH (una sola llamada con formato) + `LEADS` bruta.
- * ------------------------------------------------------------------------ */
-
-describe("dentalara degrada sin abortar el alta", () => {
-  const reclutamiento: LeadRow = { ...lead, slug: "reclutamiento-comercial" };
-
-  function tabs(rawHeader: readonly string[]) {
-    const rrhh = sheet(DENTALARA_COMERCIAL_HEADER);
-    return {
-      rrhh,
-      tabs: {
-        [DENTALARA_TAB_COMERCIAL]: rrhh,
-        [DENTALARA_RAW_TAB]: sheet(rawHeader),
-      },
-    };
-  }
-
-  it("sin EMAIL en LEADS: la fila de RRHH se escribe, avisa y no aborta", async () => {
-    const { rrhh, tabs: fixture } = tabs(sinColumna(DENTALARA_RAW_HEADER, "EMAIL"));
-    setSheetsFetch(fakeSheets(fixture).fetchFn);
-
-    await dentalaraAdapter.persistLead(reclutamiento, env());
-
-    expect(avisoDe(DENTALARA_LEADS_COLUMN_WARN_KEY)).toEqual(["EMAIL"]);
-    expect(wroteName(rrhh)).toBe(true);
-  });
-
-  it("con las cabeceras completas no avisa", async () => {
-    const { rrhh, tabs: fixture } = tabs(DENTALARA_RAW_HEADER);
-    setSheetsFetch(fakeSheets(fixture).fetchFn);
-
-    await dentalaraAdapter.persistLead(reclutamiento, env());
-
-    expect(warn).not.toHaveBeenCalled();
-    expect(wroteName(rrhh)).toBe(true);
   });
 });
 

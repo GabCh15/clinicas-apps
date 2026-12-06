@@ -107,9 +107,10 @@ describe("validateLead", () => {
   });
 });
 
-describe("validateLead sanchez-arranz (jornada infantil)", () => {
-  const sanchez = {
-    clinic: "sanchez-arranz",
+describe("validateLead doctor-touron (/impl, formulario de un paso)", () => {
+  const toron = {
+    clinic: "doctor-touron",
+    slug: "impl",
     nombre: "Lucía Gil",
     telefono: "612345678",
     email: "lucia@example.com",
@@ -117,32 +118,32 @@ describe("validateLead sanchez-arranz (jornada infantil)", () => {
     utms: {},
   };
 
-  it("accepts a sanchez lead without hijo (optional) and without horario", () => {
-    const r = validateLead({ ...sanchez });
+  it("accepts a /impl lead without hijo (optional) and without horario", () => {
+    const r = validateLead({ ...toron });
     expect(r.ok).toBe(true);
   });
 
   it("persists hijo on the row when provided", () => {
-    const r = validateLead({ ...sanchez, hijo: "Hugo, 6 años" });
+    const r = validateLead({ ...toron, hijo: "Hugo, 6 años" });
     expect(r.ok).toBe(true);
     if (r.ok) expect(r.row.hijo).toBe("Hugo, 6 años");
   });
 
-  it("email opcional en sanchez: ausente o vacio es ok; con formato malo es invalid_email", () => {
-    const { email: _e, ...noEmail } = sanchez;
+  it("email opcional: ausente o vacio es ok; con formato malo es invalid_email", () => {
+    const { email: _e, ...noEmail } = toron;
     const missing = validateLead({ ...noEmail });
     expect(missing.ok).toBe(true);
     if (missing.ok) expect(missing.row.email).toBeUndefined();
-    const empty = validateLead({ ...sanchez, email: "" });
+    const empty = validateLead({ ...toron, email: "" });
     expect(empty.ok).toBe(true);
     if (empty.ok) expect(empty.row.email).toBeUndefined();
-    const bad = validateLead({ ...sanchez, email: "not-an-email" });
+    const bad = validateLead({ ...toron, email: "not-an-email" });
     expect(bad.ok).toBe(false);
     if (!bad.ok) expect(bad.error).toBe("invalid_email");
   });
 
   it("rejects hijo longer than 120 chars (invalid_hijo)", () => {
-    const r = validateLead({ ...sanchez, hijo: "x".repeat(121) });
+    const r = validateLead({ ...toron, hijo: "x".repeat(121) });
     expect(r.ok).toBe(false);
     if (!r.ok) expect(r.error).toBe("invalid_hijo");
   });

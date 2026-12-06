@@ -5,8 +5,8 @@ import LandingLayout from "../layouts/LandingLayout.astro";
 import { getClinicConfig } from "../config/clinic";
 import { PRIVACY_CONTROLLERS } from "../lib/privacy";
 
-// Página genérica SIN gating por isSlugAllowed: debe ser pública
-// para CLINIC=dentalara (Meta la exige en la revisión de la app).
+// Página genérica SIN gating por isSlugAllowed: es pública en todo despliegue
+// porque las revisiones de Meta exigen una política de privacidad accesible.
 import { clinicFromEnv } from "../lib/clinic-env";
 
 const clinic = clinicFromEnv();

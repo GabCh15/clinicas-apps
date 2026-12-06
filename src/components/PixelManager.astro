@@ -29,23 +29,12 @@ const { pixelId } = Astro.props;
         clean = clean.slice(0, -1);
       }
       // Rutas de conversión (consolidación 2026-09-29): /gracias (todas las
-      // marcas), /gracias-2 (contacto KP guardado antes de abandonar el segundo
-      // paso) + /gracias-reclutamiento. Las páginas de captación antiguas
-      // murieron (ahora viven en /gracias); las dos de vuelta al cole nunca
-      // convierten a propósito. Sin vocabulario del sector a propósito: este
-      // comentario viaja al navegador y lo lee el rastreador de Meta.
-      return (
-        clean === "/gracias" ||
-        clean === "/gracias-2" ||
-        clean === "/gracias-reclutamiento"
-      );
-    }
-    function isRecruitmentPath(path) {
-      var clean = path.split("?")[0];
-      if (clean.length > 1 && clean.charAt(clean.length - 1) === "/") {
-        clean = clean.slice(0, -1);
-      }
-      return clean === "/gracias-reclutamiento";
+      // marcas) y /gracias-2 (contacto KP guardado antes de abandonar el
+      // segundo paso). Las páginas de captación antiguas murieron (ahora viven
+      // en /gracias); las de vuelta al cole nunca convierten a propósito. Sin
+      // vocabulario del sector a propósito: este comentario viaja al navegador
+      // y lo lee el rastreador de Meta.
+      return clean === "/gracias" || clean === "/gracias-2";
     }
     var pixelInited = false;
     function loadPixel() {
@@ -82,13 +71,8 @@ const { pixelId } = Astro.props;
     function maybeFireLead() {
       if (!isLeadPath(window.location.pathname + window.location.search)) return;
       if (!leadOk() || fired()) return;
-      if (isRecruitmentPath(window.location.pathname + window.location.search)) {
-        window.fbq("track", "SubmitApplication");
-        registrar("SubmitApplication");
-      } else {
-        window.fbq("trackCustom", "user_lead");
-        registrar("user_lead");
-      }
+      window.fbq("trackCustom", "user_lead");
+      registrar("user_lead");
       try {
         sessionStorage.setItem("lead_fired", "1");
       } catch {}

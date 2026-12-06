@@ -55,7 +55,6 @@ describe("isSlugAllowed rejects every slug the clinic does not publish", () => {
     for (const other of CLINICS) {
       if (other === clinic) continue;
       for (const slug of SLUGS_BY_CLINIC[other]) {
-        // `estetica` is the one slug two clinics publish on purpose.
         if (own.has(slug)) continue;
         expect(isSlugAllowed(clinic, slug), `${clinic}/${slug} (${other})`).toBe(false);
       }
@@ -67,12 +66,6 @@ describe("isSlugAllowed rejects every slug the clinic does not publish", () => {
       ["goi", "alineadores"],
       ["goi", "navidad"],
       ["goi", "estetica"],
-      ["sanchez-arranz", "estetica"],
-      ["sanchez-arranz", "vuelta-cole"],
-      ["sanchez-arranz", "lp-a1-no-esperes-a-que-empeore"],
-      ["sanchez-arranz", "lp-a2-vuelve-a-sonreir"],
-      ["sanchez-arranz", "lp-a3-solucion-rapida"],
-      ["sanchez-arranz", "lp-a4-especialista-que-acompana"],
       ["kp-dental", "moratalaz"],
       ["kp-dental", "av-asturias"],
       ["fades", "carmona"],
@@ -80,9 +73,6 @@ describe("isSlugAllowed rejects every slug the clinic does not publish", () => {
       ["trinidad-fonolla", "gracias-cordoba"],
       ["trinidad-fonolla", "preguntas"],
       ["trinidad-fonolla", "sonrisa"],
-      ["dentalara", "reclutamiento-comercial"],
-      ["dentalara", "reclutamiento-tcae"],
-      ["dentalara", "gracias-reclutamiento"],
     ];
     for (const [clinic, slug] of live) {
       expect(isSlugAllowed(clinic, slug), `${clinic}/${slug}`).toBe(true);

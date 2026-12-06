@@ -101,12 +101,13 @@ describe("POST /api/lead integration (mock adapter)", () => {
     expect(primary[1].lead_id).toBeUndefined();
   });
 
-  it("sanchez lead without horario persists hijo and redirects to /gracias", async () => {
+  it("lead de /impl sin horario persiste el hijo y redirige a /gracias", async () => {
     clearRateLimit();
     const sheet: LeadRow[] = [];
     const res = await handleLeadRequest(
       {
-        clinic: "sanchez-arranz",
+        clinic: "doctor-touron",
+        slug: "impl",
         nombre: "Lucía Gil",
         telefono: "612345678",
         email: "lucia@example.com",
@@ -126,12 +127,13 @@ describe("POST /api/lead integration (mock adapter)", () => {
     expect(sheet[0].horario).toBeUndefined();
   });
 
-  it("sanchez lead without hijo is accepted (hijo optional)", async () => {
+  it("un lead sin hijo sigue aceptándose (hijo opcional)", async () => {
     clearRateLimit();
     const sheet: LeadRow[] = [];
     const res = await handleLeadRequest(
       {
-        clinic: "sanchez-arranz",
+        clinic: "doctor-touron",
+        slug: "impl",
         nombre: "Lucía Gil",
         telefono: "612345678",
         email: "lucia@example.com",

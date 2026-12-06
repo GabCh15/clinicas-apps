@@ -1,6 +1,5 @@
 import { calificaParaMeta } from "./_lib/calificacion";
 import type { Env, LeadAdapter, LeadRow } from "./adapters/base";
-import { isDentalaraImplantesSlug } from "./adapters/dentalara";
 import { esSlugTrinidad } from "./adapters/trinidad-fonolla";
 import { isBarbaraNavidad, isFadesCarmonaTwoStep, validateLead, type LeadInput } from "./_lib/validate";
 import {
@@ -116,31 +115,17 @@ export const TRINIDAD_SIN_CONVERSION = TRINIDAD_EMPTY_ANSWERS_REDIRECT;
 
 export function redirectFor(clinic: string, edad?: string, slug?: string, hijo?: string): string {
   // CONVENCIÓN lead_ok (todas las clínicas): todo redirect hacia una ruta de
-  // conversión (/gracias, /gracias-reclutamiento) DEBE llevar `?lead_ok=1`.
+  // conversión (/gracias) DEBE llevar `?lead_ok=1`.
   // Esa query es la única señal que PixelManager usa para disparar el evento;
   // una ruta de conversión directa sin query NO dispara a propósito (anti
   // re-disparo en recargas / visitas directas). sessionStorage queda SOLO
   // para `lead_fired`.
-  // Kids age filter: 6 or less → alternate thanks page WITHOUT conversion
-  // event (Meta does not learn from these leads); 7+ → normal flow.
-  // Consolidación 2026-09-29: sanchez 7+ → /gracias; sanchez ≤6 (cualquier
-  // slug) → /gracias-vuelta-peques. Dentalara and default intact.
-  if (clinic === "sanchez-arranz" && edad === "6-o-menos") {
-    return "/gracias-vuelta-peques";
-  }
-  if (clinic === "sanchez-arranz") return "/gracias?lead_ok=1";
   // GOI /peques: el lead siempre se persiste primero. Los menores de 8 van
   // a un gracias informativo sin señal de conversión; 8 exactos y mayores
   // siguen el gracias normal con lead_ok=1.
   if (clinic === "goi" && slug === "peques") {
     const age = extractPequesAge(hijo);
     if (age !== undefined && age < 8) return "/gracias-peques";
-  }
-  // Dentalara: la landing de implantes es de UN paso y cierra en el /gracias
-  // compartido (misma página de gracias con su propia tarjeta). El
-  // reclutamiento conserva su gracias propia: su paso 2 sigue siendo 2 pasos.
-  if (clinic === "dentalara") {
-    return isDentalaraImplantesSlug(slug) ? "/gracias?lead_ok=1" : "/gracias-reclutamiento?lead_ok=1";
   }
   return "/gracias?lead_ok=1";
 }
@@ -239,20 +224,9 @@ export async function handleLeadRequest(
     if (!leadId) return { status: 500, json: { ok: false, error: "missing_lead_id" } };
     return { status: 200, json: mocked ? { ok: true, lead_id: leadId, mock: true } : { ok: true, lead_id: leadId } };
   }
-  // Reclutamiento dentalara en 2 pasos: paso 1 devuelve el ID para el
-  // hidden+sessionStorage del form; paso 2 redirige al gracias compartido.
-  // La landing de implantes NO entra aquí: es un solo paso y responde con
-  // `redirect` como el resto de clínicas.
   // `mock: true` solo aparece cuando el adapter resolvió en memoria (dev sin
   // credenciales o SHEETS_MOCK=1): el form lo ignora, pero en DevTools deja
   // claro que NADA llegó al Sheet real (diagnóstico del "200 sin fila").
-  if (
-    body.clinic === "dentalara" &&
-    (row.step ?? 1) === 1 &&
-    !isDentalaraImplantesSlug(row.slug ?? body.slug)
-  ) {
-    return { status: 200, json: mocked ? { ok: true, lead_id: row.lead_id, mock: true } : { ok: true, lead_id: row.lead_id } };
-  }
   // Trinidad Fonollá, vuelta al cole: el cuestionario es un flujo de DOS pasos
   // que ahora se guarda de verdad.
   //
@@ -281,13 +255,6 @@ export async function handleLeadRequest(
     await notifyLead(env, row, body.clinic, questionsRedirect, opts.fetchFn, smoke);
     return { status: 200, json: { ok: true, redirect: questionsRedirect, lead_id: persistedId } };
   }
-  // Peques (6-o-menos): el redirect lleva el ID estable (?id= uuid,
-  // col A de LEADS_EDAD_TEMPRANA) para que el mini-form de cumple
-  // actualice esa misma fila vía /api/peque-cumple. Sin PII en la URL:
-  // el ID es opaco (mismo patrón que lead_id de Dentalara). Si el
-  // adapter no devolvió ID (defensivo: siempre lo devuelve), redirect
-  // sin ?id= y el mini-form cae al modo legacy (localStorage + éxito,
-  // sin POST).
   let redirect = redirectFor(body.clinic, body.edad, row.slug ?? body.slug, row.hijo ?? body.hijo);
   if (isLaheraQuestions) {
     const cannotVisit = row.situacion?.endsWith(" · Carlet: No puedo acercarme");
@@ -327,15 +294,6 @@ export async function handleLeadRequest(
     const questionsPath = "/navidad-preguntas";
     await notifyLead(env, row, body.clinic, questionsPath, opts.fetchFn, smoke);
     return { status: 200, json: { ok: true, lead_id: persistedId, redirect: questionsPath } };
-  }
-  const isPeques =
-    body.clinic === "sanchez-arranz" &&
-    body.edad === "6-o-menos" &&
-    redirect === "/gracias-vuelta-peques";
-  if (isPeques && persistedId) {
-    const finalRedirect = `${redirect}?id=${encodeURIComponent(persistedId)}`;
-    await notifyLead(env, row, body.clinic, finalRedirect, opts.fetchFn, smoke);
-    return { status: 200, json: conLeadId({ ok: true, redirect: finalRedirect }, persistedId) };
   }
   // Un aviso por lead, no dos. El paso 2 de KP sólo completa la fila que ya
   // existe: la clínica recibió el contacto en el paso 1 y el asunto es el
@@ -425,7 +383,7 @@ export function olvidarReenvios(): void {
  * Avisos tras lead COMPLETADO (ok:true con redirect, post-persist).
  * - Email Brevo (si hay BREVO_API_KEY).
  * - Push Expo (si hay EXPO_PUSH_TOKENS con tokens válidos).
- * No cubre: spam, 4xx/5xx, ni paso 1 dentalara (sin redirect).
+ * No cubre: spam, 4xx/5xx, ni pasos intermedios sin redirect.
  * Las landings de sede de KP sí llegan aquí en su único paso (S20).
  * Ningún aviso rompe la captura: fallos = skip silencioso.
  */
@@ -447,7 +405,7 @@ async function notifyLead(
   // Corrida local o e2e (SHEETS_MOCK=1): mismo espíritu que en los adapters
   // ("stub local/de desarrollo, no toca el mundo exterior"). Sin esto, un dev
   // o un e2e con la BREVO_API_KEY real le manda correos de prueba al cliente:
-  // pasó el 2026-10-22 con 9 avisos a info@clinicasanchezarranz.com.
+  // pasó el 2026-10-22 con 9 avisos a un buzón de cliente.
   if (env.SHEETS_MOCK === "1") return;
   const fn = fetchFn ?? (typeof globalThis.fetch === "function" ? globalThis.fetch : undefined);
   if (!fn) return;

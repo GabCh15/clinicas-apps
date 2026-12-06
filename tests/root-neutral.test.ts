@@ -22,8 +22,6 @@ const SRC = join(__dirname, "../src");
 const ROOT_CLINICS = [
   "goi",
   "fades",
-  "sanchez-arranz",
-  "dentalara",
   "doctor-touron",
   "barbara-lizaur",
   "trinidad-fonolla",
@@ -35,8 +33,6 @@ const ROOT_CLINICS = [
 const VERIFIED_CLINICS = [
   "goi",
   "fades",
-  "sanchez-arranz",
-  "dentalara",
   "doctor-touron",
   "barbara-lizaur",
   "trinidad-fonolla",
@@ -259,11 +255,11 @@ describe("root contact lines match the verified NAP per clinic", () => {
     expect(lines.some((line) => line.kind === "address")).toBe(false);
   });
 
-  it("keeps dentalara's WhatsApp deduped against its verified phone", () => {
-    const lines = rootPageCopyFor("dentalara").contact;
+  it("keeps lahera-dental's WhatsApp deduped against its verified phone", () => {
+    const lines = rootPageCopyFor("lahera-dental").contact;
 
     expect(lines.map((line) => line.kind)).toEqual(["address", "email", "phone"]);
-    expect(lines.map((line) => line.value)).not.toContain("+34613722037");
+    expect(lines.map((line) => line.value)).not.toContain("+34619181532");
   });
 });
 

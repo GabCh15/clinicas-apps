@@ -5,14 +5,14 @@ import {
   requestAccessToken,
   resolveSheetsFetch,
 } from "../../../functions/api/adapters/sheets";
-import {
-  SANCHEZ_ARRANZ_SHEET_ID_DEFAULT,
-  serviceAccountFrom,
-} from "../../../functions/api/adapters/sanchez-arranz";
 import type { Env } from "../../../functions/api/adapters/base";
 
 export const prerender = false;
 
+// Hoja de diagnóstico IAB que ya usaban las landings: vive en el código (no en
+// una variable del despliegue) y conserva el id histórico, para que la
+// telemetría siga cayendo donde la lee el equipo.
+const SHEET_ID = "1ed8OE99TxnyLEQvlZCS_2f344UvcYBUgJkrS01vVLxU";
 const TAB = "IAB_DEBUG";
 const HEADER = ["FECHA", "PAGE", "UA", "HREF", "TIMELINE", "MAX_Y", "RESIZES", "FOCUS", "TRAPS"];
 
@@ -40,6 +40,28 @@ function serverEnv(locals: unknown, metaEnv: Record<string, unknown>): Env {
     }
   }
   return out;
+}
+
+interface ServiceAccount {
+  client_email?: unknown;
+  private_key?: unknown;
+}
+
+/** Credenciales de la cuenta de servicio (GOOGLE_SA_JSON), normalizadas a PEM. */
+function serviceAccountFrom(env: Env): { clientEmail: string; privateKey: string } {
+  const raw = env.GOOGLE_SA_JSON;
+  if (!raw) throw new Error("missing GOOGLE_SA_JSON");
+  let parsed: ServiceAccount;
+  try {
+    parsed = JSON.parse(raw) as ServiceAccount;
+  } catch {
+    throw new Error("invalid GOOGLE_SA_JSON");
+  }
+  if (typeof parsed.client_email !== "string" || typeof parsed.private_key !== "string") {
+    throw new Error("invalid GOOGLE_SA_JSON");
+  }
+  // Las claves del SA llegan a veces con la secuencia literal \n.
+  return { clientEmail: parsed.client_email, privateKey: parsed.private_key.replace(/\n/g, "\\n") };
 }
 
 interface Evt {
@@ -88,8 +110,7 @@ export const POST: APIRoute = async ({ request, locals }) => {
   ];
   try {
     const env = serverEnv(locals, import.meta.env as Record<string, unknown>);
-    // La hoja vive en el código: ya no depende de una variable del despliegue.
-    const sheetId = SANCHEZ_ARRANZ_SHEET_ID_DEFAULT;
+    const sheetId = SHEET_ID;
     {
       const sa = serviceAccountFrom(env);
       const fetchFn = resolveSheetsFetch();

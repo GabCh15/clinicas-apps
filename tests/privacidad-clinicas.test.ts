@@ -9,13 +9,11 @@ const read = (p: string) => readFileSync(join(root, p), "utf8");
 /** Every clinic whose controller data is verified on its own website. */
 const CONTROLLER_CLINICS = [
   "barbara-lizaur",
-  "dentalara",
   "doctor-touron",
   "fades",
   "goi",
   "kp-dental",
   "lahera-dental",
-  "sanchez-arranz",
   "trinidad-fonolla",
 ] as const;
 
@@ -25,18 +23,7 @@ describe("privacidad por clínica: solo datos verificados, nada inventado", () =
   });
 
   it("conserva los responsables ya verificados sin cambios", () => {
-    expect(PRIVACY_CONTROLLERS.dentalara).toMatchObject({
-      name: "Clínica Dental Dentalara",
-      address: "Calle Posse 32 Bajo, 15009 A Coruña (España)",
-      email: "info@dentalara.com",
-      phone: "+34 613 72 20 37",
-    });
-    expect(PRIVACY_CONTROLLERS["sanchez-arranz"]).toMatchObject({
-      name: "Clínica Dental Sánchez Arranz",
-      address: "C/ Progreso, 10 – Burgos 09002 (España)",
-      email: "info@clinicasanchezarranz.com",
-      phone: "947 200 375 / 683 26 50 08",
-    });
+
     expect(PRIVACY_CONTROLLERS.goi).toMatchObject({
       name: "Clínica Dental Goi",
       address: "Calle Alamillo Alto 4 local 2, Ciudad Real (España)",

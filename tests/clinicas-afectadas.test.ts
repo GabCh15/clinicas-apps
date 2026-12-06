@@ -73,7 +73,7 @@ describe("clinicas-afectadas: la tabla de casos", () => {
   it("una página de slug propio resuelve la clínica por el mapa real (SLUGS_BY_CLINIC)", () => {
     expect(afectadas("src/pages/alineadores.astro")).toEqual(["goi"]);
     expect(afectadas("src/pages/carmona.astro")).toEqual(["fades"]);
-    expect(afectadas("src/pages/vuelta-cole.astro")).toEqual(["sanchez-arranz"]);
+    expect(afectadas("src/pages/sonrisa.astro")).toEqual(["trinidad-fonolla"]);
     expect(afectadas("src/pages/preguntas.astro")).toEqual(["trinidad-fonolla"]);
     expect(afectadas("src/pages/navidad-preguntas.astro")).toEqual(["barbara-lizaur"]);
   });
@@ -84,7 +84,7 @@ describe("clinicas-afectadas: la tabla de casos", () => {
     expect(afectadas("src/pages/av-asturias-financiacion.astro")).toEqual(["kp-dental"]);
   });
 
-  it("un archivo compartido (layout, index, [slug], api) despliega las nueve", () => {
+  it("un archivo compartido (layout, index, [slug], api) despliega las siete", () => {
     expect(afectadas("src/pages/index.astro")).toEqual(["ALL"]);
     expect(afectadas("src/pages/[slug].astro")).toEqual(["ALL"]);
     expect(afectadas("src/layouts/LandingLayout.astro")).toEqual(["ALL"]);
@@ -93,7 +93,7 @@ describe("clinicas-afectadas: la tabla de casos", () => {
     expect(afectadas("astro.config.mjs")).toEqual(["ALL"]);
   });
 
-  it("un archivo nuevo desconocido en src/pages es una duda: las nueve", () => {
+  it("un archivo nuevo desconocido en src/pages es una duda: las siete", () => {
     expect(afectadas("src/pages/landing-que-no-existe-todavia.astro")).toEqual(["ALL"]);
     // Y no un subconjunto «por si acaso»: la regla es desplegar de más.
     expect(afectadas("src/pages/landing-nueva.astro", "src/clinics/goi/implantes.astro")).toEqual([
@@ -101,14 +101,14 @@ describe("clinicas-afectadas: la tabla de casos", () => {
     ]);
   });
 
-  it("una página que sirven dos clínicas es una duda: las nueve", () => {
+  it("una página que sirven dos clínicas es una duda: las siete", () => {
     // navidad es de GOI y de Bárbara Lizaur (SLUGS_BY_CLINIC).
     expect(afectadas("src/pages/navidad.astro")).toEqual(["ALL"]);
-    // estetica es de GOI y de Sánchez Arranz, y además es landing declarada.
-    expect(afectadas("src/pages/estetica.astro")).toEqual(["ALL"]);
+    // estetica la sirve sólo GOI (y comparte landing con /alineadores).
+    expect(afectadas("src/pages/estetica.astro")).toEqual(["goi"]);
   });
 
-  it("un cambio de manifiesto afecta a las nueve", () => {
+  it("un cambio de manifiesto afecta a las siete", () => {
     expect(afectadas("package.json")).toEqual(["ALL"]);
     expect(afectadas("package-lock.json")).toEqual(["ALL"]);
   });
@@ -121,7 +121,7 @@ describe("clinicas-afectadas: la tabla de casos", () => {
     expect(afectadas(".tmp/notas.md")).toEqual(["NONE"]);
   });
 
-  it("una lista vacía (o un diff sin nombres) despliega las nueve", () => {
+  it("una lista vacía (o un diff sin nombres) despliega las siete", () => {
     expect(afectadas()).toEqual(["ALL"]);
     expect(run([], "stdin").lines).toEqual(["ALL"]);
     // Un salto de línea suelto no es un archivo.
@@ -147,13 +147,13 @@ describe("clinicas-afectadas: la tabla de casos", () => {
     expect(salida).toEqual(CLINICS.filter((c) => ["goi", "fades", "kp-dental"].includes(c)));
   });
 
-  it("las nueve clínicas salen en el orden de CLINICS (la lista no se duplica aquí)", () => {
+  it("las siete clínicas salen en el orden de CLINICS (la lista no se duplica aquí)", () => {
     const archivos = CLINICS.map((c) => `src/clinics/${c}/implantes.astro`);
     expect(afectadas(...archivos)).toEqual(CLINICS);
-    expect(CLINICS).toHaveLength(9);
+    expect(CLINICS).toHaveLength(7);
   });
 
-  it("src/clinics/_template es andamiaje, no una clínica: las nueve", () => {
+  it("src/clinics/_template es andamiaje, no una clínica: las siete", () => {
     expect(afectadas("src/clinics/_template/implantes.astro")).toEqual(["ALL"]);
   });
 

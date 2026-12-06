@@ -22,24 +22,8 @@ export interface ClinicConfig {
 }
 
 /** Única fuente de verdad de los slugs válidos: la usa también `assertClinicSlug`. */
-export const ALLOWED_CLINICS = ["goi", "fades", "sanchez-arranz", "dentalara", "template", "doctor-touron", "barbara-lizaur", "trinidad-fonolla", "kp-dental", "lahera-dental"] as const;
+export const ALLOWED_CLINICS = ["goi", "fades", "template", "doctor-touron", "barbara-lizaur", "trinidad-fonolla", "kp-dental", "lahera-dental"] as const;
 export type AllowedClinic = (typeof ALLOWED_CLINICS)[number];
-
-/**
- * Slugs del lote sanchez-arranz que SOLO existen bajo CLINIC=sanchez-arranz.
- * `implantes` convive: cada clínica resuelve su propio copy (router por CLINIC).
- * Cualquier otro slug mantiene el comportamiento legacy (ruta genérica).
- */
-export const SANCHEZ_ONLY_SLUGS = [
-  "lp-a1-no-esperes-a-que-empeore",
-  "lp-a2-vuelve-a-sonreir",
-  "lp-a3-solucion-rapida",
-  "lp-a4-especialista-que-acompana",
-  "vuelta-cole",
-] as const;
-
-/** Rutas compartidas exclusivamente por GOI y Sánchez Arranz. */
-export const GOI_SANCHEZ_SHARED_SLUGS = ["estetica"] as const;
 
 /** Rutas exclusivas del despliegue de Clínica Dental Goi. */
 export const GOI_ONLY_SLUGS = ["alineadores"] as const;
@@ -59,26 +43,6 @@ export const FADES_ONLY_SLUGS = ["carmona"] as const;
 export const TRINIDAD_ONLY_SLUGS = ["gracias-trinidad-fonolla", "sonrisa", "gracias-cordoba", "preguntas"] as const;
 
 /**
- * Slugs que SOLO existen bajo CLINIC=dentalara (reclutamiento).
- * Quitar `dentalara` de ALLOWED_CLINICS despublica las 3 rutas (404).
- */
-export const DENTALARA_ONLY_SLUGS = [
-  "reclutamiento-comercial",
-  "reclutamiento-tcae",
-  "gracias-reclutamiento",
-] as const;
-
-/**
- * Slugs que dentalara sirvió ADEMÁS de los suyos exclusivos.
- *
- * Ya NO forman parte de la allowlist: `/implantes` se retiró de todas las
- * clínicas (`src/pages/implantes.astro` responde 404 y la landing vive en
- * `/impl`), así que el slug no es una ruta publicada por ninguna. Se conserva
- * el export por historia; `SLUGS_BY_CLINIC` no lo incluye.
- */
-export const DENTALARA_SHARED_SLUGS = ["implantes"] as const;
-
-/**
  * Rutas de slug publicadas por cada clínica: la única lista de slugs que un
  * despliegue responde.
  *
@@ -93,21 +57,19 @@ export const DENTALARA_SHARED_SLUGS = ["implantes"] as const;
  * solo el 404 de lo que no existe.
  *
  * `isSlugAllowed` es también el gate de las páginas dedicadas (`moratalaz`,
- * `av-asturias`, `navidad`, `alineadores`, `profesion`, `reclutamiento-*`,
+ * `av-asturias`, `navidad`, `alineadores`, `profesion`,
  * `gracias-trinidad-fonolla`), por eso cada slug sigue listado aunque su página
  * sea la que lo sirve. Las clínicas sin landings propias de slug
  * (`template`, `doctor-touron`) tienen la lista vacía: sus
  * rutas son páginas dedicadas con su propio gate.
  */
 export const SLUGS_BY_CLINIC: Record<AllowedClinic, readonly string[]> = {
-  goi: [...GOI_SANCHEZ_SHARED_SLUGS, ...GOI_ONLY_SLUGS, "navidad"],
-  "sanchez-arranz": [...SANCHEZ_ONLY_SLUGS, ...GOI_SANCHEZ_SHARED_SLUGS],
+  goi: ["estetica", ...GOI_ONLY_SLUGS, "navidad"],
   "kp-dental": [...KP_DENTAL_ONLY_SLUGS],
   fades: [...FADES_ONLY_SLUGS],
   "trinidad-fonolla": [...TRINIDAD_ONLY_SLUGS],
   // Su landing de implantes es una página propia (`/impl`), no un slug comodín.
   "lahera-dental": [],
-  dentalara: [...DENTALARA_ONLY_SLUGS],
   template: [],
   "doctor-touron": [],
   "barbara-lizaur": ["navidad", "navidad-preguntas"],
@@ -130,8 +92,6 @@ export function isSlugAllowed(clinic: string, slug: string | undefined): boolean
 const PIXEL_IDS: Record<AllowedClinic, string> = {
   goi: "1004549135289397",
   fades: "1527587988288882",
-  "sanchez-arranz": "1937574170277776",
-  dentalara: "2534401920409037",
   template: "PIXEL_TEMPLATE_PLACEHOLDER",
   "doctor-touron": "3725742400927534",
   "barbara-lizaur": "2142007579998227",
@@ -146,12 +106,11 @@ const PIXEL_IDS: Record<AllowedClinic, string> = {
 
 /**
  * WhatsApp publicado por cada clínica, en formato internacional sin "+".
- * dentalara: su propio móvil de contacto. doctor-touron: el móvil que la
- * clínica publica como teléfono de contacto y WhatsApp (distinto de su fijo,
- * que va en PRIVACY_CONTROLLERS). El resto no lo publica.
+ * doctor-touron: el móvil que la clínica publica como teléfono de contacto y
+ * WhatsApp (distinto de su fijo, que va en PRIVACY_CONTROLLERS). El resto no lo
+ * publica.
  */
 const WHATSAPP_NUMBERS: Partial<Record<AllowedClinic, string>> = {
-  dentalara: "34613722037",
   "doctor-touron": "34672562638",
   "barbara-lizaur": "34667257944",
   // Widget de WhatsApp publicado en kpdental.es para su centro de Avenida de
@@ -172,7 +131,7 @@ export function getClinicConfig(clinic: string): ClinicConfig {
     pixelId: PIXEL_IDS[clinic],
     // Solo el WhatsApp que cada clínica publica en su propio sitio: nunca se
     // inventa ni se reusa el de otra clínica. Vacío = sin botón WA (landing y
-    // /gracias). Ver TODO(Codex) en src/clinics/dentalara/implantes.astro.
+    // /gracias).
     whatsapp: WHATSAPP_NUMBERS[clinic] ?? "",
     copy: {
       headline: `${clinic} — implantes`,
@@ -187,19 +146,6 @@ export function getClinicConfig(clinic: string): ClinicConfig {
               offerTitle: "Revisión gratuita",
               offerBody:
                 "Durante más de 11 años hemos visto cómo pequeñas molestias se convierten en grandes problemas. Te llamamos en el horario que elijas — hacemos 3 intentos de contactarte.",
-            },
-          }
-        : {}),
-      // Landing de implantes de dentalara (clon de la de estética de Sánchez
-      // Arranz, con copy de implantes de la clínica). Sin copy de estética y
-      // sin marcas ni datos de otras clínicas: la ciudad es A Coruña.
-      ...(clinic === "dentalara"
-        ? {
-            implantes: {
-              heroTitle: "Recupera tus dientes fijos y vuelve a comer y sonreír sin pensar",
-              offerTitle: "Valoración de tu caso sin coste",
-              offerBody:
-                "Antes de hablar de implantes revisamos qué dientes faltan, qué piezas pueden conservarse y cuánto hueso tienes. Después te explicamos, en A Coruña, qué solución te da más estabilidad y en qué plazos — hacemos tres intentos de llamada.",
             },
           }
         : {}),
@@ -233,7 +179,7 @@ export interface RootContactLine {
  *
  * The slug is used verbatim on purpose: no clinic name, city or legal data is
  * invented here, and the slug itself is the only allowed occurrence of a word
- * such as "dental" (dentalara).
+ * such as "dental".
  */
 export interface RootPageCopy {
   title: string;

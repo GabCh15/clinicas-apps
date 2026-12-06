@@ -1,12 +1,10 @@
 ---
 export const prerender = false;
 
-import SanchezImplantes from "../clinics/sanchez-arranz/implantes.astro";
 import FadesImplantes from "../clinics/fades/implantes.astro";
 import DoctorTouronImplantes from "../clinics/doctor-touron/implantes.astro";
 import BarbaraLizaurImplantes from "../clinics/barbara-lizaur/implantes.astro";
 import TrinidadFonollaImplantes from "../clinics/trinidad-fonolla/implantes.astro";
-import DentalaraImplantes from "../clinics/dentalara/implantes.astro";
 import TemplateImplantes from "../clinics/_template/implantes.astro";
 import GoiImplantes from "../clinics/goi/implantes.astro";
 import LaheraImplantes from "../clinics/lahera-dental/implantes.astro";
@@ -24,12 +22,10 @@ const clinic = clinicFromEnv();
 // clinic missing from this list gets a 404 instead of another clinic's landing.
 const IMPLANTES_CLINICS: readonly string[] = [
   "goi",
-  "sanchez-arranz",
   "fades",
   "doctor-touron",
   "barbara-lizaur",
   "trinidad-fonolla",
-  "dentalara",
   "lahera-dental",
   "template",
 ];
@@ -39,4 +35,4 @@ if (!IMPLANTES_CLINICS.includes(clinic)) {
 }
 ---
 
-{clinic === "goi" ? <GoiImplantes /> : clinic === "sanchez-arranz" ? <SanchezImplantes /> : clinic === "fades" ? <FadesImplantes /> : clinic === "doctor-touron" ? <DoctorTouronImplantes /> : clinic === "barbara-lizaur" ? <BarbaraLizaurImplantes /> : clinic === "trinidad-fonolla" ? <TrinidadFonollaImplantes /> : clinic === "dentalara" ? <DentalaraImplantes /> : clinic === "lahera-dental" ? <LaheraImplantes /> : clinic === "template" ? <TemplateImplantes /> : null}
+{clinic === "goi" ? <GoiImplantes /> : clinic === "fades" ? <FadesImplantes /> : clinic === "doctor-touron" ? <DoctorTouronImplantes /> : clinic === "barbara-lizaur" ? <BarbaraLizaurImplantes /> : clinic === "trinidad-fonolla" ? <TrinidadFonollaImplantes /> : clinic === "lahera-dental" ? <LaheraImplantes /> : clinic === "template" ? <TemplateImplantes /> : null}

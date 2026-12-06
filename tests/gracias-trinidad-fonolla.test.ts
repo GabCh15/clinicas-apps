@@ -36,9 +36,7 @@ describe("script del píxel servido al navegador", () => {
   it("sigue reconociendo las rutas de conversión", () => {
     const pixel = read("src/components/PixelManager.astro");
     expect(pixel).toContain('clean === "/gracias"');
-    expect(pixel).toContain('clean === "/gracias-reclutamiento"');
     expect(pixel).toContain('window.fbq("trackCustom", "user_lead")');
-    expect(pixel).toContain('window.fbq("track", "SubmitApplication")');
   });
 });
 
