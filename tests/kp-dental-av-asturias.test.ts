@@ -18,14 +18,254 @@ import type { FetchLike } from "../functions/api/adapters/sheets";
 const root = join(__dirname, "..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
 
+const PACIENTE = {
+  clinic: "kp-dental",
+  slug: "av-asturias",
+  nombre: "Ana Pérez",
+  telefono: "600111222",
+  email: "ana@example.com",
+  consent: true,
+};
+
+/** Las dos sedes comparten landing por copia: lo que cambia de una a otra va aquí. */
+interface SedeKp {
+  slug: string;
+  pagina: string;
+  etiqueta: string;
+  historia: string;
+  direccion: string;
+  anclaResultados: string;
+  anclaOpiniones: string;
+  imagenClinica: string;
+  altClinica: string;
+  /** Rutas de otras landings que esta sede no debe alterar: [clínica, slug, permitido]. */
+  rutasAjenas: [string, string, boolean][];
+}
+
+const SEDES: SedeKp[] = [
+  {
+    slug: "moratalaz",
+    pagina: read("src/pages/moratalaz.astro"),
+    etiqueta: "KP Dental · Moratalaz",
+    historia: "40 años cuidando de los vecinos de Moratalaz",
+    direccion: "Cl. de la Hacienda de Pavones, 89",
+    anclaResultados: 'id="resultados-moratalaz"',
+    anclaOpiniones: 'id="opiniones-moratalaz"',
+    imagenClinica: "/images/kp-dental/moratalaz-clinica.png",
+    altClinica: "Recepción de la clínica KP Dental en Moratalaz",
+    rutasAjenas: [],
+  },
+  {
+    slug: "av-asturias",
+    pagina: read("src/pages/av-asturias.astro"),
+    etiqueta: "KP Dental · Av. de Asturias",
+    historia: "40 años cuidando de los vecinos de Tetuán",
+    direccion: "Av. de Asturias, 57, Tetuán, 28029 Madrid",
+    anclaResultados: 'id="resultados-av-asturias"',
+    anclaOpiniones: 'id="opiniones-av-asturias"',
+    imagenClinica: "/images/kp-dental/av-asturias-clinica.webp",
+    altClinica: "Recepción de la clínica KP Dental en Av. de Asturias",
+    rutasAjenas: [
+      ["sanchez-arranz", "av-asturias", false],
+      ["kp-dental", "moratalaz", true],
+      ["goi", "moratalaz", false],
+      ["kp-dental", "implantes", false],
+      ["goi", "implantes", false],
+    ],
+  },
+];
+
+const MARQUEE =
+  'const marqueeItems = ["Dientes desgastados", "Dientes delanteros ausentes", "Dientes que se mueven", "Dientes con la raíz visible"]';
+
+describe("KP Dental · las dos sedes", () => {
+  it.each(SEDES)("enumera problemas dentales frecuentes en la marquesina inicial ($slug)", ({ pagina }) => {
+    expect(pagina).toContain(MARQUEE);
+  });
+
+  it.each(SEDES)("sólo existe en el despliegue de KP Dental ($slug)", ({ slug, pagina, rutasAjenas }) => {
+    expect(pagina).toContain(`const slug = "${slug}"`);
+    expect(pagina).toContain("if (!isSlugAllowed(clinic, slug))");
+    expect(pagina).toContain('return new Response("Not found", { status: 404 })');
+    expect(isSlugAllowed("kp-dental", slug)).toBe(true);
+    expect(isSlugAllowed("goi", slug)).toBe(false);
+    for (const [clinic, ruta, permitido] of rutasAjenas) expect(isSlugAllowed(clinic, ruta)).toBe(permitido);
+  });
+
+  it.each(SEDES)("envía los formularios con el slug de la campaña ($slug)", ({ slug, pagina }) => {
+    expect(pagina).toContain("slug,");
+    expect(pagina).toContain('submitLabel: "Enviar"');
+    expect(pagina).toContain('submitIcon: "send" as const');
+    expect(pagina).toContain('namePlaceholder: "TU NOMBRE"');
+    expect(pagina).toContain('phonePlaceholder: "TELÉFONO"');
+    expect(pagina).toContain('emailPlaceholder: "EMAIL (opcional)"');
+    expect(pagina).toContain("financingQuestions: true");
+    for (const bloque of ["hero", "resultados", "opiniones", "sticky"]) {
+      expect(pagina).toContain(`instanceId="${slug}-${bloque}"`);
+    }
+  });
+
+  it.each(SEDES)(
+    "publica las reseñas resumidas con nombres abreviados y sin enlaces ni etiqueta de fuente ($slug)",
+    ({ pagina }) => {
+      for (const author of ["Nakalia", "Lourdes S.", "Mariana C.", "José Ramón V.", "Paloma R.", "Jorge A."]) {
+        expect(pagina).toContain(`author: "${author}"`);
+      }
+      expect(pagina).toContain("★★★★★");
+      expect(pagina).not.toContain("Reseña de Google");
+      expect(pagina).not.toContain("review.href");
+      expect(pagina).not.toContain("maps.app.goo.gl");
+      expect(pagina).not.toContain("share.google");
+      for (const surname of ["Sánchez Redondo", "Cuibus", "Vicente Dolera", "Rodríguez Panizo", "Ariznavarreta"]) {
+        expect(pagina).not.toContain(surname);
+      }
+    },
+  );
+
+  it.each(SEDES)("incluye privacidad, cookies y aviso legal en el footer ($slug)", ({ pagina }) => {
+    expect(pagina).toContain('href="/privacidad"');
+    expect(pagina).toContain('href="https://kpdental.es/politica-de-cookies/"');
+    expect(pagina).toContain('href="https://kpdental.es/aviso-legal/"');
+  });
+
+  it.each(SEDES)("coloca el titular debajo del formulario y no repite su encabezado ($slug)", ({ slug, pagina, etiqueta }) => {
+    const formIndex = pagina.indexOf(`instanceId="${slug}-hero"`);
+    const clinicLabelIndex = pagina.indexOf(etiqueta);
+    const titleIndex = pagina.indexOf("No queremos que sigas sufriendo por tu boca");
+    expect(formIndex).toBeGreaterThan(-1);
+    expect(clinicLabelIndex).toBeGreaterThan(formIndex);
+    expect(titleIndex).toBeGreaterThan(formIndex);
+    expect(pagina).not.toContain('sm:text-3xl">Ven a conocernos</h2>');
+  });
+
+  it.each(SEDES)("convierte el formulario superior en una sección oscura a ancho completo ($slug)", ({ pagina }) => {
+    expect(pagina).toContain('id="contacto" class="kp-form-card kp-hero-form-card min-w-0 border-y border-[#404090]');
+    expect(pagina).not.toContain('kp-hero-form-card mx-auto min-w-0 max-w-[760px] rounded-[30px]');
+  });
+
+  it.each(SEDES)("separa el contenido de presentación y deja la marquesina a ancho completo ($slug)", ({ pagina }) => {
+    expect(pagina).toContain('<main class="relative bg-white">');
+    expect(pagina).toContain('max-w-[860px] px-5 pb-8 pt-8');
+    expect(pagina).toContain('class="kp-marquee w-full overflow-hidden');
+  });
+
+  it.each(SEDES)("muestra la cita de la doctora y la dirección bajo el titular ($slug)", ({ pagina, direccion }) => {
+    const titleIndex = pagina.indexOf("No queremos que sigas sufriendo por tu boca");
+    const quoteIndex = pagina.indexOf("La pérdida dental puede condicionar tu día a día");
+    const addressIndex = pagina.indexOf(direccion);
+    expect(quoteIndex).toBeGreaterThan(titleIndex);
+    expect(addressIndex).toBeGreaterThan(quoteIndex);
+    expect(pagina).toContain("Dra. Clara Fernández");
+  });
+
+  it.each(SEDES)(
+    "coloca la historia de los 40 años antes de los casos ($slug)",
+    ({ pagina, historia, anclaResultados, imagenClinica, altClinica }) => {
+      const historyIndex = pagina.indexOf(historia);
+      const casesIndex = pagina.indexOf(anclaResultados);
+      expect(historyIndex).toBeGreaterThan(-1);
+      expect(casesIndex).toBeGreaterThan(historyIndex);
+      expect(pagina).toContain("Tres generaciones de una misma familia confiando en nosotros");
+      expect(pagina).toContain("lo que significan estos 40 años");
+      expect(pagina).toContain(imagenClinica);
+      expect(pagina).toContain(`alt="${altClinica}"`);
+    },
+  );
+
+  it.each(SEDES)("quita el padding del main y lo conserva dentro del contenedor ($slug)", ({ pagina }) => {
+    expect(pagina).toContain('<main class="relative bg-white">');
+    expect(pagina).toContain('max-w-[860px] px-5 pb-8 pt-8');
+    expect(pagina).toContain('mb-[30px] mt-5');
+    expect(pagina).toContain('sm:mb-0');
+  });
+
+  it.each(SEDES)("presenta los resultados con el mismo mensaje en las dos sedes ($slug)", ({ pagina }) => {
+    expect(pagina).not.toContain("Espacio para resultados");
+    expect(pagina).not.toContain("Casos de la clínica");
+    expect(pagina).toContain("Nos sentimos orgullosos de los resultados");
+    expect(pagina).toContain("Pero nos gusta mucho más lo que significan para quienes los viven");
+    expect(pagina).toContain("Todos ellos hoy pueden comer a gusto");
+    expect(pagina).toContain("Y todo empezó con una visita");
+    expect(pagina).toContain('text-2xl font-bold leading-tight text-[#063c3b]');
+  });
+
+  it.each(SEDES)("muestra un CTA fijo tras hacer scroll y abre el formulario desde abajo ($slug)", ({ pagina }) => {
+    expect(pagina).toContain('id="kp-sticky-cta-button"');
+    expect(pagina).toContain("Quiero visitaros");
+    expect(pagina).toContain('id="kp-lead-drawer"');
+    expect(pagina).toContain("window.scrollY > 12");
+    expect(pagina).toContain("drawer.showModal()");
+    expect(pagina).toContain("drawer.close()");
+    expect(pagina).toContain("@keyframes kp-drawer-up");
+    expect(pagina).toContain("width: min(300px, calc(100% - 2rem))");
+    expect(pagina).toContain("height: 59px");
+    expect(pagina).toContain("padding: 0.9rem 10px");
+    expect(pagina).toContain(".kp-sticky-cta button::after");
+    expect(pagina).toContain("animation: kp-pulse 1.9s ease-in-out infinite");
+    expect(pagina).toContain("animation: kp-shine 2.6s ease-in-out infinite");
+    expect(pagina).toContain('id="kp-site-footer"');
+    expect(pagina).toContain("siteFooter.getBoundingClientRect().top");
+    expect(pagina).toContain('--kp-footer-overlap');
+  });
+
+  it.each(SEDES)("explica en cuatro pasos qué sucede después de dejar los datos ($slug)", ({ pagina, anclaOpiniones }) => {
+    const processIndex = pagina.indexOf("¿Y qué pasa después de dejar tus datos?");
+    const reviewsIndex = pagina.indexOf(anclaOpiniones);
+    expect(processIndex).toBeGreaterThan(-1);
+    expect(reviewsIndex).toBeGreaterThan(processIndex);
+    for (const text of [
+      "Pues que nos vamos a conocer. Pero primero, te llamamos.",
+      "Cuando vengas a la clínica, te estaremos esperando.",
+      "Ella revisará los resultados y te escuchará.",
+      "Y después, ¿qué?",
+      "Nosotros te orientamos. Tú decides.",
+    ]) expect(pagina).toContain(text);
+    expect(pagina.match(/<svg viewBox="0 0 24 24"/g)).toHaveLength(4);
+    expect(pagina).toContain('divide-y divide-[#cfddda] border-y border-[#cfddda]');
+    expect(pagina).not.toContain('rounded-[26px] border border-[#cfddda]');
+  });
+
+  it.each(SEDES)("acepta el alta sin horario ni situación ($slug)", ({ slug }) => {
+    const alta = validateLead({ ...PACIENTE, slug });
+    expect(alta.ok).toBe(true);
+    if (!alta.ok) return;
+    expect(alta.row.horario).toBeUndefined();
+    expect(alta.row.situacion).toBeUndefined();
+    expect(alta.row.step).toBeUndefined();
+  });
+
+  it.each(SEDES)("una sola petición: guarda el contacto, redirige y avisa ($slug)", async ({ slug }) => {
+    const rows: LeadRow[] = [];
+    const adapter: LeadAdapter = {
+      async persistLead(row) {
+        rows.push(row);
+        return undefined;
+      },
+    };
+    const brevo: string[] = [];
+    const fetchFn = (async (url: string) => {
+      if (String(url).includes("api.brevo.com")) brevo.push(String(url));
+      return new Response(null, { status: 201 });
+    }) as unknown as typeof fetch;
+
+    const res = await handleLeadRequest(
+      { ...PACIENTE, slug },
+      { BREVO_API_KEY: "brevo-test" } as never,
+      adapter,
+      { fetchFn },
+    );
+
+    expect(res).toEqual({ status: 200, json: { ok: true, redirect: "/gracias?lead_ok=1" } });
+    expect(rows).toHaveLength(1);
+    expect(rows[0]).toMatchObject({ clinic: "kp-dental", slug, nombre: "Ana Pérez" });
+    expect(rows[0].horario).toBeUndefined();
+    expect(rows[0].situacion).toBeUndefined();
+    expect(brevo).toHaveLength(1);
+  });
+});
+
 describe("KP Dental /av-asturias", () => {
   const page = read("src/pages/av-asturias.astro");
-
-  it("enumera problemas dentales frecuentes en la marquesina inicial", () => {
-    expect(page).toContain(
-      'const marqueeItems = ["Dientes desgastados", "Dientes delanteros ausentes", "Dientes que se mueven", "Dientes con la raíz visible"]',
-    );
-  });
 
   it("tiene el mismo segundo paso de financiación que Moratalaz, con su propia sede", () => {
     expect(page).toContain("financingQuestions: true");
@@ -51,33 +291,6 @@ describe("KP Dental /av-asturias", () => {
     expect(page).not.toContain("914 39 77 91");
   });
 
-  it("sólo existe en el despliegue de KP Dental", () => {
-    expect(page).toContain('const slug = "av-asturias"');
-    expect(page).toContain("if (!isSlugAllowed(clinic, slug))");
-    expect(page).toContain('return new Response("Not found", { status: 404 })');
-    expect(isSlugAllowed("kp-dental", "av-asturias")).toBe(true);
-    expect(isSlugAllowed("goi", "av-asturias")).toBe(false);
-    expect(isSlugAllowed("sanchez-arranz", "av-asturias")).toBe(false);
-    // Sin cambios en el resto de rutas compartidas.
-    expect(isSlugAllowed("kp-dental", "moratalaz")).toBe(true);
-    expect(isSlugAllowed("goi", "moratalaz")).toBe(false);
-    expect(isSlugAllowed("kp-dental", "implantes")).toBe(false);
-    expect(isSlugAllowed("goi", "implantes")).toBe(false);
-  });
-
-  it("envía los formularios con el slug de la campaña", () => {
-    expect(page).toContain("slug,");
-    expect(page).toContain('submitLabel: "Enviar"');
-    expect(page).toContain('submitIcon: "send" as const');
-    expect(page).toContain('namePlaceholder: "TU NOMBRE"');
-    expect(page).toContain('phonePlaceholder: "TELÉFONO"');
-    expect(page).toContain('emailPlaceholder: "EMAIL (opcional)"');
-    expect(page).toContain('instanceId="av-asturias-hero"');
-    expect(page).toContain('instanceId="av-asturias-resultados"');
-    expect(page).toContain('instanceId="av-asturias-opiniones"');
-    expect(page).toContain('instanceId="av-asturias-sticky"');
-  });
-
   it("usa la foto interior de su propia sede", () => {
     expect(page).toContain('src="/images/kp-dental/av-asturias-clinica.webp"');
     expect(page).toContain('width="407"');
@@ -91,116 +304,6 @@ describe("KP Dental /av-asturias", () => {
     expect(page).toContain("/images/kp-dental/av-asturias-caso-1.png");
     expect(page).toContain("/images/kp-dental/av-asturias-caso-2.png");
     expect(page).toContain("/images/kp-dental/av-asturias-caso-3.png");
-  });
-
-  it("publica las reseñas resumidas con nombres abreviados y sin enlaces ni etiqueta de fuente", () => {
-    for (const author of ["Nakalia", "Lourdes S.", "Mariana C.", "José Ramón V.", "Paloma R.", "Jorge A."]) {
-      expect(page).toContain(`author: "${author}"`);
-    }
-    expect(page).toContain("★★★★★");
-    expect(page).not.toContain("Reseña de Google");
-    expect(page).not.toContain("review.href");
-    expect(page).not.toContain("maps.app.goo.gl");
-    expect(page).not.toContain("share.google");
-    for (const surname of ["Sánchez Redondo", "Cuibus", "Vicente Dolera", "Rodríguez Panizo", "Ariznavarreta"]) {
-      expect(page).not.toContain(surname);
-    }
-  });
-
-  it("incluye privacidad, cookies y aviso legal en el footer", () => {
-    expect(page).toContain('href="/privacidad"');
-    expect(page).toContain('href="https://kpdental.es/politica-de-cookies/"');
-    expect(page).toContain('href="https://kpdental.es/aviso-legal/"');
-  });
-
-  it("coloca el titular debajo del formulario y no repite su encabezado", () => {
-    const formIndex = page.indexOf('instanceId="av-asturias-hero"');
-    const clinicLabelIndex = page.indexOf("KP Dental", formIndex);
-    const titleIndex = page.indexOf("No queremos que sigas sufriendo por tu boca");
-    expect(formIndex).toBeGreaterThan(-1);
-    expect(clinicLabelIndex).toBeGreaterThan(formIndex);
-    expect(titleIndex).toBeGreaterThan(formIndex);
-    expect(page).not.toContain('sm:text-3xl">Ven a conocernos</h2>');
-  });
-
-  it("convierte el formulario superior en una sección oscura a ancho completo", () => {
-    expect(page).toContain('id="contacto" class="kp-form-card kp-hero-form-card min-w-0 border-y border-[#404090]');
-    expect(page).not.toContain('kp-hero-form-card mx-auto min-w-0 max-w-[760px] rounded-[30px]');
-  });
-
-  it("separa el contenido de presentación y deja la marquesina a ancho completo", () => {
-    expect(page).toContain('<main class="relative bg-white">');
-    expect(page).toContain('max-w-[860px] px-5 pb-8 pt-8');
-    expect(page).toContain('class="kp-marquee w-full overflow-hidden');
-  });
-
-  it("muestra la cita de la doctora y la dirección bajo el titular", () => {
-    const titleIndex = page.indexOf("No queremos que sigas sufriendo por tu boca");
-    const quoteIndex = page.indexOf("La pérdida dental puede condicionar tu día a día");
-    const addressIndex = page.indexOf("Av. de Asturias, 57, Tetuán, 28029 Madrid");
-    expect(quoteIndex).toBeGreaterThan(titleIndex);
-    expect(addressIndex).toBeGreaterThan(quoteIndex);
-    expect(page).toContain("Dra. Clara Fernández");
-  });
-
-  it("coloca la historia de los 40 años antes de los casos", () => {
-    const historyIndex = page.indexOf("40 años cuidando de los vecinos de Tetuán");
-    const casesIndex = page.indexOf('id="resultados-av-asturias"');
-    expect(historyIndex).toBeGreaterThan(-1);
-    expect(casesIndex).toBeGreaterThan(historyIndex);
-  });
-
-  it("quita el padding del main y lo conserva dentro del contenedor", () => {
-    expect(page).toContain('<main class="relative bg-white">');
-    expect(page).toContain('max-w-[860px] px-5 pb-8 pt-8');
-    expect(page).toContain('mb-[30px] mt-5');
-    expect(page).toContain('sm:mb-0');
-  });
-
-  it("presenta los resultados con el mismo mensaje que la landing de Moratalaz", () => {
-    expect(page).not.toContain("Espacio para resultados");
-    expect(page).not.toContain("Casos de la clínica");
-    expect(page).toContain("Nos sentimos orgullosos de los resultados");
-    expect(page).toContain("Pero nos gusta mucho más lo que significan para quienes los viven");
-    expect(page).toContain("Todos ellos hoy pueden comer a gusto");
-    expect(page).toContain("Y todo empezó con una visita");
-    expect(page).toContain('text-2xl font-bold leading-tight text-[#063c3b]');
-  });
-
-  it("muestra un CTA fijo tras hacer scroll y abre el formulario desde abajo", () => {
-    expect(page).toContain('id="kp-sticky-cta-button"');
-    expect(page).toContain("Quiero visitaros");
-    expect(page).toContain('id="kp-lead-drawer"');
-    expect(page).toContain("window.scrollY > 12");
-    expect(page).toContain("drawer.showModal()");
-    expect(page).toContain("drawer.close()");
-    expect(page).toContain("@keyframes kp-drawer-up");
-    expect(page).toContain("width: min(300px, calc(100% - 2rem))");
-    expect(page).toContain("height: 59px");
-    expect(page).toContain("padding: 0.9rem 10px");
-    expect(page).toContain(".kp-sticky-cta button::after");
-    expect(page).toContain("animation: kp-pulse 1.9s ease-in-out infinite");
-    expect(page).toContain("animation: kp-shine 2.6s ease-in-out infinite");
-    expect(page).toContain('id="kp-site-footer"');
-    expect(page).toContain("siteFooter.getBoundingClientRect().top");
-    expect(page).toContain('--kp-footer-overlap');
-  });
-
-  it("explica en cuatro pasos qué sucede después de dejar los datos", () => {
-    const processIndex = page.indexOf("¿Y qué pasa después de dejar tus datos?");
-    const reviewsIndex = page.indexOf('id="opiniones-av-asturias"');
-    expect(processIndex).toBeGreaterThan(-1);
-    expect(reviewsIndex).toBeGreaterThan(processIndex);
-    for (const text of [
-      "Pues que nos vamos a conocer. Pero primero, te llamamos.",
-      "Cuando vengas a la clínica, te estaremos esperando.",
-      "Ella revisará los resultados y te escuchará.",
-      "Y después, ¿qué?",
-      "Nosotros te orientamos. Tú decides.",
-    ]) expect(page).toContain(text);
-    expect(page.match(/<svg viewBox="0 0 24 24"/g)).toHaveLength(4);
-    expect(page).toContain('divide-y divide-[#cfddda] border-y border-[#cfddda]');
-    expect(page).not.toContain('rounded-[26px] border border-[#cfddda]');
   });
 
   it("no promete gratuidad, igual que la landing de Moratalaz", () => {
@@ -221,54 +324,7 @@ describe("KP Dental /av-asturias", () => {
  * en la MISMA petición, sin horario ni situación y sin segunda pantalla.
  * ------------------------------------------------------------------------ */
 
-const PACIENTE = {
-  clinic: "kp-dental",
-  slug: "av-asturias",
-  nombre: "Ana Pérez",
-  telefono: "600111222",
-  email: "ana@example.com",
-  consent: true,
-};
-
 describe("KP Dental /av-asturias · formulario de un paso", () => {
-  it("acepta el alta sin horario ni situación", () => {
-    const alta = validateLead({ ...PACIENTE });
-    expect(alta.ok).toBe(true);
-    if (!alta.ok) return;
-    expect(alta.row.horario).toBeUndefined();
-    expect(alta.row.situacion).toBeUndefined();
-    expect(alta.row.step).toBeUndefined();
-  });
-
-  it("una sola petición: guarda el contacto, redirige y avisa", async () => {
-    const rows: LeadRow[] = [];
-    const adapter: LeadAdapter = {
-      async persistLead(row) {
-        rows.push(row);
-        return undefined;
-      },
-    };
-    const brevo: string[] = [];
-    const fetchFn = (async (url: string) => {
-      if (String(url).includes("api.brevo.com")) brevo.push(String(url));
-      return new Response(null, { status: 201 });
-    }) as unknown as typeof fetch;
-
-    const res = await handleLeadRequest(
-      { ...PACIENTE },
-      { BREVO_API_KEY: "brevo-test" } as never,
-      adapter,
-      { fetchFn },
-    );
-
-    expect(res).toEqual({ status: 200, json: { ok: true, redirect: "/gracias?lead_ok=1" } });
-    expect(rows).toHaveLength(1);
-    expect(rows[0]).toMatchObject({ clinic: "kp-dental", slug: "av-asturias", nombre: "Ana Pérez" });
-    expect(rows[0].horario).toBeUndefined();
-    expect(rows[0].situacion).toBeUndefined();
-    expect(brevo).toHaveLength(1);
-  });
-
   it("un slug de KP sin landing de sede sigue exigiendo horario", () => {
     expect(validateLead({ ...PACIENTE, slug: "impl" })).toEqual({
       ok: false,
