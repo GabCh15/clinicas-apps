@@ -1,4 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { readFileSync, readdirSync } from "node:fs";
+import { join } from "node:path";
 
 /**
  * El adaptador del build se elige con DEPLOY_TARGET:
@@ -160,6 +162,94 @@ describe("DEPLOY_TARGET=node (servidor propio)", () => {
     const config = await loadConfig();
     expect(config.adapter.name).toBe("@astrojs/cloudflare");
     expect(config.server).toBeUndefined();
+  });
+});
+
+/*
+ * Este fichero (y `clinic-env.test.ts`) importan `astro.config.mjs`, y ese
+ * import arrastra `astro/config` y los tres adaptadores: ~2 s de evaluación de
+ * módulos medidos en frío, porque `@astrojs/cloudflare` solo ya son 2,3 s. Con
+ * la suite entera repartida en 12 workers esa carga se degrada a 19-29 s y
+ * revienta el `testTimeout` de 5 s. No es memoria (pico ~3 GB de 34 GB) ni un
+ * directorio compartido: es CPU.
+ *
+ * La suite los corre en una pasada aparte y en serie (`test:serie`). Estas
+ * comprobaciones son las que impiden que la pasada vuelva a quedarse en un
+ * `--exclude` que alguien recuerda o no.
+ */
+describe("npm test no deja estos ficheros fuera de la suite", () => {
+  const ROOT = join(__dirname, "..");
+  const pkg = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")) as { scripts: Record<string, string> };
+  const scripts = pkg.scripts;
+
+  const posix = (path: string) => path.replace(/\\/g, "/");
+
+  /** Todos los ficheros que `vitest` recogería con el `include` del config. */
+  const testFiles = (): string[] => {
+    const found: string[] = [];
+    for (const dir of ["tests", "src"]) {
+      for (const rel of readdirSync(join(ROOT, dir), { recursive: true }).map(String)) {
+        const path = posix(`${dir}/${rel}`);
+        if (path.endsWith(".test.ts")) found.push(path);
+      }
+    }
+    return found.sort();
+  };
+
+  /** Los ficheros que lanzan la pasada en serie, tal cual están escritos. */
+  const serieFiles = (): string[] =>
+    (scripts["test:serie"] ?? "")
+      .split(/\s+/)
+      .filter((token) => token.endsWith(".test.ts"))
+      .map(posix);
+
+  /** Los ficheros que la pasada en paralelo aparta a mano. */
+  const excluidos = (): string[] => {
+    const tokens = (scripts["test:paralelo"] ?? "").split(/\s+/);
+    return tokens
+      .map((token, i) => (tokens[i - 1] === "--exclude" ? token : ""))
+      .filter((token) => token !== "")
+      .map(posix);
+  };
+
+  /**
+   * Un import real del config, no una simple mención: `clinicas-afectadas` lo
+   * nombra como cadena y no paga la carga.
+   */
+  const importaElConfig = (path: string): boolean =>
+    /(?:import|from)\s*\(?\s*["'][^"']*astro\.config\.mjs/.test(readFileSync(join(ROOT, path), "utf8"));
+
+  it("`npm test` es un solo comando que corre las dos pasadas", () => {
+    expect(scripts.test, "`npm test` tiene que orquestarlas").toContain("test:paralelo");
+    expect(scripts.test, "`npm test` tiene que orquestarlas").toContain("test:serie");
+  });
+
+  it("la pasada en serie desactiva el paralelismo entre ficheros", () => {
+    // Sin esto, los dos ficheros que importan el config vuelven a pelearse por
+    // la CPU entre ellos, que es la mitad del problema que se arregla aquí.
+    expect(scripts["test:serie"]).toContain("--no-file-parallelism");
+  });
+
+  it("los ficheros que importan astro.config.mjs van en la pasada en serie", () => {
+    const pesados = testFiles().filter(importaElConfig);
+    // Si esto falla, el guard se quedó sin casos que proteger.
+    expect(pesados.length).toBeGreaterThan(0);
+    for (const path of pesados) {
+      expect(serieFiles(), `${path} importa astro.config.mjs y no está en test:serie`).toContain(path);
+    }
+  });
+
+  it("nada queda excluido sin que otra pasada lo ejecute (sin exclusiones a mano)", () => {
+    const cubiertos = new Set([...serieFiles(), ...testFiles().filter((path) => !excluidos().includes(path))]);
+    for (const path of testFiles()) {
+      expect(cubiertos, `${path} no lo corre ninguna pasada: está excluido y no está en test:serie`).toContain(path);
+    }
+  });
+
+  it("la pasada en paralelo no repite lo que ya corre la pasada en serie", () => {
+    for (const path of serieFiles()) {
+      expect(excluidos(), `${path} correría dos veces`).toContain(path);
+    }
   });
 });
 

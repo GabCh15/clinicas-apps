@@ -80,6 +80,32 @@ as-is; the GOI write path uses `GOI_SHEET_HEADER`.
 - Lead contract: submit → Sheet row → redirect to `/gracias?lead_ok=1`, and the
   `Lead` conversion event fires exactly once from `/gracias?lead_ok=1`.
 
+### `npm test` corre en dos pasadas, y ninguna se salta nunca
+
+`npm test` es el único comando: no hay exclusiones que recordar. Lanza
+`test:serie` y después `test:paralelo`.
+
+- **`test:serie`** (`--no-file-parallelism`) corre los ficheros que importan
+  `astro.config.mjs` —`deploy-target-adapter`, `clinic-env`— y
+  `deploy-vps-build-unico`, que lanza trece procesos de bash. Importar
+  `astro.config.mjs` arrastra `astro/config` y los tres adaptadores, y sólo
+  `@astrojs/cloudflare` son ya **2,3 s** de evaluación de módulos: unos **2 s por
+  fichero** con la máquina libre, y **19–29 s** con la suite entera repartida en
+  12 workers. El `testTimeout` de 5 s salta ahí, no en el código.
+- **`test:paralelo`** corre el resto y **excluye exactamente** esos tres
+  ficheros: `--exclude` para cada uno, ni uno más.
+- Reglas:
+  - **Nunca** se excluye un fichero a mano en la línea de comandos ni se añade
+    un `--exclude` que no esté también en `test:serie`. Un fichero excluido y no
+    ejecutado en otra pasada no existe: se borra o se ejecuta.
+  - Un test nuevo que importe `astro.config.mjs` entra en `test:serie` y en el
+    `--exclude` de `test:paralelo` el mismo día que se escribe.
+  - No se sube el `testTimeout` para taparlo. La causa es contención de CPU, no
+    un test lento: aislarlo la quita; subir el timeout la deja esperando.
+  - `tests/deploy-target-adapter.test.ts` comprueba estas reglas contra
+    `package.json` y contra los ficheros de test reales. Si se incumplen, la
+    suite se pone roja nombrando el fichero y la pasada que falta.
+
 ## Browser smoke — obligatory after touching a landing, a form or `/api/lead`
 
 Unit tests do not prove that the browser works, and a green suite has shipped a
