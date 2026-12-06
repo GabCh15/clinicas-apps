@@ -15,6 +15,28 @@ import {
 } from "./plan.mjs";
 import { FUENTE_INICIAL } from "./arnes.mjs";
 
+/**
+ * Landing SINTÉTICA para las pruebas de «opcional».
+ *
+ * Un test no debe depender de qué campaña esté activa ese día: si mañana la
+ * única landing opcional de verdad se pausa o se reactiva, la prueba de este
+ * concepto tiene que seguir significando lo mismo. Sólo declara lo que
+ * `resolverBases`, `evaluarLanding` y `codigoSalida` leen.
+ */
+function landingSintetica(extra = {}) {
+  return {
+    clave: "sintetica-opcional",
+    clinica: "sintetica",
+    ruta: "/sintetica",
+    host: "https://sintetica.example",
+    formulario: "#sintetica-form",
+    campos: [{ sel: '#sintetica-form input[name="telefono"]', valor: "600111222" }],
+    espera: "/gracias?lead_ok=1",
+    hoja: { id: "hoja-sintetica-de-prueba", tab: "LEADS" },
+    variantes: [],
+    ...extra,
+  };
+}
 /** Observación mínima de una landing en verde (una sola petición, un solo paso). */
 function observacionVerde(extra = {}) {
   const { posts = 1, pixelEventos = [{ nombre: "user_lead", pagina: "/gracias" }], ...resto } = extra;
@@ -68,9 +90,9 @@ describe("configuración de landings activas", () => {
     }
   });
 
-  it("sólo la landing de Trinidad es opcional (su campaña sigue en borrador)", () => {
+  it("ninguna landing de la lista es opcional: Trinidad tiene campaña activa y cuenta como las demás", () => {
     const opcionales = LANDINGS.filter((landing) => landing.opcional).map((landing) => landing.clave);
-    expect(opcionales).toEqual(["trinidad-sonrisa"]);
+    expect(opcionales).toEqual([]);
   });
 
   it("la busca por clave para los mensajes de error", () => {
@@ -97,12 +119,12 @@ describe("pasos de una landing", () => {
 });
 
 describe("resolverBases · bases por clínica", () => {
-  it("sin argumentos usa el host de producción de cada clínica y deja fuera la opcional", () => {
+  it("sin argumentos usa el host de producción de todas las landings, Trinidad incluida", () => {
     const { seleccion, errores } = resolverBases(LANDINGS, []);
     expect(errores).toEqual([]);
-    expect(seleccion).toHaveLength(8);
+    expect(seleccion).toHaveLength(9);
     expect(seleccion.every((item) => item.base === HOST_POR_CLINICA[item.landing.clinica])).toBe(true);
-    expect(seleccion.some((item) => item.landing.clave === "trinidad-sonrisa")).toBe(false);
+    expect(seleccion.some((item) => item.landing.clave === "trinidad-sonrisa")).toBe(true);
   });
 
   it("--local apunta todas las landings al servidor de desarrollo", () => {
@@ -115,7 +137,7 @@ describe("resolverBases · bases por clínica", () => {
     const { seleccion } = resolverBases(LANDINGS, ["--url-goi-estetica=http://127.0.0.1:5000"]);
     const goi = seleccion.find((item) => item.landing.clave === "goi-estetica");
     expect(goi.base).toBe("http://127.0.0.1:5000");
-    expect(seleccion.filter((item) => item.base === HOST_POR_CLINICA[item.landing.clinica])).toHaveLength(7);
+    expect(seleccion.filter((item) => item.base === HOST_POR_CLINICA[item.landing.clinica])).toHaveLength(8);
   });
 
   it("--local se combina con --url-<clave>: el override gana", () => {
@@ -134,10 +156,19 @@ describe("resolverBases · bases por clínica", () => {
     ]);
   });
 
-  it("--opcionales añade la landing en borrador", () => {
-    const { seleccion } = resolverBases(LANDINGS, ["--opcionales"]);
-    expect(seleccion).toHaveLength(9);
-    expect(seleccion.some((item) => item.landing.clave === "trinidad-sonrisa")).toBe(true);
+  it("--opcionales añade sólo las entradas opcionales de verdad (caso sintético)", () => {
+    const sinteticas = [
+      landingSintetica({ clave: "sintetica-obligatoria" }),
+      landingSintetica({
+        clave: "sintetica-opcional",
+        opcional: true,
+        razonOpcional: "campaña pausada desde enero; la landing no está en uso",
+      }),
+    ];
+    const sinFlag = resolverBases(sinteticas, []).seleccion.map((item) => item.landing.clave);
+    expect(sinFlag).toEqual(["sintetica-obligatoria"]);
+    const conFlag = resolverBases(sinteticas, ["--opcionales"]).seleccion.map((item) => item.landing.clave);
+    expect(conFlag).toEqual(["sintetica-obligatoria", "sintetica-opcional"]);
   });
 
   it("un filtro desconocido es un error, no una lista vacía en silencio", () => {
@@ -245,11 +276,22 @@ describe("evaluarLanding · las cinco condiciones de un smoke en verde", () => {
     expect(resultado.causas[0]).toContain("#kp-lead-moratalaz-hero-nombre");
   });
 
-  it("la opcional que falla se marca roja pero no tumba el código de salida", () => {
-    const trinidad = landingPorClave("trinidad-sonrisa");
-    const resultado = evaluarLanding(trinidad, observacionVerde({ status: 500 }), {});
+  it("una opcional con su razón escrita se marca roja sin dejar de ser opcional", () => {
+    const pausada = landingSintetica({
+      opcional: true,
+      razonOpcional: "campaña pausada desde enero; la landing no está en uso",
+    });
+    const resultado = evaluarLanding(pausada, observacionVerde({ status: 500 }), {});
     expect(resultado.estado).toBe("rojo");
     expect(resultado.opcional).toBe(true);
+  });
+
+  it("marcar «opcional» sin razón escrita no exime: sigue contando como obligatoria", () => {
+    const sinRazon = landingSintetica({ opcional: true });
+    const resultado = evaluarLanding(sinRazon, observacionVerde({ status: 500 }), {});
+    expect(resultado.estado).toBe("rojo");
+    expect(resultado.opcional).toBe(false);
+    expect(codigoSalida([{ landing: sinRazon, evaluacion: resultado }])).toBe(1);
   });
 });
 
@@ -536,9 +578,35 @@ describe("resumen y código de salida", () => {
     expect(codigoSalida([{ landing: landingPorClave("goi-estetica"), evaluacion: rojo }])).toBe(1);
   });
 
-  it("sale con 0 cuando la única roja es la landing opcional", () => {
-    const rojoOpcional = evaluarLanding(landingPorClave("trinidad-sonrisa"), observacionVerde({ status: 500 }), {});
-    expect(codigoSalida([{ landing: landingPorClave("trinidad-sonrisa"), evaluacion: rojoOpcional }])).toBe(0);
+  it("sale con 0 cuando la única roja es una opcional con su razón escrita (caso sintético)", () => {
+    const pausada = landingSintetica({
+      opcional: true,
+      razonOpcional: "campaña pausada desde enero; la landing no está en uso",
+    });
+    const rojoOpcional = evaluarLanding(pausada, observacionVerde({ status: 500 }), {});
+    expect(codigoSalida([{ landing: pausada, evaluacion: rojoOpcional }])).toBe(0);
+  });
+
+  it("sale con 1 si Trinidad se rompe: ya no es opcional", () => {
+    const trinidad = landingPorClave("trinidad-sonrisa");
+    const rojo = evaluarLanding(trinidad, observacionVerde({ status: 500 }), {});
+    expect(rojo.estado).toBe("rojo");
+    expect(rojo.opcional).toBe(false);
+    expect(codigoSalida([{ landing: trinidad, evaluacion: rojo }])).toBe(1);
+  });
+
+  it("el resumen no marca «(opcional)» a Trinidad, que cuenta como obligatoria", () => {
+    const trinidad = landingPorClave("trinidad-sonrisa");
+    const evaluacion = evaluarLanding(
+      trinidad,
+      observacionVerde({ urlFinal: "/preguntas?lead_id=ld-t-1", pixelEventos: [] }),
+      { hoja: { estado: "no-verificable", motivo: "sin credenciales" } },
+    );
+    expect(evaluacion.estado).toBe("verde");
+    const texto = resumir([{ landing: trinidad, evaluacion }]).join("\n");
+    expect(texto).toContain("trinidad-sonrisa");
+    expect(texto).toContain(" · verde");
+    expect(texto).not.toContain("(opcional)");
   });
 
   describe("píxel de Meta", () => {

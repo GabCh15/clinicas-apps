@@ -172,6 +172,18 @@ Rules:
   NOT a lenient mode: if the sheet is readable, the row is required and its
   absence is red. The only reason to skip the row check is having no credentials
   at all, and then the run says so in the summary.
+- **`opcional` exige razón escrita y verdadera.** Una entrada marcada
+  `opcional: true` en `smoke/landings.config.mjs` queda fuera del recorrido por
+  defecto (`--opcionales` la añade) y su rojo NO frena el despliegue, así que
+  sólo vale para lo que de verdad lo sea, con la razón en `razonOpcional`: una
+  campaña pausada, una landing fuera de uso. Si la campaña está activa y con
+  leads, la landing es obligatoria, aunque nadie la haya mirado en meses. Sin
+  `razonOpcional` la entrada cuenta como obligatoria (`esOpcional` en
+  `smoke/plan.mjs`), y una prueba con datos sintéticos comprueba las dos
+  direcciones: marcar `opcional` no basta, y una razón escrita sí exime. Es el
+  agujero que tuvo Trinidad: `opcional: true` con la razón «su campaña todavía
+  es un borrador» mientras la campaña `120256050708790166` estaba ACTIVA y con
+  leads reales, así que una landing rota no frenaba nada.
 - A red smoke is a real failure: fix it or report it. Never weaken a check to
   get it green, and never declare a landing working with the smoke in red.
 

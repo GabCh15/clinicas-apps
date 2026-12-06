@@ -9,12 +9,28 @@ import { MARCADOR_TELEFONO, pasosDe } from "./landings.config.mjs";
 export const BASE_LOCAL = "http://localhost:4321";
 
 /**
+ * ¿Esta landing es opcional DE VERDAD?
+ *
+ * «Opcional» no es un adjetivo libre: deja la landing fuera del recorrido por
+ * defecto y deja su rojo fuera del código de salida, así que una entrada
+ * opcional tiene que llevar su razón escrita y verdadera en `razonOpcional`
+ * (campaña pausada, landing fuera de uso). Sin esa razón cuenta como
+ * OBLIGATORIA: es el lado prudente, y así una campaña viva no se queda jamás
+ * sin frenar el despliegue por un descuido de configuración.
+ */
+export function esOpcional(landing) {
+  if (landing?.opcional !== true) return false;
+  return typeof landing.razonOpcional === "string" && landing.razonOpcional.trim().length > 0;
+}
+
+/**
  * Resuelve qué landings se recorren y contra qué base.
  *
  * - sin argumentos: todas las obligatorias, contra el host de producción de su clínica.
  * - `--local`: todas contra `http://localhost:4321` (el `npm run dev:<clínica>` ya corriendo).
  * - `--url-<clave>=<base>`: sólo esa landing; gana sobre `--local`.
- * - `--opcionales`: añade las landings en borrador (hoy, Trinidad).
+ * - `--opcionales`: añade las landings marcadas `opcional` (hoy, ninguna: exigen
+ *   su razón escrita en `razonOpcional`, ver `esOpcional`).
  * - un argumento suelto filtra por clave o por clínica (`kp-dental`, `goi-estetica`).
  *
  * Devuelve `{ seleccion: [{ landing, base }], errores }`. Un argumento que no
@@ -68,7 +84,7 @@ export function resolverBases(landings, argv) {
     .filter((landing) => {
       const nombrada = filtros.includes(landing.clave) || filtros.includes(landing.clinica);
       if (filtros.length > 0) return nombrada;
-      return conOpcionales || !landing.opcional;
+      return conOpcionales || !esOpcional(landing);
     })
     .map((landing) => ({
       landing,
@@ -312,7 +328,7 @@ export function evaluarLanding(landing, observacion, { hoja, local = false, tele
       estado: "rojo",
       causas: [String(observacion.fallo)],
       notas,
-      opcional: Boolean(landing.opcional),
+      opcional: esOpcional(landing),
     };
   }
 
@@ -419,7 +435,7 @@ export function evaluarLanding(landing, observacion, { hoja, local = false, tele
     estado: causas.length > 0 ? "rojo" : "verde",
     causas,
     notas,
-    opcional: Boolean(landing.opcional),
+    opcional: esOpcional(landing),
   };
 }
 
@@ -437,7 +453,7 @@ export function evaluarVariante(landing, variante, observacion, { hoja, local = 
   const notas = [];
   const nombre = variante?.nombre ?? "(sin nombre)";
   const prefijo = `variante «${nombre}»`;
-  const opcional = Boolean(landing.opcional);
+  const opcional = esOpcional(landing);
 
   if (observacion?.fallo) {
     return { estado: "rojo", causas: [`${prefijo}: ${String(observacion.fallo)}`], notas, opcional };

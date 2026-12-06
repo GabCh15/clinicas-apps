@@ -5,6 +5,13 @@
  * landings que hoy tienen campaña de Meta activa, no todas las rutas del repo.
  * Añadir una landing es añadir una entrada aquí; el arnés no adivina nada.
  *
+ * «Opcional» NO es un adjetivo libre: una entrada marcada `opcional: true` deja
+ * la landing fuera del recorrido por defecto y deja su rojo fuera del código de
+ * salida, es decir, no frena el despliegue. Por eso exige su razón escrita y
+ * verdadera en `razonOpcional` (campaña pausada, landing fuera de uso). Sin esa
+ * razón cuenta como obligatoria (`esOpcional` en `plan.mjs`): un descuido de
+ * configuración no puede dejar una campaña viva sin smoke que la defienda.
+ *
  * Cada clínica es un despliegue distinto con su propio host, así que no hay una
  * única `--url`: la base se resuelve por landing (`--url-<clave>=…`), o todas a
  * la vez con `--local` cuando el `npm run dev:<clínica>` ya está corriendo.
@@ -771,9 +778,6 @@ export const LANDINGS = [
     clinica: "trinidad-fonolla",
     ruta: "/sonrisa",
     host: HOST_POR_CLINICA["trinidad-fonolla"],
-    // OPCIONAL: su campaña todavía es un borrador, así que no cuenta para el
-    // código de salida ni entra en el recorrido por defecto (`--opcionales`).
-    opcional: true,
     formulario: 'form[data-tf-lead]:has(#tf-1-nombre)',
     campos: [
       { sel: "#tf-1-nombre", columna: "NOMBRE", valor: "SMOKE QA" },

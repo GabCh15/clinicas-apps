@@ -6,7 +6,7 @@
  *   npm run smoke -- --local                       # contra http://localhost:4321
  *   npm run smoke -- --url-goi-estetica=http://localhost:4321 goi-estetica
  *   npm run smoke -- kp-dental                     # sólo una clínica
- *   npm run smoke -- --opcionales                  # incluye la landing en borrador
+ *   npm run smoke -- --opcionales                  # incluye las entradas marcadas `opcional` con su razón
  *   npm run smoke -- --timeout=45000               # navegación más lenta (build en frío)
  *
  * Qué comprueba cada landing (todas obligatorias para el verde):
@@ -37,6 +37,7 @@ import {
   altaEnMemoria,
   codigoSalida,
   esBaseLocal,
+  esOpcional,
   evaluarLanding,
   evaluarVariante,
   resolverBases,
@@ -174,7 +175,7 @@ async function main() {
   for (const linea of resumir(evaluados)) console.log(linea);
 
   const verdes = evaluados.filter(({ evaluacion }) => evaluacion.estado === "verde").length;
-  const obligatorias = evaluados.filter(({ landing }) => !landing.opcional).length;
+  const obligatorias = evaluados.filter(({ landing }) => !esOpcional(landing)).length;
   console.log(`\nsmoke · ${verdes}/${evaluados.length} en verde (${obligatorias} obligatorias)`);
   if (!credenciales) {
     console.log("smoke · sin credenciales de Google: la fila en la hoja queda como «no verificable» en todas las landings");
