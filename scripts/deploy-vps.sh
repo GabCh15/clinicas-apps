@@ -8,8 +8,8 @@
 #
 # El servidor ya estaba montado a mano (ver `.tmp/deploy-servidor.md`): cada
 # clínica vive en `/srv/clinicas/<slug>` con `dist/`, `node_modules/`,
-# `package.json` y el unit `clinica-<slug>.service` (puertos 3001…3009, usuario
-# `clinica`, Caddy delante). Este script no monta nada: sólo reemplaza el build.
+# `package.json` y el unit `clinica-<slug>.service` (puertos 3001 y 3004…3009,
+# usuario `clinica`, Caddy delante). Este script no monta nada: sólo reemplaza el build.
 #
 # Qué hace, en este orden:
 #   1. Preflight por SSH (una sola conexión): sudo sin contraseña, rsync, node,
@@ -143,14 +143,18 @@ VPS_HOST="${VPS_HOST:-}"
 VPS_SSH_KEY_FILE="${VPS_SSH_KEY_FILE:-}"
 VPS_ZONE="${VPS_ZONE:-}"
 
-# Las nueve clínicas desplegadas, en el orden de puertos 3001…3009. Es el mismo
-# conjunto que `ALLOWED_CLINICS` de src/config/clinic.ts sin `template`, que es
-# el molde sin proyecto (ni servicio) y por eso no se despliega. El orden importa
-# para leer el resumen y para agrupar el log; el despliegue va en paralelo, pero
-# la salida se imprime en este orden.
+# Las siete clínicas desplegadas, en el orden de sus puertos en el VPS. Es el
+# mismo conjunto que `ALLOWED_CLINICS` de src/config/clinic.ts sin `template`,
+# que es el molde sin proyecto (ni servicio) y por eso no se despliega. El orden
+# importa para leer el resumen y para agrupar el log; el despliegue va en
+# paralelo, pero la salida se imprime en este orden.
+#
+# Los puertos no salen de este array (se leen del unit `clinica-<slug>.service`
+# o del bloque del host en el Caddyfile): retirar una clínica deja su hueco de
+# puerto libre sin renumerar las demás.
 #
 # `scripts/clinicas-afectadas.mjs` lee esta misma lista: no se duplica allí.
-CLINICS=(goi sanchez-arranz dentalara doctor-touron fades barbara-lizaur trinidad-fonolla kp-dental lahera-dental)
+CLINICS=(goi doctor-touron fades barbara-lizaur trinidad-fonolla kp-dental lahera-dental)
 
 # Concurrencia. Builds: 4 (cada uno es un Vite con sus workers y el runner tiene
 # 2 núcleos; con más procesos no se gana tiempo, sólo contención). Despliegues:

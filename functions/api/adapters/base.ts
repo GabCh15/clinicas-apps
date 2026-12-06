@@ -10,7 +10,7 @@ export interface LeadRow {
   horario?: HorarioSlot;
   /** Tramo de edad infantil (solo variante jornada con fields.edad). */
   edad?: EdadTramo;
-  /** Familia implantes (sanchez-arranz lote): opcionales por slug. */
+  /** Familia implantes: opcionales por slug. */
   slug?: string;
   consulta?: string;
   situacion?: string;
@@ -27,13 +27,13 @@ export interface LeadRow {
   lead_id?: string;
   step?: number;
   estado?: string;
-  /** Reclutamiento dentalara (comercial): selects paso 2. */
+  /** Reclutamiento (comercial): selects paso 2. */
   autonomo?: string;
   exp_venta?: string;
   cierre_3k?: string;
   exp_dental?: string;
   exp_cierres?: string;
-  /** Reclutamiento dentalara (TCAE): selects paso 2. */
+  /** Reclutamiento (TCAE): selects paso 2. */
   titulacion?: string;
   experiencia?: string;
   manejo_radio?: string;
@@ -49,7 +49,7 @@ export interface LeadRow {
    */
   manejo?: string;
   apoyo_recepcion?: string;
-  /** Reclutamiento dentalara (ambas ofertas): texto libre paso 2, máx 2000. */
+  /** Reclutamiento (ambas ofertas): texto libre paso 2, máx 2000. */
   motivacion?: string;
   /** Lead de prueba: el aviso va SOLO a buzones internos, nunca al cliente. */
   test?: boolean;
@@ -63,7 +63,7 @@ export interface PersistResult {
   /**
    * ID estable de la fila (edad temprana: uuid en col A de
    * LEADS_EDAD_TEMPRANA; el ?id= del redirect de peques). Patrón calcado
-   * de Dentalara reclutamiento (lead_id opaco paso 1 → paso 2).
+   * del reclutamiento (lead_id opaco paso 1 → paso 2).
    */
   id?: string | null;
 }

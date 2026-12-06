@@ -119,10 +119,10 @@ describe("buildLeadPayload horario", () => {
   });
 });
 
-describe("buildLeadPayload hijo (sanchez-arranz)", () => {
+describe("buildLeadPayload hijo (goi)", () => {
   it("passes through hijo when provided", () => {
     const payload = buildLeadPayload({
-      clinic: "sanchez-arranz",
+      clinic: "goi",
       nombre: "Lucía Gil",
       telefono: "612345678",
       email: "lucia@example.com",
@@ -136,7 +136,7 @@ describe("buildLeadPayload hijo (sanchez-arranz)", () => {
 
   it("omits hijo when absent or blank", () => {
     const base = {
-      clinic: "sanchez-arranz",
+      clinic: "goi",
       nombre: "Lucía Gil",
       telefono: "612345678",
       email: "lucia@example.com",
@@ -179,7 +179,7 @@ describe("leadErrorMessage", () => {
 describe("buildLeadPayload edad (vuelta-cole)", () => {
   it("passes through the edad tramo and omits it when absent (implantes intact)", () => {
     const baseInput = {
-      clinic: "sanchez-arranz",
+      clinic: "goi",
       nombre: "Lucía Gil",
       telefono: "612345678",
       email: "lucia@example.com",
@@ -200,7 +200,7 @@ describe("buildLeadPayload edad (vuelta-cole)", () => {
 describe("buildLeadPayload relaxed (vuelta-cole: solo teléfono obligatorio)", () => {
   it("omite email vacío y conserva nombre vacío para que el backend lo acepte", () => {
     const payload = buildLeadPayload({
-      clinic: "sanchez-arranz",
+      clinic: "goi",
       nombre: "",
       telefono: "612345678",
       email: "",
@@ -218,7 +218,7 @@ describe("buildLeadPayload relaxed (vuelta-cole: solo teléfono obligatorio)", (
 
   it("conserva email no vacío (se valida en cliente solo si viene)", () => {
     const payload = buildLeadPayload({
-      clinic: "sanchez-arranz",
+      clinic: "goi",
       nombre: "",
       telefono: "612345678",
       email: "lucia@example.com",

@@ -10,8 +10,6 @@
 #   Clinic landings — `reverse_proxy` to the Node build in `/srv/clinicas/<slug>`
 #   (DEPLOY_TARGET=node, started by `clinica-<slug>.service`, one port each):
 #     goi.publiparadentistas.com                127.0.0.1:3001
-#     sanchez-arranz.publiparadentistas.com     127.0.0.1:3002
-#     dentalara.publiparadentistas.com          127.0.0.1:3003
 #     doctor-touron.publiparadentistas.com      127.0.0.1:3004
 #     fades.publiparadentistas.com              127.0.0.1:3005
 #     barbara-lizaur.publiparadentistas.com     127.0.0.1:3006
@@ -54,16 +52,6 @@
 goi.publiparadentistas.com {
 	encode zstd gzip
 	reverse_proxy 127.0.0.1:3001
-}
-
-sanchez-arranz.publiparadentistas.com {
-	encode zstd gzip
-	reverse_proxy 127.0.0.1:3002
-}
-
-dentalara.publiparadentistas.com {
-	encode zstd gzip
-	reverse_proxy 127.0.0.1:3003
 }
 
 doctor-touron.publiparadentistas.com {

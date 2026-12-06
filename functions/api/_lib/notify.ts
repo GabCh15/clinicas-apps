@@ -20,8 +20,6 @@ export const DEFAULT_NOTIFY_FROM = "lead@publiparadentistas.com";
  */
 export const CLINIC_NOTIFY_TO: Record<string, string[]> = {
   goi: ["info@clinicadentalgoi.es"],
-  "sanchez-arranz": ["info@clinicasanchezarranz.com", "alvaro@clinicasanchezarranz.com"],
-  dentalara: ["dentalara@gmx.com"],
   fades: ["fades@clinicafades.com"],
   "doctor-touron": ["clinicadoctortouron@gmail.com"],
   "trinidad-fonolla": ["info@clinicatrinidadfonolla.com"],

@@ -1,0 +1,291 @@
+/* Tema de la tarjeta de gracias de Sánchez Arranz (archivado).
+ *
+ * Era el bloque `html[data-clinic="sanchez-arranz"] …` de src/styles/global.css,
+ * unas 300 líneas que daban estilo a la tarjeta `[data-testid="tkp-card"]` de
+ * /gracias para esa clínica. Con la clínica retirada ningún documento sirve
+ * `data-clinic="sanchez-arranz"`, así que el bloque era inalcanzable: se movió
+ * aquí tal cual, con sus tres `url("/img/sanchez-arranz/estetica-hero.jpg")`
+ * apuntando a los assets que también se archivaron en
+ * `old/sanchez-arranz/public/img/sanchez-arranz/`.
+ *
+ * Para revivirlo: pega este bloque de vuelta en src/styles/global.css (y los
+ * assets en public/img/sanchez-arranz/), recupera la rama de la tarjeta en
+ * src/pages/gracias.astro y devuelve la clínica a src/config/clinic.ts.
+ */
+
+/* Gracias · Sánchez Arranz. Solo presentación: la lógica de conversión vive intacta en /gracias. */
+html[data-clinic="sanchez-arranz"] body > section.flex.min-h-screen:has([data-testid="tkp-card"]) {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  padding: 32px 20px;
+  background:
+    linear-gradient(180deg, rgb(64 44 0 / 78%), rgb(0 0 0 / 70%) 55%, #000),
+    url("/img/sanchez-arranz/estetica-hero.jpg") center 38% / cover no-repeat;
+  font-family: "Segoe UI", Arial, sans-serif;
+}
+
+html[data-clinic="sanchez-arranz"] [data-testid="tkp-card"] {
+  max-width: 680px;
+  border: 1px solid rgb(255 255 255 / 55%);
+  border-radius: 28px;
+  padding: clamp(30px, 6vw, 58px);
+  background: rgb(255 255 255 / 96%);
+  color: #15312e;
+  box-shadow: 0 28px 80px rgb(0 0 0 / 34%);
+  backdrop-filter: blur(8px);
+}
+
+html[data-clinic="sanchez-arranz"] [data-testid="tkp-card"] > p:first-child {
+  margin-bottom: 18px;
+  color: #0d5c55;
+  font-size: .76rem;
+  letter-spacing: .16em;
+}
+
+html[data-clinic="sanchez-arranz"] [data-testid="tkp-card"] > p:nth-child(2) {
+  width: 58px;
+  height: 58px;
+  margin-bottom: 22px;
+  background: #073e3a;
+}
+
+html[data-clinic="sanchez-arranz"] [data-testid="tkp-card"] > p:nth-child(2) svg {
+  stroke: #fff;
+}
+
+html[data-clinic="sanchez-arranz"] [data-testid="tkp-card"] h1 {
+  max-width: 590px;
+  margin-bottom: 20px;
+  color: #15312e;
+  font-family: "Segoe UI", Arial, sans-serif;
+  font-size: clamp(2.15rem, 6vw, 3.65rem);
+  font-weight: 700;
+  line-height: 1.02;
+  letter-spacing: -.045em;
+}
+
+html[data-clinic="sanchez-arranz"] [data-testid="tkp-card"] > p:nth-of-type(3),
+html[data-clinic="sanchez-arranz"] [data-testid="tkp-card"] > p:nth-of-type(4),
+html[data-clinic="sanchez-arranz"] [data-testid="tkp-card"] > p:nth-of-type(5) {
+  color: #58706d;
+}
+
+html[data-clinic="sanchez-arranz"] [data-testid="tkp-card"] > div {
+  border: 1px solid #c9ded8;
+  border-radius: 18px;
+  background: #e6efec;
+  color: #15312e;
+}
+
+html[data-clinic="sanchez-arranz"] [data-testid="tkp-card"] > a {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 0;
+  background: #090909;
+  box-shadow: none;
+  color: #fff;
+  animation: thanks-button-pulse 1.8s ease-out infinite;
+}
+
+html[data-clinic="sanchez-arranz"] [data-testid="tkp-card"] > a:hover {
+  background: #090909;
+}
+
+html[data-clinic="sanchez-arranz"] [data-testid="tkp-card"] > a::after {
+  position: absolute;
+  z-index: -1;
+  inset: -80% auto -80% -55%;
+  width: 34%;
+  transform: skewX(-22deg);
+  background: linear-gradient(90deg, transparent, rgb(255 255 255 / 78%), transparent);
+  content: "";
+  animation: thanks-button-shine 2.7s ease-in-out infinite;
+}
+
+@keyframes thanks-button-pulse {
+  0% { box-shadow: 0 0 0 0 rgb(0 0 0 / 32%); }
+  70% { box-shadow: 0 0 0 11px rgb(0 0 0 / 0%); }
+  100% { box-shadow: 0 0 0 0 rgb(0 0 0 / 0%); }
+}
+
+@keyframes thanks-button-shine {
+  0%, 35% { left: -55%; }
+  70%, 100% { left: 125%; }
+}
+
+@media (max-width: 620px) {
+  html[data-clinic="sanchez-arranz"] body > section.flex.min-h-screen:has([data-testid="tkp-card"]) {
+    align-items: flex-start;
+    padding: 18px 14px;
+    background-position: center 34%;
+  }
+
+  html[data-clinic="sanchez-arranz"] [data-testid="tkp-card"] {
+    border-radius: 22px;
+    padding: 28px 18px;
+  }
+
+  html[data-clinic="sanchez-arranz"] [data-testid="tkp-card"] h1 {
+    font-size: clamp(2rem, 10vw, 2.65rem);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html[data-clinic="sanchez-arranz"] [data-testid="tkp-card"] > a,
+  html[data-clinic="sanchez-arranz"] [data-testid="tkp-card"] > a::after {
+    animation: none;
+  }
+}
+
+/* Composición editorial: fotografía a un lado y contenido sin aspecto de modal. */
+@media (min-width: 621px) {
+  html[data-clinic="sanchez-arranz"] body > section.flex.min-h-screen:has([data-testid="tkp-card"]) {
+    justify-content: flex-end;
+    padding: clamp(36px, 5vw, 72px);
+    background: #f3f0e8;
+  }
+
+  html[data-clinic="sanchez-arranz"] body > section.flex.min-h-screen:has([data-testid="tkp-card"])::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0 auto 0 0;
+    width: 44%;
+    background:
+      linear-gradient(180deg, rgb(64 44 0 / 42%), rgb(0 0 0 / 58%) 62%, rgb(0 0 0 / 86%)),
+      url("/img/sanchez-arranz/estetica-hero.jpg") center 38% / cover no-repeat;
+    content: "";
+  }
+
+  html[data-clinic="sanchez-arranz"] body > section.flex.min-h-screen:has([data-testid="tkp-card"])::after {
+    position: absolute;
+    left: clamp(28px, 4vw, 64px);
+    bottom: clamp(28px, 4vw, 58px);
+    width: min(30vw, 360px);
+    color: #fff;
+    content: "SÁNCHEZ ARRANZ\A ESTÉTICA DENTAL · BURGOS";
+    font-size: clamp(.72rem, 1vw, .92rem);
+    font-weight: 800;
+    line-height: 1.8;
+    letter-spacing: .18em;
+    white-space: pre;
+  }
+
+  html[data-clinic="sanchez-arranz"] [data-testid="tkp-card"] {
+    width: min(54%, 690px);
+    margin: 0;
+    border: 0;
+    padding: clamp(22px, 3.8vw, 58px);
+    background: transparent;
+    box-shadow: none;
+    backdrop-filter: none;
+    text-align: left;
+  }
+}
+
+html[data-clinic="sanchez-arranz"] [data-testid="tkp-card"] > p,
+html[data-clinic="sanchez-arranz"] [data-testid="tkp-card"] h1,
+html[data-clinic="sanchez-arranz"] [data-testid="tkp-card"] > div {
+  margin-left: 0;
+  margin-right: 0;
+  text-align: left;
+}
+
+html[data-clinic="sanchez-arranz"] [data-testid="tkp-card"] > p:nth-child(2) {
+  margin-left: 0;
+}
+
+html[data-clinic="sanchez-arranz"] [data-testid="tkp-card"] > div {
+  position: relative;
+  padding-left: 52px;
+}
+
+html[data-clinic="sanchez-arranz"] [data-testid="tkp-card"] > div::before {
+  position: absolute;
+  top: 15px;
+  left: 19px;
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border-radius: 50%;
+  background: #0d5c55;
+  color: #fff;
+  content: "!";
+  font-size: .76rem;
+  font-weight: 800;
+}
+
+html[data-clinic="sanchez-arranz"] [data-testid="tkp-card"] > p:last-child {
+  margin-top: 28px;
+  padding-top: 18px;
+  border-top: 1px solid #c9d8d4;
+  font-size: .78rem;
+}
+
+@media (max-width: 620px) {
+  html[data-clinic="sanchez-arranz"] body > section.flex.min-h-screen:has([data-testid="tkp-card"]) {
+    display: flow-root;
+    overflow: visible;
+    padding: 0 14px 24px;
+    background: #f3f0e8;
+  }
+
+  html[data-clinic="sanchez-arranz"] body > section.flex.min-h-screen:has([data-testid="tkp-card"])::before {
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 auto;
+    height: 270px;
+    border-radius: 0 0 30px 30px;
+    background:
+      linear-gradient(180deg, rgb(64 44 0 / 45%), rgb(0 0 0 / 72%)),
+      url("/img/sanchez-arranz/estetica-hero.jpg") center 35% / cover no-repeat;
+    content: "";
+  }
+
+  html[data-clinic="sanchez-arranz"] body > section.flex.min-h-screen:has([data-testid="tkp-card"])::after {
+    position: absolute;
+    top: 22px;
+    left: 24px;
+    color: #fff;
+    content: "SÁNCHEZ ARRANZ";
+    font-size: .72rem;
+    font-weight: 800;
+    letter-spacing: .16em;
+  }
+
+  html[data-clinic="sanchez-arranz"] [data-testid="tkp-card"] {
+    margin: 190px auto 0;
+    padding: 28px 20px;
+    border: 0;
+    border-radius: 26px;
+    background: #fff;
+    box-shadow: 0 20px 48px rgb(0 0 0 / 18%);
+    text-align: left;
+  }
+
+  html[data-clinic="sanchez-arranz"] [data-testid="tkp-card"] > p:first-child {
+    margin-bottom: 14px;
+    font-size: .68rem;
+  }
+
+  html[data-clinic="sanchez-arranz"] [data-testid="tkp-card"] > p:nth-child(2) {
+    width: 46px;
+    height: 46px;
+    margin-bottom: 18px;
+  }
+
+  html[data-clinic="sanchez-arranz"] [data-testid="tkp-card"] h1 {
+    margin-bottom: 18px;
+    font-size: clamp(2rem, 10vw, 2.55rem);
+  }
+
+  html[data-clinic="sanchez-arranz"] [data-testid="tkp-card"] > div {
+    padding: 15px 16px 15px 48px;
+  }
+
+  html[data-clinic="sanchez-arranz"] [data-testid="tkp-card"] > div::before {
+    left: 16px;
+  }
+}

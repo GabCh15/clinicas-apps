@@ -34,8 +34,6 @@ const FUENTE =
 
 /** Nombre comercial de cada clínica, el mismo que publica su política. */
 const NOMBRES: Record<string, string> = {
-  dentalara: "Clínica Dental Dentalara",
-  "sanchez-arranz": "Clínica Dental Sánchez Arranz",
   goi: "Clínica Dental Goi",
   "kp-dental": "Clínica Dental KP",
   fades: "Clínica Dental Fades",
@@ -48,8 +46,6 @@ const NOMBRES: Record<string, string> = {
 /** Emoji y código que ya usa el asunto (`🟤 BL · IMP`). */
 export const MARCAS_CLINICA: Record<string, { emoji: string; code: string }> = {
   goi: { emoji: "🟢", code: "GOI" },
-  "sanchez-arranz": { emoji: "🔵", code: "SA" },
-  dentalara: { emoji: "🔴", code: "DE" },
   fades: { emoji: "🟠", code: "FA" },
   "doctor-touron": { emoji: "🟣", code: "DT" },
   "trinidad-fonolla": { emoji: "🟡", code: "TF" },
