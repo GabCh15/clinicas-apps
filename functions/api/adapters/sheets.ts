@@ -1282,14 +1282,32 @@ export function detalleDeCelda(texto: string): string {
   return trozosDeDetalle(texto).join(" · ");
 }
 
-async function anotarDetalle(args: EscribirFilaAncladaArgs & { fila: number }): Promise<void> {
-  const { fetchFn, accessToken, sheetId, tab, header, valores, fila } = args;
+/**
+ * Pone el `DETALLE` como nota de su celda. Lo usan el alta
+ * (`escribirFilaAnclada`) y los segundos pasos, que completan el `DETALLE`
+ * después con un `values.update` y sin pasar por la escritura de la fila: sin
+ * esto, un alta que se completa en el cuestionario se quedaba sin nota.
+ */
+export async function anotarDetalleEnFila(args: {
+  fetchFn: FetchLike;
+  accessToken: string;
+  sheetId: string;
+  tab: string;
+  header: string[];
+  /** Fila completa del alta: el `DETALLE` se busca en su columna. */
+  valores?: string[];
+  /** O el `DETALLE` ya resuelto: lo usan los segundos pasos. */
+  textoDetalle?: string;
+  fila: number;
+}): Promise<void> {
+  const { fetchFn, accessToken, sheetId, tab, header, valores, textoDetalle, fila } = args;
   try {
     const indice = header.findIndex(
       (nombre) => columnNameKey(String(nombre ?? "")) === columnNameKey("DETALLE"),
     );
     // La nota lleva los mismos trozos, uno por línea: se lee al pasar el ratón.
-    const texto = indice >= 0 ? trozosDeDetalle(String(valores[indice] ?? "")).join("\n") : "";
+    const crudo = textoDetalle ?? (indice >= 0 ? String(valores?.[indice] ?? "") : "");
+    const texto = trozosDeDetalle(crudo).join("\n");
     if (!texto) return;
     const gid = await gidDePestana({ fetchFn, accessToken, sheetId, tab });
     if (gid === null) return;
@@ -1345,7 +1363,7 @@ export async function escribirFilaAnclada(args: EscribirFilaAncladaArgs): Promis
       values: [valores],
       valueInputOption: "USER_ENTERED",
     });
-    await anotarDetalle({ ...args, valores, fila });
+    await anotarDetalleEnFila({ ...args, valores, fila });
     return fila;
   } catch (error) {
     console.warn(warningKey, `${rango} rechazado (${String(error)}): se usa append`);

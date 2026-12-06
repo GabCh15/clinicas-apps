@@ -4,6 +4,7 @@ import {
   a1Tab,
   columnNameKey,
   createServiceAccountJwt,
+  anotarDetalleEnFila,
   escribirFilaAnclada,
   readTabGrid,
   requestAccessToken,
@@ -520,11 +521,21 @@ async function updateKpFinancing(ctx: KpWriteCtx, row: LeadRow): Promise<string 
   }
   const previo = String(rows[encontrada.fila - 2]?.[detalle] ?? "");
   const letra = toColLetters(detalle + 1);
+  const fusionado = fusionarDetalleKp(previo, { ...row, step: 2 });
   await updateRangeValues({
     ...ctx,
     range: `${a1Tab(KP_SHEET_TAB_LEADS)}!${letra}${encontrada.fila}:${letra}${encontrada.fila}`,
-    values: [[fusionarDetalleKp(previo, { ...row, step: 2 })]],
+    values: [[fusionado]],
     valueInputOption: "RAW",
+  });
+  // La nota se pone también aquí: el paso 2 completa el DETALLE sin pasar por la
+  // escritura de la fila.
+  await anotarDetalleEnFila({
+    ...ctx,
+    tab: KP_SHEET_TAB_LEADS,
+    header,
+    textoDetalle: fusionado,
+    fila: encontrada.fila,
   });
   return idDeLaFila;
 }

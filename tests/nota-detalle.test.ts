@@ -6,7 +6,7 @@
  * hay que refrescarla a mano.
  */
 import { describe, expect, it } from "vitest";
-import { escribirFilaAnclada } from "../functions/api/adapters/sheets";
+import { anotarDetalleEnFila, escribirFilaAnclada } from "../functions/api/adapters/sheets";
 import type { FetchLike } from "../functions/api/adapters/sheets";
 
 // Un libro por prueba: el `sheetId` de la pestaña se cachea por proceso, y
@@ -89,5 +89,31 @@ describe("la nota de DETALLE", () => {
       warningKey: "prueba",
     });
     expect(notas).toHaveLength(0);
+  });
+});
+
+describe("la nota cuando el DETALLE llega en el segundo paso", () => {
+  it("escribe la nota con el texto ya resuelto, aunque no haya fila completa", async () => {
+    const notas = [];
+    const fetchFn = (async (url, init) => {
+      if (url.includes("fields=")) {
+        return Response.json({ sheets: [{ properties: { title: "LEADS", sheetId: 77 } }] });
+      }
+      notas.push(JSON.parse(String(init?.body)));
+      return Response.json({});
+    });
+    await anotarDetalleEnFila({
+      fetchFn,
+      accessToken: "tok",
+      sheetId: HOJA("segundo-paso"),
+      tab: "LEADS",
+      header: CABECERA,
+      textoDetalle: "Sede: Moratalaz " + String.fromCharCode(183) + " nómina: Sí",
+      fila: 5,
+    });
+    expect(notas).toHaveLength(1);
+    const peticion = notas[0].requests[0].updateCells;
+    expect(peticion.range.startRowIndex).toBe(4);
+    expect(peticion.rows[0].values[0].note).toBe("Sede: Moratalaz" + String.fromCharCode(10) + "Nómina: Sí");
   });
 });

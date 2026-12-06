@@ -48,6 +48,7 @@ import {
   columnNameKey,
   createServiceAccountJwt,
   findRowIndexById,
+  anotarDetalleEnFila,
   escribirFilaAnclada,
   readTabGrid,
   requestAccessToken,
@@ -350,13 +351,25 @@ export async function persistLaheraDentalLead(
     const detailColumn = toColLetters(columns.get("DETALLE")! + 1);
     const sheetRow = await findRowIndexById({ fetchFn, accessToken, sheetId: id, tab, idColumn, leadId });
     if (sheetRow === null) throw new Error("lead_not_found");
+    const detalle = laheraLeadDetail(row);
     await updateRangeValues({
       fetchFn,
       accessToken,
       sheetId: id,
       range: `${a1Tab(tab)}!${detailColumn}${sheetRow}`,
-      values: [[laheraLeadDetail(row)]],
+      values: [[detalle]],
       valueInputOption: "RAW",
+    });
+    // El paso 2 completa el DETALLE sin pasar por la escritura de la fila: la
+    // nota hay que ponerla aquí o el alta se queda sin ella.
+    await anotarDetalleEnFila({
+      fetchFn,
+      accessToken,
+      sheetId: id,
+      tab,
+      header: live,
+      textoDetalle: detalle,
+      fila: sheetRow,
     });
     return { id: leadId };
   }
