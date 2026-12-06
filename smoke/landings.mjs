@@ -85,7 +85,7 @@ async function recorrer(landing, { base, url, variante, telefono }, arnes, avisa
         await arnes.pausa(1_500);
         observacion.urlFinal = await arnes.urlActual();
       } else {
-        observacion.urlFinal = await arnes.esperarRedirect(paso.espera);
+        observacion.urlFinal = await arnes.esperarRedirect(paso.espera, { formulario: paso.formulario });
       }
       avisar(`  paso ${indice + 1}: ${observacion.urlFinal}`);
     }

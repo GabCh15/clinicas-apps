@@ -75,11 +75,38 @@ describe("qué filas son de prueba", () => {
     expect(ignoradas[0].motivo).toContain("el nombre no empieza por SMOKE");
   });
 
-  it("sin teléfono pedido borra las filas SMOKE con un teléfono identificable, no las que no lo tienen", () => {
+  it("sin teléfono pedido borra las filas SMOKE con un teléfono identificable Y las huérfanas sin teléfono", () => {
     const filas = [CABECERA, fila({ telefono: "600111222" }), fila({ nombre: "SMOKE QA", telefono: "" })];
+    const { borrar } = filasDePrueba(filas, { columnas });
+    expect(borrar.map((f) => f.numeroFila)).toEqual([2, 3]);
+  });
+
+  it("una huérfana sin teléfono se borra aunque la fila esté a medias (la dejó el paso 1)", () => {
+    // Es la forma exacta de las filas 47 y 48 de «⭕ LEADS_AVASTURIAS»: NOMBRE y
+    // EMAIL escritos, MÓVIL vacío y la financiación sin completar. El alta exige
+    // teléfono, así que una fila SMOKE sin él no puede ser de un paciente real.
+    const filas = [
+      CABECERA,
+      ["06/12/2026 4:30", "SMOKE QA", "", "smoke@example.com", ""],
+      ["05/12/2026 21:41", "Sara Ramos Fermosell", "+34633650395", "sara@example.com", ""],
+    ];
     const { borrar, ignoradas } = filasDePrueba(filas, { columnas });
-    expect(borrar.map((f) => f.numeroFila)).toEqual([2]);
-    expect(ignoradas[0].motivo).toContain("no tiene un teléfono");
+    expect(borrar).toHaveLength(1);
+    expect(borrar[0]).toMatchObject({ numeroFila: 2, nombre: "SMOKE QA", telefono: "" });
+    expect(ignoradas).toEqual([]);
+  });
+
+  it("con un teléfono pedido, la huérfana sin teléfono NO se toca: se pidió otra fila", () => {
+    const filas = [CABECERA, fila({ nombre: "SMOKE QA", telefono: "" })];
+    const { borrar, ignoradas } = filasDePrueba(filas, { columnas, telefono: "600111222" });
+    expect(borrar).toEqual([]);
+    expect(ignoradas[0].motivo).toContain("no es el pedido");
+    expect(ignoradas[0].telefono).toBe("");
+  });
+
+  it("una fila sin teléfono y sin nombre de prueba no se toca nunca", () => {
+    const filas = [CABECERA, ["", "", "", "", ""], ["", "Marta", "", "marta@example.com", ""]];
+    expect(filasDePrueba(filas, { columnas }).borrar).toEqual([]);
   });
 
   it("compara el teléfono por sus últimos 9 dígitos, con espacios o prefijo", () => {
@@ -232,6 +259,21 @@ describe("verificación justo antes de cada borrado", () => {
     expect(comprobarFilaSigueIgual(fila({ nombre: "" }), { columnas, telefonoEsperado: "600111222" }).coincide).toBe(false);
     expect(comprobarFilaSigueIgual(fila({ telefono: "" }), { columnas, telefonoEsperado: "600111222" }).coincide).toBe(false);
     expect(comprobarFilaSigueIgual([], { columnas, telefonoEsperado: "600111222" }).coincide).toBe(false);
+  });
+
+  it("la huérfana sin teléfono también se re-verifica antes de borrar: nombre SMOKE y ningún teléfono", () => {
+    // La huérfana se identifica por lo que ES (sin teléfono), no por lo que no se
+    // pudo comprobar: si entre la lectura y el borrado alguien le pone un
+    // teléfono a esa fila, deja de coincidir y no se toca.
+    expect(comprobarFilaSigueIgual(fila({ telefono: "" }), { columnas, telefonoEsperado: "" })).toMatchObject({
+      coincide: true,
+    });
+    expect(
+      comprobarFilaSigueIgual(fila({ telefono: "600999999" }), { columnas, telefonoEsperado: "" }).coincide,
+    ).toBe(false);
+    expect(comprobarFilaSigueIgual(fila({ nombre: "", telefono: "" }), { columnas, telefonoEsperado: "" }).coincide).toBe(
+      false,
+    );
   });
 });
 

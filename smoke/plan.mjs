@@ -203,6 +203,49 @@ export function postsDeAlta(peticiones) {
 }
 
 /**
+ * Causa de un destino que no llega, con la evidencia que la página SÍ tiene.
+ *
+ * `esperarRedirect` sólo sabía decir «la URL final fue …», y con eso un POST
+ * rechazado (400/502) y una página que no navegó parecían lo mismo: un fallo
+ * del arnés. La comprobación NO se relaja —el destino se sigue exigiendo—; lo
+ * que cambia es que el rojo nombra lo que pasó y con qué respuesta.
+ *
+ * `envioNativo` es la firma de un envío del navegador sin manejador: los campos
+ * del formulario viajan en la URL, no hubo `fetch` y la página se recargó.
+ */
+export function explicarFalloDeDestino({ espera, urlFinal, peticiones, alerta, envioNativo = false } = {}) {
+  const final = String(urlFinal ?? "(sin URL)");
+  const partes = [];
+  const posts = postsDeAlta(peticiones ?? []);
+
+  if (envioNativo) {
+    partes.push(`el formulario se envió de forma nativa (envío nativo sin manejador) y sus campos viajaron en la URL ${final}`);
+  }
+  if (posts.length === 0) {
+    if (!envioNativo) partes.push("no salió ninguna petición a /api/lead desde este formulario");
+  } else {
+    const ultimo = posts[posts.length - 1];
+    const status = Number(ultimo.status ?? 0);
+    const cuerpo = ultimo.cuerpo;
+    const codigo = typeof cuerpo?.error === "string" && cuerpo.error ? ` (${cuerpo.error})` : "";
+    if (status !== 200) {
+      partes.push(`el POST a /api/lead respondió ${status || "(sin respuesta)"}${codigo}`);
+    } else if (cuerpo && cuerpo.ok === false) {
+      partes.push(`el POST a /api/lead respondió 200 con ok:false${codigo}`);
+    } else if (typeof cuerpo?.redirect === "string" && cuerpo.redirect && !coincideEspera(cuerpo.redirect, espera)) {
+      partes.push(`el servidor pidió navegar a ${cuerpo.redirect}, que no es el destino declarado, y la página se quedó donde estaba`);
+    } else {
+      partes.push("el alta se envió y el servidor respondió ok, pero la página no navegó");
+    }
+  }
+
+  const aLaVista = String(alerta ?? "").trim();
+  if (aLaVista) partes.push(`la página muestra: «${aLaVista}»`);
+
+  return `no llegó a ${espera} y la URL final fue ${final}: ${partes.join("; ")}`;
+}
+
+/**
  * ¿El backend resolvió el alta en memoria? (`mock: true`, con SHEETS_MOCK=1 o en
  * desarrollo sin credenciales). Entonces NADA llegó a la hoja y la fila no se
  * puede verificar: no es un rojo de la landing.

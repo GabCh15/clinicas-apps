@@ -56,6 +56,12 @@ export interface LeadFormInput {
   cuota_mensual?: string;
   /** 1 = contacto (ya guardado); 2 = completa la financiación de esa fila. */
   step?: number;
+  /**
+   * Id de la fila que creó el paso 1: el paso 2 completa ESA fila. La casa
+   * decidió «siempre por id» (buscar por teléfono deja fuera cualquier fila a la
+   * que le falte el dato), así que el id viaja en el cuerpo del alta.
+   */
+  lead_id?: string;
   documento?: DocumentoTipo;
   /** Tramo de edad (solo infantil con fields.edad; implantes no lo envía). */
   edad?: EdadTramo;
@@ -87,6 +93,8 @@ export interface LeadPayload {
   cuota_mensual?: string;
   /** 1 = contacto ya guardado; 2 = completa la financiación de esa fila. */
   step?: number;
+  /** Fila del paso 1 que completa este envío (ver `LeadFormInput.lead_id`). */
+  lead_id?: string;
   documento?: DocumentoTipo;
   edad?: EdadTramo;
   consent: boolean;
@@ -121,6 +129,10 @@ export function buildLeadPayload(input: LeadFormInput): LeadPayload {
   if (input.consulta?.trim()) payload.consulta = input.consulta.trim();
   if (input.situacion?.trim()) payload.situacion = input.situacion.trim();
   if (typeof input.step === "number") payload.step = input.step;
+  // El id de la fila que abrió el paso 1. Sin él, el paso 2 tendría que buscar
+  // su fila por teléfono —y una fila sin teléfono (o con el móvil escrito de
+  // otra forma) deja al paciente sin poder completar su solicitud.
+  if (input.lead_id?.trim()) payload.lead_id = input.lead_id.trim();
   if (input.forma_pago?.trim()) payload.forma_pago = input.forma_pago.trim();
   if (input.nomina?.trim()) payload.nomina = input.nomina.trim();
   if (input.cuota_mensual?.trim()) payload.cuota_mensual = input.cuota_mensual.trim();

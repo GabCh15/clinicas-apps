@@ -8,6 +8,7 @@ import {
   esBaseLocal,
   camposEsperados,
   evaluarLanding,
+  explicarFalloDeDestino,
   resolverBases,
   resumir,
   sustituirTelefono,
@@ -383,6 +384,84 @@ describe("evaluarLanding · el id de la fila en local", () => {
     const resultado = evaluarLanding(landing, sinId(), { local: false });
     expect(resultado.estado).toBe("rojo");
     expect(resultado.causas.join(" ")).toContain("lead_id");
+  });
+});
+
+describe("explicarFalloDeDestino · el rojo dice qué pasó, no sólo dónde acabó", () => {
+  const ESPERA = "/gracias?lead_ok=1";
+  const EN_FINANCIACION = "https://kp-dental.publiparadentistas.com/moratalaz-financiacion";
+  const alta = (extra = {}) =>
+    ({
+      url: "/api/lead",
+      metodo: "POST",
+      status: 200,
+      cuerpo: { ok: true, redirect: ESPERA, lead_id: "kp-1" },
+      ...extra,
+    });
+
+  it("nombra el destino declarado y la URL final: el destino se sigue exigiendo", () => {
+    const texto = explicarFalloDeDestino({ espera: ESPERA, urlFinal: EN_FINANCIACION, peticiones: [alta()] });
+    expect(texto).toContain(ESPERA);
+    expect(texto).toContain(EN_FINANCIACION);
+  });
+
+  it("un POST rechazado se nombra con su código y con el error que devolvió el servidor", () => {
+    const texto = explicarFalloDeDestino({
+      espera: ESPERA,
+      urlFinal: EN_FINANCIACION,
+      peticiones: [alta({ status: 502, cuerpo: { ok: false, error: "sheets_unavailable" } })],
+    });
+    expect(texto).toContain("respondió 502");
+    expect(texto).toContain("sheets_unavailable");
+  });
+
+  it("un 200 con ok:false también se distingue de «no navegó»", () => {
+    const texto = explicarFalloDeDestino({
+      espera: ESPERA,
+      urlFinal: EN_FINANCIACION,
+      peticiones: [alta({ cuerpo: { ok: false, error: "requiere_consentimiento" } })],
+    });
+    expect(texto).toContain("ok:false");
+    expect(texto).toContain("requiere_consentimiento");
+  });
+
+  it("si el servidor pidió otro destino, se dice cuál", () => {
+    const texto = explicarFalloDeDestino({
+      espera: ESPERA,
+      urlFinal: EN_FINANCIACION,
+      peticiones: [alta({ cuerpo: { ok: true, redirect: "/gracias-financiacion?lead_ok=1" } })],
+    });
+    expect(texto).toContain("/gracias-financiacion?lead_ok=1");
+    expect(texto).toContain("no es el destino declarado");
+  });
+
+  it("un alta correcta que no navegó se dice tal cual, sin inventar una causa", () => {
+    const texto = explicarFalloDeDestino({ espera: ESPERA, urlFinal: EN_FINANCIACION, peticiones: [alta()] });
+    expect(texto).toContain("respondió ok");
+    expect(texto).toContain("no navegó");
+  });
+
+  it("sin ninguna petición lo dice, y añade el envío nativo cuando los campos viajaron en la URL", () => {
+    const sinPeticion = explicarFalloDeDestino({ espera: ESPERA, urlFinal: EN_FINANCIACION, peticiones: [] });
+    expect(sinPeticion).toContain("no salió ninguna petición a /api/lead");
+    const nativo = explicarFalloDeDestino({
+      espera: ESPERA,
+      urlFinal: `${EN_FINANCIACION}?objetivo=recuperar&forma_pago=pago-unico`,
+      peticiones: [],
+      envioNativo: true,
+    });
+    expect(nativo).toContain("envío nativo");
+    expect(nativo).toContain("forma_pago=pago-unico");
+  });
+
+  it("incluye el mensaje que el formulario muestra al usuario", () => {
+    const texto = explicarFalloDeDestino({
+      espera: ESPERA,
+      urlFinal: EN_FINANCIACION,
+      peticiones: [alta({ status: 400, cuerpo: { ok: false, error: "invalid_phone" } })],
+      alerta: "Revisa el teléfono: usa solo números (6 a 15 dígitos).",
+    });
+    expect(texto).toContain("Revisa el teléfono");
   });
 });
 

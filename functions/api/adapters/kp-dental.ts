@@ -753,12 +753,23 @@ async function writeKpCampaignValues(
 function kpCampaignRuleRequests(
   layout: KpCampaignLayout,
   row: LeadRow,
+  tab = "",
 ): Array<Record<string, unknown>> {
   const requests: Array<Record<string, unknown>> = [];
   const phone = (row.telefono ?? "").trim();
   if (phone) {
     for (const index of kpColumnIndexes(layout.header, KP_PHONE_COLUMN_NAMES)) {
-      if (gridCellHasContent(layout.target[index])) continue; // dato del dueño: no se toca
+      // El móvil se escribe SIEMPRE, aunque la celda tenga algo: una fila sin
+      // teléfono es un paciente al que no se puede llamar y, en el paso 2, una
+      // fila que no se puede localizar («No encontramos tu candidatura»). La
+      // fila destino es la primera sin `NOMBRE` (un paciente real siempre lo
+      // tiene, así que aquí no se pisa el móvil de nadie), y lo que hubiera en
+      // esa celda puede ser un resto que no se ve: en el incidente del
+      // 2026-12-06 el API devolvía la celda como vacía y el alta se quedó sin
+      // móvil igualmente. Dejar constancia permite cazar el resto si vuelve.
+      if (gridCellHasContent(layout.target[index])) {
+        console.warn(`kp_campaign_movil_reemplazado:${tab}`, gridCellText(layout.target[index]));
+      }
       requests.push({
         updateCells: {
           range: kpCellRange(layout.gid, layout.targetRow, index),
@@ -844,7 +855,13 @@ async function updateKpFinancing(ctx: KpWriteCtx, row: LeadRow, tab: string): Pr
         return texto;
       }
     }
+    // El alta trae id y la pestaña lo guarda: si ESA fila no está, no se busca
+    // otra por teléfono. Completar por móvil la fila de otro paciente le pone a
+    // alguien las respuestas de financiación de otra persona.
+    throw new Error("lead_not_found");
   }
+  // Sin id (o con una pestaña que no declara la columna ID, como la de
+  // Av. de Asturias): el teléfono es el respaldo.
   const indiceTelefono = layout.header.findIndex((nombre) =>
     (KP_PHONE_COLUMN_NAMES as readonly string[]).includes(nombre),
   );
@@ -922,7 +939,7 @@ async function placeKpCampaignLead(
   }
   const runs = kpCampaignValueRuns(layout, kpCampaignCells(row, fechaISO));
   if (runs.length > 0) await writeKpCampaignValues(ctx, layout, runs, tab);
-  const requests = kpCampaignRuleRequests(layout, row);
+  const requests = kpCampaignRuleRequests(layout, row, tab);
   if (requests.length > 0) await writeKpCampaignRules(ctx, requests);
 }
 

@@ -92,12 +92,24 @@ function valorDeCelda(fila, indice) {
  *
  * `objetivo` son los últimos 9 dígitos del teléfono pedido. Sin objetivo (el
  * filtro de la línea de comandos está vacío) sirve cualquier teléfono con al
- * menos 6 dígitos: una fila sin teléfono no es un alta del smoke.
+ * menos 6 dígitos **o ninguno**: una fila `SMOKE` sin teléfono es una huérfana
+ * que dejó el paso 1 a medias (el alta exige teléfono, así que no puede ser de
+ * un paciente real) y hay que poder borrarla.
  */
-function cumpleCondiciones({ nombre, telefono }, { objetivo }) {
+function cumpleCondiciones({ nombre, telefono }, { objetivo, exacto = false }) {
   const digitos = soloDigitos(telefono);
   const empiezaPorSmoke = normalizar(nombre).startsWith(PREFIJO_PRUEBA);
-  const coincideTelefono = objetivo ? digitos.slice(-9) === objetivo : digitos.length >= 6;
+  let coincideTelefono;
+  if (objetivo) {
+    coincideTelefono = digitos.slice(-9) === objetivo;
+  } else if (exacto) {
+    // Verificación antes de borrar: la fila releída tiene que seguir con el
+    // MISMO teléfono que se leyó, y una huérfana tiene que seguir sin ninguno
+    // (si alguien se lo pone, deja de coincidir y no se borra).
+    coincideTelefono = digitos.length === 0;
+  } else {
+    coincideTelefono = digitos.length === 0 || digitos.length >= 6;
+  }
   return { empiezaPorSmoke, coincideTelefono };
 }
 
@@ -143,16 +155,25 @@ function firmaCorrida(fila, { objetivo }) {
  *
  * `telefonoEsperado` es el teléfono de la fila tal como se leyó: sin filtro en
  * la línea de comandos, el «buscado» es ese, no «cualquiera con 6 dígitos».
+ * Cuando la fila es una huérfana sin teléfono, el «buscado» es vacío y la
+ * segunda condición pasa a ser «sigue sin teléfono»: si entre la lectura y el
+ * borrado alguien se lo pone, la fila ya no coincide y no se toca.
  */
 export function comprobarFilaSigueIgual(celdas, { columnas, telefonoEsperado = "" } = {}) {
   const nombre = valorDeCelda(celdas, columnas?.nombre);
   const telefono = valorDeCelda(celdas, columnas?.telefono);
   const objetivo = soloDigitos(telefonoEsperado).slice(-9);
-  const { empiezaPorSmoke, coincideTelefono } = cumpleCondiciones({ nombre, telefono }, { objetivo });
+  const { empiezaPorSmoke, coincideTelefono } = cumpleCondiciones(
+    { nombre, telefono },
+    { objetivo, exacto: true },
+  );
   if (!empiezaPorSmoke || !coincideTelefono) {
     // Una fila escrita desplazada una columna conserva la firma del smoke aunque
-    // sus valores no estén bajo su nombre: se reconoce y se borra igual.
-    const corrida = firmaCorrida(celdas, { objetivo });
+    // sus valores no estén bajo su nombre: se reconoce y se borra igual. Sólo se
+    // busca la firma cuando el marcador NO está donde toca: si el nombre sí
+    // empieza por SMOKE y lo que no cuadra es el teléfono, es otra fila, no una
+    // fila corrida.
+    const corrida = empiezaPorSmoke ? null : firmaCorrida(celdas, { objetivo });
     if (corrida) {
       return { coincide: true, motivo: "fila corrida una columna", ...corrida };
     }
@@ -182,8 +203,11 @@ export function comprobarFilaSigueIgual(celdas, { columnas, telefonoEsperado = "
  *
  * `telefono` es el filtro pedido en la línea de comandos; vacío significa «el
  * de cualquier corrida del smoke», y entonces la condición del teléfono es que
- * exista uno con al menos 6 dígitos (una fila sin teléfono no es un alta del
- * smoke y no se borra nunca).
+ * exista uno con al menos 6 dígitos **o que la fila no tenga teléfono**: esas
+ * huérfanas son de prueba (el nombre lo dice) y el alta exige teléfono, así
+ * que borrarlas no puede llevarse por delante a ningún paciente. Con un
+ * teléfono pedido, en cambio, sólo se borra esa fila: una huérfana se informa
+ * y se deja.
  */
 export function filasDePrueba(filas, { columnas, telefono = "" } = {}) {
   const filtro = soloDigitos(telefono);
@@ -205,7 +229,9 @@ export function filasDePrueba(filas, { columnas, telefono = "" } = {}) {
       continue;
     }
     if (!empiezaPorSmoke || !coincideTelefono) {
-      const corrida = firmaCorrida(fila, { objetivo });
+      // La firma de fila corrida sólo vale cuando el marcador no está bajo
+      // NOMBRE: si el nombre es de prueba y no cuadra el teléfono, es otra fila.
+      const corrida = empiezaPorSmoke ? null : firmaCorrida(fila, { objetivo });
       if (corrida) {
         borrar.push({
           numeroFila: indice + 1,
@@ -229,7 +255,7 @@ export function filasDePrueba(filas, { columnas, telefono = "" } = {}) {
         numeroFila: indice + 1,
         nombre,
         telefono: telefonoFila,
-        motivo: "la fila no tiene un teléfono con el que identificarla",
+        motivo: "el teléfono de la fila no identifica un alta (menos de 6 dígitos)",
       });
     } else if (objetivo && coincideTelefono) {
       ignoradas.push({

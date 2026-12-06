@@ -21,8 +21,15 @@
  * Asistentes multipaso: `avanzar()` cambia de paso (pulsa el botón declarado y
  * espera visible el selector del paso siguiente) y `enviar()` acepta el botón
  * de envío declarado cuando no es un `[type="submit"]` del propio formulario.
+ *
+ * Antes de pulsar, `enviar()` exige que el botón de envío esté VISIBLE: en los
+ * asistentes el control lo enseña el propio manejador ya hidratado, así que su
+ * visibilidad es la señal real de que el formulario está listo (pulsar antes
+ * sería un envío nativo del navegador). Y si el destino declarado no llega, el
+ * rojo nombra la causa —la respuesta de /api/lead, el mensaje que enseña el
+ * formulario o un envío nativo— en vez de dejar sólo la URL final.
  */
-import { coincideEspera } from "./plan.mjs";
+import { coincideEspera, explicarFalloDeDestino } from "./plan.mjs";
 
 /** Nombre del TaskSpace del proyecto: se reutiliza entre ejecuciones si sigue vivo. */
 export const NOMBRE_ESPACIO = "smoke landings";
@@ -326,11 +333,78 @@ export function crearArnes({ taskSpace, listTaskSpaces, nombreEspacio = NOMBRE_E
   }
 
   /**
+   * Espera a que el control de envío sea de verdad pulsable (visible y
+   * habilitado) antes de pulsarlo.
+   *
+   * Es la señal real del DOM que faltaba. En los asistentes multipaso el botón
+   * de envío del paso lo enseña el propio manejador ya hidratado (en el paso 2
+   * de KP, `syncFlow()` es quien quita el `hidden` de `[data-submit-area]`):
+   * mientras no se vea, el formulario no está listo y pulsar sería un envío
+   * nativo del navegador, que recarga la misma página con los campos en la URL
+   * y deja el recorrido a medias. No hay `sleep`: se espera al DOM y, si no
+   * llega, el rojo lo dice con ese nombre.
+   */
+  async function esperarBotonDeEnvio(boton) {
+    try {
+      await page.waitForSelector(boton, { state: "visible", timeout: Math.min(timeoutMs, 25_000) });
+    } catch (error) {
+      throw new Error(
+        `el botón de envío ${boton} no está visible: el formulario no está listo para enviar (${textoDe(error)})`,
+      );
+    }
+  }
+
+  /**
+   * Lo que la página sabe cuando un envío no llega a su destino: las altas de
+   * ESTE documento con su respuesta y el mensaje que el formulario muestra al
+   * usuario. Es la evidencia del rojo, no una suposición.
+   */
+  async function evidenciaDeLaPagina(formulario) {
+    try {
+      return await page.evaluate((sel) => {
+        const estado = window.__egoSmoke || {};
+        const formulario = document.querySelector(sel);
+        const alertas = [...document.querySelectorAll('[role="alert"], [data-form-error], [data-kp-lead-error]')]
+          .filter((elemento) => {
+            if (!elemento || typeof elemento.textContent !== "string") return false;
+            const estilo = window.getComputedStyle ? window.getComputedStyle(elemento) : null;
+            const oculto = elemento.hidden || (estilo && (estilo.display === "none" || estilo.visibility === "hidden"));
+            return !oculto && elemento.textContent.trim().length > 0;
+          })
+          .map((elemento) => elemento.textContent.trim().replace(/\s+/g, " "));
+        // Firma del envío nativo: los campos del formulario viajan en la URL.
+        const nombres = new Set(
+          formulario ? [...formulario.querySelectorAll("input[name]")].map((input) => input.name).filter(Boolean) : [],
+        );
+        let envioNativo = false;
+        try {
+          envioNativo = [...new URLSearchParams(location.search).keys()].some((clave) => nombres.has(clave));
+        } catch {
+          envioNativo = false;
+        }
+        return {
+          alerta: alertas.join(" · "),
+          envioNativo,
+          peticiones: (estado.peticiones || []).map((peticion) => ({
+            metodo: peticion.metodo,
+            url: peticion.url,
+            status: peticion.status,
+            cuerpo: peticion.cuerpo,
+          })),
+        };
+      }, formulario);
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * Pulsa enviar con la respuesta retenida, así el botón se puede observar en
    * vuelo. Devuelve el estado del botón y cuántas altas se han abierto.
    */
   async function enviar(formulario, botonDeclarado) {
     const boton = selectorBoton(formulario, botonDeclarado);
+    await esperarBotonDeEnvio(boton);
     await page.evaluate(() => {
       if (window.__egoSmoke) window.__egoSmoke.retencion = { activa: true, usada: false, soltar: null };
     });
@@ -345,7 +419,14 @@ export function crearArnes({ taskSpace, listTaskSpaces, nombreEspacio = NOMBRE_E
         { timeout: Math.min(timeoutMs, 25_000) },
       );
     } catch (error) {
-      throw new Error(`el formulario ${formulario} no llegó a enviar a /api/lead (${textoDe(error)})`);
+      const evidencia = await evidenciaDeLaPagina(formulario);
+      if (evidencia?.envioNativo) {
+        throw new Error(
+          `el envío de ${formulario} fue un envío nativo (sin manejador): el clic llegó antes de que el formulario estuviera listo y los campos viajaron en la URL ${await urlActual()}`,
+        );
+      }
+      const alaVista = evidencia?.alerta ? `; la página muestra: «${evidencia.alerta}»` : "";
+      throw new Error(`el formulario ${formulario} no llegó a enviar a /api/lead (${textoDe(error)})${alaVista}`);
     }
     const estado = await estadoBoton(boton);
     const altas = await contarAltas();
@@ -400,8 +481,14 @@ export function crearArnes({ taskSpace, listTaskSpaces, nombreEspacio = NOMBRE_E
    * navegación que dispara el propio script de la página (`window.location.href`
    * tras el fetch) y agota el tiempo con la URL vieja. Se sondea `page.url()`,
    * que sí la ve en cuanto el documento nuevo queda comprometido.
+   *
+   * Si el destino no llega, el rojo NO se queda en «la URL final fue …»: se
+   * recoge lo que la página tiene (la respuesta de /api/lead, el mensaje que
+   * enseña el formulario y si hubo un envío nativo) y se nombra la causa. El
+   * destino se sigue exigiendo igual (sigue siendo rojo); lo que cambia es que
+   * el rojo se puede leer.
    */
-  async function esperarRedirect(espera, { timeout = Math.min(timeoutMs, 20_000) } = {}) {
+  async function esperarRedirect(espera, { timeout = Math.min(timeoutMs, 20_000), formulario } = {}) {
     const urlActual = await page.url();
     if (coincideEspera(urlActual, espera)) {
       await soltar();
@@ -428,7 +515,18 @@ export function crearArnes({ taskSpace, listTaskSpaces, nombreEspacio = NOMBRE_E
         return ultima;
       }
     }
-    throw new Error(`no llegó a ${espera}: la URL final fue ${ultima}`);
+    // El bucle sólo sale por tiempo o por destino cumplido: aquí el destino no
+    // llegó, así que se explica con la evidencia de la página.
+    const evidencia = formulario ? await evidenciaDeLaPagina(formulario) : null;
+    throw new Error(
+      explicarFalloDeDestino({
+        espera,
+        urlFinal: ultima,
+        peticiones: evidencia?.peticiones,
+        alerta: evidencia?.alerta,
+        envioNativo: evidencia?.envioNativo,
+      }),
+    );
   }
 
   /** Errores de consola y excepciones de todos los documentos del recorrido. */
