@@ -1065,7 +1065,11 @@ describe("S9 · dual-write a la ingesta consolidada LEADS", () => {
     );
 
     expect(res.status).toBe(200);
-    expect(res.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
+    expect(res.json).toEqual({
+      ok: true,
+      redirect: "/gracias?lead_ok=1",
+      lead_id: expect.stringMatching(/^kp-[0-9a-f]{16}$/),
+    });
 
     // La cola de campaña sí quedó escrita: la fuente de verdad nunca se pierde.
     expect(tabs[KP_DENTAL_TAB].rows).toHaveLength(1);

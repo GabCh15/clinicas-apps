@@ -1,4 +1,4 @@
-import type { Env, LeadAdapter, LeadRow } from "./base";
+import type { Env, LeadAdapter, LeadRow, PersistResult } from "./base";
 import { campaignLabel } from "../_lib/campanas";
 import { formatKpCampaignDate } from "./kp-dental";
 import {
@@ -470,9 +470,11 @@ function serviceAccountFrom(env: Env): { clientEmail: string; privateKey: string
 }
 
 export const goiAdapter: LeadAdapter = {
-  async persistLead(row: LeadRow, env: Env): Promise<void> {
+  async persistLead(row: LeadRow, env: Env): Promise<void | PersistResult> {
     // Explicit local/dev stub: SHEETS_MOCK=1 never touches Google.
     // Production Pages projects MUST NOT set this variable.
+    // En mock no se escribe fila: sin fila no hay id que devolver (regla del
+    // dueño: un id inventado es peor que ninguno).
     if (env.SHEETS_MOCK === "1") return undefined;
     const sheetId = GOI_SHEET_ID_DEFAULT;
     const sa = serviceAccountFrom(env);
@@ -484,6 +486,9 @@ export const goiAdapter: LeadAdapter = {
     // responde 502 (comportamiento de siempre). Ya no hay dual-write: sería el
     // mismo lead dos veces en la misma hoja.
     await appendGoiLeads({ fetchFn, accessToken, sheetId }, row, fechaISO);
-    return undefined;
+    // El ID determinista que `goiLeadsCells` escribe en la columna ID: la
+    // respuesta lo lleva para que el cliente no tenga que buscar la fila. Misma
+    // función y misma fila ⇒ es exactamente el ID escrito, no un id nuevo.
+    return { id: resolveGoiLeadId(row) };
   },
 };

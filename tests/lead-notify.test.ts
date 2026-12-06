@@ -79,7 +79,7 @@ describe("lead notify (Brevo)", () => {
       fetchFn,
     });
     expect(res.status).toBe(200);
-    expect(res.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
+    expect(res.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1", lead_id: "uuid-test-1" });
     expect(brevoCalls).toHaveLength(1);
     const [{ url, init }] = brevoCalls;
     expect(url).toBe("https://api.brevo.com/v3/smtp/email");
@@ -112,7 +112,7 @@ describe("lead notify (Brevo)", () => {
       fetchFn,
     });
     expect(res.status).toBe(200);
-    expect(res.json).toEqual({ ok: true, redirect: "/gracias-vuelta-peques?id=uuid-test-1" });
+    expect(res.json).toEqual({ ok: true, redirect: "/gracias-vuelta-peques?id=uuid-test-1", lead_id: "uuid-test-1" });
     expect(brevoCalls).toHaveLength(1);
     const payload = JSON.parse(brevoCalls[0].init.body as string);
     expect(payload.subject).toBe("🔵 SA · VC — Lucía Gil");
@@ -209,7 +209,7 @@ describe("lead notify (Brevo)", () => {
       fetchFn: down.fetchFn,
     });
     expect(r1.status).toBe(200);
-    expect(r1.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
+    expect(r1.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1", lead_id: "uuid-test-1" });
     expect(down.brevoCalls).toHaveLength(1);
 
     const abortErr = new Error("aborted");
@@ -220,7 +220,7 @@ describe("lead notify (Brevo)", () => {
       fetchFn: hanging.fetchFn,
     });
     expect(r2.status).toBe(200);
-    expect(r2.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
+    expect(r2.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1", lead_id: "uuid-test-1" });
   });
 
   it("sin BREVO_API_KEY ni NOTIFY_FROM → skip silencioso (sin fetch), lead 200", async () => {
@@ -233,7 +233,7 @@ describe("lead notify (Brevo)", () => {
       fetchFn,
     });
     expect(res.status).toBe(200);
-    expect(res.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
+    expect(res.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1", lead_id: "uuid-test-1" });
     expect(brevoCalls).toHaveLength(0);
   });
 
@@ -247,7 +247,7 @@ describe("lead notify (Brevo)", () => {
     const env: Env = { ...NOTIFY_ENV, SHEETS_MOCK: "1", EXPO_PUSH_TOKENS: "ExponentPushToken[abc]" };
     const res = await handleLeadRequest(sanchez7, env, okAdapter, { ip: "10.9.2.1", fetchFn });
     expect(res.status).toBe(200);
-    expect(res.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
+    expect(res.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1", lead_id: "uuid-test-1" });
     expect(brevoCalls).toHaveLength(0);
     expect(otherCalls.filter((c) => c.url.includes("exp.host"))).toHaveLength(0);
   });
@@ -569,7 +569,7 @@ describe("reclutamiento: aviso solo a buzones internos", () => {
     const { fetchFn, brevoCalls } = mockFetchRouter();
     const res = await handleLeadRequest(comercial2, DENTALARA_ENV, okAdapter, { ip: "10.9.3.1", fetchFn });
     expect(res.status).toBe(200);
-    expect(res.json).toEqual({ ok: true, redirect: "/gracias-reclutamiento?lead_ok=1" });
+    expect(res.json).toEqual({ ok: true, redirect: "/gracias-reclutamiento?lead_ok=1", lead_id: "uuid-test-1" });
     expect(brevoCalls).toHaveLength(1);
     const payload = JSON.parse(brevoCalls[0].init.body as string);
     expect(payload.to).toEqual(INTERNOS);
@@ -974,7 +974,11 @@ describe("POST /api/lead?test=1: el flag de prueba en la URL del endpoint", () =
     );
 
     expect(status).toBe(200);
-    expect(json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
+    expect(json).toEqual({
+      ok: true,
+      redirect: "/gracias?lead_ok=1",
+      lead_id: expect.stringMatching(/^goi-[0-9a-f]{16}$/),
+    });
     expect(brevoCalls).toHaveLength(1);
 
     const payload = JSON.parse(String(brevoCalls[0].init.body)) as {

@@ -322,7 +322,11 @@ describe("GOI · una sola escritura, en `LEADS`, para cualquier slug", () => {
     );
 
     expect(res.status).toBe(200);
-    expect(res.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
+    expect(res.json).toEqual({
+      ok: true,
+      redirect: "/gracias?lead_ok=1",
+      lead_id: expect.stringMatching(/^goi-[0-9a-f]{16}$/),
+    });
     const escrituras = calls.filter((call) => call.append);
     expect(escrituras).toHaveLength(1);
     expect(escrituras[0].tab).toBe("LEADS");

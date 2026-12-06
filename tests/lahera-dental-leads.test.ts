@@ -345,7 +345,10 @@ describe("lahera-dental · adaptador de leads (T6, S4)", () => {
       nomina: payment === "mensualidades" ? "no" : undefined,
       cuota_mensual: installment,
     }, { SHEETS_MOCK: "1" }, laheraDentalAdapter);
-    expect(result).toEqual({ status: 200, json: { ok: true, redirect } });
+    expect(result).toEqual({
+      status: 200,
+      json: { ok: true, redirect, lead_id: "ld-q-12345678-1234-1234-1234-123456789abc" },
+    });
   });
 
   it("guarda el contacto y completa la misma fila al responder, conservando el trabajo de la clínica", async () => {
@@ -374,7 +377,7 @@ describe("lahera-dental · adaptador de leads (T6, S4)", () => {
       cuota_mensual: "150-400",
     };
     const result = await handleLeadRequest(second, env, laheraDentalAdapter);
-    expect(result.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
+    expect(result.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1", lead_id: leadId });
     // Reenviar después de perder la respuesta de red no crea otra fila.
     await handleLeadRequest(second, env, laheraDentalAdapter);
     expect(fake.calls.filter((call) => call.kind === "values-append")).toHaveLength(1);

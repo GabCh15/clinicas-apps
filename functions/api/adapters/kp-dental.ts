@@ -830,7 +830,7 @@ function digitosTelefono(valor: string): string {
   return digitos.replace(/^0034/, "").replace(/^34(?=\d{9}$)/, "");
 }
 
-async function updateKpFinancing(ctx: KpWriteCtx, row: LeadRow, tab: string): Promise<void> {
+async function updateKpFinancing(ctx: KpWriteCtx, row: LeadRow, tab: string): Promise<string | undefined> {
   const layout = await readKpCampaignLayout(ctx, tab);
   // Por ID: estable aunque el móvil se escriba con espacios o cambie de formato.
   const indiceId = layout.header.findIndex((nombre) => columnNameKey(nombre) === columnNameKey("ID"));
@@ -841,7 +841,7 @@ async function updateKpFinancing(ctx: KpWriteCtx, row: LeadRow, tab: string): Pr
       const texto = String(valor?.stringValue ?? valor?.formulaValue ?? valor?.numberValue ?? "").trim();
       if (texto === idBuscado) {
         await escribirFinanciacion(ctx, layout, tab, i + 1, row);
-        return;
+        return texto;
       }
     }
   }
@@ -860,6 +860,15 @@ async function updateKpFinancing(ctx: KpWriteCtx, row: LeadRow, tab: string): Pr
   }
   if (fila < 1) throw new Error("lead_not_found");
   await escribirFinanciacion(ctx, layout, tab, fila, row);
+  // El ID de la fila que se acaba de completar, leído de la hoja: ni se
+  // recalcula ni se inventa (una fila vieja puede no tener ID y entonces no se
+  // devuelve ninguno).
+  if (indiceId < 0) return undefined;
+  const celdaId = layout.rows[fila - 1]?.[indiceId]?.userEnteredValue;
+  const textoId = String(
+    celdaId?.stringValue ?? celdaId?.formulaValue ?? celdaId?.numberValue ?? "",
+  ).trim();
+  return textoId || undefined;
 }
 
 /** Escribe las cuatro celdas de financiación en la fila indicada (1-based). */
@@ -968,9 +977,10 @@ export const kpDentalAdapter: LeadAdapter = {
     // y cero formato (ver `placeKpCampaignLead`). Es la fuente de verdad: si
     // falla, el lead se pierde y la petición responde 502 con el código.
     if (row.step === 2) {
-      // Completa la financiación de la fila que dejó el paso 1.
-      await updateKpFinancing(ctx, row, tab);
-      return undefined;
+      // Completa la financiación de la fila que dejó el paso 1 y devuelve SU id
+      // (el que localizó la actualización, por `lead_id` o por teléfono).
+      const idCompletado = await updateKpFinancing(ctx, row, tab);
+      return idCompletado ? { id: idCompletado } : undefined;
     }
     await placeKpCampaignLead(ctx, row, fechaISO, tab);
     // Dual-write best-effort a la ingesta `LEADS`: la cola de campaña YA está

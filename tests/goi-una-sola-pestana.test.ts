@@ -198,6 +198,7 @@ describe("(b) un slug viejo no falla", () => {
       expect(res.json).toEqual({
         ok: true,
         redirect: slug === "peques" ? "/gracias-peques" : "/gracias?lead_ok=1",
+        lead_id: expect.stringMatching(/^goi-[0-9a-f]{16}$/),
       });
       expect(tabs[GOI_SHEET_TAB_LEADS].rows).toHaveLength(1);
       // Ninguna pestaña vieja recibe nada: siguen congeladas.

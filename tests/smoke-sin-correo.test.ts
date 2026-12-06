@@ -104,7 +104,7 @@ describe("smoke=1 exige test=1 (decisión de servidor)", () => {
     );
 
     expect(res.status).toBe(200);
-    expect(res.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
+    expect(res.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1", lead_id: "uuid-smoke-1" });
     expect(persistLead).toHaveBeenCalledTimes(1);
     expect(brevoCalls).toHaveLength(0);
     expect(expoCalls).toHaveLength(0);
@@ -316,7 +316,11 @@ describe("POST /api/lead con smoke en la URL del endpoint", () => {
     );
 
     expect(status).toBe(200);
-    expect(json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
+    expect(json).toEqual({
+      ok: true,
+      redirect: "/gracias?lead_ok=1",
+      lead_id: expect.stringMatching(/^goi-[0-9a-f]{16}$/),
+    });
     expect(brevoCalls).toHaveLength(0);
     expect(expoCalls).toHaveLength(0);
     expect(writes.length).toBeGreaterThan(0);

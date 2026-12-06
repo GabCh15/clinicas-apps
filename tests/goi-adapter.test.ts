@@ -41,7 +41,7 @@ describe("goiAdapter", () => {
     });
     await expect(
       goiAdapter.persistLead(row, { SHEET_ID_GOI: "sheet-123", GOOGLE_SA_JSON: sa }),
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ id: expect.stringMatching(/^goi-[0-9a-f]{16}$/) });
   });
 
   it("throws a PII-free error when the secret is missing", async () => {

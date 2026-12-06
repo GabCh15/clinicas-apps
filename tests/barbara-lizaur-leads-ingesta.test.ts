@@ -347,7 +347,7 @@ it("Navidad guarda el contacto y completa la misma fila antes de elegir el graci
       env,
       barbaraLizaurAdapter,
     );
-    expect(result).toEqual({ status: 200, json: { ok: true, redirect } });
+    expect(result).toEqual({ status: 200, json: { ok: true, redirect, lead_id: leadId } });
     expect(tabs[INGESTA_TAB].rows).toHaveLength(initialRows + 1);
     expect(tabs[INGESTA_TAB].rows.at(-1)?.[colDetalle]).toContain(`Cuota: ${cuota}`);
   }

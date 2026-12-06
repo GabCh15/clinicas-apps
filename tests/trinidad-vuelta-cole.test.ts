@@ -489,7 +489,7 @@ describe("Trinidad Fonollá · paso 2 persiste el cuestionario", () => {
       trinidadFonollaAdapter,
     );
 
-    expect(second).toEqual({ status: 200, json: { ok: true, redirect: "/gracias?lead_ok=1" } });
+    expect(second).toEqual({ status: 200, json: { ok: true, redirect: "/gracias?lead_ok=1", lead_id: leadId } });
     // Ni una fila nueva: el cuestionario es de la fila del paso 1.
     expect(tabs[INGESTA_TAB].rows).toHaveLength(1);
     const row = tabs[INGESTA_TAB].rows[0];
@@ -514,19 +514,21 @@ describe("Trinidad Fonollá · paso 2 persiste el cuestionario", () => {
     const env = await sheetEnv();
     const first = await runStep1(env, tabs);
 
+    const leadId = String(first.json.lead_id);
+
     const second = await handleLeadRequest(
       {
         clinic: "trinidad-fonolla",
         slug: "vuelta-cole",
         step: 2,
-        lead_id: String(first.json.lead_id),
+        lead_id: leadId,
         situacion: encodeTrinidadAnswers(answers as TrinidadAnswers),
       },
       env,
       trinidadFonollaAdapter,
     );
 
-    expect(second).toEqual({ status: 200, json: { ok: true, redirect } });
+    expect(second).toEqual({ status: 200, json: { ok: true, redirect, lead_id: leadId } });
     expect(tabs[INGESTA_TAB].rows).toHaveLength(1);
   });
 

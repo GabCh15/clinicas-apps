@@ -24,6 +24,23 @@ export interface LeadResponse {
   json: Record<string, unknown>;
 }
 
+/**
+ * Añade `lead_id` a la respuesta de un alta YA guardada.
+ *
+ * Decisión del dueño: toda alta guardada responde con el id de su fila, para
+ * que el cliente no tenga que buscarlo en `sessionStorage` ni localizar la fila
+ * por teléfono. El id es el de la fila escrita: el que devolvió el adaptador y,
+ * en un paso 2 que actualiza en sitio, el que traía la petición (es esa misma
+ * fila). Sin id la respuesta queda exactamente como estaba: spam y fallo de
+ * persistencia no lo llevan porque no hay fila, y nunca se inventa uno.
+ */
+export function conLeadId(
+  json: Record<string, unknown>,
+  id: string | null | undefined,
+): Record<string, unknown> {
+  return id ? { ...json, lead_id: id } : json;
+}
+
 const hits = new Map<string, number[]>();
 const WINDOW_MS = 60_000;
 const MAX_HITS = 20;
@@ -256,7 +273,7 @@ export async function handleLeadRequest(
           : outcome === "alternativa"
             ? TRINIDAD_SIN_CONVERSION
             : TRINIDAD_EMPTY_ANSWERS_REDIRECT;
-      return { status: 200, json: { ok: true, redirect: questionsRedirect } };
+      return { status: 200, json: conLeadId({ ok: true, redirect: questionsRedirect }, persistedId ?? row.lead_id) };
     }
     if (!persistedId) return { status: 500, json: { ok: false, error: "missing_lead_id" } };
     const questionsRedirect = trinidadQuestionsRedirect(persistedId);
@@ -275,7 +292,12 @@ export async function handleLeadRequest(
   if (isLaheraQuestions) {
     const cannotVisit = row.situacion?.endsWith(" · Carlet: No puedo acercarme");
     const questionsRedirect = !cannotVisit && calificaParaMeta(row) ? redirect : GRACIAS_SIN_CONVERSION;
-    return { status: 200, json: { ok: true, redirect: questionsRedirect } };
+    // Paso 2: la fila que se acaba de completar es la que trajo el `lead_id`
+    // (el adaptador la actualiza en sitio y puede no devolver el id).
+    return {
+      status: 200,
+      json: conLeadId({ ok: true, redirect: questionsRedirect }, persistedId ?? row.lead_id),
+    };
   }
   if (isLaheraImpl && row.step === 1) {
     if (!persistedId) return { status: 500, json: { ok: false, error: "missing_lead_id" } };
@@ -296,7 +318,11 @@ export async function handleLeadRequest(
     redirect = GRACIAS_SIN_CONVERSION;
   }
   if (isNavidad) {
-    if (row.step === 2) return { status: 200, json: { ok: true, redirect } };
+    // Paso 2: devuelve el id de la fila que completó, aunque la petición no lo
+    // trajera (el adaptador la resolvió por su cuenta).
+    if (row.step === 2) {
+      return { status: 200, json: conLeadId({ ok: true, redirect }, persistedId ?? row.lead_id) };
+    }
     if (!persistedId) return { status: 500, json: { ok: false, error: "missing_lead_id" } };
     const questionsPath = "/navidad-preguntas";
     await notifyLead(env, row, body.clinic, questionsPath, opts.fetchFn, smoke);
@@ -309,7 +335,7 @@ export async function handleLeadRequest(
   if (isPeques && persistedId) {
     const finalRedirect = `${redirect}?id=${encodeURIComponent(persistedId)}`;
     await notifyLead(env, row, body.clinic, finalRedirect, opts.fetchFn, smoke);
-    return { status: 200, json: { ok: true, redirect: finalRedirect } };
+    return { status: 200, json: conLeadId({ ok: true, redirect: finalRedirect }, persistedId) };
   }
   // Un aviso por lead, no dos. El paso 2 de KP sólo completa la fila que ya
   // existe: la clínica recibió el contacto en el paso 1 y el asunto es el
@@ -331,7 +357,11 @@ export async function handleLeadRequest(
     const leadId = persistedId ?? row.lead_id ?? "";
     return { status: 200, json: leadId ? { ok: true, redirect, lead_id: leadId } : { ok: true, redirect } };
   }
-  return { status: 200, json: { ok: true, redirect } };
+  // Camino general de una landing: si la fila se guardó, su id viaja en la
+  // respuesta. En el paso 2 de una sede de KP el adaptador completa la fila en
+  // sitio y el id válido es el que trajo la petición: es la misma fila.
+  const idDeLaFila = esPaso2Kp ? persistedId ?? row.lead_id : persistedId;
+  return { status: 200, json: conLeadId({ ok: true, redirect }, idDeLaFila) };
 }
 
 /**
