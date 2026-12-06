@@ -22,9 +22,16 @@
  * `sheets_header_mismatch` en vez de perder un dato en silencio. Por el mismo
  * motivo la app tampoco crea la pestaña: su cabecera es de la clínica.
  *
- * Presupuesto: una lectura de la fila 1 + un append (dos peticiones a Sheets y,
- * como mucho, tres contando el token). El paso de preguntas busca el ID del
- * alta y solo actualiza DETALLE en esa misma fila.
+ * Presupuesto: una lectura de la pestaña (fila 1 + datos, una sola petición) y
+ * una escritura anclada en la fila calculada (dos peticiones a Sheets y, como
+ * mucho, tres contando el token). El paso de preguntas busca el ID del alta y
+ * solo actualiza DETALLE en esa misma fila.
+ *
+ * La escritura NO usa `values:append`: ese método no ancla en la columna A del
+ * rango, sino que detecta el bloque de datos y añade donde lo encuentra, así
+ * que en una hoja cuyo bloque empieza a la derecha escribía la fila corrida una
+ * columna. La fila se calcula aquí y se escribe con el rango explícito
+ * `A{n}:{última}{n}`. Ver `lastLaheraDataRow` y el respaldo comentado abajo.
  *
  * El ID de la hoja NO se inventa: es el que entregó el dueño. Si la constante se
  * queda vacía, el alta se NIEGA aquí en voz alta y el guardarraíl va antes del
@@ -42,7 +49,7 @@ import {
   columnNameKey,
   createServiceAccountJwt,
   findRowIndexById,
-  getTabHeaderRow,
+  readTabGrid,
   requestAccessToken,
   resolveSheetsFetch,
   resetSheetsFetch,
@@ -60,6 +67,14 @@ export const LAHERA_DENTAL_SHEET_ID = "1uVF-k7fEGRcvWmUTMK9o6HusdmPIPn61Sntg7wEo
  * la cola operativa y la atribución técnica, así que no hay dual-write.
  */
 export const SHEET_TAB_LAHERA_DENTAL = "LEADS";
+
+/**
+ * Última columna que se lee y se escribe: `AH`, una más que el ancho vivo
+ * conocido (`AG`). El orden de la cabecera es libre —el dueño pone el bloque
+ * técnico donde quiere—, así que la lectura no depende de qué nombre haya en
+ * cada letra: se lee un margen y cada valor va bajo su nombre.
+ */
+const LAHERA_GRID_LAST_COLUMN = "AH";
 
 /**
  * Fila 1 EXACTA de `LEADS` (medida en vivo: 34 columnas, A..AH).
@@ -288,9 +303,10 @@ function serviceAccountFrom(env: Env): { clientEmail: string; privateKey: string
  * la forma exacta de la fila sin depender de la constante de la clínica: la
  * negativa por ID vacío se queda donde tiene que estar, en `persistLead`.
  *
- * Dos peticiones a Sheets: la lectura de la fila 1 viva y el append acotado al
- * ancho vivo. Si la fila 1 no declara todo el vocabulario de la app se corta con
- * `sheets_header_mismatch` antes de escribir nada.
+ * Dos peticiones a Sheets: la lectura de la pestaña (cabecera viva + filas, para
+ * calcular dónde escribir) y la escritura anclada en la fila calculada. Si la
+ * fila 1 no declara todo el vocabulario de la app se avisa y se escribe el
+ * resto, sin abortar el alta.
  */
 export async function persistLaheraDentalLead(
   row: LeadRow,
@@ -311,7 +327,13 @@ export async function persistLaheraDentalLead(
   const accessToken = await requestAccessToken(fetchFn, jwt);
   const fechaISO = new Date().toISOString();
   const tab = SHEET_TAB_LAHERA_DENTAL;
-  const live = await getTabHeaderRow({ fetchFn, accessToken, sheetId: id, tab });
+  const { header: live, rows } = await readTabGrid({
+    fetchFn,
+    accessToken,
+    sheetId: id,
+    tab,
+    lastColumn: LAHERA_GRID_LAST_COLUMN,
+  });
   const missing = missingLaheraColumns(live);
   if (missing.length > 0) {
     // Regla de la casa: perder atribución es malo, perder el paciente es peor.
@@ -341,17 +363,61 @@ export async function persistLaheraDentalLead(
   const cells = laheraDentalCells(row, fechaISO);
   if (isContactStep && leadId) cells.ID = leadId;
   const outRow = alignLaheraRow(live, cells);
-  // Rango acotado al ancho vivo: con el tab entero Sheets detectaba la tabla
-  // sobre toda la hoja y podía arrancar la fila fuera de la columna A.
-  await appendValuesRow({
-    fetchFn,
-    accessToken,
-    sheetId: id,
-    tab,
-    row: outRow,
-    range: `${a1Tab(tab)}!A:${toColLetters(live.length)}`,
-  });
+  const targetRow = Math.max(lastLaheraDataRow(live, rows) + 1, 2);
+  const anchoredRange = `${a1Tab(tab)}!A${targetRow}:${toColLetters(live.length)}${targetRow}`;
+  try {
+    // Escritura ANCLADA: la fila se escribe bajo su columna, calculando la
+    // fila en vez de dejar que Sheets la elija. `values:append` no ancla en la
+    // columna A del rango: busca el bloque de datos y añade donde lo encuentra,
+    // así que en una hoja cuyo bloque empieza más a la derecha escribía la fila
+    // corrida una columna — y con el ID fuera de su columna el paso de
+    // preguntas no encontraba la fila (404 `lead_not_found` y respuestas
+    // perdidas). Pasó en Lahera el 2026-12-05.
+    await updateRangeValues({
+      fetchFn,
+      accessToken,
+      sheetId: id,
+      range: anchoredRange,
+      values: [outRow],
+      valueInputOption: "USER_ENTERED",
+    });
+  } catch (error) {
+    // Degradar antes que abortar: se pierde la alineación, no el paciente.
+    console.warn(
+      "lahera_dental_leads_append_respaldo",
+      `${anchoredRange} rechazado (${String(error)}): se usa append`,
+    );
+    await appendValuesRow({
+      fetchFn,
+      accessToken,
+      sheetId: id,
+      tab,
+      row: outRow,
+      range: `${a1Tab(tab)}!A:${toColLetters(live.length)}`,
+    });
+  }
   return isContactStep ? { id: leadId } : undefined;
+}
+
+/**
+ * Última fila con datos del alta, según la columna `NOMBRE` de la cabecera viva
+ * (1-based; 0 si no hay ninguna). Se ancla en UNA columna obligatoria del lead:
+ * las filas de totales o de plantilla que arrastra la pestaña no son leads y no
+ * deben empujar el alta hacia el fondo de la hoja. Si la cabecera no declara
+ * `NOMBRE` se acepta cualquier celda con contenido, que es el mismo criterio
+ * que usa `findLastContentRow` sin ancla.
+ */
+function lastLaheraDataRow(live: string[], rows: string[][]): number {
+  const anchor = laheraColumnIndex(live).get(columnNameKey("NOMBRE")) ?? -1;
+  const occupied = (cells: string[]) =>
+    anchor >= 0
+      ? String(cells[anchor] ?? "").trim().length > 0
+      : cells.some((cell) => String(cell ?? "").trim().length > 0);
+  let last = 0;
+  rows.forEach((cells, index) => {
+    if (occupied(cells)) last = index + 2;
+  });
+  return last;
 }
 
 export const laheraDentalAdapter: LeadAdapter = {
