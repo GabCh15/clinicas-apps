@@ -16,21 +16,24 @@ interface Props {
   bodyClass?: string;
   /** Hoja de Google Fonts de la página (se sirve en <head> con preconnect + display=swap). */
   fontsHref?: string;
+  /** Solicita a los traductores que mantengan el idioma original. */
+  preventTranslation?: boolean;
 }
-const { title, description, clinic, pixelId, bleed = false, bodyClass, fontsHref } = Astro.props;
+const { title, description, clinic, pixelId, bleed = false, bodyClass, fontsHref, preventTranslation = false } = Astro.props;
 const isDoctorTouronThanks = clinic === "doctor-touron" && Astro.url.pathname === "/gracias";
 const pageTitle = isDoctorTouronThanks
   ? "TKP – Implantes | Clínica Dental Doctor Tourón en Vilagarcía de Arousa, Pontevedra"
   : title;
 ---
 <!doctype html>
-<html lang="es" data-clinic={clinic}>
+<html lang="es" data-clinic={clinic} translate={preventTranslation ? "no" : undefined}>
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>{pageTitle}</title>
     <meta name="description" content={description} />
     <meta name="robots" content="noindex, nofollow" />
+    {preventTranslation && <meta name="google" content="notranslate" />}
     <ViewTransitions fallback="none" />
     <link rel="icon" href="/favicon.ico" sizes="16x16" />
     {fontsHref && (
