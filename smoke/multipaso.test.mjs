@@ -56,7 +56,14 @@ describe("contrato de pasos de una variante", () => {
     for (const { landing, variante: candidata } of variantesConPasos()) {
       const donde = `${landing.clave}/${candidata.nombre}`;
       const pasos = candidata.pasos;
-      expect(pasos.length, donde).toBeGreaterThan(1);
+      // Una variante cuyo destino NO se exige (`espera: null`) puede declarar UN
+      // solo paso a propósito: es el caso del honeypot de una landing de dos
+      // pasos, donde el paso 1 es spam, el servidor no devuelve `lead_id` y la
+      // página no navega al cuestionario. Declarar el segundo paso ahí sería un
+      // rojo garantizado. Si la variante sí recorre el flujo, sigue exigiendo
+      // más de uno.
+      const minimoDePasos = candidata.espera === null || candidata.espera === undefined ? 1 : 2;
+      expect(pasos.length, donde).toBeGreaterThanOrEqual(minimoDePasos);
       for (const [indice, paso] of pasos.entries()) {
         expect(typeof paso.formulario, `${donde} paso ${indice + 1}`).toBe("string");
         expect(paso.formulario.length, `${donde} paso ${indice + 1}`).toBeGreaterThan(0);

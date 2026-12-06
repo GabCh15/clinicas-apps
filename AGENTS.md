@@ -102,8 +102,8 @@ npm run smoke:limpiar -- --telefono=600111222   # sólo la fila de esa corrida
 Alcance del `smoke:build`: no lo elige una lista aparte, se pregunta a
 `scripts/clinicas-afectadas.mjs` — la misma función que decide el despliegue, así
 las dos decisiones no pueden discrepar. Un archivo compartido (`src/components`,
-`src/layouts`, `functions`, `package.json`) devuelve ALL y prueba las siete
-landings; uno de `src/clinics/<slug>/` devuelve sólo esa clínica; tests y docs
+`src/layouts`, `functions`, `package.json`) devuelve ALL y prueba todas las
+landings declaradas; uno de `src/clinics/<slug>/` devuelve sólo esa clínica; tests y docs
 devuelven NONE (ni smoke ni despliegue). Lo que no sabe atribuir, lo manda a
 todas: nunca devuelve un subconjunto por optimismo.
 

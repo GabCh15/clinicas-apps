@@ -65,8 +65,10 @@ describe("variantes declaradas en la configuración", () => {
       "kp-av-asturias",
       "lahera-impl",
       "goi-estetica",
+      "goi-navidad",
       "doctor-touron-impl",
       "barbara-lizaur-impl",
+      "barbara-lizaur-navidad",
       "trinidad-sonrisa",
     ]);
     for (const landing of LANDINGS) {

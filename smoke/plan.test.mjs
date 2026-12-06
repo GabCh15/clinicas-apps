@@ -34,8 +34,8 @@ function observacionVerde(extra = {}) {
 }
 
 describe("configuración de landings activas", () => {
-  it("declara las siete landings con campaña viva, sin claves repetidas", () => {
-    expect(LANDINGS).toHaveLength(7);
+  it("declara las landings con campaña viva, sin claves repetidas", () => {
+    expect(LANDINGS).toHaveLength(9);
     const claves = LANDINGS.map((landing) => landing.clave);
     expect(new Set(claves).size).toBe(claves.length);
     expect(claves).toEqual([
@@ -43,8 +43,10 @@ describe("configuración de landings activas", () => {
       "kp-av-asturias",
       "lahera-impl",
       "goi-estetica",
+      "goi-navidad",
       "doctor-touron-impl",
       "barbara-lizaur-impl",
+      "barbara-lizaur-navidad",
       "trinidad-sonrisa",
     ]);
   });
@@ -97,7 +99,7 @@ describe("resolverBases · bases por clínica", () => {
   it("sin argumentos usa el host de producción de cada clínica y deja fuera la opcional", () => {
     const { seleccion, errores } = resolverBases(LANDINGS, []);
     expect(errores).toEqual([]);
-    expect(seleccion).toHaveLength(6);
+    expect(seleccion).toHaveLength(8);
     expect(seleccion.every((item) => item.base === HOST_POR_CLINICA[item.landing.clinica])).toBe(true);
     expect(seleccion.some((item) => item.landing.clave === "trinidad-sonrisa")).toBe(false);
   });
@@ -112,7 +114,7 @@ describe("resolverBases · bases por clínica", () => {
     const { seleccion } = resolverBases(LANDINGS, ["--url-goi-estetica=http://127.0.0.1:5000"]);
     const goi = seleccion.find((item) => item.landing.clave === "goi-estetica");
     expect(goi.base).toBe("http://127.0.0.1:5000");
-    expect(seleccion.filter((item) => item.base === HOST_POR_CLINICA[item.landing.clinica])).toHaveLength(5);
+    expect(seleccion.filter((item) => item.base === HOST_POR_CLINICA[item.landing.clinica])).toHaveLength(7);
   });
 
   it("--local se combina con --url-<clave>: el override gana", () => {
@@ -133,7 +135,7 @@ describe("resolverBases · bases por clínica", () => {
 
   it("--opcionales añade la landing en borrador", () => {
     const { seleccion } = resolverBases(LANDINGS, ["--opcionales"]);
-    expect(seleccion).toHaveLength(7);
+    expect(seleccion).toHaveLength(9);
     expect(seleccion.some((item) => item.landing.clave === "trinidad-sonrisa")).toBe(true);
   });
 

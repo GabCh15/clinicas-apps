@@ -67,8 +67,10 @@ export const PIXEL_POR_CLAVE = {
   "kp-moratalaz": { espera: ["user_lead"], prohibe: [] },
   "kp-av-asturias": { espera: ["user_lead"], prohibe: [] },
   "goi-estetica": { espera: ["user_lead"], prohibe: [] },
+  "goi-navidad": { espera: ["user_lead"], prohibe: [] },
   "doctor-touron-impl": { espera: ["user_lead"], prohibe: [] },
   "barbara-lizaur-impl": { espera: ["user_lead"], prohibe: [] },
+  "barbara-lizaur-navidad": { espera: ["user_lead"], prohibe: [] },
   "lahera-impl": { espera: [], prohibe: [] },
   "trinidad-sonrisa": { espera: [], prohibe: ["user_lead"] },
 };
@@ -82,6 +84,21 @@ export const PIXEL_POR_CLAVE = {
  */
 const HP = (formulario) => `${formulario} input[name="hp"]`;
 const ERROR_KP = (formulario) => `${formulario} [data-kp-lead-error]`;
+
+/**
+ * Los tres campos del alta de la Navidad de Bárbara Lizaur, escritos UNA vez:
+ * los usan el camino feliz, el cuestionario y las variantes, y el honeypot les
+ * añade el campo oculto.
+ */
+const CAMPOS_BARBARA_NAVIDAD = [
+  { sel: '#kp-lead-barbara-lizaur-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+  { sel: '#kp-lead-barbara-lizaur-hero-form input[name="telefono"]', columna: "TELEFONO", valor: MARCADOR_TELEFONO },
+  { sel: '#kp-lead-barbara-lizaur-hero-form input[name="email"]', columna: "EMAIL", valor: EMAIL_SMOKE },
+];
+const CAMPOS_HONEYPOT_BARBARA_NAVIDAD = [
+  ...CAMPOS_BARBARA_NAVIDAD,
+  { sel: HP("#kp-lead-barbara-lizaur-hero-form"), valor: "spam", accion: "fijar" },
+];
 
 /**
  * Una fila por cada variante real de cada landing, con su resultado esperado.
@@ -485,6 +502,57 @@ export const LANDINGS = [
     ],
   },
   {
+    // Campaña ACTIVA de Meta `120250747244200097` (GOI | NAVIDAD | CBO 70 |
+    // Landing | NOV2026): sus anuncios activos enlazan
+    // https://goi.publiparadentistas.com/navidad. No es la Navidad de
+    // barbara-lizaur: el mismo slug monta la de GOI salvo en el dominio de
+    // Bárbara (`src/pages/navidad.astro`).
+    clave: "goi-navidad",
+    estandar: true,
+    clinica: "goi",
+    ruta: "/navidad",
+    host: HOST_POR_CLINICA.goi,
+    // `showEmail={false}` y `nameRequired={false}`: la campaña capta sólo
+    // nombre y teléfono, así que no se rellena ni se exige email.
+    formulario: "#kp-lead-goi-vecino-form",
+    campos: [
+      { sel: '#kp-lead-goi-vecino-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+      { sel: '#kp-lead-goi-vecino-form input[name="telefono"]', columna: "TELEFONO", valor: MARCADOR_TELEFONO },
+    ],
+    espera: "/gracias?lead_ok=1",
+    envio: { ariaBusy: true, etiqueta: "Enviando…" },
+    // functions/api/adapters/goi.ts (GOI_SHEET_ID_DEFAULT / GOI_SHEET_TAB_LEADS):
+    // todo slug de GOI entra en su única `LEADS` de 34 columnas.
+    hoja: { id: "13UH-myAJHopT89n3OiAMpcLqub9jFEOmvrCvoqciB5Q", tab: "LEADS", columnaId: "ID" },
+    variantes: [
+      {
+        // Honeypot: el servidor lo trata como spam y manda al gracias SIN
+        // `lead_ok=1`, así que no dispara `user_lead` ni escribe fila.
+        nombre: "honeypot",
+        campos: [
+          { sel: '#kp-lead-goi-vecino-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+          { sel: '#kp-lead-goi-vecino-form input[name="telefono"]', columna: "TELEFONO", valor: MARCADOR_TELEFONO },
+          { sel: HP("#kp-lead-goi-vecino-form"), valor: "spam", accion: "fijar" },
+        ],
+        espera: null,
+        hoja: "no",
+        pixel: { espera: [], prohibe: ["user_lead"] },
+      },
+      {
+        // Teléfono demasiado corto: 400, el mensaje a la vista y ninguna fila.
+        nombre: "telefono-invalido",
+        campos: [
+          { sel: '#kp-lead-goi-vecino-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+          { sel: '#kp-lead-goi-vecino-form input[name="telefono"]', columna: "TELEFONO", valor: "12345" },
+        ],
+        rechazo: { selector: ERROR_KP("#kp-lead-goi-vecino-form"), texto: "teléfono" },
+        espera: null,
+        hoja: "no",
+        pixel: { espera: [], prohibe: ["user_lead"] },
+      },
+    ],
+  },
+  {
     clave: "doctor-touron-impl",
     clinica: "doctor-touron",
     ruta: "/impl",
@@ -582,6 +650,100 @@ export const LANDINGS = [
         ],
         espera: null,
         hoja: "no",
+        pixel: { espera: [], prohibe: ["user_lead"] },
+      },
+      {
+        nombre: "telefono-invalido",
+        campos: [
+          { sel: '#kp-lead-barbara-lizaur-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+          { sel: '#kp-lead-barbara-lizaur-hero-form input[name="telefono"]', columna: "TELEFONO", valor: "12345" },
+          { sel: '#kp-lead-barbara-lizaur-hero-form input[name="email"]', columna: "EMAIL", valor: EMAIL_SMOKE },
+        ],
+        rechazo: { selector: ERROR_KP("#kp-lead-barbara-lizaur-hero-form"), texto: "teléfono" },
+        espera: null,
+        hoja: "no",
+        pixel: { espera: [], prohibe: ["user_lead"] },
+      },
+    ],
+  },
+  {
+    // Campaña ACTIVA de Meta `120251239052370277` (BL | NAVIDAD | CBO 70 |
+    // LANDING | DIC2026): sus anuncios activos enlazan
+    // https://barbara-lizaur-cd.publiparadentistas.com/navidad. Esta página
+    // sólo sirve la Navidad de Bárbara cuando la clínica es barbara-lizaur; el
+    // contacto se guarda en el paso 1 y el cuestionario de financiación
+    // (/navidad-preguntas) completa ESA fila en el paso 2.
+    clave: "barbara-lizaur-navidad",
+    estandar: true,
+    clinica: "barbara-lizaur",
+    ruta: "/navidad",
+    host: HOST_POR_CLINICA["barbara-lizaur"],
+    formulario: "#kp-lead-barbara-lizaur-hero-form",
+    campos: CAMPOS_BARBARA_NAVIDAD,
+    espera: "/gracias?lead_ok=1",
+    continuacion: {
+      // El contacto se guarda en el paso 1 y el id viaja en `sessionStorage`
+      // (`barbara_navidad_contact`), no en la URL: el formulario navega a su
+      // `financingPath` tal cual.
+      espera: "/navidad-preguntas",
+      formulario: "#navidad-questions",
+      // El cuestionario se revela al marcar: cada respuesta destapa la
+      // siguiente, así que el orden de estos campos es el del formulario.
+      // «mensualidades» + «150-400» califica para Meta (>= 150 €/mes).
+      campos: [
+        { sel: 'input[name="objetivo"][value="recuperar"]', accion: "marcar" },
+        { sel: 'input[name="forma_pago"][value="mensualidades"]', accion: "marcar" },
+        { sel: 'input[name="nomina"][value="si"]', accion: "marcar" },
+        { sel: 'input[name="cuota_mensual"][value="150-400"]', accion: "marcar" },
+      ],
+    },
+    envio: { ariaBusy: true, etiqueta: "Enviando…" },
+    // functions/api/adapters/barbara-lizaur.ts (BARBARA_LIZAUR_SHEET_ID_DEFAULT / SHEET_TAB_BARBARA_LIZAUR)
+    hoja: { id: "1tRX9rQcv_PAuEDti8ulGhbRnqq0JSPW1qVld-7KXqF0", tab: "LEADS", columnaId: "ID" },
+    variantes: [
+      {
+        // Honeypot: el servidor lo trata como spam y NO devuelve `lead_id`, así
+        // que el paso 1 no navega y el cuestionario no llega a abrirse. La
+        // variante declara un solo paso a propósito.
+        nombre: "honeypot",
+        // `campos` es lo que la variante rellena en el paso 1; se declara también
+        // fuera de `pasos` porque es el contrato común de todo honeypot (y aquí
+        // el recorrido es de UN solo paso, a propósito).
+        campos: CAMPOS_HONEYPOT_BARBARA_NAVIDAD,
+        pasos: [
+          {
+            formulario: "#kp-lead-barbara-lizaur-hero-form",
+            campos: CAMPOS_HONEYPOT_BARBARA_NAVIDAD,
+            enviar: true,
+          },
+        ],
+        espera: null,
+        hoja: "no",
+        pixel: { espera: [], prohibe: ["user_lead"] },
+      },
+      {
+        // El cuestionario en el lado que NO califica para Meta: «ahora no»
+        // completa la fila igual y el servidor manda a la página de gracias
+        // que no monta el píxel.
+        nombre: "preguntas-no-califica",
+        pasos: [
+          {
+            formulario: "#kp-lead-barbara-lizaur-hero-form",
+            campos: CAMPOS_BARBARA_NAVIDAD,
+            enviar: true,
+            espera: "/navidad-preguntas",
+          },
+          {
+            formulario: "#navidad-questions",
+            campos: [
+              { sel: 'input[name="objetivo"][value="recuperar"]', accion: "marcar" },
+              { sel: 'input[name="forma_pago"][value="ahora-no"]', accion: "marcar" },
+            ],
+            enviar: true,
+          },
+        ],
+        espera: "/gracias-financiacion?lead_ok=1",
+        hoja: "si",
         pixel: { espera: [], prohibe: ["user_lead"] },
       },
       {

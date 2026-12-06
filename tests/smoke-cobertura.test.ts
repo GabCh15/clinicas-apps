@@ -69,14 +69,6 @@ export const SIN_SMOKE: Array<{ ruta: string; razon: string }> = [
     razon: "Landing de una jornada puntual de octubre de doctor-touron, ya pasada; su lead no es el flujo continuo.",
   },
   {
-    ruta: "/navidad",
-    razon: "Campaña de Navidad de barbara-lizaur, fuera de temporada; su segundo paso es /navidad-preguntas.",
-  },
-  {
-    ruta: "/navidad-preguntas",
-    razon: "Segundo paso (cuestionario) de la campaña de Navidad de barbara-lizaur, fuera de temporada.",
-  },
-  {
     ruta: "/peques",
     razon:
       "Landing de GOI para la vuelta al cole de los peques; esa campaña está cerrada y su gracias (/gracias-peques) no convierte.",
