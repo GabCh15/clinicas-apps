@@ -25,12 +25,22 @@ export const PREFIJO_PRUEBA = "SMOKE";
  */
 export async function pedirConEspera(url, init, { fetchFn = fetch, intentos = 6, esperaMs = 1200 } = {}) {
   let respuesta;
+  let ultimoError;
   for (let intento = 1; intento <= intentos; intento += 1) {
-    respuesta = await fetchFn(url, init);
-    const reintentable = respuesta.status === 429 || respuesta.status >= 500;
-    if (!reintentable || intento === intentos) return respuesta;
+    try {
+      respuesta = await fetchFn(url, init);
+      const reintentable = respuesta.status === 429 || respuesta.status >= 500;
+      if (!reintentable || intento === intentos) return respuesta;
+    } catch (error) {
+      // `fetch failed`: la red se cayó a mitad de la corrida. Es justo lo que
+      // pasó el 2026-12-06 y dejó dos hojas «con error» sin que nada estuviera
+      // mal en ellas. Se reintenta igual que un 429; si se agota, se propaga.
+      ultimoError = error;
+      if (intento === intentos) throw error;
+    }
     if (esperaMs > 0) await new Promise((resolver) => setTimeout(resolver, esperaMs * intento));
   }
+  if (ultimoError) throw ultimoError;
   return respuesta;
 }
 

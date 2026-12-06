@@ -236,9 +236,13 @@ async function gidDeTab({ token, hoja, fetchFn = fetch, gids }) {
 async function ocultarConReintento(url, init, { fetchFn = fetch, intentos = 4, esperaMs = 700 } = {}) {
   let respuesta;
   for (let intento = 1; intento <= intentos; intento += 1) {
-    respuesta = await fetchFn(url, init);
-    const reintentable = respuesta.status === 429 || respuesta.status >= 500;
-    if (!reintentable || intento === intentos) return respuesta;
+    try {
+      respuesta = await fetchFn(url, init);
+      const reintentable = respuesta.status === 429 || respuesta.status >= 500;
+      if (!reintentable || intento === intentos) return respuesta;
+    } catch (error) {
+      if (intento === intentos) throw error;
+    }
     if (esperaMs > 0) await new Promise((resolver) => setTimeout(resolver, esperaMs * intento));
   }
   return respuesta;

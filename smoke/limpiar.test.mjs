@@ -394,3 +394,31 @@ describe("los límites de Google no rompen una limpieza correcta", () => {
     expect(resultado.status).toBe(429);
   });
 });
+
+describe("una caída de red tampoco rompe la limpieza", () => {
+  const respuesta = (status) => ({ status, ok: status >= 200 && status < 300 });
+
+  it("si `fetch` falla una vez, se reintenta y acaba bien", async () => {
+    let llamadas = 0;
+    const resultado = await pedirConEspera("url", {}, {
+      fetchFn: async () => {
+        llamadas += 1;
+        if (llamadas === 1) throw new TypeError("fetch failed");
+        return respuesta(200);
+      },
+      esperaMs: 0,
+    });
+    expect(resultado.status).toBe(200);
+    expect(llamadas).toBe(2);
+  });
+
+  it("si la red no vuelve, el error se propaga en vez de fingir un éxito", async () => {
+    await expect(
+      pedirConEspera("url", {}, {
+        fetchFn: async () => { throw new TypeError("fetch failed"); },
+        intentos: 2,
+        esperaMs: 0,
+      }),
+    ).rejects.toThrow("fetch failed");
+  });
+});
