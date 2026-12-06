@@ -1,10 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { HOST_POR_CLINICA, LANDINGS, landingPorClave, pasosDe } from "./landings.config.mjs";
+import { compruebaColumnas } from "./hoja.mjs";
 import {
   altaEnMemoria,
   codigoSalida,
   coincideEspera,
   esBaseLocal,
+  camposEsperados,
   evaluarLanding,
   resolverBases,
   resumir,
@@ -507,5 +509,102 @@ describe("resumen y código de salida", () => {
       );
       expect(evaluacion.estado).toBe("verde");
     });
+  });
+});
+
+describe("la fila de la hoja · cada campo en SU columna", () => {
+  const CABECERA = ["ID", "SLUG", "FECHA", "NOMBRE", "TELEFONO", "EMAIL"];
+  const CAMPOS = [
+    { sel: 'input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+    { sel: 'input[name="telefono"]', columna: "TELEFONO", valor: "+34 600 111 222" },
+    { sel: 'input[name="email"]', columna: "EMAIL", valor: "smoke@example.com" },
+  ];
+  const fila = (nombre, telefono, email) => ["ld-1", "impl", "06/12/2026 02:15", nombre, telefono, email];
+
+  it("una fila alineada pasa", () => {
+    expect(
+      compruebaColumnas({
+        cabecera: CABECERA,
+        valores: fila("SMOKE QA", "+34 600 111 222", "smoke@example.com"),
+        campos: CAMPOS,
+      }),
+    ).toEqual([]);
+  });
+
+  it("una fila corrida una columna se denuncia, aunque la fila exista", () => {
+    // El caso real de Lahera: el :append escribió la fila entera en B en vez de A.
+    const corrida = ["", "ld-1", "impl", "06/12/2026 02:15", "SMOKE QA", "+34 600 111 222"];
+    const fallos = compruebaColumnas({ cabecera: CABECERA, valores: corrida, campos: CAMPOS });
+    expect(fallos.length).toBeGreaterThan(0);
+    expect(fallos.join(" ")).toContain("NOMBRE");
+  });
+
+  it("el teléfono se compara sin prefijo ni formato", () => {
+    expect(
+      compruebaColumnas({
+        cabecera: CABECERA,
+        valores: fila("SMOKE QA", "600111222", "smoke@example.com"),
+        campos: CAMPOS,
+      }),
+    ).toEqual([]);
+  });
+
+  it("si la hoja no tiene la columna, se dice cuál falta", () => {
+    const fallos = compruebaColumnas({
+      cabecera: ["ID", "SLUG", "NOMBRE", "TELEFONO"],
+      valores: ["ld-1", "impl", "SMOKE QA", "600111222"],
+      campos: CAMPOS,
+    });
+    expect(fallos).toHaveLength(1);
+    expect(fallos[0]).toContain("EMAIL");
+  });
+
+  it("un campo sin columna declarada no inventa comprobación", () => {
+    expect(
+      compruebaColumnas({
+        cabecera: CABECERA,
+        valores: fila("SMOKE QA", "600111222", ""),
+        campos: [{ sel: 'input[name="hijo"]', valor: "Smoke 9 años" }],
+      }),
+    ).toEqual([]);
+  });
+
+  it("la variante REEMPLAZA los campos del alta: si no declara el email, no se exige", () => {
+    // Es el caso de `email-vacio`: la variante no rellena el email a propósito.
+    const landing = {
+      campos: [
+        { sel: 'input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+        { sel: 'input[name="email"]', columna: "EMAIL", valor: "smoke@example.com" },
+      ],
+    };
+    const variante = { campos: [{ sel: 'input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" }] };
+    expect(camposEsperados(landing, variante).map((campo) => campo.columna)).toEqual(["NOMBRE"]);
+  });
+
+  it("el teléfono de prueba se compara con el móvil real de la corrida, no con el marcador", () => {
+    const landing = {
+      campos: [{ sel: 'input[name="telefono"]', columna: "TELEFONO", valor: "{{TELEFONO}}" }],
+    };
+    expect(camposEsperados(landing, null, "+34 600 385 484")[0].valor).toBe("+34 600 385 484");
+    expect(
+      compruebaColumnas({
+        cabecera: ["TELEFONO"],
+        valores: ["+34 600 385 484"],
+        campos: camposEsperados(landing, null, "600385484"),
+      }),
+    ).toEqual([]);
+  });
+
+  it("la variante manda sobre la landing cuando repite el selector", () => {
+    const landing = { campos: [{ sel: 'input[name="email"]', columna: "EMAIL", valor: "smoke@example.com" }] };
+    const variante = { campos: [{ sel: 'input[name="email"]', columna: "EMAIL", valor: "" }] };
+    expect(camposEsperados(landing, variante)).toEqual([{ sel: 'input[name="email"]', columna: "EMAIL", valor: "" }]);
+    expect(
+      compruebaColumnas({
+        cabecera: CABECERA,
+        valores: fila("SMOKE QA", "600111222", ""),
+        campos: camposEsperados(landing, variante),
+      }),
+    ).toEqual([]);
   });
 });

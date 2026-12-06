@@ -3,7 +3,8 @@
  * veredicto por landing, resumen y código de salida. Sin navegador y sin ego-lite
  * aquí dentro: eso vive en `arnes.mjs`, y así esto se puede probar con vitest.
  */
-import { pasosDe } from "./landings.config.mjs";
+import { compruebaColumnas } from "./hoja.mjs";
+import { MARCADOR_TELEFONO, pasosDe } from "./landings.config.mjs";
 
 export const BASE_LOCAL = "http://localhost:4321";
 
@@ -218,7 +219,43 @@ export function altaEnMemoria(peticiones) {
  * `hoja` (opcional, lo resuelve `run.mjs` en Node) es
  * `{ estado: "encontrada" | "ausente" | "no-verificable", fila?, motivo? }`.
  */
-export function evaluarLanding(landing, observacion, { hoja, local = false } = {}) {
+/**
+ * Campos que el recorrido deja escritos: los de la landing y, encima, los de la
+ * variante (mismo `sel` = la variante manda). De aquí salen las columnas que la
+ * fila tiene que respetar.
+ */
+export function camposEsperados(landing, variante, telefono) {
+  // La variante REEMPLAZA los campos del alta, no los suma: así escribe
+  // `email-vacio` (declara nombre y teléfono y deja el email fuera, para que la
+  // hoja lo reciba vacío). Sumarlos aquí hacía que el smoke exigiera un email
+  // que la variante vacía a propósito.
+  const declarados = variante?.campos?.length ? variante.campos : (landing?.campos ?? []);
+  const porSelector = new Map();
+  for (const campo of declarados) {
+    if (campo?.sel) porSelector.set(campo.sel, campo);
+  }
+  // El teléfono de prueba se escribe con un marcador que la corrida sustituye
+  // por un móvil único: sin sustituirlo aquí, la columna se comparaba contra
+  // «{{TELEFONO}}» y todo salía rojo por un valor que nunca existió.
+  return [...porSelector.values()].map((campo) =>
+    telefono && campo.valor === MARCADOR_TELEFONO ? { ...campo, valor: telefono } : campo,
+  );
+}
+
+/**
+ * La fila existe: ¿cada campo cayó en su columna? Una fila corrida también
+ * existe, así que comprobar solo la existencia deja pasar un alta que el
+ * paciente no puede completar después (el caso de Lahera: 404 en el paso 2).
+ */
+function causasDeColumnas(landing, variante, hoja, telefono) {
+  return compruebaColumnas({
+    cabecera: hoja?.cabecera,
+    valores: hoja?.valores,
+    campos: camposEsperados(landing, variante, telefono),
+  });
+}
+
+export function evaluarLanding(landing, observacion, { hoja, local = false, telefono } = {}) {
   const causas = [];
   const notas = [];
   const pasos = pasosDe(landing);
@@ -326,6 +363,9 @@ export function evaluarLanding(landing, observacion, { hoja, local = false } = {
     notas.push(`fila no verificable en la hoja «${landing.hoja.tab}»: ${hoja.motivo ?? "sin credenciales"}`);
   } else if (hoja?.estado === "encontrada") {
     notas.push(`fila ${hoja.fila} en la hoja «${landing.hoja.tab}»`);
+    // La fila existe, pero ¿está cada campo en su columna? Una fila corrida
+    // también existe: así pasó desapercibido el alta de Lahera.
+    causas.push(...causasDeColumnas(landing, undefined, hoja, telefono));
   }
 
   return {
@@ -345,7 +385,7 @@ export function evaluarLanding(landing, observacion, { hoja, local = false } = {
  * producto debe rechazar el envío, el mensaje visible (`rechazo`). Una variante
  * cuyo resultado no coincide es roja y su causa nombra la variante.
  */
-export function evaluarVariante(landing, variante, observacion, { hoja, local = false } = {}) {
+export function evaluarVariante(landing, variante, observacion, { hoja, local = false, telefono } = {}) {
   const causas = [];
   const notas = [];
   const nombre = variante?.nombre ?? "(sin nombre)";
@@ -428,6 +468,7 @@ export function evaluarVariante(landing, variante, observacion, { hoja, local = 
   const debiaEscribir = String(variante?.hoja ?? "si") === "si";
   if (hoja?.estado === "encontrada") {
     if (debiaEscribir) notas.push(`fila ${hoja.fila} en la hoja «${landing.hoja.tab}» ✓`);
+    if (debiaEscribir) causas.push(...causasDeColumnas(landing, variante, hoja, telefono));
     else causas.push(`${prefijo}: escribió la fila ${hoja.fila} en la hoja «${landing.hoja.tab}» y no debía`);
   } else if (hoja?.estado === "ausente") {
     if (debiaEscribir) {

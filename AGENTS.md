@@ -170,6 +170,17 @@ Rules:
   `SIN_SMOKE` con su razón escrita. Lo mismo con los destinos de gracias del
   repo. El rojo nombra el archivo y la ruta, y no se apaga con una entrada que
   no recorra nada.
+- Cada campo del alta declara su `columna` de la hoja (`NOMBRE`, `TELEFONO`,
+  `EMAIL`), y la corrida comprueba que el valor está **en esa columna**, no sólo
+  que la fila exista. Una fila corrida una columna también existe: así pasó
+  desapercibido el alta de Lahera, con el `ID` fuera de su columna y el paso 2
+  devolviendo 404. Un campo sin `columna` (un hijo, un horario, una respuesta de
+  cuestionario) no se comprueba por columna a propósito: no tiene una propia.
+- `tests/smoke-cobertura.test.ts` fija el resto del estándar de una entrada: su
+  `espera`, su `envio`, su `hoja` (id y pestaña), el `pixel` con las dos listas
+  —lo que debe disparar y lo que no— y la variante `honeypot`, que es el spam
+  que ya llegó a las hojas. Una excepción se documenta con su razón al lado, no
+  se deja en blanco.
 
 ## Subir a `main`: sólo con `npm run desplegar`
 

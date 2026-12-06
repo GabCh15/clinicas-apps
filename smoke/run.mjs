@@ -157,7 +157,7 @@ async function main() {
   const evaluados = [];
   for (const { landing, base, variante, observacion, leadId, telefono } of resultados) {
     const hoja = await estadoDeHoja({ landing, variante, observacion, leadId, telefono, credenciales });
-    const opciones = { hoja, local: esBaseLocal(base) };
+    const opciones = { hoja, local: esBaseLocal(base), telefono };
     evaluados.push({
       landing,
       variante: variante ?? null,

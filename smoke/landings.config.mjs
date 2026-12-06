@@ -122,9 +122,9 @@ export const LANDINGS = [
     // fila en el paso 2 (`/moratalaz-financiacion`) y ahí decide el servidor.
     formulario: "#kp-lead-moratalaz-hero-form",
     campos: [
-      { sel: '#kp-lead-moratalaz-hero-form input[name="nombre"]', valor: "SMOKE QA" },
-      { sel: '#kp-lead-moratalaz-hero-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
-      { sel: '#kp-lead-moratalaz-hero-form input[name="email"]', valor: EMAIL_SMOKE },
+      { sel: '#kp-lead-moratalaz-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+      { sel: '#kp-lead-moratalaz-hero-form input[name="telefono"]', columna: "TELEFONO", valor: MARCADOR_TELEFONO },
+      { sel: '#kp-lead-moratalaz-hero-form input[name="email"]', columna: "EMAIL", valor: EMAIL_SMOKE },
     ],
     espera: "/gracias?lead_ok=1",
     continuacion: {
@@ -158,8 +158,8 @@ export const LANDINGS = [
         // El email es opcional: sin él el alta tiene que guardarse igual.
         nombre: "email-vacio",
         campos: [
-          { sel: '#kp-lead-moratalaz-hero-form input[name="nombre"]', valor: "SMOKE QA" },
-          { sel: '#kp-lead-moratalaz-hero-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
+          { sel: '#kp-lead-moratalaz-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+          { sel: '#kp-lead-moratalaz-hero-form input[name="telefono"]', columna: "TELEFONO", valor: MARCADOR_TELEFONO },
         ],
         espera: "/gracias?lead_ok=1",
         hoja: "si",
@@ -170,9 +170,9 @@ export const LANDINGS = [
         // disparar el píxel.
         nombre: "honeypot",
         campos: [
-          { sel: '#kp-lead-moratalaz-hero-form input[name="nombre"]', valor: "SMOKE QA" },
-          { sel: '#kp-lead-moratalaz-hero-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
-          { sel: '#kp-lead-moratalaz-hero-form input[name="email"]', valor: EMAIL_SMOKE },
+          { sel: '#kp-lead-moratalaz-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+          { sel: '#kp-lead-moratalaz-hero-form input[name="telefono"]', columna: "TELEFONO", valor: MARCADOR_TELEFONO },
+          { sel: '#kp-lead-moratalaz-hero-form input[name="email"]', columna: "EMAIL", valor: EMAIL_SMOKE },
           { sel: HP("#kp-lead-moratalaz-hero-form"), valor: "spam", accion: "fijar" },
         ],
         espera: null,
@@ -184,9 +184,9 @@ export const LANDINGS = [
         // no se escribe fila.
         nombre: "telefono-invalido",
         campos: [
-          { sel: '#kp-lead-moratalaz-hero-form input[name="nombre"]', valor: "SMOKE QA" },
-          { sel: '#kp-lead-moratalaz-hero-form input[name="telefono"]', valor: "12345" },
-          { sel: '#kp-lead-moratalaz-hero-form input[name="email"]', valor: EMAIL_SMOKE },
+          { sel: '#kp-lead-moratalaz-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+          { sel: '#kp-lead-moratalaz-hero-form input[name="telefono"]', columna: "TELEFONO", valor: "12345" },
+          { sel: '#kp-lead-moratalaz-hero-form input[name="email"]', columna: "EMAIL", valor: EMAIL_SMOKE },
         ],
         rechazo: { selector: ERROR_KP("#kp-lead-moratalaz-hero-form"), texto: "teléfono" },
         espera: null,
@@ -202,9 +202,9 @@ export const LANDINGS = [
     host: HOST_POR_CLINICA["kp-dental"],
     formulario: "#kp-lead-av-asturias-hero-form",
     campos: [
-      { sel: '#kp-lead-av-asturias-hero-form input[name="nombre"]', valor: "SMOKE QA" },
-      { sel: '#kp-lead-av-asturias-hero-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
-      { sel: '#kp-lead-av-asturias-hero-form input[name="email"]', valor: EMAIL_SMOKE },
+      { sel: '#kp-lead-av-asturias-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+      { sel: '#kp-lead-av-asturias-hero-form input[name="telefono"]', columna: "TELEFONO", valor: MARCADOR_TELEFONO },
+      { sel: '#kp-lead-av-asturias-hero-form input[name="email"]', columna: "EMAIL", valor: EMAIL_SMOKE },
     ],
     espera: "/gracias?lead_ok=1",
     continuacion: {
@@ -234,8 +234,8 @@ export const LANDINGS = [
       {
         nombre: "email-vacio",
         campos: [
-          { sel: '#kp-lead-av-asturias-hero-form input[name="nombre"]', valor: "SMOKE QA" },
-          { sel: '#kp-lead-av-asturias-hero-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
+          { sel: '#kp-lead-av-asturias-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+          { sel: '#kp-lead-av-asturias-hero-form input[name="telefono"]', columna: "TELEFONO", valor: MARCADOR_TELEFONO },
         ],
         espera: "/gracias?lead_ok=1",
         hoja: "si",
@@ -244,9 +244,9 @@ export const LANDINGS = [
       {
         nombre: "honeypot",
         campos: [
-          { sel: '#kp-lead-av-asturias-hero-form input[name="nombre"]', valor: "SMOKE QA" },
-          { sel: '#kp-lead-av-asturias-hero-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
-          { sel: '#kp-lead-av-asturias-hero-form input[name="email"]', valor: EMAIL_SMOKE },
+          { sel: '#kp-lead-av-asturias-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+          { sel: '#kp-lead-av-asturias-hero-form input[name="telefono"]', columna: "TELEFONO", valor: MARCADOR_TELEFONO },
+          { sel: '#kp-lead-av-asturias-hero-form input[name="email"]', columna: "EMAIL", valor: EMAIL_SMOKE },
           { sel: HP("#kp-lead-av-asturias-hero-form"), valor: "spam", accion: "fijar" },
         ],
         espera: null,
@@ -256,9 +256,9 @@ export const LANDINGS = [
       {
         nombre: "telefono-invalido",
         campos: [
-          { sel: '#kp-lead-av-asturias-hero-form input[name="nombre"]', valor: "SMOKE QA" },
-          { sel: '#kp-lead-av-asturias-hero-form input[name="telefono"]', valor: "12345" },
-          { sel: '#kp-lead-av-asturias-hero-form input[name="email"]', valor: EMAIL_SMOKE },
+          { sel: '#kp-lead-av-asturias-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+          { sel: '#kp-lead-av-asturias-hero-form input[name="telefono"]', columna: "TELEFONO", valor: "12345" },
+          { sel: '#kp-lead-av-asturias-hero-form input[name="email"]', columna: "EMAIL", valor: EMAIL_SMOKE },
         ],
         rechazo: { selector: ERROR_KP("#kp-lead-av-asturias-hero-form"), texto: "teléfono" },
         espera: null,
@@ -276,9 +276,9 @@ export const LANDINGS = [
     // cuestionario (`/preguntas?lead_id=…`), que completa ESA misma fila.
     formulario: "#kp-lead-lahera-impl-form",
     campos: [
-      { sel: '#kp-lead-lahera-impl-form input[name="nombre"]', valor: "SMOKE QA" },
-      { sel: '#kp-lead-lahera-impl-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
-      { sel: '#kp-lead-lahera-impl-form input[name="email"]', valor: EMAIL_SMOKE },
+      { sel: '#kp-lead-lahera-impl-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+      { sel: '#kp-lead-lahera-impl-form input[name="telefono"]', columna: "TELEFONO", valor: MARCADOR_TELEFONO },
+      { sel: '#kp-lead-lahera-impl-form input[name="email"]', columna: "EMAIL", valor: EMAIL_SMOKE },
     ],
     espera: "/preguntas?lead_id=",
     envio: { ariaBusy: true, etiqueta: "Enviando…" },
@@ -300,9 +300,9 @@ export const LANDINGS = [
           {
             formulario: "#kp-lead-lahera-impl-form",
             campos: [
-              { sel: '#kp-lead-lahera-impl-form input[name="nombre"]', valor: "SMOKE QA" },
-              { sel: '#kp-lead-lahera-impl-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
-              { sel: '#kp-lead-lahera-impl-form input[name="email"]', valor: EMAIL_SMOKE },
+              { sel: '#kp-lead-lahera-impl-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+              { sel: '#kp-lead-lahera-impl-form input[name="telefono"]', columna: "TELEFONO", valor: MARCADOR_TELEFONO },
+              { sel: '#kp-lead-lahera-impl-form input[name="email"]', columna: "EMAIL", valor: EMAIL_SMOKE },
             ],
             enviar: true,
             espera: "/preguntas?lead_id=",
@@ -344,9 +344,9 @@ export const LANDINGS = [
           {
             formulario: "#kp-lead-lahera-impl-form",
             campos: [
-              { sel: '#kp-lead-lahera-impl-form input[name="nombre"]', valor: "SMOKE QA" },
-              { sel: '#kp-lead-lahera-impl-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
-              { sel: '#kp-lead-lahera-impl-form input[name="email"]', valor: EMAIL_SMOKE },
+              { sel: '#kp-lead-lahera-impl-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+              { sel: '#kp-lead-lahera-impl-form input[name="telefono"]', columna: "TELEFONO", valor: MARCADOR_TELEFONO },
+              { sel: '#kp-lead-lahera-impl-form input[name="email"]', columna: "EMAIL", valor: EMAIL_SMOKE },
             ],
             enviar: true,
             espera: "/preguntas?lead_id=",
@@ -373,8 +373,8 @@ export const LANDINGS = [
       {
         nombre: "email-vacio",
         campos: [
-          { sel: '#kp-lead-lahera-impl-form input[name="nombre"]', valor: "SMOKE QA" },
-          { sel: '#kp-lead-lahera-impl-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
+          { sel: '#kp-lead-lahera-impl-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+          { sel: '#kp-lead-lahera-impl-form input[name="telefono"]', columna: "TELEFONO", valor: MARCADOR_TELEFONO },
         ],
         espera: "/preguntas?lead_id=",
         hoja: "si",
@@ -383,9 +383,9 @@ export const LANDINGS = [
       {
         nombre: "honeypot",
         campos: [
-          { sel: '#kp-lead-lahera-impl-form input[name="nombre"]', valor: "SMOKE QA" },
-          { sel: '#kp-lead-lahera-impl-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
-          { sel: '#kp-lead-lahera-impl-form input[name="email"]', valor: EMAIL_SMOKE },
+          { sel: '#kp-lead-lahera-impl-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+          { sel: '#kp-lead-lahera-impl-form input[name="telefono"]', columna: "TELEFONO", valor: MARCADOR_TELEFONO },
+          { sel: '#kp-lead-lahera-impl-form input[name="email"]', columna: "EMAIL", valor: EMAIL_SMOKE },
           { sel: HP("#kp-lead-lahera-impl-form"), valor: "spam", accion: "fijar" },
         ],
         espera: null,
@@ -395,9 +395,9 @@ export const LANDINGS = [
       {
         nombre: "telefono-invalido",
         campos: [
-          { sel: '#kp-lead-lahera-impl-form input[name="nombre"]', valor: "SMOKE QA" },
-          { sel: '#kp-lead-lahera-impl-form input[name="telefono"]', valor: "12345" },
-          { sel: '#kp-lead-lahera-impl-form input[name="email"]', valor: EMAIL_SMOKE },
+          { sel: '#kp-lead-lahera-impl-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+          { sel: '#kp-lead-lahera-impl-form input[name="telefono"]', columna: "TELEFONO", valor: "12345" },
+          { sel: '#kp-lead-lahera-impl-form input[name="email"]', columna: "EMAIL", valor: EMAIL_SMOKE },
         ],
         rechazo: { selector: ERROR_KP("#kp-lead-lahera-impl-form"), texto: "teléfono" },
         espera: null,
@@ -413,9 +413,9 @@ export const LANDINGS = [
     host: HOST_POR_CLINICA.goi,
     formulario: "#lead-form-sanchez-goi-estetica",
     campos: [
-      { sel: '#lead-form-sanchez-goi-estetica input[name="nombre"]', valor: "SMOKE QA" },
-      { sel: '#lead-form-sanchez-goi-estetica input[name="telefono"]', valor: MARCADOR_TELEFONO },
-      { sel: '#lead-form-sanchez-goi-estetica input[name="email"]', valor: EMAIL_SMOKE },
+      { sel: '#lead-form-sanchez-goi-estetica input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+      { sel: '#lead-form-sanchez-goi-estetica input[name="telefono"]', columna: "TELEFONO", valor: MARCADOR_TELEFONO },
+      { sel: '#lead-form-sanchez-goi-estetica input[name="email"]', columna: "EMAIL", valor: EMAIL_SMOKE },
       { sel: '#lead-form-sanchez-goi-estetica input[name="horario"][value="manana"]', accion: "marcar" },
     ],
     espera: "/gracias?lead_ok=1",
@@ -428,8 +428,8 @@ export const LANDINGS = [
       {
         nombre: "email-vacio",
         campos: [
-          { sel: '#lead-form-sanchez-goi-estetica input[name="nombre"]', valor: "SMOKE QA" },
-          { sel: '#lead-form-sanchez-goi-estetica input[name="telefono"]', valor: MARCADOR_TELEFONO },
+          { sel: '#lead-form-sanchez-goi-estetica input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+          { sel: '#lead-form-sanchez-goi-estetica input[name="telefono"]', columna: "TELEFONO", valor: MARCADOR_TELEFONO },
           { sel: '#lead-form-sanchez-goi-estetica input[name="horario"][value="manana"]', accion: "marcar" },
         ],
         espera: "/gracias?lead_ok=1",
@@ -439,9 +439,9 @@ export const LANDINGS = [
       {
         nombre: "honeypot",
         campos: [
-          { sel: '#lead-form-sanchez-goi-estetica input[name="nombre"]', valor: "SMOKE QA" },
-          { sel: '#lead-form-sanchez-goi-estetica input[name="telefono"]', valor: MARCADOR_TELEFONO },
-          { sel: '#lead-form-sanchez-goi-estetica input[name="email"]', valor: EMAIL_SMOKE },
+          { sel: '#lead-form-sanchez-goi-estetica input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+          { sel: '#lead-form-sanchez-goi-estetica input[name="telefono"]', columna: "TELEFONO", valor: MARCADOR_TELEFONO },
+          { sel: '#lead-form-sanchez-goi-estetica input[name="email"]', columna: "EMAIL", valor: EMAIL_SMOKE },
           { sel: '#lead-form-sanchez-goi-estetica input[name="horario"][value="manana"]', accion: "marcar" },
           { sel: HP("#lead-form-sanchez-goi-estetica"), valor: "spam", accion: "fijar" },
         ],
@@ -452,9 +452,9 @@ export const LANDINGS = [
       {
         nombre: "telefono-invalido",
         campos: [
-          { sel: '#lead-form-sanchez-goi-estetica input[name="nombre"]', valor: "SMOKE QA" },
-          { sel: '#lead-form-sanchez-goi-estetica input[name="telefono"]', valor: "12345" },
-          { sel: '#lead-form-sanchez-goi-estetica input[name="email"]', valor: EMAIL_SMOKE },
+          { sel: '#lead-form-sanchez-goi-estetica input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+          { sel: '#lead-form-sanchez-goi-estetica input[name="telefono"]', columna: "TELEFONO", valor: "12345" },
+          { sel: '#lead-form-sanchez-goi-estetica input[name="email"]', columna: "EMAIL", valor: EMAIL_SMOKE },
           { sel: '#lead-form-sanchez-goi-estetica input[name="horario"][value="manana"]', accion: "marcar" },
         ],
         rechazo: { selector: "#lead-error-goi-estetica", texto: "teléfono" },
@@ -471,9 +471,9 @@ export const LANDINGS = [
     host: HOST_POR_CLINICA["doctor-touron"],
     formulario: "#kp-lead-doctor-touron-hero-form",
     campos: [
-      { sel: '#kp-lead-doctor-touron-hero-form input[name="nombre"]', valor: "SMOKE QA" },
-      { sel: '#kp-lead-doctor-touron-hero-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
-      { sel: '#kp-lead-doctor-touron-hero-form input[name="email"]', valor: EMAIL_SMOKE },
+      { sel: '#kp-lead-doctor-touron-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+      { sel: '#kp-lead-doctor-touron-hero-form input[name="telefono"]', columna: "TELEFONO", valor: MARCADOR_TELEFONO },
+      { sel: '#kp-lead-doctor-touron-hero-form input[name="email"]', columna: "EMAIL", valor: EMAIL_SMOKE },
     ],
     espera: "/gracias?lead_ok=1",
     envio: { ariaBusy: true, etiqueta: "Enviando…" },
@@ -483,8 +483,8 @@ export const LANDINGS = [
       {
         nombre: "email-vacio",
         campos: [
-          { sel: '#kp-lead-doctor-touron-hero-form input[name="nombre"]', valor: "SMOKE QA" },
-          { sel: '#kp-lead-doctor-touron-hero-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
+          { sel: '#kp-lead-doctor-touron-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+          { sel: '#kp-lead-doctor-touron-hero-form input[name="telefono"]', columna: "TELEFONO", valor: MARCADOR_TELEFONO },
         ],
         espera: "/gracias?lead_ok=1",
         hoja: "si",
@@ -493,9 +493,9 @@ export const LANDINGS = [
       {
         nombre: "honeypot",
         campos: [
-          { sel: '#kp-lead-doctor-touron-hero-form input[name="nombre"]', valor: "SMOKE QA" },
-          { sel: '#kp-lead-doctor-touron-hero-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
-          { sel: '#kp-lead-doctor-touron-hero-form input[name="email"]', valor: EMAIL_SMOKE },
+          { sel: '#kp-lead-doctor-touron-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+          { sel: '#kp-lead-doctor-touron-hero-form input[name="telefono"]', columna: "TELEFONO", valor: MARCADOR_TELEFONO },
+          { sel: '#kp-lead-doctor-touron-hero-form input[name="email"]', columna: "EMAIL", valor: EMAIL_SMOKE },
           { sel: HP("#kp-lead-doctor-touron-hero-form"), valor: "spam", accion: "fijar" },
         ],
         espera: null,
@@ -505,9 +505,9 @@ export const LANDINGS = [
       {
         nombre: "telefono-invalido",
         campos: [
-          { sel: '#kp-lead-doctor-touron-hero-form input[name="nombre"]', valor: "SMOKE QA" },
-          { sel: '#kp-lead-doctor-touron-hero-form input[name="telefono"]', valor: "12345" },
-          { sel: '#kp-lead-doctor-touron-hero-form input[name="email"]', valor: EMAIL_SMOKE },
+          { sel: '#kp-lead-doctor-touron-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+          { sel: '#kp-lead-doctor-touron-hero-form input[name="telefono"]', columna: "TELEFONO", valor: "12345" },
+          { sel: '#kp-lead-doctor-touron-hero-form input[name="email"]', columna: "EMAIL", valor: EMAIL_SMOKE },
         ],
         rechazo: { selector: ERROR_KP("#kp-lead-doctor-touron-hero-form"), texto: "teléfono" },
         espera: null,
@@ -523,9 +523,9 @@ export const LANDINGS = [
     host: HOST_POR_CLINICA["barbara-lizaur"],
     formulario: "#kp-lead-barbara-lizaur-hero-form",
     campos: [
-      { sel: '#kp-lead-barbara-lizaur-hero-form input[name="nombre"]', valor: "SMOKE QA" },
-      { sel: '#kp-lead-barbara-lizaur-hero-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
-      { sel: '#kp-lead-barbara-lizaur-hero-form input[name="email"]', valor: EMAIL_SMOKE },
+      { sel: '#kp-lead-barbara-lizaur-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+      { sel: '#kp-lead-barbara-lizaur-hero-form input[name="telefono"]', columna: "TELEFONO", valor: MARCADOR_TELEFONO },
+      { sel: '#kp-lead-barbara-lizaur-hero-form input[name="email"]', columna: "EMAIL", valor: EMAIL_SMOKE },
     ],
     espera: "/gracias?lead_ok=1",
     envio: { ariaBusy: true, etiqueta: "Enviando…" },
@@ -535,8 +535,8 @@ export const LANDINGS = [
       {
         nombre: "email-vacio",
         campos: [
-          { sel: '#kp-lead-barbara-lizaur-hero-form input[name="nombre"]', valor: "SMOKE QA" },
-          { sel: '#kp-lead-barbara-lizaur-hero-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
+          { sel: '#kp-lead-barbara-lizaur-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+          { sel: '#kp-lead-barbara-lizaur-hero-form input[name="telefono"]', columna: "TELEFONO", valor: MARCADOR_TELEFONO },
         ],
         espera: "/gracias?lead_ok=1",
         hoja: "si",
@@ -545,9 +545,9 @@ export const LANDINGS = [
       {
         nombre: "honeypot",
         campos: [
-          { sel: '#kp-lead-barbara-lizaur-hero-form input[name="nombre"]', valor: "SMOKE QA" },
-          { sel: '#kp-lead-barbara-lizaur-hero-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
-          { sel: '#kp-lead-barbara-lizaur-hero-form input[name="email"]', valor: EMAIL_SMOKE },
+          { sel: '#kp-lead-barbara-lizaur-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+          { sel: '#kp-lead-barbara-lizaur-hero-form input[name="telefono"]', columna: "TELEFONO", valor: MARCADOR_TELEFONO },
+          { sel: '#kp-lead-barbara-lizaur-hero-form input[name="email"]', columna: "EMAIL", valor: EMAIL_SMOKE },
           { sel: HP("#kp-lead-barbara-lizaur-hero-form"), valor: "spam", accion: "fijar" },
         ],
         espera: null,
@@ -557,9 +557,9 @@ export const LANDINGS = [
       {
         nombre: "telefono-invalido",
         campos: [
-          { sel: '#kp-lead-barbara-lizaur-hero-form input[name="nombre"]', valor: "SMOKE QA" },
-          { sel: '#kp-lead-barbara-lizaur-hero-form input[name="telefono"]', valor: "12345" },
-          { sel: '#kp-lead-barbara-lizaur-hero-form input[name="email"]', valor: EMAIL_SMOKE },
+          { sel: '#kp-lead-barbara-lizaur-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+          { sel: '#kp-lead-barbara-lizaur-hero-form input[name="telefono"]', columna: "TELEFONO", valor: "12345" },
+          { sel: '#kp-lead-barbara-lizaur-hero-form input[name="email"]', columna: "EMAIL", valor: EMAIL_SMOKE },
         ],
         rechazo: { selector: ERROR_KP("#kp-lead-barbara-lizaur-hero-form"), texto: "teléfono" },
         espera: null,

@@ -332,3 +332,78 @@ describe("cobertura del smoke · destinos de gracias", () => {
     expect(inventadas).toEqual([]);
   });
 });
+
+/**
+ * El estándar de una entrada del smoke: no basta con que exista. Una landing
+ * entra completa o el arnés no puede probar lo que de verdad importa —dónde
+ * aterriza el alta, qué eventos dispara y en qué columna cae cada campo—.
+ *
+ * Nació de dos fallos reales: el honeypot disparaba `user_lead` en ocho
+ * clínicas, y la fila de Lahera se escribía una columna a la derecha con el
+ * cuestionario devolviendo 404. Los dos habrían salido en la primera corrida si
+ * la entrada hubiera declarado el píxel y la columna de cada campo.
+ */
+describe("estándar del smoke · una landing entra completa", () => {
+  const COLUMNAS_DE_LA_APP: Record<string, string> = {
+    nombre: "NOMBRE",
+    telefono: "TELEFONO",
+    email: "EMAIL",
+  };
+
+  // Su formulario no marca estado de envío y su smoke pasa igual: el arnés
+  // espera el POST, no el botón. Se documenta en vez de fingir una etiqueta.
+  const ENVIO_SIN_ETIQUETA: Record<string, string> = {
+    "trinidad-sonrisa":
+      "el formulario de Trinidad no cambia el botón mientras envía; el arnés espera la respuesta del POST",
+  };
+
+  it("cada landing declara dónde envía, qué espera y en qué hoja cae", () => {
+    for (const landing of LANDINGS as any[]) {
+      expect(landing.espera, `${landing.clave}: sin destino declarado`).toBeTruthy();
+      if (!ENVIO_SIN_ETIQUETA[landing.clave]) {
+        expect(landing.envio?.etiqueta, `${landing.clave}: sin estado de envío`).toBeTruthy();
+      }
+      expect(landing.hoja?.id, `${landing.clave}: sin hoja`).toBeTruthy();
+      expect(landing.hoja?.tab, `${landing.clave}: sin pestaña`).toBeTruthy();
+    }
+  });
+
+  it("cada campo del alta declara la columna de la hoja donde tiene que caer", () => {
+    for (const landing of LANDINGS as any[]) {
+      for (const [indice, campo] of (landing.campos ?? []).entries()) {
+        const nombre = /name="([^"]+)"|-(nombre|telefono|email)'$/.exec(String(campo.sel ?? ""))?.[1] ??
+          /-(nombre|telefono|email)'$/.exec(String(campo.sel ?? ""))?.[1];
+        const columnaEsperada = COLUMNAS_DE_LA_APP[nombre ?? ""];
+        if (!columnaEsperada) continue;
+        expect(
+          campo.columna,
+          `${landing.clave}: el campo ${indice} («${campo.sel}») tiene que declarar columna: "${columnaEsperada}"`,
+        ).toBe(columnaEsperada);
+      }
+    }
+  });
+
+  it("las columnas declaradas son las que la app escribe, no inventadas", () => {
+    const conocidas = new Set(Object.values(COLUMNAS_DE_LA_APP));
+    for (const landing of LANDINGS as any[]) {
+      for (const campo of landing.campos ?? []) {
+        if (!campo.columna) continue;
+        expect(conocidas.has(campo.columna), `${landing.clave}: columna desconocida «${campo.columna}»`).toBe(true);
+      }
+    }
+  });
+
+  it("cada landing declara qué eventos del píxel espera y cuáles prohíbe", () => {
+    for (const landing of LANDINGS as any[]) {
+      expect(Array.isArray(landing.pixel?.espera), `${landing.clave}: sin pixel.espera`).toBe(true);
+      expect(Array.isArray(landing.pixel?.prohibe), `${landing.clave}: sin pixel.prohibe`).toBe(true);
+    }
+  });
+
+  it("el honeypot se prueba en todas: es el spam que ya llegó a las hojas", () => {
+    for (const landing of LANDINGS as any[]) {
+      const nombres = (landing.variantes ?? []).map((variante: any) => variante.nombre);
+      expect(nombres, `${landing.clave}: sin variante de honeypot`).toContain("honeypot");
+    }
+  });
+});

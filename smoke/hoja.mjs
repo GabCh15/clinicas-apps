@@ -96,17 +96,65 @@ export function buscaFila(filas, { leadId, telefono }) {
   for (let indice = 0; indice < filas.length; indice += 1) {
     const fila = filas[indice] ?? [];
     if (objetivoId && fila.some((celda) => String(celda ?? "").trim() === objetivoId)) {
-      return { estado: "encontrada", fila: indice + 1, por: "lead_id" };
+      return { estado: "encontrada", fila: indice + 1, por: "lead_id", valores: fila };
     }
   }
   if (!objetivoTel) return { estado: "ausente", motivo: "sin lead_id ni teléfono que buscar" };
   for (let indice = 0; indice < filas.length; indice += 1) {
     const fila = filas[indice] ?? [];
     if (fila.some((celda) => soloDigitos(celda).slice(-9) === objetivoTel)) {
-      return { estado: "encontrada", fila: indice + 1, por: "telefono" };
+      return { estado: "encontrada", fila: indice + 1, por: "telefono", valores: fila };
     }
   }
   return { estado: "ausente", motivo: `no hay fila con lead_id ${objetivoId || "(sin id)"} ni con el teléfono de prueba` };
+}
+
+/**
+ * ¿Cada campo que el smoke escribió cayó en SU columna?
+ *
+ * La fila puede existir y estar bien de contenido y aun así estar corrida una
+ * columna: así se descubrió en Lahera (2026-12-05), donde el `:append` de Sheets
+ * escribió la fila entera en B en vez de A, el `ID` no quedó bajo su columna y
+ * el paso 2 del cuestionario no encontraba el alta. El smoke tardó días en
+ * verlo porque solo comprobaba que la fila existiera.
+ *
+ * Cada `campo` con `columna` declara en qué columna de la hoja tiene que
+ * aparecer su valor. Se compara por nombre de columna de la fila 1, sin
+ * normalizar acentos; el teléfono se compara por sus últimos 9 dígitos porque
+ * la hoja puede mostrarlo con prefijo o con formato.
+ *
+ * Devuelve la lista de fallos: vacía = todo en su sitio.
+ */
+export function compruebaColumnas({ cabecera, valores, campos }) {
+  const fallos = [];
+  // Sin la fila leída no hay nada que comprobar: quien llama no la trajo (una
+  // prueba que solo simula el estado, un camino que no pudo leer la hoja). Eso
+  // no es un verde, es «no comprobado», y se dice en la nota de la hoja.
+  if (!Array.isArray(cabecera) || !Array.isArray(valores)) return fallos;
+  const fila = valores;
+  for (const campo of campos ?? []) {
+    const columna = campo.columna;
+    if (!columna) continue;
+    const indice = (cabecera ?? []).findIndex(
+      (nombre) => String(nombre ?? "").trim().toUpperCase() === String(columna).trim().toUpperCase(),
+    );
+    if (indice < 0) {
+      fallos.push(`la hoja no tiene la columna «${columna}» (la espera el campo «${campo.sel}»)`);
+      continue;
+    }
+    const esperado = String(campo.valor ?? "");
+    const recibido = String(fila[indice] ?? "");
+    const esTelefono = /telefono/i.test(columna);
+    const igual = esTelefono
+      ? soloDigitos(recibido).slice(-9) === soloDigitos(esperado).slice(-9)
+      : recibido.trim() === esperado.trim();
+    if (!igual) {
+      fallos.push(
+        `el campo «${campo.sel}» debía estar en «${columna}» y la fila tiene ahí ${JSON.stringify(recibido)}`,
+      );
+    }
+  }
+  return fallos;
 }
 
 async function leerFilas({ token, hoja }) {
@@ -148,7 +196,12 @@ export async function verificarFila({ credenciales, hoja, leadId, telefono, inte
       return { estado: "no-verificable", motivo: String(error?.message ?? error) };
     }
     const resultado = buscaFila(filas, { leadId, telefono });
-    if (resultado.estado === "encontrada") return resultado;
+    if (resultado.estado === "encontrada") {
+      // La fila y la cabecera viajan juntas: quien llama comprueba que cada
+      // campo cayó en SU columna (`compruebaColumnas`), no solo que la fila
+      // exista. Una fila corrida también «existe».
+      return { ...resultado, cabecera: filas[0] ?? [] };
+    }
     if (intento < intentos) await new Promise((resolver) => setTimeout(resolver, esperaMs));
   }
   return { estado: "ausente", motivo: `no hay fila con lead_id ${leadId ?? "(sin id)"}` };
