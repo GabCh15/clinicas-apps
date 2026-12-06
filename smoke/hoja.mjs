@@ -3,8 +3,12 @@
  *
  * Se lee la pestaña entera (A:AD) con la cuenta de servicio y se busca el
  * `lead_id` del alta o, si la hoja no lo guarda, el teléfono de prueba. NUNCA
- * se escribe ni se borra nada desde aquí: el smoke reporta la fila y
- * `smoke:limpiar` la borra (sólo si cumple sus dos condiciones).
+ * se escribe ni se borra un valor desde aquí: el smoke reporta la fila y
+ * `smoke:limpiar` la borra (sólo si cumple sus dos condiciones). Lo único que sí
+ * cambia es la VISIBILIDAD de la fila: el smoke la oculta en cuanto comprueba
+ * que está escrita, para no dejar una fila de prueba a la vista de la clínica
+ * (`ocultarFila`). Ocultar no toca el dato, es reversible y no altera lo que el
+ * smoke verifica.
  *
  * Credenciales: `GOOGLE_SA_JSON` del entorno y, si no está, el `.env` del repo
  * (el mismo camino que `scripts/verificar-ingesta.mjs`). Sin credenciales la
@@ -16,7 +20,8 @@ import { readFileSync } from "node:fs";
 
 const ARCHIVO_ENV = new URL("../.env", import.meta.url);
 const ALCANCE_LECTURA = "https://www.googleapis.com/auth/spreadsheets.readonly";
-/** Escritura: sólo la usa `smoke:limpiar` (borrar sus propias filas de prueba). */
+/** Escritura: la usan `smoke:limpiar` (borrar sus filas de prueba) y el smoke
+ * (ocultar la fila en cuanto la escribe). */
 export const ALCANCE_ESCRITURA = "https://www.googleapis.com/auth/spreadsheets";
 
 function base64url(datos) {
@@ -185,6 +190,76 @@ export function compruebaColumnas({ cabecera, valores, campos }) {
     }
   }
   return fallos;
+}
+
+/**
+ * Filas de prueba: ocultarlas en cuanto se escriben.
+ *
+ * El smoke escribe filas «SMOKE QA» en la hoja REAL. La limpieza las borra en la
+ * corrida siguiente, así que mientras están la clínica las ve en su cola de
+ * trabajo y las confunde con pacientes. Ocultarlas es reversible, no toca el
+ * dato y no cambia nada de lo que el smoke comprueba: la fila sigue existiendo y
+ * se sigue leyendo por columna.
+ *
+ * Un fallo al ocultar NUNCA rompe la corrida: se devuelve el motivo y quien
+ * llama lo deja en las notas. Tapar una fila de prueba es una cortesía; perder
+ * el veredicto de una landing por eso sería peor que la fila a la vista.
+ */
+
+/** Cache de `hoja.id#tab` → sheetId: los títulos se leen UNA vez por corrida. */
+async function gidDeTab({ token, hoja, fetchFn = fetch, gids }) {
+  const clave = `${hoja.id}#${hoja.tab}`;
+  if (gids?.has(clave)) return gids.get(clave);
+  const campos = encodeURIComponent("sheets.properties(title,sheetId)");
+  const url = `https://sheets.googleapis.com/v4/spreadsheets/${hoja.id}?fields=${campos}`;
+  const respuesta = await fetchFn(url, { headers: { authorization: `Bearer ${token}` } });
+  if (!respuesta.ok) throw new Error(`Sheets respondió HTTP ${respuesta.status} al leer las pestañas`);
+  const datos = await respuesta.json();
+  const pestaña = (datos.sheets ?? []).find((entrada) => entrada?.properties?.title === hoja.tab);
+  const gid = pestaña?.properties?.sheetId;
+  if (typeof gid !== "number") throw new Error(`la hoja no tiene la pestaña «${hoja.tab}»`);
+  gids?.set(clave, gid);
+  return gid;
+}
+
+/**
+ * Oculta (`hiddenByUser`) la fila de prueba indicada, con el `sheetId` REAL de su
+ * pestaña. Devuelve `{ estado: "oculta" }` o `{ estado: "no-oculta", motivo }`, y
+ * NUNCA lanza: el veredicto del smoke no depende de esto.
+ *
+ * `gids` es opcional y sirve para no pedir los títulos una vez por fila.
+ */
+export async function ocultarFila({ token, hoja, fila, fetchFn = fetch, gids } = {}) {
+  if (!token) return { estado: "no-oculta", motivo: "sin token de escritura para ocultar la fila" };
+  if (!(Number(fila) >= 2)) {
+    return { estado: "no-oculta", motivo: `fila inválida para ocultar: ${fila}` };
+  }
+  const indice = Number(fila);
+  try {
+    const sheetId = await gidDeTab({ token, hoja, fetchFn, gids });
+    const respuesta = await fetchFn(
+      `https://sheets.googleapis.com/v4/spreadsheets/${hoja.id}:batchUpdate`,
+      {
+        method: "POST",
+        headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
+        body: JSON.stringify({
+          requests: [
+            {
+              updateDimensionProperties: {
+                range: { sheetId, dimension: "ROWS", startIndex: indice - 1, endIndex: indice },
+                properties: { hiddenByUser: true },
+                fields: "hiddenByUser",
+              },
+            },
+          ],
+        }),
+      },
+    );
+    if (!respuesta.ok) return { estado: "no-oculta", motivo: `Sheets respondió HTTP ${respuesta.status} al ocultar` };
+    return { estado: "oculta" };
+  } catch (error) {
+    return { estado: "no-oculta", motivo: String(error?.message ?? error) };
+  }
 }
 
 async function leerFilas({ token, hoja }) {

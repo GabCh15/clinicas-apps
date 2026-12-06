@@ -1,16 +1,14 @@
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { isSlugAllowed } from "../src/config/clinic";
 import { validateLead } from "../functions/api/_lib/validate";
 import { handleLeadRequest } from "../functions/api/lead";
 import {
-  KP_ENTERED_DATE_COLUMN_NAMES,
-  tieneColumnaDeFecha,
-  KP_SHEET_TAB_AVASTURIAS,
-  kpCampaignCells,
-  KP_SHEET_TAB_MORATALAZ,
+  KP_LEADS_COLUMN_WARN_KEY,
+  KP_SHEET_TAB_LEADS,
   kpDentalAdapter,
+  kpLeadDetail,
   resetKpDentalFetch,
   setKpDentalFetch,
 } from "../functions/api/adapters/kp-dental";
@@ -294,18 +292,51 @@ describe("KP Dental /av-asturias · formulario de un paso", () => {
 });
 
 /* -------------------------------------------------------------------------- *
- * Adaptador: el alta de la sede escribe su fila en una sola pasada y deja
- * VACÍA la columna del dueño (`HORARIO PARA LLAMAR / MOTIVO DE CONSULTA`).
+ * Adaptador: la sede escribe en la ÚNICA `LEADS` del estándar y deja intactas
+ * las columnas de la clínica. La sede viaja en `DETALLE`.
  * ------------------------------------------------------------------------ */
 
 const SHEET_ID = "sheet-kp-test";
-const HEADER = [
-  "FECHA ENTRADA",
-  "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
+
+/** Cabecera del estándar (34 columnas, A..AH). */
+const LEADS_HEADER = [
+  "FECHA",
   "NOMBRE",
-  "MÓVIL",
+  "TELEFONO",
   "EMAIL",
+  "ORIGEN",
+  "CAMPAÑA",
+  "DETALLE",
+  "ENVIO WHATSAPP",
+  "MOTIVO DE CONSULTA",
+  "INTENTO DE CONTACTO #1",
+  "INTENTO DE CONTACTO #2",
+  "INTENTO DE CONTACTO #3",
+  "INTENTO DE CONTACTO #4",
+  "FECHA CITA",
+  "¿AGENDADO?",
+  "RECORDATORIO 24H",
+  "¿ACUDIÓ?",
+  "¿COMPRÓ?",
+  "¿COMPRÓ MÁS?",
+  "FORMA DE PAGO",
+  "OBSERVACIONES",
+  "PRESUPUESTO (€)",
+  "ACEPTADO (€)",
+  "FACTURACIÓN (€)",
+  "ESTADO",
+  "ANOTACIONES",
+  "",
+  "ID",
+  "SLUG",
+  "UTM_SOURCE",
+  "UTM_MEDIUM",
+  "UTM_CAMPAIGN",
+  "UTM_CONTENT",
+  "UTM_TERM",
 ];
+
+const COL = { fecha: 0, nombre: 1, telefono: 2, detalle: 6, motivo: 8, formaPago: 19, estado: 24, id: 27 };
 
 async function makeSaJson(): Promise<string> {
   const kp = await crypto.subtle.generateKey(
@@ -336,10 +367,9 @@ function columnIndex(letters: string): number {
   return index - 1;
 }
 
-/** Hoja en memoria con una única pestaña (la de la sede bajo prueba). */
-function fakeSheet(tab: string, rows: string[][]) {
+/** Hoja en memoria con una única pestaña: la `LEADS` del estándar. */
+function fakeSheet(header: string[] = LEADS_HEADER, rows: string[][] = []) {
   const calls: SheetCall[] = [];
-  /** Reproduce la escritura de una fila, para poder comprobar que no se duplica. */
   const writeRow = (range: string, values: string[]) => {
     const match = /^'(.+)'!([A-Z]+)(\d+)/.exec(range);
     if (!match) return;
@@ -362,32 +392,30 @@ function fakeSheet(tab: string, rows: string[][]) {
     if (method === "GET" && decoded.includes("includeGridData=true")) {
       const requested = /ranges=([^!]+)!/.exec(decoded)?.[1]?.replace(/^'|'$/g, "") ?? "";
       calls.push({ method, url: decoded, body: undefined });
-      // Cualquier otra pestaña (la ingesta consolidada) no existe aquí.
-      if (requested !== tab) return new Response("not found", { status: 404 });
+      if (requested !== KP_SHEET_TAB_LEADS) return new Response("not found", { status: 404 });
       const toCells = (row: string[]) =>
         row.map((value) => (value ? { userEnteredValue: { stringValue: value } } : {}));
-      const rowData = [{ values: toCells(HEADER) }, ...rows.map((row) => ({ values: toCells(row) }))];
+      const rowData = [{ values: toCells(header) }, ...rows.map((row) => ({ values: toCells(row) }))];
       return Response.json({
-        sheets: [{ properties: { title: tab, sheetId: 1674674262 }, data: [{ rowData }] }],
+        sheets: [{ properties: { title: requested, sheetId: 1684738129 }, data: [{ rowData }] }],
       });
     }
     const body = init?.body === undefined ? undefined : (JSON.parse(String(init.body)) as unknown);
     calls.push({ method, url: decoded, body });
-    if (decoded.includes("/values:batchUpdate")) {
-      const payload = body as { data: Array<{ range: string; values: string[][] }> };
-      for (const entry of payload.data ?? []) writeRow(entry.range, entry.values[0]);
-      return Response.json({ spreadsheetId: SHEET_ID, responses: [] });
-    }
     if (method === "PUT") {
-      const range = /\/values\/(.+)\?/.exec(decoded)?.[1] ?? "";
-      const payload = body as { values: string[][] };
-      writeRow(range, payload.values[0]);
+      const range = decodeURIComponent(/\/values\/(.+)\?/.exec(decoded)?.[1] ?? "");
+      writeRow(range, (body as { values: string[][] }).values[0]);
       return Response.json({ spreadsheetId: SHEET_ID, updatedCells: 1 });
     }
-    if (decoded.includes(":batchUpdate")) return Response.json({ spreadsheetId: SHEET_ID, responses: [] });
     return Response.json({ spreadsheetId: SHEET_ID });
   };
   return { calls, fetchFn, rows };
+}
+
+/** Los nombres de columna que el aviso de columnas ausentes enumera. */
+function avisoDeColumnas(warn: { mock: { calls: unknown[][] } }): string[] {
+  const call = warn.mock.calls.find((args) => args[0] === KP_LEADS_COLUMN_WARN_KEY);
+  return (call?.[1] as string[]) ?? [];
 }
 
 describe("KP Dental /av-asturias · adaptador", () => {
@@ -395,114 +423,128 @@ describe("KP Dental /av-asturias · adaptador", () => {
     resetKpDentalFetch();
   });
 
-  it("el alta de la sede escribe su fila en una pasada y devuelve el ID de esa fila", async () => {
+  const enviar = async (slug: string, hoja = fakeSheet()) => {
     const env = { GOOGLE_SA_JSON: await makeSaJson(), SHEET_ID_KP_DENTAL: SHEET_ID } as unknown as Env;
-    const sheet = fakeSheet(KP_SHEET_TAB_AVASTURIAS, []);
-    setKpDentalFetch(sheet.fetchFn);
+    setKpDentalFetch(hoja.fetchFn);
+    const resultado = await kpDentalAdapter.persistLead({ ...PACIENTE, slug } as unknown as LeadRow, env);
+    return { hoja, resultado };
+  };
 
-    const alta = { ...PACIENTE } as unknown as LeadRow;
-    // Devuelve el ID de la fila: Moratalaz lo usa para completarla en el paso 2.
-    const alta2 = await kpDentalAdapter.persistLead(alta, env);
-    expect(typeof (alta2 as { id?: string } | undefined)?.id).toBe("string");
-    expect(sheet.rows).toHaveLength(1);
-    expect(sheet.rows[0]).toContain("Ana Pérez");
+  it("el alta de la sede escribe su fila en LEADS y devuelve el ID de esa fila", async () => {
+    const { hoja, resultado } = await enviar("av-asturias");
+
+    expect(typeof (resultado as { id?: string } | undefined)?.id).toBe("string");
+    expect(hoja.rows).toHaveLength(1);
+    expect(hoja.rows[0][COL.nombre]).toBe("Ana Pérez");
+    // El id que devuelve es el que quedó en la columna: el paso 2 la encontrará.
+    expect(hoja.rows[0][COL.id]).toBe((resultado as { id?: string }).id);
   });
 
-  it("deja VACÍA la columna del dueño: no pregunta horario ni situación", async () => {
+  it("la sede va en DETALLE, la fecha es real y el teléfono va como texto", async () => {
+    const { hoja } = await enviar("av-asturias");
+
+    expect(hoja.rows[0][COL.detalle]).toBe("Sede: Av. Asturias");
+    expect(hoja.rows[0][COL.fecha]).toMatch(/^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/);
+    expect(hoja.rows[0][COL.telefono]).toBe("'600111222");
+  });
+
+  it("deja VACÍAS las columnas de la clínica", async () => {
+    const { hoja } = await enviar("av-asturias");
+
+    expect(hoja.rows[0][COL.motivo] ?? "").toBe("");
+    expect(hoja.rows[0][COL.formaPago] ?? "").toBe("");
+    expect(hoja.rows[0][COL.estado] ?? "").toBe("");
+    expect(hoja.rows[0][7] ?? "").toBe("");
+    // Un único alta: no hay un segundo envío que complete la fila.
+    expect(hoja.rows).toHaveLength(1);
+  });
+
+  it("las dos sedes escriben en la MISMA pestaña", async () => {
+    const asturias = await enviar("av-asturias");
+    const moratalaz = await enviar("moratalaz");
+
+    for (const { hoja } of [asturias, moratalaz]) {
+      const lecturas = hoja.calls.filter((call) => call.url.includes("includeGridData=true"));
+      expect(lecturas).not.toHaveLength(0);
+      for (const lectura of lecturas) {
+        expect(/ranges=([^!&]+)!/.exec(lectura.url)?.[1]?.replace(/^'|'$/g, "")).toBe(KP_SHEET_TAB_LEADS);
+      }
+      const escrituras = hoja.calls.filter((call) => call.method === "PUT");
+      expect(escrituras).toHaveLength(1);
+      for (const escritura of escrituras) {
+        expect(escritura.url).toContain(`'${KP_SHEET_TAB_LEADS}'!`);
+      }
+    }
+    expect(moratalaz.hoja.rows[0][COL.detalle]).toBe("Sede: Moratalaz");
+  });
+});
+
+describe("S21 · la fecha se reconoce por NOMBRE en la LEADS del estándar", () => {
+  it("si la cabecera viva no declara FECHA, se escribe el resto y se avisa", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const hoja = fakeSheet(LEADS_HEADER.filter((nombre) => nombre !== "FECHA"));
     const env = { GOOGLE_SA_JSON: await makeSaJson(), SHEET_ID_KP_DENTAL: SHEET_ID } as unknown as Env;
-    const sheet = fakeSheet(KP_SHEET_TAB_AVASTURIAS, []);
-    setKpDentalFetch(sheet.fetchFn);
+    setKpDentalFetch(hoja.fetchFn);
 
     await kpDentalAdapter.persistLead({ ...PACIENTE } as unknown as LeadRow, env);
 
-    const detailColumn = HEADER.indexOf("HORARIO PARA LLAMAR / MOTIVO DE CONSULTA");
-    expect(sheet.rows[0][detailColumn] ?? "").toBe("");
-    // Ninguna escritura toca esa columna (B en la cabecera viva de la sede).
-    expect(
-      sheet.calls.some(
-        (call) => call.body !== undefined && JSON.stringify(call.body).includes("!B"),
-      ),
-    ).toBe(false);
-    // Un único alta: no hay un segundo envío que complete la fila.
-    expect(sheet.rows).toHaveLength(1);
-  });
-
-  it("/moratalaz sigue escribiendo en SU propia pestaña", async () => {
-    const env = { GOOGLE_SA_JSON: await makeSaJson(), SHEET_ID_KP_DENTAL: SHEET_ID } as unknown as Env;
-    const sheet = fakeSheet(KP_SHEET_TAB_MORATALAZ, []);
-    setKpDentalFetch(sheet.fetchFn);
-
-    await kpDentalAdapter.persistLead(
-      { ...PACIENTE, slug: "moratalaz" } as unknown as LeadRow,
-      env,
-    );
-
-    expect(sheet.rows).toHaveLength(1);
-    expect(sheet.rows[0]).toContain("Ana Pérez");
-    // La escritura de valores apunta a la pestaña de la sede, por nombre exacto.
-    expect(
-      sheet.calls.some(
-        (call) =>
-          call.url.includes("/values:batchUpdate") &&
-          JSON.stringify(call.body ?? "").includes(KP_SHEET_TAB_MORATALAZ),
-      ),
-    ).toBe(true);
+    expect(hoja.rows).toHaveLength(1);
+    // La fila se alinea por NOMBRE contra la cabecera viva, que aquí no tiene FECHA.
+    const sinFecha = LEADS_HEADER.filter((nombre) => nombre !== "FECHA");
+    expect(hoja.rows[0][sinFecha.indexOf("NOMBRE")]).toBe("Ana Pérez");
+    expect(avisoDeColumnas(warn)).toContain("FECHA");
+    warn.mockRestore();
   });
 });
 
-describe("S21 · la fecha no se pierde por el rótulo de la pestaña", () => {
-  it("acepta FECHA ENTRADA y FECHA DE ENTRADA, que es como la rotuló Av. de Asturias", () => {
-    expect(KP_ENTERED_DATE_COLUMN_NAMES).toContain("FECHA ENTRADA");
-    expect(KP_ENTERED_DATE_COLUMN_NAMES).toContain("FECHA DE ENTRADA");
-    const celdas = kpCampaignCells(
-      { nombre: "Ana", telefono: "+34600111222", email: "", consent: true, clinic: "kp-dental", utms: {}, slug: "av-asturias" },
-      "2026-11-11T08:30:00.000Z",
-    );
-    expect(celdas["FECHA ENTRADA"]).toBeTruthy();
-    expect(celdas["FECHA DE ENTRADA"]).toBe(celdas["FECHA ENTRADA"]);
-  });
-});
-
-describe("S21 · la columna de la fecha se reconoce por nombre, sin adivinar", () => {
-  it("acepta las dos rotulaciones que han existido y avisa si no hay ninguna", () => {
-    expect(tieneColumnaDeFecha(["FECHA ENTRADA", "NOMBRE"])).toBe(true);
-    expect(tieneColumnaDeFecha(["FECHA DE ENTRADA", "NOMBRE"])).toBe(true);
-    expect(tieneColumnaDeFecha([" Fecha  Entrada ", "NOMBRE"])).toBe(true);
-    // Si un día la renombran a otra cosa, la fecha se perdería: el aviso lo dice.
-    expect(tieneColumnaDeFecha(["DÍA", "NOMBRE"])).toBe(false);
-  });
-});
-
-describe("KP · la financiación se guarda en las dos sedes", () => {
-  // kpCampaignCells filtraba por slug "moratalaz": la pestaña de Asturias ya
-  // tenía las columnas, pero el paso 2 escribía el resto de la fila y dejaba
-  // FORMA DE PAGO, NÓMINA y CUOTA MENSUAL en blanco.
-  const fila = {
-    nombre: "Prueba",
-    telefono: "+34600111222",
-    email: "a@b.es",
-    consent: true as const,
-    slug: "av-asturias",
+describe("KP · la financiación se guarda en DETALLE, en las dos sedes", () => {
+  const financiacion = {
     forma_pago: "mensualidades",
     nomina: "si",
     cuota_mensual: "150-400",
   };
 
   it("la sede de Asturias guarda forma de pago, nómina y cuota", () => {
-    const celdas = kpCampaignCells(fila as never, "2026-12-02T10:00:00.000Z");
-    expect(celdas["FORMA DE PAGO"]).toBe("Mensualidades");
-    expect(celdas["NÓMINA"]).toBe("Sí");
-    expect(celdas["CUOTA MENSUAL"]).toContain("150");
+    const detalle = kpLeadDetail({
+      nombre: "Prueba",
+      telefono: "+34600111222",
+      consent: true,
+      clinic: "kp-dental",
+      slug: "av-asturias",
+      utms: {},
+      ...financiacion,
+    });
+    expect(detalle).toContain("Sede: Av. Asturias");
+    expect(detalle).toContain("Forma de pago: Mensualidades");
+    expect(detalle).toContain("Nómina: Sí");
+    expect(detalle).toContain("Cuota: Entre 150 y 400 €/mes");
   });
 
   it("Moratalaz sigue guardándolas igual", () => {
-    const celdas = kpCampaignCells({ ...fila, slug: "moratalaz" } as never, "2026-12-02T10:00:00.000Z");
-    expect(celdas["FORMA DE PAGO"]).toBe("Mensualidades");
-    expect(celdas["NÓMINA"]).toBe("Sí");
+    const detalle = kpLeadDetail({
+      nombre: "Prueba",
+      telefono: "+34600111222",
+      consent: true,
+      clinic: "kp-dental",
+      slug: "moratalaz",
+      utms: {},
+      ...financiacion,
+    });
+    expect(detalle).toContain("Sede: Moratalaz");
+    expect(detalle).toContain("Forma de pago: Mensualidades");
   });
 
-  it("una sede sin segundo paso no las inventa", () => {
-    const celdas = kpCampaignCells({ ...fila, slug: "impl" } as never, "2026-12-02T10:00:00.000Z");
-    expect(celdas["FORMA DE PAGO"]).toBeUndefined();
+  it("una landing sin sede no inventa una sede", () => {
+    const detalle = kpLeadDetail({
+      nombre: "Prueba",
+      telefono: "+34600111222",
+      consent: true,
+      clinic: "kp-dental",
+      slug: "impl",
+      utms: {},
+      ...financiacion,
+    });
+    expect(detalle).not.toContain("Sede:");
+    expect(detalle).toContain("Forma de pago: Mensualidades");
   });
 });

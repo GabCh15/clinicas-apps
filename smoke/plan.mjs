@@ -302,6 +302,26 @@ export function camposEsperados(landing, variante, telefono) {
 }
 
 /**
+ * La fila de prueba se ocultó, ¿o no?
+ *
+ * `estadoDeHoja` (run.mjs) intenta ocultarla en cuanto la encuentra y deja el
+ * resultado en `hoja.ocultado`. Un ocultado fallido NO es una causa: el veredicto
+ * de la landing no depende de tapar la fila de prueba. Queda como nota, para que
+ * quien lea la corrida sepa que esa fila sigue a la vista de la clínica.
+ */
+function causasDeOcultado(hoja, notas) {
+  if (hoja?.ocultado?.estado === "oculta") {
+    notas.push("fila oculta en cuanto se escribió (la clínica no la ve; la limpieza la borra)");
+  } else if (hoja?.ocultado) {
+    notas.push(
+      `la fila ${hoja.fila} no se pudo ocultar (${hoja.ocultado.motivo ?? "sin motivo"}): se verifica igual`,
+    );
+  }
+  // Ocultar nunca añade una causa al veredicto.
+  return [];
+}
+
+/**
  * La fila existe: ¿cada campo cayó en su columna? Una fila corrida también
  * existe, así que comprobar solo la existencia deja pasar un alta que el
  * paciente no puede completar después (el caso de Lahera: 404 en el paso 2).
@@ -426,6 +446,7 @@ export function evaluarLanding(landing, observacion, { hoja, local = false, tele
     notas.push(`fila no verificable en la hoja «${landing.hoja.tab}»: ${hoja.motivo ?? "sin credenciales"}`);
   } else if (hoja?.estado === "encontrada") {
     notas.push(`fila ${hoja.fila} en la hoja «${landing.hoja.tab}»`);
+    causas.push(...causasDeOcultado(hoja, notas));
     // La fila existe, pero ¿está cada campo en su columna? Una fila corrida
     // también existe: así pasó desapercibido el alta de Lahera.
     causas.push(...causasDeColumnas(landing, undefined, hoja, telefono));
@@ -531,6 +552,7 @@ export function evaluarVariante(landing, variante, observacion, { hoja, local = 
   const debiaEscribir = String(variante?.hoja ?? "si") === "si";
   if (hoja?.estado === "encontrada") {
     if (debiaEscribir) notas.push(`fila ${hoja.fila} en la hoja «${landing.hoja.tab}» ✓`);
+    if (debiaEscribir) causas.push(...causasDeOcultado(hoja, notas));
     if (debiaEscribir) causas.push(...causasDeColumnas(landing, variante, hoja, telefono));
     else causas.push(`${prefijo}: escribió la fila ${hoja.fila} en la hoja «${landing.hoja.tab}» y no debía`);
   } else if (hoja?.estado === "corrida") {

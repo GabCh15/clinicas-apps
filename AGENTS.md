@@ -67,6 +67,25 @@ IMPLANTES labels (`MÓVIL`, 3 INTENTO, `MOTIVO DE ACTUALIZACIÓN - ESTADO DEL
 CLIENTE`, with `NOMBRE Y EDAD DEL NIÑO`). That shared, additive-only file is left
 as-is; the GOI write path uses `GOI_SHEET_HEADER`.
 
+## KP Dental lead sheet layout (una sola `LEADS`)
+
+`functions/api/adapters/kp-dental.ts` escribe en **una única** pestaña `LEADS`
+de 34 columnas (el estándar de `docs/hojas-estandar.md`) para las dos sedes. Las
+pestañas `🟩 LEADS_MORATALAZ`, `⭕ LEADS_AVASTURIAS`, `LEADS_IMPLANTES` y la
+consolidada técnica de 12 columnas quedan **congeladas como histórico**: el
+adaptador no las lee, no las escribe y no las nombra.
+
+- Un solo escritor por lead: dedup por `ID`, todo por NOMBRE contra la fila 1
+  viva y escritura anclada en A (`escribirFilaAnclada`, nunca `values.append`).
+- La sede va en `DETALLE` como PRIMER label (`Sede: Moratalaz · Forma de pago: …`):
+  no se añade una columna 35 y no se puede filtrar por sede.
+- `FECHA` es fecha real `dd/mm/aaaa hh:mm` en hora de Madrid (`USER_ENTERED`);
+  `TELEFONO` viaja como texto con el apóstrofo de `USER_ENTERED`.
+- El paso 2 de financiación completa SU fila por `ID`; el teléfono sólo es el
+  respaldo cuando el alta no trae id. Nunca completa la fila de otro paciente.
+- Columna ausente en la fila 1 viva → se escribe el resto y se avisa con
+  `kp_dental_leads_columnas_faltantes` (sólo una cabecera vacía corta el alta).
+
 ## Do NOT touch
 
 - `src/lib/lead.ts` (core validation/payload contract), other clinics' partials/adapters,
@@ -150,6 +169,15 @@ Rules:
   is written to the real sheet. Each run prints the test row's `lead_id` and
   phone; clean them with `npm run smoke:limpiar -- --telefono=<teléfono>` (or
   `npm run smoke:limpiar` for every test row of every declared sheet).
+- **La fila de prueba se oculta en cuanto se escribe.** En cuanto el arnés
+  comprueba que la fila está en la hoja, manda `updateDimensionProperties` con
+  `hiddenByUser: true` sobre el `sheetId` REAL de la pestaña (`ocultarFila` en
+  `smoke/hoja.mjs`), así que la clínica no ve filas `SMOKE QA` en su cola de
+  trabajo. Ocultar no toca el dato, es reversible y no cambia nada de lo que el
+  smoke comprueba: la fila sigue existiendo y se sigue verificando por columna.
+  Si el ocultado falla (sin token de escritura, 403, pestaña ausente) **no rompe
+  la corrida**: se dice en las notas del resumen y la fila se verifica igual. La
+  limpieza la borra como siempre.
 - `smoke:limpiar` deletes a row only when its `NOMBRE` starts with `SMOKE` **and**
   its phone matches the request. It finds both columns by reading the live
   header of the tab (never a fixed position) and deletes with `deleteDimension`

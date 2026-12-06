@@ -13,7 +13,7 @@ import {
 import { laheraDentalAdapter } from "../functions/api/adapters/lahera-dental";
 import { GOI_LEADS_HEADER, goiAdapter, resetGoiFetch, setGoiFetch } from "../functions/api/adapters/goi";
 import {
-  KP_SHEET_TAB_MORATALAZ,
+  KP_SHEET_TAB_LEADS,
   kpDentalAdapter,
   resetKpDentalFetch,
   setKpDentalFetch,
@@ -64,7 +64,7 @@ function filaGrid(valores: string[]): { values: CeldaGrid[] } {
   };
 }
 
-/** Sheets falso del paso 2 de KP: una pestaña de campana con sus filas vivas. */
+/** Sheets falso del paso 2 de KP: la ÚNICA `LEADS` con sus filas vivas. */
 function sheetsKpPaso2(header: string[], filas: string[][]) {
   const escrituras: Array<{ range: string; values: string[][] }> = [];
   const fetchFn = (async (url: string, init: RequestInit = {}) => {
@@ -72,21 +72,20 @@ function sheetsKpPaso2(header: string[], filas: string[][]) {
     if (texto === "https://oauth2.googleapis.com/token") {
       return Response.json({ access_token: "tok", expires_in: 3600 });
     }
-    if (texto.includes("includeGridData=true")) {
+    const decodificada = decodeURIComponent(texto);
+    if (decodificada.includes("includeGridData=true")) {
       return Response.json({
         sheets: [
           {
-            properties: { title: KP_SHEET_TAB_MORATALAZ, sheetId: 42 },
+            properties: { title: KP_SHEET_TAB_LEADS, sheetId: 42 },
             data: [{ rowData: [header, ...filas].map(filaGrid) }],
           },
         ],
       });
     }
-    if (texto.includes("values:batchUpdate")) {
-      const body = JSON.parse(String(init.body)) as {
-        data: Array<{ range: string; values: string[][] }>;
-      };
-      escrituras.push(...body.data);
+    if ((init.method ?? "GET") === "PUT") {
+      const range = decodificada.split("/values/")[1]?.split("?")[0] ?? "";
+      escrituras.push({ range, values: (JSON.parse(String(init.body)) as { values: string[][] }).values });
       return Response.json({ totalUpdatedCells: 1 });
     }
     throw new Error(`fetch inesperado: ${texto}`);
@@ -283,28 +282,48 @@ describe("toda alta guardada responde con lead_id", () => {
   });
 
   it("KP paso 2 (adaptador real): devuelve el id de la fila que localizó, sin recalcularlo", async () => {
+    // Cabecera del estándar resumida: la app escribe por NOMBRE, así que basta
+    // con las columnas que el paso 2 lee y escribe.
     const header = [
-      "ID",
-      "FECHA ENTRADA",
-      "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
+      "FECHA",
       "NOMBRE",
-      "MÓVIL",
+      "TELEFONO",
       "EMAIL",
+      "ORIGEN",
+      "CAMPAÑA",
+      "DETALLE",
+      "",
+      "MOTIVO DE CONSULTA",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
       "FORMA DE PAGO",
-      "NÓMINA",
-      "CUOTA MENSUAL",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "",
+      "ID",
     ];
     const filaPrevia = [
-      "kp-fila-vieja-1",
       "06/11/2026 11:20",
-      "",
       "Olha Kovalenko",
       "600111222",
       "olha@example.com",
       "",
       "",
-      "",
+      "Sede: Moratalaz",
     ];
+    filaPrevia[27] = "kp-fila-vieja-1";
     const { fetchFn, escrituras } = sheetsKpPaso2(header, [filaPrevia]);
     setKpDentalFetch(fetchFn);
 
@@ -327,9 +346,12 @@ describe("toda alta guardada responde con lead_id", () => {
     expect(res.status).toBe(200);
     expect(res.json.lead_id).toBe("kp-fila-vieja-1");
     expect(res.json.redirect).toBe("/gracias?lead_ok=1");
-    // Sólo se completó la financiación: la columna del ID (A) no se reescribe.
+    // Sólo se completó `DETALLE` (G): ni el ID ni la identidad se reescriben.
     expect(escrituras.length).toBeGreaterThan(0);
-    for (const escritura of escrituras) expect(escritura.range).not.toMatch(/!A\d+:A\d+$/);
+    for (const escritura of escrituras) {
+      expect(escritura.range).toMatch(/!G\d+:G\d+$/);
+      expect(escritura.values[0][0]).toContain("Forma de pago: Mensualidades");
+    }
   });
 
   it("GOI (adaptador real): el id de la respuesta es el ID escrito en la hoja", async () => {

@@ -299,12 +299,16 @@ describe("qué hojas se limpian", () => {
     expect(telefono).toBe("");
     const llaves = hojas.map((hoja) => `${hoja.id}::${hoja.tab}`);
     expect(new Set(llaves).size).toBe(llaves.length);
-    // Las dos sedes de KP comparten libro pero no pestaña: son dos hojas.
-    expect(hojas.filter((hoja) => hoja.id === hojas.find((h) => h.clave === "kp-moratalaz").id)).toHaveLength(2);
+    // Las dos sedes de KP comparten libro Y pestaña (`LEADS`): una sola hoja que
+    // limpiar, igual que cualquier otra clínica del estándar.
+    expect(hojas.filter((hoja) => hoja.id === hojas.find((h) => h.clave === "kp-moratalaz").id)).toHaveLength(1);
   });
 
   it("un argumento suelto filtra por clínica o por clave", () => {
-    expect(seleccionarHojas(LANDINGS, ["kp-dental"]).hojas.map((h) => h.clave)).toEqual(["kp-moratalaz", "kp-av-asturias"]);
+    // Una sola `LEADS` para las dos sedes: la limpieza de KP es UNA hoja.
+    expect(seleccionarHojas(LANDINGS, ["kp-dental"]).hojas.map((h) => h.clave)).toEqual(["kp-moratalaz"]);
+    expect(seleccionarHojas(LANDINGS, ["kp-av-asturias"]).hojas.map((h) => h.clave)).toEqual(["kp-av-asturias"]);
+    expect(seleccionarHojas(LANDINGS, ["kp-dental"]).hojas.map((h) => h.tab)).toEqual(["LEADS"]);
     expect(seleccionarHojas(LANDINGS, ["goi-estetica"]).hojas.map((h) => h.clave)).toEqual(["goi-estetica"]);
   });
 

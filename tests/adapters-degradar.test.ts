@@ -27,11 +27,9 @@ import {
 } from "../functions/api/adapters/sheets";
 import { requiredIngestaHeader } from "../functions/api/_lib/sheetContract";
 import {
-  KP_DENTAL_TAB,
   KP_LEADS_COLUMN_WARN_KEY,
+  KP_SHEET_TAB_LEADS,
   kpDentalAdapter,
-  kpIngestaHeader,
-  kpIngestaTab,
 } from "../functions/api/adapters/kp-dental";
 import {
   GOI_LEADS_COLUMN_WARN_KEY,
@@ -324,74 +322,89 @@ function avisoDe(marker: string): unknown[] | undefined {
 }
 
 /* -------------------------------------------------------------------------- *
- * kp-dental: la pestaña de campaña sin teléfono ya no tira el alta.
+ * kp-dental: una columna ausente en `LEADS` ya no tira el alta.
  * (La fila 1 vacía sigue fallando: no hay columna donde escribir y el lead
  * queda copiado por `LEAD_SIN_GUARDAR`. Ver tests/kp-dental-implantes.test.ts.)
  * ------------------------------------------------------------------------ */
 
 describe("kp-dental degrada sin abortar el alta", () => {
+  /** Cabecera del estándar (34 columnas, A..AH). */
+  function KP_LEADS_HEADER(): string[] {
+    return [
+      "FECHA",
+      "NOMBRE",
+      "TELEFONO",
+      "EMAIL",
+      "ORIGEN",
+      "CAMPAÑA",
+      "DETALLE",
+      "ENVIO WHATSAPP",
+      "MOTIVO DE CONSULTA",
+      "INTENTO DE CONTACTO #1",
+      "INTENTO DE CONTACTO #2",
+      "INTENTO DE CONTACTO #3",
+      "INTENTO DE CONTACTO #4",
+      "FECHA CITA",
+      "¿AGENDADO?",
+      "RECORDATORIO 24H",
+      "¿ACUDIÓ?",
+      "¿COMPRÓ?",
+      "¿COMPRÓ MÁS?",
+      "FORMA DE PAGO",
+      "OBSERVACIONES",
+      "PRESUPUESTO (€)",
+      "ACEPTADO (€)",
+      "FACTURACIÓN (€)",
+      "ESTADO",
+      "ANOTACIONES",
+      "",
+      "ID",
+      "SLUG",
+      "UTM_SOURCE",
+      "UTM_MEDIUM",
+      "UTM_CAMPAIGN",
+      "UTM_CONTENT",
+      "UTM_TERM",
+    ];
+  }
+
   function tabs(header: readonly string[]) {
-    const campaign = sheet(header);
-    return {
-      campaign,
-      tabs: {
-        [KP_DENTAL_TAB]: campaign,
-        [kpIngestaTab()]: sheet(kpIngestaHeader()),
-      },
-    };
+    const leads = sheet(header);
+    return { leads, tabs: { [KP_SHEET_TAB_LEADS]: leads } };
   }
 
   it("sin columna de teléfono: escribe el resto, avisa y devuelve el alta", async () => {
-    const { campaign, tabs: fixture } = tabs(sinColumna([...KP_DENTAL_TAB_HEADER()], "MÓVIL"));
+    const { leads, tabs: fixture } = tabs(sinColumna(KP_LEADS_HEADER(), "TELEFONO"));
     setSheetsFetch(fakeSheets(fixture).fetchFn);
 
     const result = await kpDentalAdapter.persistLead(lead, env());
 
     expect(result).toMatchObject({ id: expect.any(String) });
-    expect(avisoDe(KP_LEADS_COLUMN_WARN_KEY)).toEqual(["MÓVIL", "TELEFONO"]);
-    expect(wroteName(campaign)).toBe(true);
+    expect(avisoDe(KP_LEADS_COLUMN_WARN_KEY)).toEqual(["TELEFONO"]);
+    expect(wroteName(leads)).toBe(true);
+  });
+
+  it("una columna de atribución ausente tampoco aborta: se pierde la atribución, no el paciente", async () => {
+    const { leads, tabs: fixture } = tabs(sinColumna(KP_LEADS_HEADER(), "UTM_TERM"));
+    setSheetsFetch(fakeSheets(fixture).fetchFn);
+
+    const result = await kpDentalAdapter.persistLead(lead, env());
+
+    expect(result).toMatchObject({ id: expect.any(String) });
+    expect(avisoDe(KP_LEADS_COLUMN_WARN_KEY)).toEqual(["UTM_TERM"]);
+    expect(wroteName(leads)).toBe(true);
   });
 
   it("con la cabecera completa no avisa", async () => {
-    const { campaign, tabs: fixture } = tabs(KP_DENTAL_TAB_HEADER());
+    const { leads, tabs: fixture } = tabs(KP_LEADS_HEADER());
     setSheetsFetch(fakeSheets(fixture).fetchFn);
 
     await kpDentalAdapter.persistLead(lead, env());
 
     expect(warn).not.toHaveBeenCalled();
-    expect(wroteName(campaign)).toBe(true);
+    expect(wroteName(leads)).toBe(true);
   });
 });
-
-/** Cabecera de campaña de KP medida en vivo (24 columnas A..X). */
-function KP_DENTAL_TAB_HEADER(): string[] {
-  return [
-    "FECHA ENTRADA",
-    "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
-    "NOMBRE",
-    "MÓVIL",
-    "EMAIL",
-    "CONTACTO WHATSAPP",
-    "INTENTO CONTACTO #1",
-    "INTENTO CONTACTO #2",
-    "INTENTO CONTACTO #3",
-    "ENVIO WHATSAPP",
-    "¿ AGENDADO ?",
-    "RECORDATORIO DE ASISTENCIA 24 H",
-    "RECORDATORIO DE ASISTENCIA 3 H",
-    "¿ ACUDIÓ ?",
-    "¿ COMPRÓ ?",
-    "¿ COMPRÓ MÁS ?",
-    "OBSERVACIONES",
-    "PRESUPUESTO (€)",
-    "FACTURACIÓN (€)",
-    "ESTADO",
-    "OBSERVACIONES POST PRESUPUESTO",
-    "ACTUALIZACIÓN SEMANAL",
-    "",
-    "MOTIVO DE ACTUALIZACIÓN - ESTADO DEL CLIENTE",
-  ];
-}
 
 /* -------------------------------------------------------------------------- *
  * goi: `LEADS` es la ÚNICA pestaña de leads.

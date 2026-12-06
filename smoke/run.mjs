@@ -24,14 +24,17 @@
  * envío usa un teléfono propio para que «no debe escribir fila» se pueda
  * comprobar de verdad.
  *
- * No borra filas: cada alta de prueba se reporta con su `lead_id` y su teléfono,
- * y se limpia con `npm run smoke:limpiar -- --telefono=…`.
+ * Oculta cada fila de prueba en cuanto comprueba que está escrita (`hiddenByUser`,
+ * con el `sheetId` real de la pestaña), para que la clínica no la vea en su cola.
+ * No la borra: cada alta de prueba se reporta con su `lead_id` y su teléfono, y
+ * se limpia con `npm run smoke:limpiar -- --telefono=…`. Si el ocultado falla, se
+ * avisa en las notas y la fila se verifica igual.
  *
  * Este proceso es Node normal: resuelve las bases, lanza `ego-browser nodejs`
  * con el recorrido y, al volver, lee la hoja y decide el veredicto.
  */
 import { spawnSync } from "node:child_process";
-import { cargarCredenciales, verificarAusenciaFila, verificarFila } from "./hoja.mjs";
+import { ALCANCE_ESCRITURA, cargarCredenciales, ocultarFila, tokenDeAcceso, verificarAusenciaFila, verificarFila } from "./hoja.mjs";
 import { LANDINGS, QUERY_SMOKE } from "./landings.config.mjs";
 import {
   altaEnMemoria,
@@ -83,8 +86,13 @@ function leerResultados(salida) {
  *
  * Una variante que declara `hoja: "no"` se comprueba al revés: se exige que NO
  * haya rastro de su teléfono.
+ *
+ * Cuando la fila de prueba aparece, se OCULTA en ese mismo momento (con el
+ * `sheetId` real de su pestaña) para no dejarla a la vista de la clínica. El
+ * resultado del ocultado viaja en `hoja.ocultado` y sólo se usa como nota: un
+ * ocultado fallido no cambia el veredicto.
  */
-async function estadoDeHoja({ landing, variante, observacion, leadId, telefono, credenciales }) {
+async function estadoDeHoja({ landing, variante, observacion, leadId, telefono, credenciales, ocultador }) {
   if (observacion?.fallo) return { estado: "no-verificable", motivo: "el recorrido no llegó a enviar" };
   if (altaEnMemoria(observacion?.peticiones)) {
     // El backend respondió `mocked: true`: no tocó Google, no hay fila que buscar.
@@ -93,7 +101,9 @@ async function estadoDeHoja({ landing, variante, observacion, leadId, telefono, 
   if (variante && String(variante.hoja ?? "si") === "no") {
     return verificarAusenciaFila({ credenciales, hoja: landing.hoja, leadId, telefono });
   }
-  return verificarFila({ credenciales, hoja: landing.hoja, leadId, telefono });
+  const verificada = await verificarFila({ credenciales, hoja: landing.hoja, leadId, telefono });
+  if (verificada.estado !== "encontrada" || !ocultador) return verificada;
+  return { ...verificada, ocultado: await ocultador(landing.hoja, verificada.fila) };
 }
 
 async function main() {
@@ -155,9 +165,26 @@ async function main() {
   }
 
   const credenciales = cargarCredenciales();
+  // Ocultar la fila de prueba es una escritura: alcance completo, sólo para
+  // esto. Sin credenciales (o sin token) el smoke sigue igual y lo deja dicho.
+  const credencialesEscritura = cargarCredenciales(ALCANCE_ESCRITURA);
+  let tokenEscritura;
+  if (credencialesEscritura) {
+    try {
+      tokenEscritura = await tokenDeAcceso(credencialesEscritura, ALCANCE_ESCRITURA);
+    } catch (error) {
+      console.error(`smoke: no se pudo obtener token para ocultar las filas de prueba: ${String(error?.message ?? error)}`);
+    }
+  }
+  // Un único cache de pestaña → gid para toda la corrida: los títulos se leen
+  // una vez, no una vez por fila escrita.
+  const gids = new Map();
+  const ocultador = tokenEscritura
+    ? (hoja, fila) => ocultarFila({ token: tokenEscritura, hoja, fila, gids })
+    : undefined;
   const evaluados = [];
   for (const { landing, base, variante, observacion, leadId, telefono } of resultados) {
-    const hoja = await estadoDeHoja({ landing, variante, observacion, leadId, telefono, credenciales });
+    const hoja = await estadoDeHoja({ landing, variante, observacion, leadId, telefono, credenciales, ocultador });
     const opciones = { hoja, local: esBaseLocal(base), telefono };
     evaluados.push({
       landing,

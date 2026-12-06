@@ -400,11 +400,11 @@ export const CLINIC_SHEETS: readonly ClinicSheet[] = [
     clinic: "kp-dental",
     sheetId: "1rx9kyOhd6Rv8gg_BVhO3S5zvN95HYpCjwMK6C3nOE4U",
     ingestaTab: "LEADS",
-    // S20 · el formulario de KP ya no pregunta horario ni motivo, así que esa
-    // columna deja de ser obligatoria: el dueño puede borrarla sin que fallen
-    // las altas.
+    // Las dos sedes siguen declaradas como cola histórica: la pestaña existe en
+    // la hoja y toda clínica declara al menos una cola. La app ya NO la escribe
+    // ni la lee (una sola `LEADS` de 34 columnas, decisión del dueño 2026-12).
     queues: [{ tab: "LEADS_IMPLANTES", identity: {} }],
-    note: "la cola de implantes es la fuente de verdad; LEADS queda declarada para que la pestaña se materialice, no se improvisa",
+    note: "la app escribe SÓLO `LEADS` (34 columnas del estándar, alineada por nombre); LEADS_IMPLANTES y las pestañas por sede quedan congeladas como histórico",
   },
 ] as const;
 

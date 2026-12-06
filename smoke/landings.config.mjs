@@ -146,9 +146,9 @@ export const LANDINGS = [
     // fila en el paso 2 (`/moratalaz-financiacion`) y ahí decide el servidor.
     formulario: "#kp-lead-moratalaz-hero-form",
     campos: [
-      { sel: '#kp-lead-moratalaz-hero-form input[name="nombre"]', valor: "SMOKE QA" },
-      { sel: '#kp-lead-moratalaz-hero-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
-      { sel: '#kp-lead-moratalaz-hero-form input[name="email"]', valor: EMAIL_SMOKE },
+      { sel: '#kp-lead-moratalaz-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+      { sel: '#kp-lead-moratalaz-hero-form input[name="telefono"]', columna: "TELEFONO", valor: MARCADOR_TELEFONO },
+      { sel: '#kp-lead-moratalaz-hero-form input[name="email"]', columna: "EMAIL", valor: EMAIL_SMOKE },
     ],
     espera: "/gracias?lead_ok=1",
     continuacion: {
@@ -161,12 +161,14 @@ export const LANDINGS = [
     },
     // FormLeadKp marca el botón con aria-busy y «Enviando…» mientras envía.
     envio: { ariaBusy: true, etiqueta: "Enviando…" },
-    // functions/api/adapters/kp-dental.ts (KP_DENTAL_SHEET_ID_DEFAULT / KP_SHEET_TAB_MORATALAZ)
-    // Fuera del ESTÁNDAR hasta su migración a una sola `LEADS` de 34
-    // columnas: su pestaña es de la clínica (KP llama «MÓVIL» al teléfono) y no
-    // se normaliza. El smoke comprueba la fila, no la columna.
-    estandar: false,
-    hoja: { id: "1rx9kyOhd6Rv8gg_BVhO3S5zvN95HYpCjwMK6C3nOE4U", tab: "🟩 LEADS_MORATALAZ" },
+    // functions/api/adapters/kp-dental.ts (KP_DENTAL_SHEET_ID_DEFAULT): KP pasa a
+    // UNA `LEADS` de 34 columnas, la del estándar. La pestaña se renombra
+    // («Copia de LEADS» → `LEADS`) en el MISMO despliegue que este código, así
+    // que hasta ese momento el smoke de KP falla por pestaña inexistente: es el
+    // rojo esperado de la ventana de migración. La sede va en `DETALLE`, no en
+    // una columna, así que aquí sólo se comprueba que cada campo caiga en la suya.
+    estandar: true,
+    hoja: { id: "1rx9kyOhd6Rv8gg_BVhO3S5zvN95HYpCjwMK6C3nOE4U", tab: "LEADS", columnaId: "ID" },
     variantes: [
       {
         // La pregunta de financiación del paso 2 decide si Meta recibe el lead:
@@ -186,8 +188,8 @@ export const LANDINGS = [
         // El email es opcional: sin él el alta tiene que guardarse igual.
         nombre: "email-vacio",
         campos: [
-          { sel: '#kp-lead-moratalaz-hero-form input[name="nombre"]', valor: "SMOKE QA" },
-          { sel: '#kp-lead-moratalaz-hero-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
+          { sel: '#kp-lead-moratalaz-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+          { sel: '#kp-lead-moratalaz-hero-form input[name="telefono"]', columna: "TELEFONO", valor: MARCADOR_TELEFONO },
         ],
         espera: "/gracias?lead_ok=1",
         hoja: "si",
@@ -212,9 +214,9 @@ export const LANDINGS = [
         // no se escribe fila.
         nombre: "telefono-invalido",
         campos: [
-          { sel: '#kp-lead-moratalaz-hero-form input[name="nombre"]', valor: "SMOKE QA" },
-          { sel: '#kp-lead-moratalaz-hero-form input[name="telefono"]', valor: "12345" },
-          { sel: '#kp-lead-moratalaz-hero-form input[name="email"]', valor: EMAIL_SMOKE },
+          { sel: '#kp-lead-moratalaz-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+          { sel: '#kp-lead-moratalaz-hero-form input[name="telefono"]', columna: "TELEFONO", valor: "12345" },
+          { sel: '#kp-lead-moratalaz-hero-form input[name="email"]', columna: "EMAIL", valor: EMAIL_SMOKE },
         ],
         rechazo: { selector: ERROR_KP("#kp-lead-moratalaz-hero-form"), texto: "teléfono" },
         espera: null,
@@ -230,9 +232,9 @@ export const LANDINGS = [
     host: HOST_POR_CLINICA["kp-dental"],
     formulario: "#kp-lead-av-asturias-hero-form",
     campos: [
-      { sel: '#kp-lead-av-asturias-hero-form input[name="nombre"]', valor: "SMOKE QA" },
-      { sel: '#kp-lead-av-asturias-hero-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
-      { sel: '#kp-lead-av-asturias-hero-form input[name="email"]', valor: EMAIL_SMOKE },
+      { sel: '#kp-lead-av-asturias-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+      { sel: '#kp-lead-av-asturias-hero-form input[name="telefono"]', columna: "TELEFONO", valor: MARCADOR_TELEFONO },
+      { sel: '#kp-lead-av-asturias-hero-form input[name="email"]', columna: "EMAIL", valor: EMAIL_SMOKE },
     ],
     espera: "/gracias?lead_ok=1",
     continuacion: {
@@ -244,12 +246,12 @@ export const LANDINGS = [
       ],
     },
     envio: { ariaBusy: true, etiqueta: "Enviando…" },
-    // functions/api/adapters/kp-dental.ts (KP_SHEET_TAB_AVASTURIAS)
-    // Fuera del ESTÁNDAR hasta su migración a una sola `LEADS` de 34
-    // columnas: su pestaña es de la clínica (KP llama «MÓVIL» al teléfono) y no
-    // se normaliza. El smoke comprueba la fila, no la columna.
-    estandar: false,
-    hoja: { id: "1rx9kyOhd6Rv8gg_BVhO3S5zvN95HYpCjwMK6C3nOE4U", tab: "⭕ LEADS_AVASTURIAS" },
+    // functions/api/adapters/kp-dental.ts: misma hoja y MISMA `LEADS` que
+    // Moratalaz (una sola pestaña para las dos sedes; la sede va en `DETALLE`).
+    // Hasta el renombrado («Copia de LEADS» → `LEADS`) esta pestaña no existe y
+    // el smoke de KP sale rojo: es el rojo esperado de la ventana de migración.
+    estandar: true,
+    hoja: { id: "1rx9kyOhd6Rv8gg_BVhO3S5zvN95HYpCjwMK6C3nOE4U", tab: "LEADS", columnaId: "ID" },
     variantes: [
       {
         nombre: "financiacion-no-califica",
@@ -266,8 +268,8 @@ export const LANDINGS = [
       {
         nombre: "email-vacio",
         campos: [
-          { sel: '#kp-lead-av-asturias-hero-form input[name="nombre"]', valor: "SMOKE QA" },
-          { sel: '#kp-lead-av-asturias-hero-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
+          { sel: '#kp-lead-av-asturias-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+          { sel: '#kp-lead-av-asturias-hero-form input[name="telefono"]', columna: "TELEFONO", valor: MARCADOR_TELEFONO },
         ],
         espera: "/gracias?lead_ok=1",
         hoja: "si",
@@ -288,9 +290,9 @@ export const LANDINGS = [
       {
         nombre: "telefono-invalido",
         campos: [
-          { sel: '#kp-lead-av-asturias-hero-form input[name="nombre"]', valor: "SMOKE QA" },
-          { sel: '#kp-lead-av-asturias-hero-form input[name="telefono"]', valor: "12345" },
-          { sel: '#kp-lead-av-asturias-hero-form input[name="email"]', valor: EMAIL_SMOKE },
+          { sel: '#kp-lead-av-asturias-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+          { sel: '#kp-lead-av-asturias-hero-form input[name="telefono"]', columna: "TELEFONO", valor: "12345" },
+          { sel: '#kp-lead-av-asturias-hero-form input[name="email"]', columna: "EMAIL", valor: EMAIL_SMOKE },
         ],
         rechazo: { selector: ERROR_KP("#kp-lead-av-asturias-hero-form"), texto: "teléfono" },
         espera: null,

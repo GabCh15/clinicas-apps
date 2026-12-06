@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { HOST_POR_CLINICA, LANDINGS, landingPorClave, pasosDe } from "./landings.config.mjs";
-import { buscaFila, compruebaColumnas } from "./hoja.mjs";
+import { buscaFila, compruebaColumnas, ocultarFila } from "./hoja.mjs";
 import {
   altaEnMemoria,
   codigoSalida,
@@ -8,6 +8,7 @@ import {
   esBaseLocal,
   camposEsperados,
   evaluarLanding,
+  evaluarVariante,
   explicarFalloDeDestino,
   resolverBases,
   resumir,
@@ -98,6 +99,20 @@ describe("configuración de landings activas", () => {
   it("la busca por clave para los mensajes de error", () => {
     expect(landingPorClave("goi-estetica")?.clinica).toBe("goi");
     expect(landingPorClave("no-existe")).toBeUndefined();
+  });
+
+  it("las dos sedes de KP entran en la ÚNICA `LEADS` del estándar, y se comprueba cada campo en su columna", () => {
+    for (const clave of ["kp-moratalaz", "kp-av-asturias"]) {
+      const landing = landingPorClave(clave);
+      expect(landing.estandar, clave).toBe(true);
+      // Una sola pestaña para las dos sedes: la sede va en `DETALLE`, no en una
+      // columna. Hasta el renombrado de la hoja esta pestaña no existe y el smoke
+      // sale rojo: es el rojo esperado de la ventana de migración.
+      expect(landing.hoja.tab, clave).toBe("LEADS");
+      expect(landing.hoja.columnaId, clave).toBe("ID");
+      const columnas = landing.campos.filter((campo) => campo.columna).map((campo) => campo.columna);
+      expect(columnas, clave).toEqual(["NOMBRE", "TELEFONO", "EMAIL"]);
+    }
   });
 });
 
@@ -755,6 +770,135 @@ describe("la fila de la hoja · cada campo en SU columna", () => {
         campos: camposEsperados(landing, variante),
       }),
     ).toEqual([]);
+  });
+});
+
+/*
+ * S6 · la fila de prueba no se queda a la vista de la clínica.
+ *
+ * El smoke escribe filas «SMOKE QA» en la hoja REAL y la limpieza las borra en
+ * la corrida siguiente: mientras tanto, la clínica las ve en su cola de trabajo.
+ * El arnés las oculta en cuanto comprueba que están escritas, y ocultar no
+ * cambia nada de lo que el smoke comprueba (la fila sigue existiendo y se sigue
+ * leyendo por columna).
+ */
+describe("las filas de prueba se ocultan en cuanto se escriben", () => {
+  const HOJA = { id: "1rx9kyOhd6Rv8gg_BVhO3S5zvN95HYpCjwMK6C3nOE4U", tab: "LEADS" };
+  const GID = 1684738129;
+
+  /**
+   * Doble de Sheets: metadatos (título → sheetId) y `spreadsheets:batchUpdate`.
+   * `ocultarFalla` responde 403 al ocultado, como un permiso que no llega.
+   */
+  function dobleDeSheets({ ocultarFalla = false } = {}) {
+    const peticiones = [];
+    const fetchFn = async (url, init = {}) => {
+      peticiones.push({
+        url: String(url),
+        metodo: init.method ?? "GET",
+        body: init.body ? JSON.parse(String(init.body)) : undefined,
+      });
+      if (String(url).includes("fields=")) {
+        return Response.json({ sheets: [{ properties: { title: HOJA.tab, sheetId: GID } }] });
+      }
+      if (ocultarFalla) return new Response("forbidden", { status: 403 });
+      return Response.json({ spreadsheetId: HOJA.id, replies: [{}] });
+    };
+    const ocultados = () =>
+      peticiones.filter((peticion) =>
+        (peticion.body?.requests ?? []).some((peticion) => peticion.updateDimensionProperties),
+      );
+    return { fetchFn, peticiones, ocultados };
+  }
+
+  it("oculta la fila con el sheetId REAL de la pestaña, no con uno inventado", async () => {
+    const doble = dobleDeSheets();
+
+    const resultado = await ocultarFila({ token: "tok", hoja: HOJA, fila: 47, fetchFn: doble.fetchFn });
+
+    expect(resultado.estado).toBe("oculta");
+    const [peticion] = doble.ocultados();
+    expect(peticion.url).toContain(":batchUpdate");
+    const rango = peticion.body.requests[0].updateDimensionProperties;
+    expect(rango.range).toEqual({ sheetId: GID, dimension: "ROWS", startIndex: 46, endIndex: 47 });
+    // `hiddenByUser` viaja en `properties` (es un campo de DimensionProperties)
+    // y `fields` acota la actualización a esa sola propiedad: nada de formato.
+    expect(rango.properties).toEqual({ hiddenByUser: true });
+    expect(rango.fields).toBe("hiddenByUser");
+  });
+
+  it("una petición de ocultar por cada fila escrita; los títulos se leen una sola vez", async () => {
+    const doble = dobleDeSheets();
+    const gids = new Map();
+
+    for (const fila of [12, 13, 14]) {
+      await ocultarFila({ token: "tok", hoja: HOJA, fila, fetchFn: doble.fetchFn, gids });
+    }
+
+    expect(doble.ocultados()).toHaveLength(3);
+    expect(doble.peticiones.filter((peticion) => peticion.url.includes("fields="))).toHaveLength(1);
+    // Cada fila se oculta por su índice: la 12 no tapa la 14.
+    expect(
+      doble.ocultados().map((peticion) => peticion.body.requests[0].updateDimensionProperties.range.startIndex),
+    ).toEqual([11, 12, 13]);
+  });
+
+  it("si el ocultado falla, se avisa y la corrida sigue: la fila se verifica igual", async () => {
+    const doble = dobleDeSheets({ ocultarFalla: true });
+
+    const resultado = await ocultarFila({ token: "tok", hoja: HOJA, fila: 8, fetchFn: doble.fetchFn });
+
+    expect(resultado.estado).toBe("no-oculta");
+    expect(resultado.motivo).toContain("403");
+  });
+
+  it("sin token de escritura tampoco es un fallo de la landing: se dice y se sigue", async () => {
+    const doble = dobleDeSheets();
+
+    const resultado = await ocultarFila({ token: undefined, hoja: HOJA, fila: 8, fetchFn: doble.fetchFn });
+
+    expect(resultado.estado).toBe("no-oculta");
+    expect(resultado.motivo).toContain("sin token");
+    expect(doble.ocultados()).toHaveLength(0);
+  });
+
+  it("una fila que no está en la hoja no se oculta (no hay nada que tapar)", async () => {
+    const doble = dobleDeSheets();
+
+    const resultado = await ocultarFila({ token: "tok", hoja: { id: HOJA.id, tab: "OTRA" }, fila: 3, fetchFn: doble.fetchFn });
+
+    expect(resultado.estado).toBe("no-oculta");
+    expect(resultado.motivo).toContain("OTRA");
+    expect(doble.ocultados()).toHaveLength(0);
+  });
+
+  it("el veredicto no cambia: fila encontrada y oculta sigue en verde, con la nota", () => {
+    const encontrada = { estado: "encontrada", fila: 47, ocultado: { estado: "oculta" } };
+    const evaluacion = evaluarLanding(landingPorClave("goi-estetica"), observacionVerde(), { hoja: encontrada });
+    expect(evaluacion.estado).toBe("verde");
+    expect(evaluacion.notas.join(" ")).toContain("oculta");
+  });
+
+  it("un ocultado fallido se avisa en las notas y NO cambia el veredicto", () => {
+    const encontrada = {
+      estado: "encontrada",
+      fila: 47,
+      ocultado: { estado: "no-oculta", motivo: "Sheets respondió HTTP 403 al ocultar" },
+    };
+    const evaluacion = evaluarLanding(landingPorClave("goi-estetica"), observacionVerde(), { hoja: encontrada });
+    expect(evaluacion.estado).toBe("verde");
+    expect(evaluacion.causas).toEqual([]);
+    expect(evaluacion.notas.join(" ")).toContain("no se pudo ocultar");
+    expect(evaluacion.notas.join(" ")).toContain("403");
+  });
+
+  it("también las variantes: la fila de una variante se oculta sin tocar su veredicto", () => {
+    const landing = landingPorClave("goi-estetica");
+    const variante = landing.variantes[0];
+    const encontrada = { estado: "encontrada", fila: 12, ocultado: { estado: "oculta" } };
+    const evaluacion = evaluarVariante(landing, variante, observacionVerde(), { hoja: encontrada, telefono: "600111222" });
+    expect(evaluacion.estado).toBe("verde");
+    expect(evaluacion.notas.join(" ")).toContain("oculta");
   });
 });
 
