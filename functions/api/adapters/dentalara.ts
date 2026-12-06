@@ -53,7 +53,7 @@ export const DENTALARA_IMPLANTES_HEADER = [
  * de implantes; si algún día uno no lo fuera, el test de contrato de
  * `tests/dentalara-implantes.test.ts` obliga a decidirlo explícitamente.
  */
-export const DENTALARA_IMPLANTES_SLUGS = DENTALARA_SHARED_SLUGS;
+const DENTALARA_IMPLANTES_SLUGS = DENTALARA_SHARED_SLUGS;
 
 export function isDentalaraImplantesSlug(slug?: string | null): boolean {
   return typeof slug === "string" && (DENTALARA_IMPLANTES_SLUGS as readonly string[]).includes(slug);

@@ -54,12 +54,6 @@ export function leadRowToAppendValues(row: LeadRow, fechaISO = new Date().toISOS
 
 // Fetch seam for tests: inject a mock so unit tests never hit real network.
 export type GoFetch = FetchLike;
-export function setTemplateFetch(fn: FetchLike | undefined): void {
-  setSheetsFetch(fn);
-}
-export function resetTemplateFetch(): void {
-  resetSheetsFetch();
-}
 
 interface ServiceAccount {
   client_email?: unknown;

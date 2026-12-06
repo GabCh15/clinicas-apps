@@ -17,3 +17,4 @@ campaigns/trabajo/
 
 # Scratch local: notas y scripts de diagnóstico, nunca se versionan.
 .tmp/
+.engram/

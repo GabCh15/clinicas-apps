@@ -41,9 +41,6 @@ import {
  *   el teléfono sólo es el respaldo cuando el alta no trae id.
  */
 
-/** Variable de entorno con la planilla de la clínica (S8). Sin default: se inyecta en Pages. */
-export const KP_DENTAL_SHEET_ID_ENV = "SHEET_ID_KP_DENTAL";
-
 /**
  * La hoja de KP, como el resto de las clínicas. El identificador no es un
  * secreto: sin compartir la hoja con la cuenta de servicio no da acceso.
@@ -59,9 +56,6 @@ export const KP_SHEET_TAB_LEADS = "LEADS";
 
 /** Max length for the UTM_CAMPAIGN column (utm_campaign, sanitized). */
 export const KP_CAMPAIGN_MAX_LENGTH = 120;
-
-/** Formato de la fecha de entrada: `dd/mm/aaaa hh:mm`. */
-export const KP_DATE_PATTERN = "dd/mm/yyyy HH:mm";
 
 /**
  * Marcador estable de columnas ausentes en `LEADS`.
@@ -110,7 +104,7 @@ export const CUOTA_LABEL: Readonly<Record<string, string>> = {
   "mas-400": "Más de 400 €/mes",
 };
 
-export const NOMINA_LABEL: Readonly<Record<string, string>> = {
+const NOMINA_LABEL: Readonly<Record<string, string>> = {
   si: "Sí",
   no: "No",
 };
@@ -258,7 +252,7 @@ export function kpTelefonoCelda(raw: string | undefined): string {
  * ------------------------------------------------------------------------ */
 
 /** Separador de los datos de `DETALLE` (el mismo que usan las demás clínicas). */
-export const KP_DETAIL_SEPARATOR = " · ";
+const KP_DETAIL_SEPARATOR = " · ";
 
 /** Etiqueta de un dato: el texto de antes de los dos puntos. */
 function etiquetaDeDato(dato: string): string {

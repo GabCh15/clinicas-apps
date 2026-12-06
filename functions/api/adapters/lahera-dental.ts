@@ -146,8 +146,6 @@ export const LAHERA_DENTAL_OWNED_COLUMNS = [
   "UTM_TERM",
 ];
 
-/** Estado con el que entra un lead nuevo, el que la clínica ve en su cola. */
-export const LAHERA_DENTAL_INITIAL_STATUS = "NUEVO";
 
 /** Prefijo del ID estable del lead (mismo patrón que `tf`). */
 export const LAHERA_DENTAL_INGESTA_PREFIX = "ld";

@@ -298,7 +298,7 @@ function phoneDigits(raw: string | undefined): string {
  * es español (9 dígitos, con o sin el 34 delante). Un número de otro país se
  * escribe tal cual llegó: la app no inventa una lada que no conoce.
  */
-export function goiPhoneDisplay(raw: string | undefined): string {
+function goiPhoneDisplay(raw: string | undefined): string {
   const original = String(raw ?? "").trim();
   const digits = phoneDigits(original);
   const national = digits.length === 11 && digits.startsWith("34") ? digits.slice(2) : digits;
