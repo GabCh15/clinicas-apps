@@ -229,6 +229,21 @@ async function gidDeTab({ token, hoja, fetchFn = fetch, gids }) {
  *
  * `gids` es opcional y sirve para no pedir los títulos una vez por fila.
  */
+/**
+ * `batchUpdate` de ocultar con reintento para 429 y 5xx (espera creciente).
+ * Un fallo al ocultar no cambia el veredicto del smoke: solo se anota.
+ */
+async function ocultarConReintento(url, init, { fetchFn = fetch, intentos = 4, esperaMs = 700 } = {}) {
+  let respuesta;
+  for (let intento = 1; intento <= intentos; intento += 1) {
+    respuesta = await fetchFn(url, init);
+    const reintentable = respuesta.status === 429 || respuesta.status >= 500;
+    if (!reintentable || intento === intentos) return respuesta;
+    if (esperaMs > 0) await new Promise((resolver) => setTimeout(resolver, esperaMs * intento));
+  }
+  return respuesta;
+}
+
 export async function ocultarFila({ token, hoja, fila, fetchFn = fetch, gids } = {}) {
   if (!token) return { estado: "no-oculta", motivo: "sin token de escritura para ocultar la fila" };
   if (!(Number(fila) >= 2)) {
@@ -237,7 +252,10 @@ export async function ocultarFila({ token, hoja, fila, fetchFn = fetch, gids } =
   const indice = Number(fila);
   try {
     const sheetId = await gidDeTab({ token, hoja, fetchFn, gids });
-    const respuesta = await fetchFn(
+    // Ocultar es una comodidad para la clínica, pero no puede quedar a medias por
+    // el ritmo de la propia corrida: Google limita (429) y una corrida hace
+    // cientos de peticiones. Se reintenta lo reintentable y se rinde en silencio.
+    const respuesta = await ocultarConReintento(
       `https://sheets.googleapis.com/v4/spreadsheets/${hoja.id}:batchUpdate`,
       {
         method: "POST",
@@ -254,8 +272,11 @@ export async function ocultarFila({ token, hoja, fila, fetchFn = fetch, gids } =
           ],
         }),
       },
+      { fetchFn },
     );
-    if (!respuesta.ok) return { estado: "no-oculta", motivo: `Sheets respondió HTTP ${respuesta.status} al ocultar` };
+    if (!respuesta.ok) {
+      return { estado: "no-oculta", motivo: `Sheets respondió HTTP ${respuesta.status} al ocultar` };
+    }
     return { estado: "oculta" };
   } catch (error) {
     return { estado: "no-oculta", motivo: String(error?.message ?? error) };
