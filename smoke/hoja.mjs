@@ -243,7 +243,7 @@ async function ocultarConReintento(url, init, { fetchFn = fetch, intentos = 4, e
     } catch (error) {
       if (intento === intentos) throw error;
     }
-    if (esperaMs > 0) await new Promise((resolver) => setTimeout(resolver, esperaMs * intento));
+    if (esperaMs > 0) await new Promise((resolver) => setTimeout(resolver, esperaMs * 2 ** (intento - 1)));
   }
   return respuesta;
 }

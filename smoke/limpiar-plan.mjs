@@ -23,7 +23,7 @@ export const PREFIJO_PRUEBA = "SMOKE";
  * con la fila 89 de Trinidad). Solo se reintenta lo reintentable: un 403 o un
  * 404 se devuelven tal cual para que el error se vea.
  */
-export async function pedirConEspera(url, init, { fetchFn = fetch, intentos = 6, esperaMs = 1200 } = {}) {
+export async function pedirConEspera(url, init, { fetchFn = fetch, intentos = 6, esperaMs = 1500 } = {}) {
   let respuesta;
   let ultimoError;
   for (let intento = 1; intento <= intentos; intento += 1) {
@@ -38,7 +38,7 @@ export async function pedirConEspera(url, init, { fetchFn = fetch, intentos = 6,
       ultimoError = error;
       if (intento === intentos) throw error;
     }
-    if (esperaMs > 0) await new Promise((resolver) => setTimeout(resolver, esperaMs * intento));
+    if (esperaMs > 0) await new Promise((resolver) => setTimeout(resolver, esperaMs * 2 ** (intento - 1)));
   }
   if (ultimoError) throw ultimoError;
   return respuesta;
