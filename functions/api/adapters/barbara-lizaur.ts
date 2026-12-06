@@ -7,6 +7,7 @@ import {
   a1Tab,
   columnNameKey,
   createServiceAccountJwt,
+  escribirDetalle,
   readTabGrid,
   requestAccessToken,
   resolveSheetsFetch,
@@ -256,6 +257,10 @@ export function barbaraLizaurWhatsappFormula(telefono: string): string {
  * Escribe SOLO las columnas de la app en la fila nueva, agrupando las que son
  * contiguas. Nunca la fila entera: eso pisaría la fórmula del enlace de WhatsApp
  * y las columnas de la clínica.
+ *
+ * El `DETALLE` queda fuera de los tramos: su celda y su nota las escribe
+ * `escribirDetalle`, el mismo camino que usa el segundo paso. Escribirlo aquí a
+ * mano era justo lo que dejaba la celda sin nota.
  */
 async function escribirColumnasPropias(
   ctx: BarbaraWriteCtx,
@@ -264,12 +269,15 @@ async function escribirColumnasPropias(
   header: string[],
   cells: Record<string, string>,
 ): Promise<void> {
-  const claves = new Set(Object.keys(cells).map(barbaraLizaurColumnKey));
+  const clave = (name: string) => barbaraLizaurColumnKey(name);
+  const detalle = header.findIndex((columna) => clave(columna) === clave("DETALLE"));
+  const claves = new Set(Object.keys(cells).map(clave));
   const indices = header
-    .map((columna, indice) => ({ indice, propia: claves.has(barbaraLizaurColumnKey(columna)) }))
-    .filter((x) => x.propia)
+    .map((columna, indice) => ({ indice, propia: claves.has(clave(columna)) }))
+    .filter((x) => x.propia && x.indice !== detalle)
     .map((x) => x.indice);
-  if (!indices.length) return;
+  const textoDetalle = Object.entries(cells).find(([name]) => clave(name) === clave("DETALLE"))?.[1];
+  if (!indices.length && textoDetalle === undefined) return;
 
   const outRow = alignIngestaRow(header, cells);
   const tramos: number[][] = [];
@@ -285,6 +293,16 @@ async function escribirColumnasPropias(
       ...ctx,
       range: `${a1Tab(tab)}!${toColLetters(desde + 1)}${targetRow}:${toColLetters(hasta + 1)}${targetRow}`,
       values: [outRow.slice(desde, hasta + 1)],
+      valueInputOption: "RAW",
+    });
+  }
+  if (textoDetalle !== undefined) {
+    await escribirDetalle({
+      ...ctx,
+      tab,
+      header,
+      fila: targetRow,
+      texto: textoDetalle,
       valueInputOption: "RAW",
     });
   }
@@ -616,11 +634,14 @@ async function updateNavidadLead(ctx: BarbaraWriteCtx, row: LeadRow, id: string)
   });
   if (index < 0) return false;
   if (row.step === 2) {
-    const column = toColLetters(reason + 1);
-    await updateRangeValues({
+    // La celda del `DETALLE` y su nota salen del mismo helper que el alta: un
+    // solo camino, aunque el `DETALLE` se complete aquí y no al crear la fila.
+    await escribirDetalle({
       ...ctx,
-      range: `${a1Tab(tab)}!${column}${index + 2}`,
-      values: [[resumenNavidad(row)]],
+      tab,
+      header,
+      fila: index + 2,
+      texto: resumenNavidad(row),
       valueInputOption: "RAW",
     });
   }

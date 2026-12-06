@@ -26,6 +26,7 @@ import {
   a1Tab,
   columnNameKey,
   createServiceAccountJwt,
+  escribirDetalle,
   readTabGrid,
   requestAccessToken,
   resolveSheetsFetch,
@@ -408,6 +409,10 @@ function ingestaTargetRow(rows: string[][], header: string[]): number {
  * Writes ONLY the app's own columns of the target row, grouping the contiguous
  * ones. Never the whole row: that would overwrite the WhatsApp link formula and
  * the clinic's columns with empty cells.
+ *
+ * `DETALLE` stays out of the segments: its cell and its note are written by
+ * `escribirDetalle`, the same path the questionnaire uses. Writing it here by
+ * hand was exactly what left the cell without a note.
  */
 async function escribirColumnasPropias(
   ctx: TrinidadWriteCtx,
@@ -416,12 +421,15 @@ async function escribirColumnasPropias(
   header: string[],
   cells: Record<string, string>,
 ): Promise<void> {
-  const propias = new Set(Object.keys(cells).map(trinidadFonollaColumnKey));
+  const clave = (name: string) => trinidadFonollaColumnKey(name);
+  const detalle = header.findIndex((columna) => clave(columna) === clave("DETALLE"));
+  const propias = new Set(Object.keys(cells).map(clave));
   const indices = header
-    .map((columna, indice) => ({ indice, propia: propias.has(trinidadFonollaColumnKey(columna)) }))
-    .filter((entry) => entry.propia)
+    .map((columna, indice) => ({ indice, propia: propias.has(clave(columna)) }))
+    .filter((entry) => entry.propia && entry.indice !== detalle)
     .map((entry) => entry.indice);
-  if (!indices.length) return;
+  const textoDetalle = Object.entries(cells).find(([name]) => clave(name) === clave("DETALLE"))?.[1];
+  if (!indices.length && textoDetalle === undefined) return;
 
   const outRow = alignIngestaRow(header, cells);
   const tramos: number[][] = [];
@@ -437,6 +445,16 @@ async function escribirColumnasPropias(
       ...ctx,
       range: `${a1Tab(tab)}!${toColLetters(desde + 1)}${targetRow}:${toColLetters(hasta + 1)}${targetRow}`,
       values: [outRow.slice(desde, hasta + 1)],
+      valueInputOption: "RAW",
+    });
+  }
+  if (textoDetalle !== undefined) {
+    await escribirDetalle({
+      ...ctx,
+      tab,
+      header,
+      fila: targetRow,
+      texto: textoDetalle,
       valueInputOption: "RAW",
     });
   }
@@ -508,7 +526,10 @@ function detalleLabel(line: string): string {
 export function mergeDetalleLines(existing: string, lines: string[]): string {
   const fresh = new Set(lines.map(detalleLabel));
   const kept = String(existing ?? "")
-    .split("\n")
+    // La celda guarda los trozos con ` · ` (o con salto de línea, si la fila es
+    // anterior a la normalización): las dos formas se leen igual, así que
+    // reenviar el cuestionario no duplica ninguna línea.
+    .split(/\n| · /)
     .map((line) => line.trim())
     .filter((line) => line.length > 0 && !fresh.has(detalleLabel(line)));
   if (!lines.length) return kept.join("\n");
@@ -548,10 +569,14 @@ async function updateTrinidadFonollaLead(
   if (!lines.length) return true;
   const merged = mergeDetalleLines(rows[index]?.[iDetalle] ?? "", lines);
   if (merged === (rows[index]?.[iDetalle] ?? "")) return true;
-  await updateRangeValues({
+  // La celda del `DETALLE` y su nota salen del mismo helper que el alta: un solo
+  // camino, aunque el `DETALLE` se complete aquí y no al crear la fila.
+  await escribirDetalle({
     ...ctx,
-    range: `${a1Tab(tab)}!${toColLetters(iDetalle + 1)}${index + 2}`,
-    values: [[merged]],
+    tab,
+    header,
+    fila: index + 2,
+    texto: merged,
     valueInputOption: "RAW",
   });
   return true;

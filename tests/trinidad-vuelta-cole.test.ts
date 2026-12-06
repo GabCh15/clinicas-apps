@@ -383,8 +383,9 @@ describe("Trinidad Fonollá · la hoja de destino es `LEADS`", () => {
     expect(escrituras.every((call) => call.tab === INGESTA_TAB)).toBe(true);
     expect(escrituras.every((call) => call.valueInputOption === "RAW")).toBe(true);
     const ranges = escrituras.map((call) => String(call.range));
-    // FECHA (A), identidad+DETALLE (C:H) y bloque técnico (AB:AH).
-    expect(ranges).toEqual(["A2:A2", "C2:H2", "AB2:AH2"]);
+    // FECHA (A), identidad (C:G), bloque técnico (AB:AH) y, al final, DETALLE (H):
+    // la celda del DETALLE sale de `escribirDetalle`, igual que en el paso 2.
+    expect(ranges).toEqual(["A2:A2", "C2:G2", "AB2:AH2", "H2:H2"]);
     // `ENLACE WHATSAPP` es la columna M: nunca aparece en un rango.
     for (const range of ranges) expect(range).not.toMatch(/M/);
   });
@@ -494,13 +495,9 @@ describe("Trinidad Fonollá · paso 2 persiste el cuestionario", () => {
     expect(tabs[INGESTA_TAB].rows).toHaveLength(1);
     const row = tabs[INGESTA_TAB].rows[0];
     expect(row[colIndex("ID")]).toBe(leadId);
-    expect(row[colIndex("DETALLE")]).toBe([
-      "Nombre y edad del peque: Lucía, 13 años",
-      "Dientes movidos: Sí",
-      "Respiración: Sí",
-      "Hábitos: Se muerde las uñas, Se chupa el dedo",
-      "Señales: Los dientes definitivos salen torcidos, Respira por la boca",
-    ].join("\n"));
+    expect(row[colIndex("DETALLE")]).toBe(
+      "Nombre y edad del peque: Lucía, 13 años · Dientes movidos: Sí · Respiración: Sí · Hábitos: Se muerde las uñas, Se chupa el dedo · Señales: Los dientes definitivos salen torcidos, Respira por la boca",
+    );
     // El resto de la fila no se toca: la clínica sigue viendo lo mismo.
     expect(row[colIndex("NOMBRE")]).toBe(LEAD.nombre);
     expect(row[colIndex("TELEFONO")]).toBe(LEAD.telefono);

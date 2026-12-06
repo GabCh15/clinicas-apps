@@ -1,10 +1,9 @@
 import type { Env, LeadAdapter, LeadRow } from "./base";
 import { campaignLabel } from "../_lib/campanas";
 import {
-  a1Tab,
   columnNameKey,
   createServiceAccountJwt,
-  anotarDetalleEnFila,
+  escribirDetalle,
   escribirFilaAnclada,
   readTabGrid,
   requestAccessToken,
@@ -12,8 +11,6 @@ import {
   resetSheetsFetch,
   setSheetsFetch,
   TAB_GRID_LAST_COLUMN,
-  toColLetters,
-  updateRangeValues,
   type FetchLike,
 } from "./sheets";
 
@@ -520,22 +517,17 @@ async function updateKpFinancing(ctx: KpWriteCtx, row: LeadRow): Promise<string 
     return idDeLaFila;
   }
   const previo = String(rows[encontrada.fila - 2]?.[detalle] ?? "");
-  const letra = toColLetters(detalle + 1);
   const fusionado = fusionarDetalleKp(previo, { ...row, step: 2 });
-  await updateRangeValues({
-    ...ctx,
-    range: `${a1Tab(KP_SHEET_TAB_LEADS)}!${letra}${encontrada.fila}:${letra}${encontrada.fila}`,
-    values: [[fusionado]],
-    valueInputOption: "RAW",
-  });
-  // La nota se pone también aquí: el paso 2 completa el DETALLE sin pasar por la
-  // escritura de la fila.
-  await anotarDetalleEnFila({
+  // La celda del `DETALLE` y su nota salen del mismo helper que en el alta: el
+  // paso 2 completa el `DETALLE` sin pasar por la escritura de la fila, y así no
+  // hay forma de escribir la una y olvidar la otra.
+  await escribirDetalle({
     ...ctx,
     tab: KP_SHEET_TAB_LEADS,
     header,
-    textoDetalle: fusionado,
     fila: encontrada.fila,
+    texto: fusionado,
+    valueInputOption: "RAW",
   });
   return idDeLaFila;
 }

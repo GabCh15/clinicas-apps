@@ -1279,7 +1279,18 @@ export function trozosDeDetalle(texto: string): string[] {
     });
 }
 export function detalleDeCelda(texto: string): string {
-  return trozosDeDetalle(texto).join(" · ");
+  return detalleNormalizado(texto).celda;
+}
+
+/**
+ * El `DETALLE` normalizado, que es lo que se guarda en las dos partes: la celda
+ * con los trozos separados por ` · ` y la nota con un trozo por línea. Un solo
+ * sitio decide esa forma, así que el alta y el segundo paso no pueden escribir
+ * dos `DETALLE` distintos.
+ */
+export function detalleNormalizado(texto: string): { celda: string; nota: string } {
+  const trozos = trozosDeDetalle(texto);
+  return { celda: trozos.join(" · "), nota: trozos.join("\n") };
 }
 
 /**
@@ -1307,7 +1318,7 @@ export async function anotarDetalleEnFila(args: {
     );
     // La nota lleva los mismos trozos, uno por línea: se lee al pasar el ratón.
     const crudo = textoDetalle ?? (indice >= 0 ? String(valores?.[indice] ?? "") : "");
-    const texto = trozosDeDetalle(crudo).join("\n");
+    const texto = detalleNormalizado(crudo).nota;
     if (!texto) return;
     const gid = await gidDePestana({ fetchFn, accessToken, sheetId, tab });
     if (gid === null) return;
@@ -1338,9 +1349,62 @@ export async function anotarDetalleEnFila(args: {
 }
 
 /**
+ * Escribe el `DETALLE` de una fila: la celda normalizada Y su nota.
+ *
+ * Es el ÚNICO camino para escribir ese campo fuera de la fila entera del alta,
+ * y el que usan los segundos pasos que completan el `DETALLE` después de crear
+ * la fila (Bárbara, Trinidad, GOI, Lahera y KP). Así no hay forma de escribir la
+ * celda y olvidar la nota.
+ *
+ * - La columna se resuelve por NOMBRE contra la fila 1 viva; sin `DETALLE`
+ *   devuelve `false` y no escribe nada (el llamador avisa con su marcador).
+ * - El dato es obligatorio: si Google rechaza la celda, el error llega al
+ *   llamador como hasta hoy (`sheets_update_failed`, degradado con aviso).
+ * - La nota es best-effort (`anotarDetalleEnFila`): nunca rompe la escritura.
+ */
+export async function escribirDetalle(args: {
+  fetchFn: FetchLike;
+  accessToken: string;
+  sheetId: string;
+  tab: string;
+  /** Fila 1 viva: la columna se resuelve por nombre, nunca por posición. */
+  header: string[];
+  /** Fila 1-based de la hoja. */
+  fila: number;
+  /** El `DETALLE` tal cual (la normalización es idempotente). */
+  texto: string;
+  /** Modo de entrada de la celda. Los segundos pasos escriben en `RAW`. */
+  valueInputOption?: "RAW" | "USER_ENTERED";
+}): Promise<boolean> {
+  const { fetchFn, accessToken, sheetId, tab, header, fila, texto } = args;
+  const indice = header.findIndex(
+    (nombre) => columnNameKey(String(nombre ?? "")) === columnNameKey("DETALLE"),
+  );
+  if (indice < 0) return false;
+  const { celda } = detalleNormalizado(texto);
+  if (celda) {
+    await updateRangeValues({
+      fetchFn,
+      accessToken,
+      sheetId,
+      range: `${a1Tab(tab)}!${toColLetters(indice + 1)}${fila}:${toColLetters(indice + 1)}${fila}`,
+      values: [[celda]],
+      valueInputOption: args.valueInputOption ?? "RAW",
+    });
+  }
+  await anotarDetalleEnFila({ fetchFn, accessToken, sheetId, tab, header, textoDetalle: texto, fila });
+  return true;
+}
+
+/**
  * Escribe la fila de un alta anclada en la columna A de la fila calculada, en
  * `USER_ENTERED`, y devuelve la fila escrita. Si el PUT falla, avisa con
  * `warningKey` y usa el append como red: se pierde la alineación, nunca el alta.
+ *
+ * El `DETALLE` de la fila sale del mismo sitio que en los segundos pasos
+ * (`detalleNormalizado`) y su nota de `anotarDetalleEnFila`: el alta escribe la
+ * fila entera —el dato no se puede quedar a medias en un segundo camino— y la
+ * nota va después, best-effort.
  */
 export async function escribirFilaAnclada(args: EscribirFilaAncladaArgs): Promise<number> {
   const { fetchFn, accessToken, sheetId, tab, warningKey } = args;

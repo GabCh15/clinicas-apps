@@ -44,11 +44,10 @@ import type { Env, LeadAdapter, LeadRow, PersistResult } from "./base";
 import { formatKpCampaignDate } from "./kp-dental";
 import { goiLeadDetail, goiPhoneCell, resolveGoiCampaign } from "./goi";
 import {
-  a1Tab,
   columnNameKey,
   createServiceAccountJwt,
+  escribirDetalle,
   findRowIndexById,
-  anotarDetalleEnFila,
   escribirFilaAnclada,
   readTabGrid,
   requestAccessToken,
@@ -56,7 +55,6 @@ import {
   resetSheetsFetch,
   setSheetsFetch,
   toColLetters,
-  updateRangeValues,
   type FetchLike,
 } from "./sheets";
 
@@ -348,28 +346,19 @@ export async function persistLaheraDentalLead(
   if (isQuestionsStep && leadId) {
     const columns = laheraColumnIndex(live);
     const idColumn = toColLetters(columns.get("ID")! + 1);
-    const detailColumn = toColLetters(columns.get("DETALLE")! + 1);
     const sheetRow = await findRowIndexById({ fetchFn, accessToken, sheetId: id, tab, idColumn, leadId });
     if (sheetRow === null) throw new Error("lead_not_found");
-    const detalle = laheraLeadDetail(row);
-    await updateRangeValues({
-      fetchFn,
-      accessToken,
-      sheetId: id,
-      range: `${a1Tab(tab)}!${detailColumn}${sheetRow}`,
-      values: [[detalle]],
-      valueInputOption: "RAW",
-    });
-    // El paso 2 completa el DETALLE sin pasar por la escritura de la fila: la
-    // nota hay que ponerla aquí o el alta se queda sin ella.
-    await anotarDetalleEnFila({
+    // El paso 2 completa el `DETALLE` sin pasar por la escritura de la fila: la
+    // celda y su nota salen del mismo helper que en el alta.
+    await escribirDetalle({
       fetchFn,
       accessToken,
       sheetId: id,
       tab,
       header: live,
-      textoDetalle: detalle,
       fila: sheetRow,
+      texto: laheraLeadDetail(row),
+      valueInputOption: "RAW",
     });
     return { id: leadId };
   }

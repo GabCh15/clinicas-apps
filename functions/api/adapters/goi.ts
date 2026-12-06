@@ -2,13 +2,11 @@ import type { Env, LeadAdapter, LeadRow, PersistResult } from "./base";
 import { campaignLabel } from "../_lib/campanas";
 import { formatKpCampaignDate } from "./kp-dental";
 import {
-  a1Tab,
   columnNameKey,
   createServiceAccountJwt,
   findRowIndexById,
   escribirFilaAnclada,
   readTabGrid,
-  updateRangeValues,
   requestAccessToken,
   resolveSheetsFetch,
   resetSheetsFetch,
