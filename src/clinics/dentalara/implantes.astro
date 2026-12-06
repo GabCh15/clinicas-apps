@@ -19,7 +19,9 @@ import { getClinicConfig } from "../../config/clinic";
 //
 // La única fotografía de esta landing es el archivo histórico local de la
 // clínica; el resto del diseño se apoya en tipografía, tokens e iconos SVG.
-const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+import { clinicFromEnv } from "../../lib/clinic-env";
+
+const clinic = clinicFromEnv();
 const config = getClinicConfig(clinic);
 const copy = config.copy.implantes!;
 

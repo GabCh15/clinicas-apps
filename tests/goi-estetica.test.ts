@@ -3,7 +3,7 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { isSlugAllowed } from "../src/config/clinic";
 import { validateLead } from "../functions/api/_lib/validate";
-import { goiAdapter, resetGoiFetch, setGoiFetch } from "../functions/api/adapters/goi";
+import { goiAdapter, GOI_LEADS_HEADER, resetGoiFetch, setGoiFetch } from "../functions/api/adapters/goi";
 import { handleLeadRequest } from "../functions/api/lead";
 
 const root = process.cwd();
@@ -85,24 +85,44 @@ describe("GOI /estetica", () => {
     expect(isSlugAllowed("fades", "alineadores")).toBe(false);
   });
 
-  it("ruta el envío real de la landing a LEADS_ESTETICA (nunca a LEADS_IMPLANTES)", async () => {
+  it.each([
+    ["estetica", "Estética"],
+    ["alineadores", "Estética"],
+  ])("ruta el envío real de %s a LEADS, con ORIGEN %s y sin tocar pestañas viejas", async (slug, origen) => {
     const sa = await makeSaJson();
-    const appends: string[] = [];
+    const escrituras: string[] = [];
+    const rows: string[][] = [];
     setGoiFetch(async (url: string, init?: RequestInit) => {
       if (url === "https://oauth2.googleapis.com/token") {
         return Response.json({ access_token: "tok", expires_in: 3600 });
       }
-      if (url.includes(":append")) {
-        appends.push(decodeURIComponent(url));
-        return Response.json({ updates: { updatedRows: 1 } });
+      const decoded = decodeURIComponent(url);
+      // Lectura del grid: cabecera + filas en UNA petición.
+      const gridRange = /[?&]ranges=([^&]+)/.exec(decoded)?.[1];
+      if (decoded.includes("includeGridData") && gridRange) {
+        const rowData = [GOI_LEADS_HEADER, ...rows].map((cells) => ({
+          values: cells.map((cell) => ({ userEnteredValue: { stringValue: cell } })),
+        }));
+        return Response.json({ sheets: [{ properties: { title: "LEADS" }, data: [{ rowData }] }] });
       }
-      return Response.json({ values: [] });
+      if ((init?.method ?? "GET") === "PUT") {
+        const rango = decoded.slice(decoded.indexOf("/values/") + "/values/".length).split("?")[0] ?? "";
+        const fila = (JSON.parse(String(init!.body)) as { values: string[][] }).values[0];
+        // Fila entera sobre `A{n}` = el alta anclada.
+        if (fila.length > 1 && /^'LEADS'!A\d+/.test(rango)) {
+          escrituras.push(rango);
+          rows.push(fila);
+          return Response.json({});
+        }
+        return Response.json({});
+      }
+      return Response.json({ values: [GOI_LEADS_HEADER] });
     });
 
     const res = await handleLeadRequest(
       {
         clinic: "goi",
-        slug: "estetica",
+        slug,
         nombre: "Lucía",
         telefono: "600123123",
         email: "",
@@ -116,13 +136,12 @@ describe("GOI /estetica", () => {
 
     expect(res.status).toBe(200);
     expect(res.json.redirect).toBe("/gracias?lead_ok=1");
-    // The campaign tab write is what this test pins; the ingesta LEADS append is
-    // the clinic-wide dual-write and lands in its own tab (see
-    // tests/goi-leads-ingesta.test.ts).
-    const campaignAppends = appends.filter((url) => !url.includes("'LEADS'!"));
-    expect(campaignAppends).toHaveLength(1);
-    expect(campaignAppends[0]).toContain("'LEADS_ESTETICA'!A:AD:append");
-    expect(campaignAppends[0]).not.toContain("LEADS_IMPLANTES");
+    // Una sola escritura, ANCLADA en la columna A, en la única pestaña de leads
+    // de la clínica: `:append` colocaba la fila una columna a la derecha.
+    expect(escrituras).toEqual(["'LEADS'!A2:AH2"]);
+    const cell = Object.fromEntries(GOI_LEADS_HEADER.map((name, i) => [name, rows[0][i] ?? ""]));
+    expect(cell["ORIGEN"]).toBe(origen);
+    expect(cell["SLUG"]).toBe(slug);
   });
 
   it("el formulario GOI exige horario y acepta email vacío", () => {

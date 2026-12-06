@@ -1,8 +1,14 @@
 ---
+// La raíz se renderiza por request: con un artefacto compartido, prerenderizarla
+// hornearía la clínica (título, píxel, NAP) del build en los nueve hosts.
+export const prerender = false;
+
 import LandingLayout from "../layouts/LandingLayout.astro";
 import { getClinicConfig, rootPageCopyFor } from "../config/clinic";
 
-const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+import { clinicFromEnv } from "../lib/clinic-env";
+
+const clinic = clinicFromEnv();
 const config = getClinicConfig(clinic);
 // The root is a minimal profile on purpose: no landing points here (see
 // `rootPageCopyFor`), so it carries no treatment wording and no lead form. The

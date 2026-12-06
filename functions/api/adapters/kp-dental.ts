@@ -30,8 +30,11 @@ import {
  *
  * - **Todo por NOMBRE.** Cada columna se resuelve contra la fila 1 VIVA de la
  *   pestaña (`FECHA ENTRADA`, `MÓVIL`, `CONTACTO WHATSAPP`…). Lo que la
- *   cabecera no declara no se escribe, y una cabecera vacía o sin teléfono se
- *   rechaza con `sheets_header_mismatch:*` antes de tocar nada.
+ *   cabecera no declara no se escribe. Una cabecera vacía se rechaza con
+ *   `sheets_header_mismatch:*` antes de tocar nada (no hay ninguna columna donde
+ *   escribir y el lead queda copiado en el log y en el correo interno); una
+ *   cabecera viva a la que le falta una columna se degrada a propósito: se
+ *   escribe el resto y se avisa con `kp_dental_leads_columnas_faltantes`.
  * - **La fila se calcula.** Primera fila libre = última con `NOMBRE` más uno.
  *   Nada de `values.append`: con el tab formateado de punta a punta Google
  *   appendea detrás de la última fila CON FORMATO y el lead se va al fondo.
@@ -334,6 +337,15 @@ export function kpCampaignCells(
 /** Clave de log cuando la escritura best-effort de la ingesta falla. */
 export const KP_INGESTA_LOG_KEY = "kp_dental_leads_ingesta_error";
 
+/**
+ * Marcador estable de columnas ausentes en la pestaña de campaña.
+ *
+ * Regla de la casa: una columna que la clínica renombra o borra NO puede tirar
+ * el alta — se escribe todo lo demás por nombre y queda este aviso. Abortar deja
+ * al paciente sin alta (el 502 real de Lahera).
+ */
+export const KP_LEADS_COLUMN_WARN_KEY = "kp_dental_leads_columnas_faltantes";
+
 /** Nombre de la ingesta: SIEMPRE el declarado en el contrato, nunca un literal local. */
 export function kpIngestaTab(): string {
   const declared = clinicSheet("kp-dental")?.ingestaTab;
@@ -568,8 +580,9 @@ function gridCellHasFormula(cell: KpGridCell | undefined): boolean {
  * reglas de desplegable y columna `NOMBRE` en una sola petición.
  *
  * Falla en voz alta (código `sheets_*` → 502 en la ruta) cuando la cabecera no
- * sirve para colocar un lead: fila 1 vacía (no se adivina un layout) o sin
- * columna de teléfono (el lead no se podría llamar de vuelta).
+ * sirve para colocar un lead: fila 1 vacía (no se adivina un layout). Una
+ * cabecera viva sin columna de teléfono NO falla: el lead se escribe igual con
+ * lo que la hoja permita y el aviso queda en el log.
  */
 async function readKpCampaignLayout(ctx: KpWriteCtx, tab: string): Promise<KpCampaignLayout> {
   const range = `${a1Tab(tab)}!A1:${KP_CAMPAIGN_SCAN_LAST_COLUMN}${KP_CAMPAIGN_SCAN_ROWS}`;
@@ -603,17 +616,18 @@ async function readKpCampaignLayout(ctx: KpWriteCtx, tab: string): Promise<KpCam
     throw new Error(`sheets_header_mismatch:${tab} missing (header)`);
   }
   const phones = KP_PHONE_COLUMN_NAMES.filter((name) => present.has(columnNameKey(name)));
-  if (phones.length === 0) {
-    throw new Error(
-      `sheets_header_mismatch:${tab} missing (${KP_PHONE_COLUMN_NAMES.join(" | ")})`,
-    );
-  }
   // Ancla: `NOMBRE` (la última con nombre más uno) y, si la cabecera no lo
   // declara, el teléfono. NUNCA la columna del enlace: está llena de fórmulas.
+  // Sin ninguno de los dos (cabecera viva pero sin nombre ni teléfono) el ancla
+  // es la primera columna con nombre: la fila se coloca igual y la falta se
+  // avisa en el alta (`placeKpCampaignLead`); nunca se aborta por una columna.
   const anchorName = [KP_NAME_COLUMN_NAME, ...phones].find((name) =>
     present.has(columnNameKey(name)),
-  )!;
-  const anchorIndex = present.get(columnNameKey(anchorName))!;
+  );
+  const anchorIndex =
+    anchorName !== undefined
+      ? present.get(columnNameKey(anchorName))!
+      : Math.min(...present.values());
   let last = 1;
   for (let index = 1; index < rowData.length; index++) {
     if (gridCellText(rowData[index]?.values?.[anchorIndex]).trim() !== "") last = index + 1;
@@ -739,12 +753,23 @@ async function writeKpCampaignValues(
 function kpCampaignRuleRequests(
   layout: KpCampaignLayout,
   row: LeadRow,
+  tab = "",
 ): Array<Record<string, unknown>> {
   const requests: Array<Record<string, unknown>> = [];
   const phone = (row.telefono ?? "").trim();
   if (phone) {
     for (const index of kpColumnIndexes(layout.header, KP_PHONE_COLUMN_NAMES)) {
-      if (gridCellHasContent(layout.target[index])) continue; // dato del dueño: no se toca
+      // El móvil se escribe SIEMPRE, aunque la celda tenga algo: una fila sin
+      // teléfono es un paciente al que no se puede llamar y, en el paso 2, una
+      // fila que no se puede localizar («No encontramos tu candidatura»). La
+      // fila destino es la primera sin `NOMBRE` (un paciente real siempre lo
+      // tiene, así que aquí no se pisa el móvil de nadie), y lo que hubiera en
+      // esa celda puede ser un resto que no se ve: en el incidente del
+      // 2026-12-06 el API devolvía la celda como vacía y el alta se quedó sin
+      // móvil igualmente. Dejar constancia permite cazar el resto si vuelve.
+      if (gridCellHasContent(layout.target[index])) {
+        console.warn(`kp_campaign_movil_reemplazado:${tab}`, gridCellText(layout.target[index]));
+      }
       requests.push({
         updateCells: {
           range: kpCellRange(layout.gid, layout.targetRow, index),
@@ -816,7 +841,7 @@ function digitosTelefono(valor: string): string {
   return digitos.replace(/^0034/, "").replace(/^34(?=\d{9}$)/, "");
 }
 
-async function updateKpFinancing(ctx: KpWriteCtx, row: LeadRow, tab: string): Promise<void> {
+async function updateKpFinancing(ctx: KpWriteCtx, row: LeadRow, tab: string): Promise<string | undefined> {
   const layout = await readKpCampaignLayout(ctx, tab);
   // Por ID: estable aunque el móvil se escriba con espacios o cambie de formato.
   const indiceId = layout.header.findIndex((nombre) => columnNameKey(nombre) === columnNameKey("ID"));
@@ -827,10 +852,16 @@ async function updateKpFinancing(ctx: KpWriteCtx, row: LeadRow, tab: string): Pr
       const texto = String(valor?.stringValue ?? valor?.formulaValue ?? valor?.numberValue ?? "").trim();
       if (texto === idBuscado) {
         await escribirFinanciacion(ctx, layout, tab, i + 1, row);
-        return;
+        return texto;
       }
     }
+    // El alta trae id y la pestaña lo guarda: si ESA fila no está, no se busca
+    // otra por teléfono. Completar por móvil la fila de otro paciente le pone a
+    // alguien las respuestas de financiación de otra persona.
+    throw new Error("lead_not_found");
   }
+  // Sin id (o con una pestaña que no declara la columna ID, como la de
+  // Av. de Asturias): el teléfono es el respaldo.
   const indiceTelefono = layout.header.findIndex((nombre) =>
     (KP_PHONE_COLUMN_NAMES as readonly string[]).includes(nombre),
   );
@@ -846,6 +877,15 @@ async function updateKpFinancing(ctx: KpWriteCtx, row: LeadRow, tab: string): Pr
   }
   if (fila < 1) throw new Error("lead_not_found");
   await escribirFinanciacion(ctx, layout, tab, fila, row);
+  // El ID de la fila que se acaba de completar, leído de la hoja: ni se
+  // recalcula ni se inventa (una fila vieja puede no tener ID y entonces no se
+  // devuelve ninguno).
+  if (indiceId < 0) return undefined;
+  const celdaId = layout.rows[fila - 1]?.[indiceId]?.userEnteredValue;
+  const textoId = String(
+    celdaId?.stringValue ?? celdaId?.formulaValue ?? celdaId?.numberValue ?? "",
+  ).trim();
+  return textoId || undefined;
 }
 
 /** Escribe las cuatro celdas de financiación en la fila indicada (1-based). */
@@ -890,9 +930,16 @@ async function placeKpCampaignLead(
   if (!tieneColumnaDeFecha(layout.header)) {
     console.warn(`kp_campaign_sin_columna_fecha:${tab}`);
   }
+  // Sin columna de teléfono el lead no se puede llamar de vuelta: se escribe el
+  // resto (nombre, email, enlace) y queda el aviso, en vez de perder el alta.
+  const columnas = new Set(layout.header.map(columnNameKey));
+  const sinTelefono = KP_PHONE_COLUMN_NAMES.every((name) => !columnas.has(columnNameKey(name)));
+  if (sinTelefono) {
+    console.warn(KP_LEADS_COLUMN_WARN_KEY, [...KP_PHONE_COLUMN_NAMES]);
+  }
   const runs = kpCampaignValueRuns(layout, kpCampaignCells(row, fechaISO));
   if (runs.length > 0) await writeKpCampaignValues(ctx, layout, runs, tab);
-  const requests = kpCampaignRuleRequests(layout, row);
+  const requests = kpCampaignRuleRequests(layout, row, tab);
   if (requests.length > 0) await writeKpCampaignRules(ctx, requests);
 }
 
@@ -947,9 +994,10 @@ export const kpDentalAdapter: LeadAdapter = {
     // y cero formato (ver `placeKpCampaignLead`). Es la fuente de verdad: si
     // falla, el lead se pierde y la petición responde 502 con el código.
     if (row.step === 2) {
-      // Completa la financiación de la fila que dejó el paso 1.
-      await updateKpFinancing(ctx, row, tab);
-      return undefined;
+      // Completa la financiación de la fila que dejó el paso 1 y devuelve SU id
+      // (el que localizó la actualización, por `lead_id` o por teléfono).
+      const idCompletado = await updateKpFinancing(ctx, row, tab);
+      return idCompletado ? { id: idCompletado } : undefined;
     }
     await placeKpCampaignLead(ctx, row, fechaISO, tab);
     // Dual-write best-effort a la ingesta `LEADS`: la cola de campaña YA está

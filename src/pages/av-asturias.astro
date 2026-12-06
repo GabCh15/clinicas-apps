@@ -6,7 +6,9 @@ import { getClinicConfig, isSlugAllowed } from "../config/clinic";
 import LandingLayout from "../layouts/LandingLayout.astro";
 import "../styles/kp-dental-palette.css";
 
-const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+import { clinicFromEnv } from "../lib/clinic-env";
+
+const clinic = clinicFromEnv();
 const slug = "av-asturias";
 
 if (!isSlugAllowed(clinic, slug)) {

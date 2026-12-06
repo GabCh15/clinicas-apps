@@ -86,7 +86,7 @@ interface FakeTab {
 }
 
 interface SheetCall {
-  kind: "token" | "values-get" | "values-put" | "values-append";
+  kind: "token" | "values-get" | "values-put" | "values-append" | "grid-get";
   sheetId?: string;
   tab?: string;
   range?: string;
@@ -94,7 +94,12 @@ interface SheetCall {
   url: string;
 }
 
-function fakeSheets(tabs: Record<string, FakeTab>) {
+interface FakeOptions {
+  /** Fuerza el rechazo del PUT anclado, para probar el respaldo. */
+  fallarPutAnclado?: boolean;
+}
+
+function fakeSheets(tabs: Record<string, FakeTab>, options: FakeOptions = {}) {
   const calls: SheetCall[] = [];
 
   const resolveTab = (name: string): FakeTab | undefined => {
@@ -123,6 +128,22 @@ function fakeSheets(tabs: Record<string, FakeTab>) {
 
     const decoded = decodeURIComponent(url);
     const sheetId = /\/spreadsheets\/([^/]+)\//.exec(decoded)?.[1];
+    // Lectura del grid (`spreadsheets.get?includeGridData`): cabecera + filas en
+    // UNA petición, que es como el adaptador calcula dónde escribir.
+    const gridRange = /[?&]ranges=([^&]+)/.exec(decoded)?.[1];
+    if (decoded.includes("includeGridData") && gridRange) {
+      const raw = decodeURIComponent(gridRange);
+      const tab = raw.split("!")[0].replace(/^'|'$/g, "");
+      calls.push({ kind: "grid-get", sheetId, tab, range: raw.split("!")[1] ?? "", url: decoded });
+      const sheet = resolveTab(tab);
+      if (!sheet) return new Response("tab_not_found", { status: 404 });
+      const rowData = [sheet.header, ...sheet.rows].map((cells) => ({
+        values: cells.map((cell) => ({ userEnteredValue: { stringValue: cell } })),
+      }));
+      return Response.json({
+        sheets: [{ properties: { title: tab }, data: [{ rowData }] }],
+      });
+    }
     const afterValues = decoded.includes("/values/")
       ? decoded.slice(decoded.indexOf("/values/") + "/values/".length)
       : "";
@@ -147,6 +168,9 @@ function fakeSheets(tabs: Record<string, FakeTab>) {
     if (method === "PUT") {
       const body = JSON.parse(String(init?.body)) as { values: string[][] };
       calls.push({ kind: "values-put", sheetId, tab, range, body, url: decoded });
+      if (options.fallarPutAnclado && /^A\d+:/.test(range)) {
+        return new Response("boom", { status: 500 });
+      }
       if (!sheet) return new Response("Unable to parse range", { status: 400 });
       const start = /^([A-Z]+)(\d+)/.exec(range);
       const first = Number(start?.[2] ?? "1");
@@ -267,32 +291,32 @@ describe("lahera-dental · /impl no exige horario (S2)", () => {
  */
 const LIVE_HEADER = [
   "FECHA",
-  "MOTIVO DE CONSULTA",
   "NOMBRE",
   "TELEFONO",
   "EMAIL",
-  "QUÉ PIDE",
+  "ORIGEN",
   "CAMPAÑA",
   "DETALLE",
+  "ENVIO WHATSAPP",
+  "MOTIVO DE CONSULTA",
   "INTENTO DE CONTACTO #1",
   "INTENTO DE CONTACTO #2",
   "INTENTO DE CONTACTO #3",
   "INTENTO DE CONTACTO #4",
-  "ENLACE WHATSAPP",
   "FECHA CITA",
   "¿AGENDADO?",
-  "RECORDATORIO DE ASISTENCIA 24H",
-  "RECORDATORIO DE ASISTENCIA 3H",
+  "RECORDATORIO 24H",
   "¿ACUDIÓ?",
   "¿COMPRÓ?",
   "¿COMPRÓ MÁS?",
+  "FORMA DE PAGO",
   "OBSERVACIONES",
   "PRESUPUESTO (€)",
   "ACEPTADO (€)",
   "FACTURACIÓN (€)",
   "ESTADO",
-  "OBSERVACIONES POST PRESUPUESTO",
-  "ACTUALIZACIÓN SEMANAL",
+  "ANOTACIONES",
+  "",
   "ID",
   "SLUG",
   "UTM_SOURCE",
@@ -312,11 +336,34 @@ function liveLaheraSheet(header: string[] = LIVE_HEADER) {
   return fakeSheets({ [SHEET_TAB_LAHERA_DENTAL]: { header: [...header], rows: [] } });
 }
 
-/** Fila enviada en el ÚNICO append de la escritura. */
-function appendedRow(calls: SheetCall[]): string[] {
-  const appends = calls.filter((call) => call.kind === "values-append");
-  expect(appends).toHaveLength(1);
-  return (appends[0].body as { values: string[][] }).values[0];
+/** La misma hoja con filas de datos ya puestas (leads previos, totales…). */
+function laheraSheetWithRows(rows: string[][], header: string[] = LIVE_HEADER, options: FakeOptions = {}) {
+  return fakeSheets(
+    { [SHEET_TAB_LAHERA_DENTAL]: { header: [...header], rows: rows.map((row) => [...row]) } },
+    options,
+  );
+}
+
+/** Fila del ancho de la cabecera con un valor bajo el nombre indicado. */
+function rowWith(header: string[], cells: Record<string, string>): string[] {
+  const row = header.map(() => "");
+  for (const [name, value] of Object.entries(cells)) row[header.indexOf(name)] = value;
+  return row;
+}
+
+/**
+ * Fila de alta escrita: el ÚNICO PUT anclado que empieza en la columna A.
+ * `values:append` ya no se usa: no ancla en A y escribía la fila corrida.
+ */
+function writtenRow(calls: SheetCall[]): string[] {
+  const writes = calls.filter((call) => call.kind === "values-put" && /^A\d+:/.test(String(call.range ?? "")));
+  expect(writes).toHaveLength(1);
+  return (writes[0].body as { values: string[][] }).values[0];
+}
+
+/** Filas de alta escritas (ancladas en A), para contar altas. */
+function rowWrites(calls: SheetCall[]): SheetCall[] {
+  return calls.filter((call) => call.kind === "values-put" && /^A\d+:/.test(String(call.range ?? "")));
 }
 
 /** Valores de una fila cruda indexados por el nombre de su columna viva. */
@@ -345,7 +392,10 @@ describe("lahera-dental · adaptador de leads (T6, S4)", () => {
       nomina: payment === "mensualidades" ? "no" : undefined,
       cuota_mensual: installment,
     }, { SHEETS_MOCK: "1" }, laheraDentalAdapter);
-    expect(result).toEqual({ status: 200, json: { ok: true, redirect } });
+    expect(result).toEqual({
+      status: 200,
+      json: { ok: true, redirect, lead_id: "ld-q-12345678-1234-1234-1234-123456789abc" },
+    });
   });
 
   it("guarda el contacto y completa la misma fila al responder, conservando el trabajo de la clínica", async () => {
@@ -374,10 +424,11 @@ describe("lahera-dental · adaptador de leads (T6, S4)", () => {
       cuota_mensual: "150-400",
     };
     const result = await handleLeadRequest(second, env, laheraDentalAdapter);
-    expect(result.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
+    expect(result.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1", lead_id: leadId });
     // Reenviar después de perder la respuesta de red no crea otra fila.
     await handleLeadRequest(second, env, laheraDentalAdapter);
-    expect(fake.calls.filter((call) => call.kind === "values-append")).toHaveLength(1);
+    expect(rowWrites(fake.calls)).toHaveLength(1);
+    expect(fake.calls.filter((call) => call.kind === "values-append")).toHaveLength(0);
     expect(fake.tabs[SHEET_TAB_LAHERA_DENTAL].rows).toHaveLength(1);
     const cells = cellsByColumn(header, row);
     expect(cells["DETALLE"]).toContain("Forma de pago: Mensualidades");
@@ -416,10 +467,12 @@ describe("lahera-dental · adaptador de leads (T6, S4)", () => {
   it("el adaptador escribe en la hoja del ID entregado y en su pestaña LEADS", async () => {
     const fake = liveLaheraSheet();
     await laheraDentalAdapter.persistLead(LEAD, { GOOGLE_SA_JSON: await makeSaJson() });
-    const appends = fake.calls.filter((call) => call.kind === "values-append");
-    expect(appends).toHaveLength(1);
-    expect(appends[0].sheetId).toBe(LAHERA_DENTAL_SHEET_ID);
-    expect(appends[0].tab).toBe("LEADS");
+    const writes = rowWrites(fake.calls);
+    expect(writes).toHaveLength(1);
+    expect(writes[0].sheetId).toBe(LAHERA_DENTAL_SHEET_ID);
+    expect(writes[0].tab).toBe("LEADS");
+    // La fila se ancla: rango explícito desde la columna A, calculado por la app.
+    expect(writes[0].range).toMatch(/^A2:[A-Z]+2$/);
   });
 
   it("fija la fila 1 viva de 34 columnas de `LEADS` y separa lo que es de la app", () => {
@@ -427,10 +480,11 @@ describe("lahera-dental · adaptador de leads (T6, S4)", () => {
     expect(LAHERA_DENTAL_SHEET_HEADER).toEqual(LIVE_HEADER);
     expect(LAHERA_DENTAL_SHEET_HEADER).toHaveLength(34);
     // Cada columna que la app aporta existe en la fila 1 viva, y sólo esas: el
-    // resto (17 columnas) es de la clínica y la app no la toca.
+    // resto (20 columnas) es de la clínica y la app no la toca. La cabecera es
+    // la estándar de la casa (BL y TF): ORIGEN, sin ENLACE WHATSAPP.
     for (const name of LAHERA_DENTAL_OWNED_COLUMNS) expect(LIVE_HEADER).toContain(name);
-    expect(LAHERA_DENTAL_OWNED_COLUMNS).toHaveLength(17);
-    expect(CLINIC_OWNED_COLUMNS).toHaveLength(17);
+    expect(LAHERA_DENTAL_OWNED_COLUMNS).toHaveLength(14);
+    expect(CLINIC_OWNED_COLUMNS).toHaveLength(20);
     expect(CLINIC_OWNED_COLUMNS).not.toContain("ENLACE WHATSAPP");
     expect(CLINIC_OWNED_COLUMNS).toContain("FECHA CITA");
   });
@@ -443,17 +497,17 @@ describe("lahera-dental · adaptador de leads (T6, S4)", () => {
     const fake = liveLaheraSheet(shuffled);
     await persistLaheraDentalLead(LEAD, { GOOGLE_SA_JSON: await makeSaJson() }, TEST_SHEET_ID);
 
-    const row = appendedRow(fake.calls);
+    const row = writtenRow(fake.calls);
     expect(row).toHaveLength(shuffled.length);
     const cells = cellsByColumn(shuffled, row);
     expect(cells["FECHA"]).toBe("06/11/2026 11:20");
     expect(cells["NOMBRE"]).toBe("Ana Pérez");
     expect(cells["TELEFONO"]).toBe("'+34 619 181 532");
     expect(cells["EMAIL"]).toBe("ana@example.com");
-    expect(cells["QUÉ PIDE"]).toBe("Implantes");
+    expect(cells["ORIGEN"]).toBe("Implantes");
     expect(cells["CAMPAÑA"]).toBe(KNOWN_CAMPAIGN_LABEL);
     expect(cells["CAMPAÑA"]).not.toBe(cells["UTM_CAMPAIGN"]);
-    expect(cells["ESTADO"]).toBe("NUEVO");
+    expect(cells["ESTADO"]).toBe("");
     expect(cells["SLUG"]).toBe("impl");
     expect(cells["UTM_SOURCE"]).toBe("meta");
     expect(cells["UTM_MEDIUM"]).toBe("cpc");
@@ -470,16 +524,18 @@ describe("lahera-dental · adaptador de leads (T6, S4)", () => {
     const fake = liveLaheraSheet();
     await persistLaheraDentalLead(LEAD, { GOOGLE_SA_JSON: await makeSaJson() }, TEST_SHEET_ID);
 
-    const row = appendedRow(fake.calls);
+    const row = writtenRow(fake.calls);
     expect(row).toHaveLength(LIVE_HEADER.length);
     const cells = cellsByColumn(LIVE_HEADER, row);
     // La landing de `/impl` no pregunta motivo ni horario: las dos columnas
     // quedan vacías en vez de con un dato inventado.
     expect(cells["MOTIVO DE CONSULTA"]).toBe("");
     expect(cells["DETALLE"]).toBe("");
-    // La hoja tiene el enlace de WhatsApp como fórmula por fila: la app no la
-    // escribe, para no pisarla.
-    expect(String(cells["ENLACE WHATSAPP"] ?? "")).toBe("");
+    // La cabecera nueva (la estándar de BL y TF) no tiene ENLACE WHATSAPP, y la
+    // app tampoco escribe ESTADO: es de la clínica.
+    expect(cells["ENLACE WHATSAPP"]).toBeUndefined();
+    expect(cells["ESTADO"]).toBe("");
+    expect(cells["ESTADO"]).toBe("");
     // La fila nueva no hereda formato: el teléfono viaja como texto (apóstrofo
     // de USER_ENTERED) para que no se lea como fórmula.
     expect(cells["TELEFONO"].startsWith("'")).toBe(true);
@@ -492,36 +548,96 @@ describe("lahera-dental · adaptador de leads (T6, S4)", () => {
     }
   });
 
-  it("el motivo va a su columna y el DETALLE es texto legible, nunca JSON", async () => {
+  it("no pisa MOTIVO DE CONSULTA (es de la clínica) y el DETALLE es legible, nunca JSON", async () => {
     vi.useFakeTimers({ now: new Date(FECHA) });
     const fake = liveLaheraSheet();
     const lead: LeadRow = { ...LEAD, consulta: "Revisión de implante", horario: "tarde" };
     await persistLaheraDentalLead(lead, { GOOGLE_SA_JSON: await makeSaJson() }, TEST_SHEET_ID);
 
-    const cells = cellsByColumn(LIVE_HEADER, appendedRow(fake.calls));
-    expect(cells["MOTIVO DE CONSULTA"]).toBe("Revisión de implante");
-    // El motivo tiene su propia columna, así que DETALLE lleva el RESTO de
-    // campos extra de la landing, en texto que la clínica lee.
+    const cells = cellsByColumn(LIVE_HEADER, writtenRow(fake.calls));
+    // La landing no pregunta motivo y la columna es de la clínica: se deja como
+    // esté, nunca se rellena con un dato que el paciente no dio.
+    expect(cells["MOTIVO DE CONSULTA"]).toBe("");
+    expect(cells["DETALLE"]).not.toContain("Revisión de implante");
     expect(cells["DETALLE"]).toBe("Horario: Tarde");
     expect(cells["DETALLE"]).not.toContain("{");
     expect(cells["DETALLE"]).not.toContain("Motivo");
   });
 
-  it("aborta sin escribir si la fila 1 viva no declara una columna de la app", async () => {
+  it("escribe el resto si la fila 1 viva no declara una columna de la app", async () => {
     vi.useFakeTimers({ now: new Date(FECHA) });
-    // Una fila sin `DETALLE`: la escritura se corta en voz alta en vez de dejar
-    // el detalle por el camino.
+    // Sin `DETALLE`: se guarda el paciente igual y se avisa por log. Abortar
+    // dejaba al paciente sin alta cuando la clínica renombraba una columna.
     const header = LIVE_HEADER.filter((name) => name !== "DETALLE");
     const fake = liveLaheraSheet(header);
-    await expect(
-      persistLaheraDentalLead(LEAD, { GOOGLE_SA_JSON: await makeSaJson() }, TEST_SHEET_ID),
-    ).rejects.toThrow(/sheets_header_mismatch:LEADS missing \(DETALLE\)/);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
 
-    expect(fake.calls.filter((call) => call.kind === "values-append")).toEqual([]);
-    expect(fake.tabs[SHEET_TAB_LAHERA_DENTAL].rows).toEqual([]);
+    await persistLaheraDentalLead(LEAD, { GOOGLE_SA_JSON: await makeSaJson() }, TEST_SHEET_ID);
+
+    expect(rowWrites(fake.calls)).toHaveLength(1);
+    expect(fake.calls.filter((call) => call.kind === "values-append")).toHaveLength(0);
+    expect(fake.tabs[SHEET_TAB_LAHERA_DENTAL].rows).toHaveLength(1);
+    expect(warn).toHaveBeenCalledWith(
+      "lahera_dental_leads_columnas_faltantes",
+      expect.stringContaining("DETALLE"),
+    );
+    warn.mockRestore();
   });
 
-  it("gasta una lectura de la fila 1 y un append: ni una petición de más", async () => {
+  it("escribe en la fila 2 y anclado en la columna A cuando la pestaña solo tiene cabecera", async () => {
+    vi.useFakeTimers({ now: new Date(FECHA) });
+    const fake = liveLaheraSheet();
+    await persistLaheraDentalLead(LEAD, { GOOGLE_SA_JSON: await makeSaJson() }, TEST_SHEET_ID);
+
+    const writes = rowWrites(fake.calls);
+    expect(writes).toHaveLength(1);
+    expect(writes[0].range).toBe("A2:AH2");
+    // La fila cae bajo su nombre, no corrida: el ID existe en su columna.
+    const cells = cellsByColumn(LIVE_HEADER, fake.tabs[SHEET_TAB_LAHERA_DENTAL].rows[0]);
+    expect(cells["NOMBRE"]).toBe("Ana Pérez");
+  });
+
+  it("escribe debajo del último lead, no encima ni al fondo de la hoja", async () => {
+    vi.useFakeTimers({ now: new Date(FECHA) });
+    const previos = [
+      rowWith(LIVE_HEADER, { NOMBRE: "Luis", TELEFONO: "600111111" }),
+      rowWith(LIVE_HEADER, { NOMBRE: "Marta", TELEFONO: "600222222" }),
+    ];
+    const fake = laheraSheetWithRows(previos);
+    await persistLaheraDentalLead(LEAD, { GOOGLE_SA_JSON: await makeSaJson() }, TEST_SHEET_ID);
+
+    expect(rowWrites(fake.calls)[0].range).toBe("A4:AH4");
+    expect(fake.tabs[SHEET_TAB_LAHERA_DENTAL].rows).toHaveLength(3);
+    expect(fake.tabs[SHEET_TAB_LAHERA_DENTAL].rows[0][LIVE_HEADER.indexOf("NOMBRE")]).toBe("Luis");
+  });
+
+  it("una fila de totales sin NOMBRE no empuja el alta al fondo", async () => {
+    vi.useFakeTimers({ now: new Date(FECHA) });
+    // Fila heredada de la plantilla: hay algo, pero no es un lead.
+    const fake = laheraSheetWithRows([rowWith(LIVE_HEADER, { ["PRESUPUESTO (€)"]: "1234" })]);
+    await persistLaheraDentalLead(LEAD, { GOOGLE_SA_JSON: await makeSaJson() }, TEST_SHEET_ID);
+
+    expect(rowWrites(fake.calls)[0].range).toBe("A2:AH2");
+  });
+
+  it("si la escritura anclada falla, avisa y usa el append como respaldo", async () => {
+    const fake = laheraSheetWithRows([], LIVE_HEADER, { fallarPutAnclado: true });
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+
+    await persistLaheraDentalLead(LEAD, { GOOGLE_SA_JSON: await makeSaJson() }, TEST_SHEET_ID);
+
+    // El alta no se pierde: el paciente entra igual y queda el aviso.
+    const appends = fake.calls.filter((call) => call.kind === "values-append");
+    expect(appends).toHaveLength(1);
+    expect(fake.tabs[SHEET_TAB_LAHERA_DENTAL].rows).toHaveLength(1);
+    expect(warn).toHaveBeenCalledWith(
+      "lahera_dental_leads_append_respaldo",
+      expect.stringContaining("A2:AH2"),
+    );
+    warn.mockRestore();
+  });
+
+  it("gasta una lectura de la pestaña y una escritura anclada: ni una petición de más", async () => {
     vi.useFakeTimers({ now: new Date(FECHA) });
     const fake = liveLaheraSheet();
     await persistLaheraDentalLead(LEAD, { GOOGLE_SA_JSON: await makeSaJson() }, TEST_SHEET_ID);
@@ -529,19 +645,21 @@ describe("lahera-dental · adaptador de leads (T6, S4)", () => {
     const sheetsCalls = fake.calls.filter((call) => call.kind !== "token");
     expect(sheetsCalls.length).toBeLessThanOrEqual(3);
 
-    const reads = sheetsCalls.filter((call) => call.kind === "values-get");
+    // UNA sola lectura: cabecera viva y filas en la misma petición, acotada al
+    // ancho declarado y al tope de 2.000 filas del estándar.
+    const reads = sheetsCalls.filter((call) => call.kind === "grid-get");
     expect(reads).toHaveLength(1);
-    // La única lectura es la fila 1: nada de barrer datos, nunca por encima del
-    // tope de 2.000 filas del estándar.
-    expect(reads[0].range).toBe("1:1");
+    expect(reads[0].range).toBe("A1:AH2000");
+    expect(sheetsCalls.filter((call) => call.kind === "values-get")).toHaveLength(0);
 
-    const appends = sheetsCalls.filter((call) => call.kind === "values-append");
-    expect(appends).toHaveLength(1);
-    expect(appends[0].tab).toBe("LEADS");
-    expect(appends[0].sheetId).toBe(TEST_SHEET_ID);
-    // Ni PUT de cabecera ni segunda fila: la consolidada de 12 columnas no se
-    // duplica aquí, porque la pestaña de trabajo YA es `LEADS`.
-    expect(sheetsCalls.some((call) => call.kind === "values-put")).toBe(false);
+    // Y UNA escritura, anclada en la columna A de la fila calculada.
+    const writes = rowWrites(sheetsCalls);
+    expect(writes).toHaveLength(1);
+    expect(writes[0].tab).toBe("LEADS");
+    expect(writes[0].sheetId).toBe(TEST_SHEET_ID);
+    expect(writes[0].range).toMatch(/^A2:[A-Z]+2$/);
+    // Nada de `values:append`: no ancla en A y escribía la fila corrida.
+    expect(sheetsCalls.filter((call) => call.kind === "values-append")).toHaveLength(0);
   });
 
   it("está registrado: ADAPTERS resuelve su propio adaptador (paridad)", () => {

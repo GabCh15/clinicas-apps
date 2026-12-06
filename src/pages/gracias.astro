@@ -1,10 +1,16 @@
 ---
+// Se renderiza por request: prerenderizada, el HTML de una clínica (y su píxel)
+// viajaría en el artefacto compartido de las nueve.
+export const prerender = false;
+
 import LandingLayout from "../layouts/LandingLayout.astro";
 import { getClinicConfig } from "../config/clinic";
 import { PRIVACY_CONTROLLERS } from "../lib/privacy";
 import "../clinics/trinidad-fonolla/theme.css";
 
-const clinic = Astro.props.clinicOverride ?? import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+import { clinicFromEnv } from "../lib/clinic-env";
+
+const clinic = Astro.props.clinicOverride ?? clinicFromEnv();
 const config = getClinicConfig(clinic);
 
 // Misma página, sin píxel: la usa /gracias-financiacion para el lead que no

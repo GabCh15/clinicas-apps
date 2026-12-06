@@ -5,7 +5,9 @@ import { getClinicConfig } from "../config/clinic";
 import LandingLayout from "../layouts/LandingLayout.astro";
 import "../styles/kp-dental-palette.css";
 
-const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+import { clinicFromEnv } from "../lib/clinic-env";
+
+const clinic = clinicFromEnv();
 if (clinic !== "barbara-lizaur") {
   return new Response("Not found", { status: 404 });
 }

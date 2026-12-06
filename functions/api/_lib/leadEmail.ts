@@ -73,6 +73,15 @@ export function escaparHtml(valor: unknown): string {
 }
 
 /** "vuelta-cole" → "Vuelta cole": legible sin inventar un diccionario. */
+/**
+ * Lo que el paciente viene a hacerse, por clinica y landing. El slug solo no lo
+ * dice: "sonrisa" no es un servicio y "vuelta-cole" era el nombre de una
+ * campana. Quien lee el correo tiene que entender en una linea que se le ofrece.
+ */
+const SERVICIO_POR_LANDING: Record<string, Record<string, string>> = {
+  "trinidad-fonolla": { sonrisa: "Ortodoncia", "vuelta-cole": "Ortodoncia" },
+};
+
 export function legibleSlug(slug?: string): string {
   const limpio = String(slug ?? "").trim();
   if (!limpio) return "Lead";
@@ -127,7 +136,7 @@ export function renderLeadEmail(input: LeadEmailInput): LeadEmail {
   const { clinic, row, redirect, esPrueba } = input;
   const clinica = nombreClinica(clinic);
   const marca = MARCAS_CLINICA[clinic] ?? { emoji: "⚪", code: clinic.slice(0, 3).toUpperCase() };
-  const servicio = legibleSlug(row.slug);
+  const servicio = SERVICIO_POR_LANDING[clinic]?.[String(row.slug ?? "").trim()] ?? legibleSlug(row.slug);
   const nombre = String(row.nombre ?? "").trim();
   const telefono = String(row.telefono ?? "").trim();
   const email = String(row.email ?? "").trim();

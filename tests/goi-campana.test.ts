@@ -2,61 +2,26 @@ import { describe, expect, it } from "vitest";
 import { collectUtms } from "../src/lib/lead";
 import { validateLead } from "../functions/api/_lib/validate";
 import {
-  GOI_SHEET_HEADER,
-  WHATSAPP_LINK_FORMULA,
-  leadRowToAppendValues,
+  GOI_LEADS_HEADER,
+  goiLeadsCells,
   resolveGoiCampaign,
   resolveGoiLeadId,
 } from "../functions/api/adapters/goi";
+import { toColLetters } from "../functions/api/adapters/sheets";
 import type { LeadRow } from "../functions/api/adapters/base";
 
 /**
- * Fila 1 VIVA de LEADS_IMPLANTES (medida 2026-10-15, columnas A..AC, 29
- * columnas). Es la cabecera real HOY: sin `NOMBRE Y EDAD DEL NIÑO`, con 4
- * columnas INTENTO y `MOTIVO DE ACTUALIZACIÓN - ESTADO DEL CLIENTE`. El adapter debe
- * declararla exacta + `UTM_CAMPAIGN` al final (AD) para que la alineación
- * por nombre de `ensureHeaderAndAppend` coloque ID/UTM_* en su columna.
+ * La atribución de GOI vive en `LEADS` (34 columnas, A..AH): la campaña va en
+ * `UTM_CAMPAIGN` (id crudo) y en `CAMPAÑA` (nombre legible), el servicio de la
+ * landing en `ORIGEN` y todo lo demás por NOMBRE de columna.
+ *
+ * Las pestañas de campaña antiguas quedaron congeladas: su cabecera de 30
+ * columnas ya no es el destino de nada y no se declara aquí.
  */
-const LIVE_IMPLANTES_HEADER = [
-  "FECHA",
-  "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
-  "NOMBRE",
-  "TELEFONO",
-  "EMAIL",
-  "INTENTO DE CONTACTO #1",
-  "INTENTO DE CONTACTO #2",
-  "INTENTO DE CONTACTO #3",
-  "INTENTO DE CONTACTO #4",
-  "ENLACE WHATSAPP",
-  "ENVIO WHATSAPP",
-  "FECHA CITA",
-  "¿AGENDADO?",
-  "RECORDATORIO DE ASISTENCIA 24H",
-  "RECORDATORIO DE ASISTENCIA 3H",
-  "¿ACUDIÓ?",
-  "¿COMPRÓ?",
-  "¿COMPRÓ MÁS?",
-  "OBSERVACIONES",
-  "PRESUPUESTO (€)",
-  "ACEPTADO (€)",
-  "FACTURACIÓN (€)",
-  "ESTADO",
-  "OBSERVACIONES POST PRESUPUESTO",
-  "ACTUALIZACIÓN SEMANAL",
-  "MOTIVO DE ACTUALIZACIÓN - ESTADO DEL CLIENTE",
-  "ID",
-  "UTM_SOURCE",
-  "UTM_MEDIUM",
-];
-
-/** Cabecera canónica completa: vivo + UTM_CAMPAIGN como última columna (AD). */
-const CANONICAL_HEADER = [...LIVE_IMPLANTES_HEADER, "UTM_CAMPAIGN"];
-
-/** Índices 0-based resueltos por nombre (nunca por posición de un valor). */
-const ID_IDX = GOI_SHEET_HEADER.indexOf("ID");
-const SOURCE_IDX = GOI_SHEET_HEADER.indexOf("UTM_SOURCE");
-const MEDIUM_IDX = GOI_SHEET_HEADER.indexOf("UTM_MEDIUM");
-const CAMPAIGN_IDX = GOI_SHEET_HEADER.indexOf("UTM_CAMPAIGN");
+const ID_IDX = GOI_LEADS_HEADER.indexOf("ID");
+const SOURCE_IDX = GOI_LEADS_HEADER.indexOf("UTM_SOURCE");
+const MEDIUM_IDX = GOI_LEADS_HEADER.indexOf("UTM_MEDIUM");
+const CAMPAIGN_IDX = GOI_LEADS_HEADER.indexOf("UTM_CAMPAIGN");
 
 function goiRow(overrides: Partial<LeadRow> = {}): LeadRow {
   return {
@@ -66,6 +31,7 @@ function goiRow(overrides: Partial<LeadRow> = {}): LeadRow {
     horario: "manana",
     consent: true,
     clinic: "goi",
+    slug: "implantes",
     utms: {},
     ...overrides,
   };
@@ -107,56 +73,73 @@ describe("GOI CAMPAÑA (utm_campaign attribution)", () => {
     expect(out).toBe("c".repeat(120));
   });
 
-  it("(a) declara la cabecera viva exacta + UTM_CAMPAIGN como última columna", () => {
-    expect(GOI_SHEET_HEADER).toEqual(CANONICAL_HEADER);
-    expect(GOI_SHEET_HEADER).toHaveLength(30);
-    expect(GOI_SHEET_HEADER.at(-1)).toBe("UTM_CAMPAIGN");
-    // No se renombra ni reordena nada vivo y el 4º INTENTO se conserva.
-    expect(GOI_SHEET_HEADER.slice(0, LIVE_IMPLANTES_HEADER.length)).toEqual(
-      LIVE_IMPLANTES_HEADER,
-    );
-    expect(GOI_SHEET_HEADER).toContain("INTENTO DE CONTACTO #4");
+  it("(a) la cabecera de destino es la de LEADS: 34 columnas con ORIGEN y DETALLE", () => {
+    expect(GOI_LEADS_HEADER).toHaveLength(34);
+    expect(toColLetters(GOI_LEADS_HEADER.length)).toBe("AH");
+    expect(GOI_LEADS_HEADER.slice(0, 7)).toEqual([
+      "FECHA",
+      "NOMBRE",
+      "TELEFONO",
+      "EMAIL",
+      "ORIGEN",
+      "CAMPAÑA",
+      "DETALLE",
+    ]);
+    expect(GOI_LEADS_HEADER.slice(ID_IDX)).toEqual([
+      "ID",
+      "SLUG",
+      "UTM_SOURCE",
+      "UTM_MEDIUM",
+      "UTM_CAMPAIGN",
+      "UTM_CONTENT",
+      "UTM_TERM",
+    ]);
   });
 
-  it("resuelve ID/UTM_* por nombre en sus índices canónicos (AA..AD)", () => {
-    // 1-based 27..30 = AA, AB, AC, AD.
-    expect(ID_IDX).toBe(26);
-    expect(SOURCE_IDX).toBe(27);
-    expect(MEDIUM_IDX).toBe(28);
-    expect(CAMPAIGN_IDX).toBe(29);
+  it("resuelve ID/UTM_* por nombre en sus índices canónicos (AB..AH)", () => {
+    // 1-based: ID 28 = AB, SLUG 29 = AC, UTM_SOURCE 30 = AD, UTM_MEDIUM 31 = AE,
+    // UTM_CAMPAIGN 32 = AF, UTM_CONTENT 33 = AG, UTM_TERM 34 = AH.
+    expect([ID_IDX, SOURCE_IDX, MEDIUM_IDX, CAMPAIGN_IDX]).toEqual([27, 29, 30, 31]);
+    expect([28, 29, 30, 31, 32, 33, 34].map(toColLetters)).toEqual([
+      "AB", "AC", "AD", "AE", "AF", "AG", "AH",
+    ]);
   });
 
-  it("(b) serializa ID + UTMs en las columnas canónicas y el resto vacío", () => {
-    const fecha = "2026-10-15T00:00:00.000Z";
-    const values = leadRowToAppendValues(
+  it("(b) serializa ORIGEN + ID + UTMs por nombre y no toca las columnas de la clínica", () => {
+    const cells = goiLeadsCells(
       goiRow({
         utms: { utm_source: "meta", utm_medium: "cpc", utm_campaign: "jornada-imp" },
       }),
-      fecha,
+      "2026-10-15T00:00:00.000Z",
     );
-    expect(values).toHaveLength(GOI_SHEET_HEADER.length);
-    expect(values[ID_IDX]).toMatch(/^goi-[0-9a-f]{16}$/);
-    expect(values[SOURCE_IDX]).toBe("meta");
-    expect(values[MEDIUM_IDX]).toBe("cpc");
-    expect(values[CAMPAIGN_IDX]).toBe("jornada-imp");
-    // Columnas de la clínica intactas salvo ENLACE WHATSAPP, que escribe la app.
-    const clinicCols = Array(21).fill("");
-    clinicCols[4] = WHATSAPP_LINK_FORMULA;
-    expect(values.slice(5, 26)).toEqual(clinicCols);
-    // Contacto + horario en su sitio.
-    expect(values.slice(0, 5)).toEqual([fecha, "manana", "Ana Ruiz", "+34612345678", "ana@example.com"]);
+    expect(cells["ID"]).toMatch(/^goi-[0-9a-f]{16}$/);
+    expect(cells["UTM_SOURCE"]).toBe("meta");
+    expect(cells["UTM_MEDIUM"]).toBe("cpc");
+    expect(cells["UTM_CAMPAIGN"]).toBe("jornada-imp");
+    // Sin nombre verificado, CAMPAÑA enseña el id crudo: nunca una celda vacía
+    // que se lea como «sin campaña».
+    expect(cells["CAMPAÑA"]).toBe("jornada-imp");
+    expect(cells["ORIGEN"]).toBe("Implantes");
+    expect(cells["DETALLE"]).toBe("Horario: Mañana");
+    expect(cells["FECHA"]).toBe("15/10/2026 02:00");
+    // Nada de columnas de la clínica en la fila.
+    for (const name of ["MOTIVO DE CONSULTA", "ESTADO", "PRESUPUESTO (€)", "ANOTACIONES"]) {
+      expect(cells[name]).toBeUndefined();
+    }
   });
 
-  it("(c) un lead sin UTMs produce fila de ancho completo con atribución vacía", () => {
-    const fecha = "2026-10-15T00:00:00.000Z";
-    const values = leadRowToAppendValues(goiRow({ utms: {} }), fecha);
-    expect(values).toHaveLength(30);
-    expect(values.slice(SOURCE_IDX)).toEqual(["", "", ""]);
-    // El ID nunca queda vacío, aunque no haya atribución.
-    expect(values[ID_IDX]).not.toBe("");
+  it("(c) un lead sin UTMs deja la atribución vacía y el ID nunca vacío", () => {
+    const cells = goiLeadsCells(goiRow({ utms: {} }), "2026-10-15T00:00:00.000Z");
+    expect([cells["UTM_SOURCE"], cells["UTM_MEDIUM"], cells["UTM_CAMPAIGN"], cells["CAMPAÑA"]]).toEqual([
+      "",
+      "",
+      "",
+      "",
+    ]);
+    expect(cells["ID"]).not.toBe("");
   });
 
-  it("(d) utm_campaign ausente/inválida deja la celda de campaña vacía (contrato intacto)", () => {
+  it("(d) utm_campaign ausente/inválida deja las celdas de campaña vacías (contrato intacto)", () => {
     for (const utms of [
       {},
       { utm_source: "meta" },
@@ -164,9 +147,9 @@ describe("GOI CAMPAÑA (utm_campaign attribution)", () => {
       { utm_campaign: "   " },
       { utm_campaign: 123 as unknown as string },
     ]) {
-      const values = leadRowToAppendValues(goiRow({ utms }));
-      expect(values[CAMPAIGN_IDX]).toBe("");
-      expect(values).toHaveLength(30);
+      const cells = goiLeadsCells(goiRow({ utms }));
+      expect(cells["UTM_CAMPAIGN"]).toBe("");
+      expect(cells["CAMPAÑA"]).toBe("");
     }
   });
 
@@ -193,8 +176,8 @@ describe("GOI ID determinista", () => {
     expect(a).toBe(b);
     expect(a).toMatch(/^goi-[0-9a-f]{16}$/);
     // No depende de la fecha: mismo contenido ⇒ mismo ID.
-    expect(leadRowToAppendValues(goiRow(), "2026-10-15T00:00:00.000Z")[ID_IDX]).toBe(
-      leadRowToAppendValues(goiRow(), "2030-01-01T00:00:00.000Z")[ID_IDX],
+    expect(goiLeadsCells(goiRow(), "2026-10-15T00:00:00.000Z")[ID_IDX]).toBe(
+      goiLeadsCells(goiRow(), "2030-01-01T00:00:00.000Z")[ID_IDX],
     );
   });
 

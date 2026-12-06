@@ -32,6 +32,7 @@ import {
   TRINIDAD_FONOLLA_LEADS_HEADER,
   trinidadFonollaAdapter,
 } from "../functions/api/adapters/trinidad-fonolla";
+import { validateLead } from "../functions/api/_lib/validate";
 import type { FetchLike } from "../functions/api/adapters/sheets";
 import type { Env, LeadRow } from "../functions/api/adapters/base";
 import { handleLeadRequest } from "../functions/api/lead";
@@ -489,7 +490,7 @@ describe("Trinidad Fonollá · paso 2 persiste el cuestionario", () => {
       trinidadFonollaAdapter,
     );
 
-    expect(second).toEqual({ status: 200, json: { ok: true, redirect: "/gracias?lead_ok=1" } });
+    expect(second).toEqual({ status: 200, json: { ok: true, redirect: "/gracias?lead_ok=1", lead_id: leadId } });
     // Ni una fila nueva: el cuestionario es de la fila del paso 1.
     expect(tabs[INGESTA_TAB].rows).toHaveLength(1);
     const row = tabs[INGESTA_TAB].rows[0];
@@ -507,26 +508,28 @@ describe("Trinidad Fonollá · paso 2 persiste el cuestionario", () => {
   });
 
   it.each([
-    ["alternativa", { teeth: "no", breathing: "no", habits: ["unas"], signals: ["torcidos"] }, "/gracias-financiacion?lead_ok=1"],
+    ["alternativa", { teeth: "no", breathing: "no", habits: ["unas"], signals: ["torcidos"] }, "/gracias-cordoba/"],
     ["omitido", { teeth: "", breathing: "", habits: [], signals: [] }, "/gracias-cordoba/"],
   ])("con respuestas %s el redirect lo decide el servidor", async (_outcome, answers, redirect) => {
     const tabs = liveTabs();
     const env = await sheetEnv();
     const first = await runStep1(env, tabs);
 
+    const leadId = String(first.json.lead_id);
+
     const second = await handleLeadRequest(
       {
         clinic: "trinidad-fonolla",
         slug: "vuelta-cole",
         step: 2,
-        lead_id: String(first.json.lead_id),
+        lead_id: leadId,
         situacion: encodeTrinidadAnswers(answers as TrinidadAnswers),
       },
       env,
       trinidadFonollaAdapter,
     );
 
-    expect(second).toEqual({ status: 200, json: { ok: true, redirect } });
+    expect(second).toEqual({ status: 200, json: { ok: true, redirect, lead_id: leadId } });
     expect(tabs[INGESTA_TAB].rows).toHaveLength(1);
   });
 
@@ -740,5 +743,30 @@ describe("formulario de la landing de Trinidad Fonollá", () => {
     expect(markup.toLowerCase()).not.toContain("implante");
     expect(markup.toLowerCase()).toContain("ortodoncia");
     expect(markup).toContain("/privacidad");
+  });
+});
+
+describe("Trinidad · slug sonrisa", () => {
+  it("acepta el alta sin horario: el formulario no pregunta horario", () => {
+    // Regresión: validar solo contra el slug histórico "vuelta-cole" hacía que
+    // sonrisa cayera en la rama genérica, que exige `horario`, y toda alta
+    // terminaba en "Elige en qué horario prefieres que te llamemos".
+    for (const slug of ["sonrisa", "vuelta-cole"]) {
+      const r = validateLead({ clinic: "trinidad-fonolla", slug, nombre: "Ana", telefono: "+34600111222", consent: true, hijo: "Lucia 9" });
+      expect(r.ok).toBe(true);
+    }
+  });
+
+  it("sigue rechazando un horario inventado cuando viene", () => {
+    const r = validateLead({
+      clinic: "trinidad-fonolla",
+      slug: "sonrisa",
+      nombre: "Ana",
+      telefono: "+34600111222",
+      consent: true,
+      hijo: "Lucia 9",
+      horario: "a la hora de la siesta",
+    });
+    expect(r.ok).toBe(false);
   });
 });

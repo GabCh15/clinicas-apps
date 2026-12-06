@@ -4,7 +4,9 @@ import FormLeadSanchez from "../components/FormLeadSanchez.astro";
 import LandingLayout from "../layouts/LandingLayout.astro";
 import { getClinicConfig } from "../config/clinic";
 import GoiEstetica from "../clinics/goi/estetica.astro";
-const clinic = import.meta.env.CLINIC ?? process.env.CLINIC ?? "goi";
+import { clinicFromEnv } from "../lib/clinic-env";
+
+const clinic = clinicFromEnv();
 if (clinic !== "sanchez-arranz" && clinic !== "goi") return new Response("Not found", { status: 404 });
 const config = getClinicConfig(clinic);
 const formProps = { clinic, slug: "estetica", submitLabel: "QUIERO MI VALORACIÓN", consentMode: "notice" as const, emailOptional: true, nombrePlaceholder: "Dinos tu nombre y apellido", emailPlaceholder: "Tu email (opcional)", noticePurpose: "una valoración estética", fields: { hijo: false, motivo: true } };

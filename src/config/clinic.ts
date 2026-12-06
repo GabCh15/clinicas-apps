@@ -21,7 +21,8 @@ export interface ClinicConfig {
   whatsapp?: string;
 }
 
-const ALLOWED_CLINICS = ["goi", "fades", "sanchez-arranz", "dentalara", "template", "doctor-touron", "barbara-lizaur", "trinidad-fonolla", "kp-dental", "lahera-dental"] as const;
+/** Única fuente de verdad de los slugs válidos: la usa también `assertClinicSlug`. */
+export const ALLOWED_CLINICS = ["goi", "fades", "sanchez-arranz", "dentalara", "template", "doctor-touron", "barbara-lizaur", "trinidad-fonolla", "kp-dental", "lahera-dental"] as const;
 export type AllowedClinic = (typeof ALLOWED_CLINICS)[number];
 
 /**

@@ -42,6 +42,14 @@ export const CAMPAIGN_LABELS: Record<string, string> = {
   "120257026230230196": "SA | OP | CP - Landing Page | VUELTA-COLE | SEP2026 | ABO",
   "120257074149620196": "SA | OP | CP - Landing Page | VUELTA-COLE 2 | SEP2026 | ABO",
   "120257026753460196": "SA | OP | CP - Landing Page | VUELTA-COLE RMK 10e | SEP2026 | ABO",
+  // Verificadas contra la API el 2026-12-05 (`node scripts/campanas-mapa.mjs`).
+  // Son las que estaban ACTIVAS sin etiqueta: sin esto, sus leads llegaban con
+  // el id crudo en CAMPAÑA.
+  "52572566572594": "DT | JORNADA DENTAL | CBO 35 | DIC2026",
+  "52528877105394": "Visitas Perfil | Prevención e Implantes| CBO | Adv+",
+  "6997522506790": "Jornada Preventiva | CP | ADV+ | ABO | 04.06",
+  "120249663427880097": "24 /09/2026 - TOF - Implantes - GOI",
+  "120256050708790166": "TRINIDAD | ORTODONCIA | CBO 40 | LANDING | DIC2026",
 };
 
 /**

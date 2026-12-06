@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach } from "vitest";
+import { describe, expect, it, beforeEach, vi } from "vitest";
 import {
   clearDentalaraMock,
   dentalaraAdapter,
@@ -461,10 +461,13 @@ describe("dentalara LEADS global en Sheet real (dual-write en dos pasos)", () =>
     resetSheetsFetch();
   });
 
-  it("header LEADS inesperado sin ID → 502 sheets_header_mismatch (no se adivina)", async () => {
+  it("header LEADS inesperado sin ID → degrada: avisa y escribe sólo lo que existe", async () => {
     const saJson = await ephemeralSaJson();
-    setSheetsFetch(async (url: string) => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+    const seen: Array<{ url: string; method: string; body: unknown }> = [];
+    setSheetsFetch(async (url: string, init?: RequestInit) => {
       if (url === "https://oauth2.googleapis.com/token") return jsonResponse({ access_token: "tok" });
+      seen.push({ url, method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : null });
       if (url.includes(":batchUpdate")) return jsonResponse({});
       if (decodeURIComponent(url).includes("'LEADS'"))
         return jsonResponse({ values: [["FECHA", "NOMBRE", "OTRA"]] });
@@ -472,10 +475,25 @@ describe("dentalara LEADS global en Sheet real (dual-write en dos pasos)", () =>
         return jsonResponse(gidMetadataAll());
       return jsonResponse({});
     });
+    // El alta NO se pierde por una columna ausente: se escribe lo que la hoja
+    // declara y el aviso queda en el log (antes era un 502 con el lead perdido).
     const r1 = await handleLeadRequest(paso1Body(), { GOOGLE_SA_JSON: saJson }, dentalaraAdapter);
-    expect(r1.status).toBe(502);
-    expect(r1.json).toMatchObject({ ok: false });
-    expect(String((r1.json as { error: string }).error)).toMatch(/^sheets_header_mismatch/);
+    expect(r1.status).toBe(200);
+    expect(r1.json).toMatchObject({ ok: true });
+
+    const aviso = warn.mock.calls.find((call) => call[0] === "dentalara_leads_columnas_faltantes");
+    expect(aviso).toBeDefined();
+    expect(aviso?.[1]).toEqual(DENTALARA_RAW_HEADER.filter((name) => name !== "NOMBRE"));
+
+    // Sólo lo que tiene columna: NOMBRE bajo su nombre, sin inventar posición
+    // para el ID ni para los UTMs y sin reescribir la fila 1 del cliente.
+    const appends = seen.filter((s) => s.url.includes(":append"));
+    expect(appends).toHaveLength(1);
+    expect((appends[0].body as { values: string[][] }).values[0]).toEqual(["", "Ana Pérez", ""]);
+    expect(
+      seen.filter((s) => s.method === "PUT" && decodeURIComponent(s.url).includes("'LEADS'")),
+    ).toHaveLength(0);
+    warn.mockRestore();
     resetSheetsFetch();
   });
 

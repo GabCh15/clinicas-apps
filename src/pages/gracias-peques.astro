@@ -3,7 +3,9 @@ export const prerender = false;
 
 import Gracias from "./gracias.astro";
 
-const clinic = import.meta.env.CLINIC ?? "goi";
+import { clinicFromEnv } from "../lib/clinic-env";
+
+const clinic = clinicFromEnv();
 const isGoi = clinic === "goi";
 
 if (!isGoi) Astro.response.status = 404;

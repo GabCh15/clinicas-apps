@@ -1,10 +1,12 @@
 import { calificaParaMeta } from "./_lib/calificacion";
 import type { Env, LeadAdapter, LeadRow } from "./adapters/base";
 import { isDentalaraImplantesSlug } from "./adapters/dentalara";
+import { esSlugTrinidad } from "./adapters/trinidad-fonolla";
 import { isBarbaraNavidad, isFadesCarmonaTwoStep, validateLead, type LeadInput } from "./_lib/validate";
 import {
   DEFAULT_NOTIFY_FROM,
   DEFAULT_NOTIFY_TO,
+  avisarLeadSinGuardar,
   isRecruitmentSlug,
   resolveNotifyTo,
   sendLeadNotification,
@@ -20,6 +22,23 @@ import {
 export interface LeadResponse {
   status: number;
   json: Record<string, unknown>;
+}
+
+/**
+ * Añade `lead_id` a la respuesta de un alta YA guardada.
+ *
+ * Decisión del dueño: toda alta guardada responde con el id de su fila, para
+ * que el cliente no tenga que buscarlo en `sessionStorage` ni localizar la fila
+ * por teléfono. El id es el de la fila escrita: el que devolvió el adaptador y,
+ * en un paso 2 que actualiza en sitio, el que traía la petición (es esa misma
+ * fila). Sin id la respuesta queda exactamente como estaba: spam y fallo de
+ * persistencia no lo llevan porque no hay fila, y nunca se inventa uno.
+ */
+export function conLeadId(
+  json: Record<string, unknown>,
+  id: string | null | undefined,
+): Record<string, unknown> {
+  return id ? { ...json, lead_id: id } : json;
 }
 
 const hits = new Map<string, number[]>();
@@ -48,6 +67,20 @@ export function clearRateLimit(): void {
 const SEDES_KP_PASO2 = new Set(["moratalaz", "av-asturias"]);
 
 /**
+ * Quita `lead_ok=1` de un destino sin cambiar la página.
+ *
+ * Para el spam del honeypot: el visitante no debe ver un error, pero Meta no
+ * puede contar la conversión de un lead que nunca se guardó. La misma página de
+ * gracias sin `lead_ok=1` no dispara `user_lead` y el flujo no cambia.
+ */
+export function sinConversion(url: string): string {
+  return url
+    .replace(/([?&])lead_ok=1&?/i, "$1")
+    .replace(/([?&])$/, "")
+    .replace(/\?&/, "?");
+}
+
+/**
  * ¿Este envío es el segundo paso de una sede de KP? Sólo entonces el criterio
  * económico decide si el lead dispara `user_lead`. Vale para las dos sedes: la
  * pregunta de financiación y el criterio son los mismos.
@@ -72,6 +105,14 @@ export const GRACIAS_SIN_CONVERSION = "/gracias-financiacion?lead_ok=1";
  * to be decided inside `/preguntas`; the server decides it now.
  */
 export const TRINIDAD_EMPTY_ANSWERS_REDIRECT = "/gracias-cordoba/";
+
+/**
+ * Trinidad no usa /gracias-financiacion: esa es la página de KP. Compartir una
+ * ruta de página entre clínicas termina mostrando la oferta de otra
+ * («cuotas» en una clínica de Córdoba) y, peor, disparando el píxel de KP
+ * desde un formulario ajeno. Cada clínica tiene la suya.
+ */
+export const TRINIDAD_SIN_CONVERSION = TRINIDAD_EMPTY_ANSWERS_REDIRECT;
 
 export function redirectFor(clinic: string, edad?: string, slug?: string, hijo?: string): string {
   // CONVENCIÓN lead_ok (todas las clínicas): todo redirect hacia una ruta de
@@ -113,9 +154,22 @@ export async function handleLeadRequest(
   if (opts.ip && isRateLimited(opts.ip)) return { status: 429, json: { ok: false, error: "rate_limited" } };
   const v = validateLead(body);
   if (!v.ok) return { status: 400, json: { ok: false, error: v.error } };
-  const isTrinidadVueltaCole = v.row.clinic === "trinidad-fonolla" && v.row.slug === "vuelta-cole";
-  if (v.spam) return { status: 200, json: { ok: true, redirect: isTrinidadVueltaCole ? GRACIAS_SIN_CONVERSION : redirectFor(body.clinic, body.edad, body.slug, body.hijo) } };
+  const isTrinidadVueltaCole =
+    v.row.clinic === "trinidad-fonolla" && esSlugTrinidad(v.row.slug);
+  if (v.spam) {
+    // Un bot no debe ver un error, pero Meta tampoco puede contar la conversión
+    // de un lead que nunca se guardó: la página de gracias sin `lead_ok=1` no
+    // dispara `user_lead`. Antes el spam convertía en las ocho clínicas que no
+    // tienen página propia de no-conversión (Trinidad sí la tenía).
+    const destino = isTrinidadVueltaCole
+      ? TRINIDAD_SIN_CONVERSION
+      : sinConversion(redirectFor(body.clinic, body.edad, body.slug, body.hijo));
+    return { status: 200, json: { ok: true, redirect: destino } };
+  }
   const row: LeadRow = v.row;
+  // Corrida del smoke (`?test=1&smoke=1`): la fila y el píxel siguen igual, el
+  // aviso no sale. Ya viene exigida la pareja `test` + `smoke` en `validateLead`.
+  const smoke = v.smoke;
   const isNavidad = isBarbaraNavidad(row.clinic, row.slug);
   const isLaheraImpl = row.clinic === "lahera-dental" && row.slug === "impl";
   const isLaheraQuestions = isLaheraImpl && row.step === 2 && Boolean(row.lead_id);
@@ -149,6 +203,13 @@ export async function handleLeadRequest(
     }
   } catch (err) {
     const code = err instanceof Error ? err.message : "";
+    // El lead NO puede desaparecer cuando la hoja falla: antes de responder se
+    // deja la copia de emergencia (log con marcador + correo interno). Nunca
+    // lanza y nunca cambia la respuesta.
+    // Sin BREVO_API_KEY o con SHEETS_MOCK=1 queda solo el log, que ya es copia.
+    // En smoke no se avisa de nada, ni siquiera de este fallo: la corrida no
+    // puede gastar cuota de Brevo ni dejar un rastro de error esperado.
+    if (!smoke) await avisarLeadSinGuardar(env, row, body.clinic, code, opts.fetchFn);
     if (code === "lead_not_found") {
       return { status: 404, json: { ok: false, error: "lead_not_found" } };
     }
@@ -158,7 +219,16 @@ export async function handleLeadRequest(
     if (code.startsWith("missing SHEET_ID_") || code === "missing GOOGLE_SA_JSON" || code === "invalid GOOGLE_SA_JSON") {
       return { status: 500, json: { ok: false, error: code } };
     }
-    return { status: 500, json: { ok: false, error: "persist_failed" } };
+    // Fallo sin código clasificado: el paciente no ve un error y Meta no cuenta
+    // la conversión de un lead que no se guardó. Mismo criterio que el spam:
+    // la misma página de gracias, SIN `lead_ok=1`. Si el destino natural ya
+    // venía sin `lead_ok=1` (Trinidad), se deja tal cual.
+    const destinoFallo = isTrinidadVueltaCole
+      ? TRINIDAD_SIN_CONVERSION
+      : sinConversion(
+          redirectFor(body.clinic, body.edad, row.slug ?? body.slug, row.hijo ?? body.hijo),
+        );
+    return { status: 200, json: { ok: true, redirect: destinoFallo } };
   }
   // El formulario progresivo que sí queda (Fades Carmona) guarda primero el
   // contacto y devuelve su ID estable; el segundo paso completa horario y
@@ -201,14 +271,14 @@ export async function handleLeadRequest(
         outcome === "principal"
           ? redirectFor(body.clinic, body.edad, row.slug ?? body.slug, row.hijo ?? body.hijo)
           : outcome === "alternativa"
-            ? GRACIAS_SIN_CONVERSION
+            ? TRINIDAD_SIN_CONVERSION
             : TRINIDAD_EMPTY_ANSWERS_REDIRECT;
-      return { status: 200, json: { ok: true, redirect: questionsRedirect } };
+      return { status: 200, json: conLeadId({ ok: true, redirect: questionsRedirect }, persistedId ?? row.lead_id) };
     }
     if (!persistedId) return { status: 500, json: { ok: false, error: "missing_lead_id" } };
     const questionsRedirect = trinidadQuestionsRedirect(persistedId);
     // Un aviso por lead: el cuestionario es la continuación del mismo paciente.
-    await notifyLead(env, row, body.clinic, questionsRedirect, opts.fetchFn);
+    await notifyLead(env, row, body.clinic, questionsRedirect, opts.fetchFn, smoke);
     return { status: 200, json: { ok: true, redirect: questionsRedirect, lead_id: persistedId } };
   }
   // Peques (6-o-menos): el redirect lleva el ID estable (?id= uuid,
@@ -222,11 +292,16 @@ export async function handleLeadRequest(
   if (isLaheraQuestions) {
     const cannotVisit = row.situacion?.endsWith(" · Carlet: No puedo acercarme");
     const questionsRedirect = !cannotVisit && calificaParaMeta(row) ? redirect : GRACIAS_SIN_CONVERSION;
-    return { status: 200, json: { ok: true, redirect: questionsRedirect } };
+    // Paso 2: la fila que se acaba de completar es la que trajo el `lead_id`
+    // (el adaptador la actualiza en sitio y puede no devolver el id).
+    return {
+      status: 200,
+      json: conLeadId({ ok: true, redirect: questionsRedirect }, persistedId ?? row.lead_id),
+    };
   }
   if (isLaheraImpl && row.step === 1) {
     if (!persistedId) return { status: 500, json: { ok: false, error: "missing_lead_id" } };
-    await notifyLead(env, row, body.clinic, redirect, opts.fetchFn);
+    await notifyLead(env, row, body.clinic, redirect, opts.fetchFn, smoke);
     return { status: 200, json: { ok: true, lead_id: persistedId } };
   }
   // Paso 2 de KP: el lead se guarda siempre, pero `user_lead` solo debe contar
@@ -243,10 +318,14 @@ export async function handleLeadRequest(
     redirect = GRACIAS_SIN_CONVERSION;
   }
   if (isNavidad) {
-    if (row.step === 2) return { status: 200, json: { ok: true, redirect } };
+    // Paso 2: devuelve el id de la fila que completó, aunque la petición no lo
+    // trajera (el adaptador la resolvió por su cuenta).
+    if (row.step === 2) {
+      return { status: 200, json: conLeadId({ ok: true, redirect }, persistedId ?? row.lead_id) };
+    }
     if (!persistedId) return { status: 500, json: { ok: false, error: "missing_lead_id" } };
     const questionsPath = "/navidad-preguntas";
-    await notifyLead(env, row, body.clinic, questionsPath, opts.fetchFn);
+    await notifyLead(env, row, body.clinic, questionsPath, opts.fetchFn, smoke);
     return { status: 200, json: { ok: true, lead_id: persistedId, redirect: questionsPath } };
   }
   const isPeques =
@@ -255,14 +334,19 @@ export async function handleLeadRequest(
     redirect === "/gracias-vuelta-peques";
   if (isPeques && persistedId) {
     const finalRedirect = `${redirect}?id=${encodeURIComponent(persistedId)}`;
-    await notifyLead(env, row, body.clinic, finalRedirect, opts.fetchFn);
-    return { status: 200, json: { ok: true, redirect: finalRedirect } };
+    await notifyLead(env, row, body.clinic, finalRedirect, opts.fetchFn, smoke);
+    return { status: 200, json: conLeadId({ ok: true, redirect: finalRedirect }, persistedId) };
   }
   // Un aviso por lead, no dos. El paso 2 de KP sólo completa la fila que ya
   // existe: la clínica recibió el contacto en el paso 1 y el asunto es el
   // mismo, así que el segundo email parece un duplicado.
   if (avisarPorLead(body.clinic, row.slug ?? body.slug ?? "", row.step)) {
-    await notifyLead(env, row, body.clinic, redirect, opts.fetchFn);
+    if (esReenvioReciente(body.clinic, row.slug ?? body.slug ?? "", row.telefono, row.nombre)) {
+      // Segundo envío del mismo formulario en minutos: la fila se guarda (la
+      // clínica la verá) pero no se repite el aviso.
+    } else {
+      await notifyLead(env, row, body.clinic, redirect, opts.fetchFn, smoke);
+    }
   }
   // KP en dos pasos: el paso 1 guarda el contacto, avisa como siempre y
   // devuelve el ID de esa fila; el paso 2 lo reenvía para completarla. Vale
@@ -273,7 +357,11 @@ export async function handleLeadRequest(
     const leadId = persistedId ?? row.lead_id ?? "";
     return { status: 200, json: leadId ? { ok: true, redirect, lead_id: leadId } : { ok: true, redirect } };
   }
-  return { status: 200, json: { ok: true, redirect } };
+  // Camino general de una landing: si la fila se guardó, su id viaja en la
+  // respuesta. En el paso 2 de una sede de KP el adaptador completa la fila en
+  // sitio y el id válido es el que trajo la petición: es la misma fila.
+  const idDeLaFila = esPaso2Kp ? persistedId ?? row.lead_id : persistedId;
+  return { status: 200, json: conLeadId({ ok: true, redirect }, idDeLaFila) };
 }
 
 /**
@@ -285,6 +373,52 @@ export async function handleLeadRequest(
  */
 export function avisarPorLead(clinic: string, slug: string, step: number | undefined): boolean {
   return !esPaso2ConCalificacion(clinic, slug, step);
+}
+
+/**
+ * Reenvíos seguidos del mismo formulario: un solo aviso.
+ *
+ * El paciente puede volver atrás o recargar y enviar dos veces (pasó de verdad:
+ * dos altas separadas 67 segundos). En la hoja quedan dos filas y está bien —la
+ * clínica las ve—; lo que no queremos es un segundo email con el mismo asunto,
+ * que se lee como un duplicado y hace dudar del aviso.
+ *
+ * Esta memoria vive en el proceso y caduca: basta porque cada clínica corre en su
+ * propio servicio y un reenvío real ocurre en segundos, no en horas.
+ */
+const REENVIO_MS = 10 * 60 * 1000;
+const avisosRecientes = new Map<string, number>();
+
+export function esReenvioReciente(
+  clinic: string,
+  slug: string,
+  telefono: string | undefined,
+  nombre: string | undefined,
+  ahora: number = Date.now(),
+): boolean {
+  const crudo = String(telefono ?? "").replace(/\D/g, "");
+  // `+34 600 111 222` y `600111222` son el mismo teléfono: sin esto, el reenvío
+  // con prefijo pasaba por un paciente distinto y el aviso se duplicaba.
+  const tel = crudo.length > 9 && crudo.startsWith("34") ? crudo.slice(2) : crudo;
+  const nom = String(nombre ?? "")
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, " ");
+  if (!tel || !nom) return false;
+  for (const [clave, cuando] of avisosRecientes) {
+    if (ahora - cuando > REENVIO_MS) avisosRecientes.delete(clave);
+  }
+  // La sede forma parte de la clave: las dos de KP son destinos distintos, y un
+  // paciente que se apunta a una no debe silenciar el aviso de la otra.
+  const clave = `${clinic}|${slug}|${tel}|${nom}`;
+  const previo = avisosRecientes.get(clave);
+  avisosRecientes.set(clave, ahora);
+  return typeof previo === "number" && ahora - previo <= REENVIO_MS;
+}
+
+/** Sólo para tests: olvida los reenvíos vistos. */
+export function olvidarReenvios(): void {
+  avisosRecientes.clear();
 }
 
 /**
@@ -301,7 +435,15 @@ async function notifyLead(
   clinic: string,
   redirect: string,
   fetchFn?: typeof fetch,
+  smoke = false,
 ): Promise<void> {
+  // Corrida del smoke (`?test=1&smoke=1`): nada de Brevo y nada de push. No es
+  // un fallo de aviso, así que NO se registra `lead_notify_failed`; queda una
+  // línea informativa para que el silencio no parezca un aviso perdido.
+  if (smoke) {
+    console.warn(`lead_notify_skipped:smoke:${clinic}`);
+    return;
+  }
   // Corrida local o e2e (SHEETS_MOCK=1): mismo espíritu que en los adapters
   // ("stub local/de desarrollo, no toca el mundo exterior"). Sin esto, un dev
   // o un e2e con la BREVO_API_KEY real le manda correos de prueba al cliente:

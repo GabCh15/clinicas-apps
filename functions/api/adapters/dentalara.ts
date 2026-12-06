@@ -227,6 +227,16 @@ export function generateDentalaraLeadId(): string {
   return crypto.randomUUID();
 }
 
+/**
+ * Marcador estable de columnas ausentes en la pestaña bruta `LEADS`.
+ *
+ * Regla de la casa: perder una columna de atribución es malo, abortar el alta y
+ * perder el paciente es peor. `LEADS` es la pestaña técnica de la app, así que
+ * siempre hay alguna columna donde escribir (RRHH se escribe antes, por su
+ * nombre); solo una cabecera vacía se rechaza, porque no hay dónde escribir.
+ */
+export const DENTALARA_LEADS_COLUMN_WARN_KEY = "dentalara_leads_columnas_faltantes";
+
 /** Pestaña bruta: los leads completados (paso 2) duplican aquí la fila. Siempre literal "LEADS". */
 export const DENTALARA_RAW_TAB = "LEADS";
 
@@ -318,8 +328,12 @@ interface RawWriteCtx {
  *   ignoran en lookups: "" nunca matchea un UUID) y resto intacto bajo
  *   su columna. Es la compatibilidad con lo ya desplegado.
  * - Header con ID primera → se respeta tal cual (alineación por nombre).
- * - Cualquier otro layout sin ID → sheets_header_mismatch (el operador
- *   debe restaurar el header; no se adivina dónde va el ID).
+ * - Cualquier otro layout sin ID → se DEGRADA: se escriben las columnas que la
+ *   fila 1 viva declare (por nombre) y se avisa con
+ *   `dentalara_leads_columnas_faltantes`. Antes se lanzaba
+ *   `sheets_header_mismatch`, pero entonces el paciente veía «Ups, no hemos
+ *   podido enviar tus datos» con la fila de RRHH ya escrita: el lead se perdía
+ *   a la vista. Perder el ID de la fila bruta es malo; perder el alta es peor.
  */
 async function ensureDentalaraRawReady(ctx: RawWriteCtx): Promise<string[]> {
   const live = await getTabHeaderRow({ ...ctx, tab: DENTALARA_RAW_TAB });
@@ -336,25 +350,32 @@ async function ensureDentalaraRawReady(ctx: RawWriteCtx): Promise<string[]> {
     await prependIdColumnAndWriteHeader({ ...ctx, sheetGid, header: [...DENTALARA_RAW_HEADER] });
     return [...DENTALARA_RAW_HEADER];
   }
-  if (live[0] === "ID") return live;
-  throw new Error(`sheets_header_mismatch:LEADS unexpected header (first col "${live[0] ?? ""}")`);
+  const missing = DENTALARA_RAW_HEADER.filter((name) => !live.includes(name));
+  if (missing.length > 0) {
+    // Un nombre que falta no tira el alta: se escribe lo que la hoja declara y
+    // queda el aviso. Nunca se inventa una posición para lo que no está.
+    console.warn(DENTALARA_LEADS_COLUMN_WARN_KEY, missing);
+  }
+  return live;
 }
 
 /**
  * Alineación por NOMBRE contra el header vivo (misma regla que
  * ensureHeaderAndAppend): cada valor bajo su nombre exacto, columnas
- * vivas desconocidas → "", esperadas ausentes → se extiende el header
- * con PUT y se appendean al final. Retorna la fila y el header extendido
- * (null si no hizo falta extender).
+ * vivas desconocidas → "". Con `extender` (header con ID primera) las
+ * esperadas ausentes se appendean al final y el header se extiende con PUT;
+ * sin `extender` (layout degradado, sin ID primera) los valores sin columna se
+ * descartan: aquí no se adivina dónde van.
  */
 function alignDentalaraRawRow(
   live: string[],
   row11: string[],
+  extender: boolean,
 ): { outRow: string[]; extended: string[] | null } {
   const byName = new Map(DENTALARA_RAW_HEADER.map((name, i) => [name, row11[i] ?? ""]));
   const outRow = live.map((col) => (byName.has(col) ? byName.get(col)! : ""));
   const missing = DENTALARA_RAW_HEADER.filter((name) => !live.includes(name));
-  if (missing.length === 0) return { outRow, extended: null };
+  if (missing.length === 0 || !extender) return { outRow, extended: null };
   return {
     outRow: [...outRow, ...missing.map((name) => byName.get(name)!)],
     extended: [...live, ...missing],
@@ -372,7 +393,9 @@ async function putDentalaraRawHeader(ctx: RawWriteCtx, header: string[]): Promis
 /** Append crudo a LEADS (paso 1, y fallback del paso 2 si la fila falta). */
 async function appendDentalaraRaw(ctx: RawWriteCtx, row11: string[]): Promise<void> {
   const live = await ensureDentalaraRawReady(ctx);
-  const { outRow, extended } = alignDentalaraRawRow(live, row11);
+  // Solo se extiende la fila 1 cuando el layout vivo es el esperado (ID
+  // primera): en un layout degradado, lo que no tiene columna se descarta.
+  const { outRow, extended } = alignDentalaraRawRow(live, row11, live[0] === "ID");
   if (extended) await putDentalaraRawHeader(ctx, extended);
   await appendValuesRow({ ...ctx, tab: DENTALARA_RAW_TAB, row: outRow });
 }
@@ -391,6 +414,13 @@ async function updateDentalaraRawById(
 ): Promise<boolean> {
   const live = await ensureDentalaraRawReady(ctx);
   const idIdx = live.indexOf("ID");
+  if (idIdx < 0) {
+    // Sin columna ID no hay forma de localizar la fila del paso 1: se completa
+    // con el append de fallback (el aviso de la columna ausente ya está en el
+    // log desde `ensureDentalaraRawReady`).
+    await appendDentalaraRaw(ctx, row11);
+    return false;
+  }
   const sheetRow = await findRowIndexById({
     ...ctx,
     tab: DENTALARA_RAW_TAB,
@@ -401,7 +431,7 @@ async function updateDentalaraRawById(
     await appendDentalaraRaw(ctx, row11);
     return false;
   }
-  const { outRow, extended } = alignDentalaraRawRow(live, row11);
+  const { outRow, extended } = alignDentalaraRawRow(live, row11, true);
   const fullHeader = extended ?? live;
   if (extended) await putDentalaraRawHeader(ctx, extended);
   await updateRangeValues({

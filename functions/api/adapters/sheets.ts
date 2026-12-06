@@ -198,6 +198,17 @@ export interface AppendArgs {
    * histórico (cualquier celda no vacía dentro del ancho declarado).
    */
   anchorColumn?: number;
+  /**
+   * Marcador de log opcional para columnas ausentes. Cuando la fila 1 viva no
+   * declara un nombre de `header`, la escritura sigue igual (esa columna no se
+   * escribe) y se avisa con `console.warn(missingColumnsLogKey, missing)`.
+   *
+   * La lectura de la fila 1 ya se hace aquí, así que avisar no cuesta ninguna
+   * petición extra. Sin esta opción no se avisa (comportamiento histórico).
+   * Regla de la casa: perder la atribución de una columna es malo, abortar el
+   * alta y perder el paciente es peor.
+   */
+  missingColumnsLogKey?: string;
 }
 
 /**
@@ -454,6 +465,11 @@ export async function ensureHeaderAndAppend(args: AppendArgs): Promise<string | 
       return key.length > 0 && byName.has(key) ? byName.get(key)! : "";
     });
     const missing = header.filter((name) => !liveIndexByKey.has(nameKey(name)));
+    if (missing.length > 0 && args.missingColumnsLogKey) {
+      // Los nombres vacíos no son columnas: no ensucian el aviso.
+      const ausentes = missing.filter((name) => name.trim().length > 0);
+      if (ausentes.length > 0) console.warn(args.missingColumnsLogKey, ausentes);
+    }
     if (missing.length > 0 && keepDeclaredPosition) {
       // Filas ya colocadas por nombre: no se pisan con un fallback posicional.
       const claimed = new Set<number>();
@@ -1139,5 +1155,96 @@ export async function applyDentalaraRowFormat(args: {
     return res.ok;
   } catch {
     return false;
+  }
+}
+
+/* ------------------------------------------------------------------ *
+ * Escritura ANCLADA de una fila de alta.
+ *
+ * `values:append` no ancla en la columna A del rango: Google detecta el bloque
+ * de datos y añade donde lo encuentra, así que en una pestaña cuyo bloque
+ * empieza más a la derecha escribe la fila corrida una columna. Pasó dos veces
+ * el 2026-12-05 —Lahera y GOI—: el `ID` caía bajo `SLUG`, el `NOMBRE` bajo
+ * `TELEFONO`, y el paso 2 del cuestionario no encontraba el alta.
+ *
+ * Aquí vive el ÚNICO camino de escritura de un alta: la fila se calcula y se
+ * escribe con rango explícito. Un adaptador no debe llamar a `appendValuesRow`
+ * para un alta; si el PUT falla, el respaldo con append lo hace esta función y
+ * deja su aviso, para no perder al paciente.
+ * ------------------------------------------------------------------ */
+
+export interface FilaAncladaArgs {
+  /** Fila 1 viva, tal cual la devolvió la hoja. */
+  header: string[];
+  /** Filas de datos desde la fila 2. */
+  rows: string[][];
+  /** Fila ya alineada al ancho vivo: cada valor bajo su columna. */
+  valores: string[];
+  /**
+   * Columna obligatoria del alta que marca la última fila escrita. Se ancla en
+   * una sola columna a propósito: las filas de totales o de plantilla que
+   * arrastre la pestaña no son leads y no deben empujar el alta al fondo.
+   */
+  anchor?: string;
+}
+
+/**
+ * Número de fila (1-based, mínimo 2 para no pisar la cabecera) donde va el alta:
+ * última fila con la columna ancla ocupada + 1.
+ */
+export function filaAnclada({ header, rows, anchor = "NOMBRE" }: FilaAncladaArgs): number {
+  const indice = header.findIndex(
+    (nombre) => columnNameKey(String(nombre ?? "")) === columnNameKey(anchor),
+  );
+  const ocupada = (celda: string[]): boolean =>
+    indice >= 0
+      ? String(celda[indice] ?? "").trim().length > 0
+      : celda.some((valor) => String(valor ?? "").trim().length > 0);
+  let ultima = 0;
+  rows.forEach((celda, posicion) => {
+    if (ocupada(celda)) ultima = posicion + 2;
+  });
+  return Math.max(ultima + 1, 2);
+}
+
+export interface EscribirFilaAncladaArgs extends FilaAncladaArgs {
+  fetchFn: FetchLike;
+  accessToken: string;
+  sheetId: string;
+  tab: string;
+  /** Marcador del aviso si el PUT falla y hay que recurrir al append. */
+  warningKey: string;
+}
+
+/**
+ * Escribe la fila de un alta anclada en la columna A de la fila calculada, en
+ * `USER_ENTERED`, y devuelve la fila escrita. Si el PUT falla, avisa con
+ * `warningKey` y usa el append como red: se pierde la alineación, nunca el alta.
+ */
+export async function escribirFilaAnclada(args: EscribirFilaAncladaArgs): Promise<number> {
+  const { fetchFn, accessToken, sheetId, tab, valores, warningKey } = args;
+  const fila = filaAnclada(args);
+  const rango = `${a1Tab(tab)}!A${fila}:${toColLetters(valores.length)}${fila}`;
+  try {
+    await updateRangeValues({
+      fetchFn,
+      accessToken,
+      sheetId,
+      range: rango,
+      values: [valores],
+      valueInputOption: "USER_ENTERED",
+    });
+    return fila;
+  } catch (error) {
+    console.warn(warningKey, `${rango} rechazado (${String(error)}): se usa append`);
+    await appendValuesRow({
+      fetchFn,
+      accessToken,
+      sheetId,
+      tab,
+      row: valores,
+      range: `${a1Tab(tab)}!A:${toColLetters(valores.length)}`,
+    });
+    return fila;
   }
 }

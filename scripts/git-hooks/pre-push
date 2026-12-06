@@ -1,0 +1,32 @@
+#!/bin/sh
+#
+# Hook `pre-push`: a `main` sólo se sube lo que acaba de pasar el smoke.
+#
+# Este fichero es el shim que se copia a `.git/hooks/pre-push` (lo instala
+# `npm run hooks`, código en `scripts/instalar-hooks.mjs`). La decisión no está
+# aquí: la toma `scripts/git-hooks/pre-push.mjs`, que es el fichero versionado y
+# el único que sabe leer `.git/smoke-ok`. El shim existe porque git ejecuta los
+# hooks con el shell del sistema, también en Windows (Git para Windows trae su
+# propio `sh`), mientras que la lógica necesita Node.
+#
+# Git pasa por stdin una línea por ref y como argumentos el remoto y su URL; el
+# módulo los reenvía tal cual, así que aquí no se interpreta nada.
+
+raiz=$(git rev-parse --show-toplevel 2>/dev/null)
+if [ -z "$raiz" ]; then
+  echo "pre-push: no estoy dentro de un árbol de trabajo git; no se comprueba el smoke." >&2
+  exit 0
+fi
+
+modulo="$raiz/scripts/git-hooks/pre-push.mjs"
+if [ ! -f "$modulo" ]; then
+  echo "pre-push: falta $modulo, así que no se puede comprobar el smoke antes de subir. Restaura ese fichero (git checkout -- scripts/git-hooks/pre-push.mjs) y repite el push." >&2
+  exit 1
+fi
+
+if ! command -v node >/dev/null 2>&1; then
+  echo "pre-push: no encuentro node en el PATH y sin él no se puede comprobar el smoke antes de subir. Instala Node y repite el push." >&2
+  exit 1
+fi
+
+exec node "$modulo" "$@"

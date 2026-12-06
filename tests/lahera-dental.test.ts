@@ -262,7 +262,7 @@ describe("lahera-dental · /impl (T3, S2)", () => {
     expect(clinicCopy).not.toMatch(/financiaci[oó]n|financiar|mensualidad/);
   });
 
-  it("monta cinco formularios de contacto que continúan en la página de preguntas", () => {
+  it("monta los formularios de contacto que continúan en la página de preguntas", () => {
 
     // El mismo componente que usan las demás landings de un solo paso: sin
 
@@ -274,9 +274,12 @@ describe("lahera-dental · /impl (T3, S2)", () => {
 
     expect(landing).toContain('const slug = "impl"');
 
-    expect(landing.match(/<LeadForm\b/g)).toHaveLength(5);
+    // Cuatro: el popup se retiró porque guardaba el lead pero no continuaba al
+    // cuestionario. El CTA principal ahora enlaza al primer formulario.
+    expect(landing.match(/<LeadForm\b/g)).toHaveLength(4);
+    expect(landing).not.toContain("lahera-beneficios-dialog");
+    expect(landing).toContain('href="#formulario-cita"');
     expect(landing).toContain('instanceId="lahera-impl"');
-    expect(landing).toContain('instanceId="lahera-beneficios"');
     expect(landing).toContain('instanceId="lahera-familia"');
     expect(landing).toContain('instanceId="lahera-resenas"');
     expect(landing).toContain('instanceId="lahera-final"');
@@ -287,7 +290,8 @@ describe("lahera-dental · /impl (T3, S2)", () => {
 
     expect(landing).toMatch(/consentPurpose="[^"]*valoración gratuita[^"]*"/);
 
-    expect(landing.match(/contactNextPath=\{LAHERA_QUESTIONS_PATH\}/g)).toHaveLength(5);
+    // Cuatro formularios, y los cuatro llevan al cuestionario con su id en la URL.
+    expect(landing.match(/contactNextPath=\{LAHERA_QUESTIONS_PATH\}/g)).toHaveLength(4);
     // Las preguntas cerradas están en su propia página.
     expect(landing).not.toMatch(/financingQuestions/);
 

@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest";
-import { GOI_SHEET_HEADER, WHATSAPP_LINK_FORMULA, leadRowToAppendValues } from "../functions/api/adapters/goi";
+import {
+  GOI_LEADS_HEADER,
+  WHATSAPP_LINK_FORMULA,
+  goiLeadsCells,
+  goiPhoneTextCell,
+} from "../functions/api/adapters/goi";
+import type { LeadRow } from "../functions/api/adapters/base";
 
 const row = {
   clinic: "goi",
@@ -9,20 +15,23 @@ const row = {
   horario: "tarde",
   consent: true,
   utms: {},
-} as never;
+} as never as LeadRow;
 
-describe("GOI · enlace de WhatsApp en la fila del lead", () => {
-  it("la columna 10 de la cabecera es ENLACE WHATSAPP", () => {
-    expect(GOI_SHEET_HEADER[9]).toBe("ENLACE WHATSAPP");
+/**
+ * GOI ya no escribe `ENLACE WHATSAPP`: en su `LEADS` no existe esa columna y la
+ * app no reclama ninguna que no pueda rellenar. La fórmula sigue viviendo aquí
+ * porque es la MISMA que usan las pestañas de campaña de KP, que la importan de
+ * este módulo: una sola definición para las hojas que sí la tienen.
+ */
+describe("GOI · enlace de WhatsApp", () => {
+  it("la fila de LEADS no lleva la fórmula del enlace en ninguna columna", () => {
+    const cells = goiLeadsCells(row, "2026-11-04T10:00:00.000Z");
+    expect(Object.values(cells)).not.toContain(WHATSAPP_LINK_FORMULA);
+    expect(Object.keys(cells)).not.toContain("ENLACE WHATSAPP");
+    expect(GOI_LEADS_HEADER).not.toContain("ENLACE WHATSAPP");
   });
 
-  it("la fila lleva la fórmula, no texto plano", () => {
-    const values = leadRowToAppendValues(row, "2026-11-04T10:00:00.000Z");
-    expect(values).toHaveLength(30);
-    expect(values[9]).toBe(WHATSAPP_LINK_FORMULA);
-  });
-
-  it("la fórmula arma el link con el teléfono de la fila y el mensaje de CONFIGURACION", () => {
+  it("la fórmula compartida arma el link con el teléfono de la fila y el mensaje de CONFIGURACION", () => {
     const f = WHATSAPP_LINK_FORMULA;
     expect(f.startsWith("=HYPERLINK(")).toBe(true);
     expect(f).toContain("https://api.whatsapp.com/send?phone=");
@@ -35,10 +44,13 @@ describe("GOI · enlace de WhatsApp en la fila del lead", () => {
     expect(f.endsWith('; "ENLACE WHATSAPP")')).toBe(true);
   });
 
-  it("no pisa las columnas que son de la clínica", () => {
-    const values = leadRowToAppendValues(row, "2026-11-04T10:00:00.000Z");
-    for (const idx of [5, 6, 7, 8, 10, 11, 12, 18, 19, 22]) {
-      expect(values[idx], "índice " + idx).toBe("");
-    }
+  it("el teléfono viaja como TEXTO y conserva el `+` y los ceros", () => {
+    expect(goiPhoneTextCell("+34600111222")).toBe("'+34600111222");
+    expect(goiPhoneTextCell("600123123")).toBe("'600123123");
+    expect(goiPhoneTextCell("+44 7700 900123")).toBe("'+44 7700 900123");
+    // Sin teléfono no hay celda: nunca un apóstrofo suelto ni un 0 inventado.
+    expect(goiPhoneTextCell("")).toBe("");
+    expect(goiPhoneTextCell(undefined)).toBe("");
+    expect(goiPhoneTextCell("   ")).toBe("");
   });
 });

@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { leadRowToAppendValues } from "../functions/api/adapters/goi";
+import { goiLeadsCells } from "../functions/api/adapters/goi";
 import { extractPequesAge } from "../functions/api/_lib/peques";
 import { handleLeadRequest } from "../functions/api/lead";
 import { validateLead } from "../functions/api/_lib/validate";
@@ -42,8 +42,8 @@ describe("GOI /peques", () => {
     expect(form).toContain("padding: 0.41rem 0.9375rem");
   });
 
-  it("persiste nombre y edad en la columna combinada de motivo/horario", () => {
-    const values = leadRowToAppendValues({
+  it("deja nombre y edad del peque en DETALLE y el servicio en ORIGEN", () => {
+    const cells = goiLeadsCells({
       clinic: "goi",
       slug: "peques",
       nombre: "Laura",
@@ -54,9 +54,13 @@ describe("GOI /peques", () => {
       utms: {},
     }, "2026-11-03T00:00:00.000Z");
 
-    expect(values[1]).toBe("Leo, 7 años");
-    expect(values[2]).toBe("Laura");
-    expect(values[3]).toBe("600123123");
+    // La columna del peque vive en DETALLE (texto legible para la clínica); las
+    // columnas de la propia clínica no se tocan.
+    expect(cells["DETALLE"]).toBe("Peque: Leo, 7 años");
+    expect(cells["NOMBRE"]).toBe("Laura");
+    expect(cells["TELEFONO"]).toBe("'600123123");
+    expect(cells["ORIGEN"]).toBe("Peques");
+    expect(cells["MOTIVO DE CONSULTA"]).toBeUndefined();
   });
 
   it("extrae una edad pediátrica y exige número en GOI peques sin horario", () => {

@@ -1,0 +1,272 @@
+/**
+ * ¿La fila llegó a la hoja?
+ *
+ * Se lee la pestaña entera (A:AD) con la cuenta de servicio y se busca el
+ * `lead_id` del alta o, si la hoja no lo guarda, el teléfono de prueba. NUNCA
+ * se escribe ni se borra nada desde aquí: el smoke reporta la fila y
+ * `smoke:limpiar` la borra (sólo si cumple sus dos condiciones).
+ *
+ * Credenciales: `GOOGLE_SA_JSON` del entorno y, si no está, el `.env` del repo
+ * (el mismo camino que `scripts/verificar-ingesta.mjs`). Sin credenciales la
+ * fila se declara «no verificable» y la landing puede quedar verde con las
+ * otras cuatro condiciones (decisión del dueño, Q2B).
+ */
+import { createSign } from "node:crypto";
+import { readFileSync } from "node:fs";
+
+const ARCHIVO_ENV = new URL("../.env", import.meta.url);
+const ALCANCE_LECTURA = "https://www.googleapis.com/auth/spreadsheets.readonly";
+/** Escritura: sólo la usa `smoke:limpiar` (borrar sus propias filas de prueba). */
+export const ALCANCE_ESCRITURA = "https://www.googleapis.com/auth/spreadsheets";
+
+function base64url(datos) {
+  return Buffer.from(datos)
+    .toString("base64")
+    .replace(/\+/g, "-")
+    .replace(/\//g, "_")
+    .replace(/=+$/, "");
+}
+
+function normalizaJson(texto) {
+  return texto.trim().replace(/^"|"$/g, "");
+}
+
+/**
+ * Credenciales de la cuenta de servicio, o `null` si no hay.
+ * Nunca se imprime su contenido.
+ */
+export function cargarCredenciales(alcance = ALCANCE_LECTURA) {
+  const candidatos = [];
+  if (process.env.GOOGLE_SA_JSON) candidatos.push(process.env.GOOGLE_SA_JSON);
+  try {
+    const texto = readFileSync(ARCHIVO_ENV, "utf8");
+    const linea = texto.split(/\r?\n/).find((fila) => fila.startsWith("GOOGLE_SA_JSON="));
+    if (linea) candidatos.push(linea.slice("GOOGLE_SA_JSON=".length));
+  } catch {
+    // No hay .env: se sigue con lo que haya en el entorno.
+  }
+  for (const candidato of candidatos) {
+    try {
+      const credenciales = JSON.parse(normalizaJson(candidato));
+      if (credenciales.client_email && credenciales.private_key) return { ...credenciales, alcance };
+    } catch {
+      // Una credencial ilegible se ignora: se informa como «no verificable».
+    }
+  }
+  return null;
+}
+
+export async function tokenDeAcceso(credenciales, alcance = credenciales?.alcance ?? ALCANCE_LECTURA) {
+  const ahora = Math.floor(Date.now() / 1000);
+  const cabecera = base64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
+  const cuerpo = base64url(
+    JSON.stringify({
+      iss: credenciales.client_email,
+      scope: alcance,
+      aud: "https://oauth2.googleapis.com/token",
+      iat: ahora,
+      exp: ahora + 3600,
+    }),
+  );
+  const firma = base64url(createSign("RSA-SHA256").update(`${cabecera}.${cuerpo}`).sign(credenciales.private_key));
+  const respuesta = await fetch("https://oauth2.googleapis.com/token", {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "urn:ietf:params:oauth:grant-type:jwt-bearer",
+      assertion: `${cabecera}.${cuerpo}.${firma}`,
+    }),
+  });
+  if (!respuesta.ok) {
+    throw new Error(`Google rechazó la cuenta de servicio (HTTP ${respuesta.status})`);
+  }
+  const datos = await respuesta.json();
+  if (!datos.access_token) throw new Error("Google no devolvió access_token");
+  return datos.access_token;
+}
+
+function soloDigitos(valor) {
+  return String(valor ?? "").replace(/\D/g, "");
+}
+
+/** Busca el rastro del alta en las filas ya leídas. */
+export function buscaFila(filas, { leadId, telefono, columnaId }) {
+  const objetivoId = String(leadId ?? "").trim();
+  const objetivoTel = soloDigitos(telefono).slice(-9);
+  // El alta se identifica por su `ID` en SU columna, como el sistema entero:
+  // buscarlo «en cualquier celda de la fila» hace que una fila corrida una
+  // columna también cuente como buena. Pasó en Lahera y en GOI. Si el id
+  // aparece en otra columna, la fila está corrida y se dice así.
+  const indiceId = columnaId
+    ? (filas[0] ?? []).findIndex(
+        (nombre) => String(nombre ?? "").trim().toUpperCase() === String(columnaId).trim().toUpperCase(),
+      )
+    : -1;
+  if (objetivoId && indiceId >= 0) {
+    for (let indice = 0; indice < filas.length; indice += 1) {
+      const fila = filas[indice] ?? [];
+      if (String(fila[indiceId] ?? "").trim() === objetivoId) {
+        return { estado: "encontrada", fila: indice + 1, por: "lead_id", valores: fila };
+      }
+    }
+    for (let indice = 0; indice < filas.length; indice += 1) {
+      const fila = filas[indice] ?? [];
+      const columna = fila.findIndex((celda) => String(celda ?? "").trim() === objetivoId);
+      if (columna >= 0) {
+        const letra = String.fromCharCode(65 + columna);
+        return {
+          estado: "corrida",
+          fila: indice + 1,
+          motivo: `el ID está en la columna ${letra} y su columna es «${columnaId}»: la fila está corrida`,
+          valores: fila,
+        };
+      }
+    }
+  }
+  for (let indice = 0; indice < filas.length; indice += 1) {
+    const fila = filas[indice] ?? [];
+    if (objetivoId && fila.some((celda) => String(celda ?? "").trim() === objetivoId)) {
+      return { estado: "encontrada", fila: indice + 1, por: "lead_id", valores: fila };
+    }
+  }
+  if (!objetivoTel) return { estado: "ausente", motivo: "sin lead_id ni teléfono que buscar" };
+  for (let indice = 0; indice < filas.length; indice += 1) {
+    const fila = filas[indice] ?? [];
+    if (fila.some((celda) => soloDigitos(celda).slice(-9) === objetivoTel)) {
+      return { estado: "encontrada", fila: indice + 1, por: "telefono", valores: fila };
+    }
+  }
+  return { estado: "ausente", motivo: `no hay fila con lead_id ${objetivoId || "(sin id)"} ni con el teléfono de prueba` };
+}
+
+/**
+ * ¿Cada campo que el smoke escribió cayó en SU columna?
+ *
+ * La fila puede existir y estar bien de contenido y aun así estar corrida una
+ * columna: así se descubrió en Lahera (2026-12-05), donde el `:append` de Sheets
+ * escribió la fila entera en B en vez de A, el `ID` no quedó bajo su columna y
+ * el paso 2 del cuestionario no encontraba el alta. El smoke tardó días en
+ * verlo porque solo comprobaba que la fila existiera.
+ *
+ * Cada `campo` con `columna` declara en qué columna de la hoja tiene que
+ * aparecer su valor. Se compara por nombre de columna de la fila 1, sin
+ * normalizar acentos; el teléfono se compara por sus últimos 9 dígitos porque
+ * la hoja puede mostrarlo con prefijo o con formato.
+ *
+ * Devuelve la lista de fallos: vacía = todo en su sitio.
+ */
+export function compruebaColumnas({ cabecera, valores, campos }) {
+  const fallos = [];
+  // Sin la fila leída no hay nada que comprobar: quien llama no la trajo (una
+  // prueba que solo simula el estado, un camino que no pudo leer la hoja). Eso
+  // no es un verde, es «no comprobado», y se dice en la nota de la hoja.
+  if (!Array.isArray(cabecera) || !Array.isArray(valores)) return fallos;
+  const fila = valores;
+  for (const campo of campos ?? []) {
+    const columna = campo.columna;
+    if (!columna) continue;
+    const indice = (cabecera ?? []).findIndex(
+      (nombre) => String(nombre ?? "").trim().toUpperCase() === String(columna).trim().toUpperCase(),
+    );
+    if (indice < 0) {
+      fallos.push(`la hoja no tiene la columna «${columna}» (la espera el campo «${campo.sel}»)`);
+      continue;
+    }
+    const esperado = String(campo.valor ?? "");
+    const recibido = String(fila[indice] ?? "");
+    const esTelefono = /telefono/i.test(columna);
+    const igual = esTelefono
+      ? soloDigitos(recibido).slice(-9) === soloDigitos(esperado).slice(-9)
+      : recibido.trim() === esperado.trim();
+    if (!igual) {
+      fallos.push(
+        `el campo «${campo.sel}» debía estar en «${columna}» y la fila tiene ahí ${JSON.stringify(recibido)}`,
+      );
+    }
+  }
+  return fallos;
+}
+
+async function leerFilas({ token, hoja }) {
+  const rango = encodeURIComponent(`'${hoja.tab}'!A:AD`);
+  const url = `https://sheets.googleapis.com/v4/spreadsheets/${hoja.id}/values/${rango}?majorDimension=ROWS`;
+  const respuesta = await fetch(url, { headers: { authorization: `Bearer ${token}` } });
+  if (!respuesta.ok) {
+    throw new Error(`Sheets respondió HTTP ${respuesta.status} al leer «${hoja.tab}»`);
+  }
+  const datos = await respuesta.json();
+  return Array.isArray(datos.values) ? datos.values : [];
+}
+
+/** Filas de la pestaña (`A:AD`) con un token ya emitido. */
+export async function leerFilasDeHoja({ token, hoja }) {
+  return leerFilas({ token, hoja });
+}
+
+/**
+ * Comprueba la fila del alta. Devuelve
+ * `{ estado: "encontrada", fila } | { estado: "ausente", motivo } | { estado: "no-verificable", motivo }`.
+ * Reintenta un par de veces: la hoja tarda un instante en reflejar el alta.
+ */
+export async function verificarFila({ credenciales, hoja, leadId, telefono, intentos = 3, esperaMs = 2_000 }) {
+  const columnaId = hoja?.columnaId;
+  if (!credenciales) {
+    return { estado: "no-verificable", motivo: "sin GOOGLE_SA_JSON (ni en el entorno ni en .env)" };
+  }
+  let token;
+  try {
+    token = await tokenDeAcceso(credenciales);
+  } catch (error) {
+    return { estado: "no-verificable", motivo: String(error?.message ?? error) };
+  }
+  for (let intento = 1; intento <= intentos; intento += 1) {
+    let filas;
+    try {
+      filas = await leerFilas({ token, hoja });
+    } catch (error) {
+      return { estado: "no-verificable", motivo: String(error?.message ?? error) };
+    }
+    const resultado = buscaFila(filas, { leadId, telefono, columnaId });
+    if (resultado.estado === "encontrada") {
+      // La fila y la cabecera viajan juntas: quien llama comprueba que cada
+      // campo cayó en SU columna (`compruebaColumnas`), no solo que la fila
+      // exista. Una fila corrida también «existe».
+      return { ...resultado, cabecera: filas[0] ?? [] };
+    }
+    if (intento < intentos) await new Promise((resolver) => setTimeout(resolver, esperaMs));
+  }
+  return { estado: "ausente", motivo: `no hay fila con lead_id ${leadId ?? "(sin id)"}` };
+}
+
+/**
+ * Comprueba que el alta NO escribió fila.
+ *
+ * Se usa para las variantes que deben quedarse fuera de la hoja (honeypot, un
+ * envío rechazado). Espera un poco antes de leer: la hoja tarda un instante en
+ * reflejar una escritura, y una ausencia leída demasiado pronto sería un falso
+ * verde.
+ *
+ * Devuelve `{ estado: "ausente" }` si no hay rastro, `{ estado: "encontrada", fila }`
+ * si lo hay (que es el rojo) y `{ estado: "no-verificable" }` sin credenciales.
+ */
+export async function verificarAusenciaFila({ credenciales, hoja, leadId, telefono, esperaMs = 5_000 }) {
+  if (!credenciales) {
+    return { estado: "no-verificable", motivo: "sin GOOGLE_SA_JSON (ni en el entorno ni en .env)" };
+  }
+  let token;
+  try {
+    token = await tokenDeAcceso(credenciales);
+  } catch (error) {
+    return { estado: "no-verificable", motivo: String(error?.message ?? error) };
+  }
+  if (esperaMs > 0) await new Promise((resolver) => setTimeout(resolver, esperaMs));
+  let filas;
+  try {
+    filas = await leerFilas({ token, hoja });
+  } catch (error) {
+    return { estado: "no-verificable", motivo: String(error?.message ?? error) };
+  }
+  const resultado = buscaFila(filas, { leadId, telefono });
+  if (resultado.estado === "encontrada") return resultado;
+  return { estado: "ausente" };
+}

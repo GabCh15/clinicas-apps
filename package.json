@@ -18,8 +18,14 @@
     "build:node": "cross-env DEPLOY_TARGET=node astro build",
     "clinicas-afectadas": "node scripts/clinicas-afectadas.mjs",
     "test": "vitest run",
-    "e2e": "playwright test",
-    "transcribir": "python scripts/transcribir.py"
+    "test:smoke": "vitest run --config smoke/vitest.config.mjs",
+    "smoke": "node smoke/run.mjs",
+    "smoke:build": "node smoke/build.mjs",
+    "transcribir": "python scripts/transcribir.py",
+    "smoke:limpiar": "node smoke/limpiar.mjs",
+    "desplegar": "node smoke/desplegar.mjs",
+    "hooks": "node scripts/instalar-hooks.mjs",
+    "campanas:mapa": "node scripts/campanas-mapa.mjs"
   },
   "dependencies": {
     "@astrojs/cloudflare": "^11.0.0",
@@ -30,7 +36,6 @@
     "tailwindcss": "^3.4.0"
   },
   "devDependencies": {
-    "@playwright/test": "^1.63.0",
     "cross-env": "^10.1.0",
     "typescript": "^5.5.0",
     "vitest": "^2.1.0"

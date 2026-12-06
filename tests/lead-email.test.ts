@@ -151,4 +151,16 @@ describe("Correo de lead · la campaña se lee por su nombre", () => {
     const { html } = renderLeadEmail({ ...base, row: { ...base.row, utms: {} } } as never);
     expect(html).not.toContain("Campaña");
   });
+
+  it("Trinidad: el correo dice el servicio, no el slug de la landing", () => {
+    const { subject, html } = renderLeadEmail({
+      clinic: "trinidad-fonolla",
+      row: { nombre: "Ana", telefono: "+34600111222", slug: "sonrisa" } as never,
+      redirect: "/preguntas/?lead_id=tf-1",
+    });
+    expect(html).toContain("Le interesa");
+    expect(html).toContain("Ortodoncia");
+    expect(html).not.toContain(">Sonrisa<");
+    expect(subject).toContain("Ortodoncia");
+  });
 });

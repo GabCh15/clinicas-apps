@@ -259,7 +259,7 @@ describe("edad temprana: redirect de peques con ?id=", () => {
       { ip: "10.9.0.1" },
     );
     expect(res.status).toBe(200);
-    expect(res.json).toEqual({ ok: true, redirect: `/gracias-vuelta-peques?id=${id}` });
+    expect(res.json).toEqual({ ok: true, redirect: `/gracias-vuelta-peques?id=${id}`, lead_id: id });
   });
 
   it("vuelta-cole ≤6 con ID → /gracias-vuelta-peques?id=<id>", async () => {
@@ -281,7 +281,7 @@ describe("edad temprana: redirect de peques con ?id=", () => {
       { ip: "10.9.0.2" },
     );
     expect(res.status).toBe(200);
-    expect(res.json).toEqual({ ok: true, redirect: `/gracias-vuelta-peques?id=${id}` });
+    expect(res.json).toEqual({ ok: true, redirect: `/gracias-vuelta-peques?id=${id}`, lead_id: id });
   });
 
   it("defensivo: sin ID del adapter → redirect sin ?id=", async () => {
@@ -320,7 +320,11 @@ describe("edad temprana: redirect de peques con ?id=", () => {
       { persistLead: vi.fn().mockResolvedValue({ id: "33333333-3333-4333-8333-333333333333" }) },
       { ip: "10.9.0.4" },
     );
-    expect(res.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
+    expect(res.json).toEqual({
+      ok: true,
+      redirect: "/gracias?lead_ok=1",
+      lead_id: "33333333-3333-4333-8333-333333333333",
+    });
   });
 });
 

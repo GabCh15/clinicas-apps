@@ -56,6 +56,12 @@ export interface LeadFormInput {
   cuota_mensual?: string;
   /** 1 = contacto (ya guardado); 2 = completa la financiación de esa fila. */
   step?: number;
+  /**
+   * Id de la fila que creó el paso 1: el paso 2 completa ESA fila. La casa
+   * decidió «siempre por id» (buscar por teléfono deja fuera cualquier fila a la
+   * que le falte el dato), así que el id viaja en el cuerpo del alta.
+   */
+  lead_id?: string;
   documento?: DocumentoTipo;
   /** Tramo de edad (solo infantil con fields.edad; implantes no lo envía). */
   edad?: EdadTramo;
@@ -87,6 +93,8 @@ export interface LeadPayload {
   cuota_mensual?: string;
   /** 1 = contacto ya guardado; 2 = completa la financiación de esa fila. */
   step?: number;
+  /** Fila del paso 1 que completa este envío (ver `LeadFormInput.lead_id`). */
+  lead_id?: string;
   documento?: DocumentoTipo;
   edad?: EdadTramo;
   consent: boolean;
@@ -94,6 +102,12 @@ export interface LeadPayload {
   utms: Utms;
   /** Lead de prueba: el aviso va SOLO a los buzones internos (nunca al cliente). */
   test?: boolean;
+  /**
+   * Corrida del smoke: la fila se escribe y el píxel se dispara, pero no sale
+   * ningún aviso. Sólo viaja junto a `test` (ver `buildLeadPayload`); el
+   * servidor vuelve a exigir la pareja.
+   */
+  smoke?: boolean;
   fbc?: string;
   fbp?: string;
 }
@@ -115,6 +129,10 @@ export function buildLeadPayload(input: LeadFormInput): LeadPayload {
   if (input.consulta?.trim()) payload.consulta = input.consulta.trim();
   if (input.situacion?.trim()) payload.situacion = input.situacion.trim();
   if (typeof input.step === "number") payload.step = input.step;
+  // El id de la fila que abrió el paso 1. Sin él, el paso 2 tendría que buscar
+  // su fila por teléfono —y una fila sin teléfono (o con el móvil escrito de
+  // otra forma) deja al paciente sin poder completar su solicitud.
+  if (input.lead_id?.trim()) payload.lead_id = input.lead_id.trim();
   if (input.forma_pago?.trim()) payload.forma_pago = input.forma_pago.trim();
   if (input.nomina?.trim()) payload.nomina = input.nomina.trim();
   if (input.cuota_mensual?.trim()) payload.cuota_mensual = input.cuota_mensual.trim();
@@ -123,7 +141,13 @@ export function buildLeadPayload(input: LeadFormInput): LeadPayload {
   // `?test=1` en la URL marca el lead como prueba: el aviso va solo a los
   // buzones internos, así un test nunca le llega por correo al cliente.
   const testParams = new URLSearchParams(input.query.startsWith("?") ? input.query : `?${input.query}`);
-  if (testParams.get("test") === "1") payload.test = true;
+  const esPrueba = testParams.get("test") === "1";
+  if (esPrueba) payload.test = true;
+  // `smoke=1` sólo viaja PEGADO a `test=1`: es la marca de una corrida del
+  // smoke, no un interruptor que un visitante pueda añadir a la URL para
+  // silenciar el aviso de su propio lead. Sin `test`, el parámetro se ignora
+  // aquí y el servidor lo vuelve a exigir por su cuenta.
+  if (esPrueba && testParams.get("smoke") === "1") payload.smoke = true;
   const fbc = readCookie(input.cookieHeader, "_fbc");
   const fbp = readCookie(input.cookieHeader, "_fbp");
   if (fbc) payload.fbc = fbc;

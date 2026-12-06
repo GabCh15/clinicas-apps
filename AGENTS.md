@@ -1,8 +1,31 @@
 # AGENTS.md — clinicas/apps (Codex instructions)
 
-This is an Astro 4 hybrid site deployed to Cloudflare Pages (`@astrojs/cloudflare`).
+This is an Astro 4 hybrid site. It is built with `@astrojs/node` and served from our
+own Oracle VPS (`130.61.140.170`) behind Caddy, one systemd service per clinic.
+Cloudflare Pages is no longer the delivery target; it is only a stale fallback.
 Lead capture posts to `/api/lead`, which persists rows to a per-clinic Google Sheet
 tab via `functions/api/adapters/<clinic>.ts`. No backend secrets ever ship to the client.
+
+## Deploy (read this before pushing)
+
+- **A push to `main` deploys.** Nothing else: never build or upload an artifact by hand,
+  never touch the server directly. The only supported way to push `main` is
+  `npm run desplegar` (see «Subir a `main`» below): the `pre-push` hook blocks a
+  push to `main` that has not just passed the build smoke.
+- A push to any other branch, or to a PR, **does not deploy**.
+- The diff decides which clinics ship: a change confined to one clinic's own page or
+  `src/clinics/<clinic>/` deploys only that clinic; anything shared
+  (`src/config/clinic.ts`, `src/components/**`, `src/layouts/**`, `package.json`,
+  `astro.config*`, or a file it cannot attribute) deploys all nine. A push that only
+  touches `tests/`, `docs/`, `.github/`, `scripts/` or `*.md` deploys nothing (`NONE`).
+  It never deploys fewer clinics than needed: when in doubt, all.
+- Redo a single clinic: `gh workflow run deploy-vps.yml -f clinic=<slug>`.
+- Verify from the run, not from hope: `gh run list --workflow=deploy-vps.yml --limit 1`
+  and read the summary table at the end of the log (`| goi | 200 | https | …`).
+- The whole pipeline runs the test suite first; a red suite deploys nothing.
+- Anything missing on the server (unit, env file, Caddy host) is a closed task in
+  `.github/workflows/ops.yml`, never an `ssh` session. Runbook: `docs/despliegue-vps.md`,
+  DNS: `docs/dns-cloudflare.md`, per-clinic onboarding: `docs/nueva-clinica.md`.
 
 ## Boot per clinic (CLINIC env var)
 
@@ -56,3 +79,131 @@ as-is; the GOI write path uses `GOI_SHEET_HEADER`.
 - `npm test` (vitest) and `npx tsc --noEmit` must pass before handoff.
 - Lead contract: submit → Sheet row → redirect to `/gracias?lead_ok=1`, and the
   `Lead` conversion event fires exactly once from `/gracias?lead_ok=1`.
+
+## Browser smoke — obligatory after touching a landing, a form or `/api/lead`
+
+Unit tests do not prove that the browser works, and a green suite has shipped a
+broken form more than once (a `ReferenceError` in the submit handler, a native
+POST to `/api/lead` that 404s, a sheet header mismatch that returned 502). The
+browser check is a **command**, never manual clicking and never Playwright
+(removed on purpose):
+
+```bash
+npm run smoke:build                # ANTES de desplegar: compila y prueba el build nuevo
+npm run smoke:build -- kp-dental   # forzar una clínica
+npm run smoke:build -- --todas     # forzar todas las que tengan landing
+npm run smoke                      # DESPUÉS: producción, ya desplegado
+npm run smoke -- kp-dental         # una clínica
+npm run smoke:limpiar              # borra las filas de prueba de todas las hojas
+npm run smoke:limpiar -- kp-dental # sólo una clínica
+npm run smoke:limpiar -- --telefono=600111222   # sólo la fila de esa corrida
+```
+
+Alcance del `smoke:build`: no lo elige una lista aparte, se pregunta a
+`scripts/clinicas-afectadas.mjs` — la misma función que decide el despliegue, así
+las dos decisiones no pueden discrepar. Un archivo compartido (`src/components`,
+`src/layouts`, `functions`, `package.json`) devuelve ALL y prueba todas las
+landings declaradas; uno de `src/clinics/<slug>/` devuelve sólo esa clínica; tests y docs
+devuelven NONE (ni smoke ni despliegue). Lo que no sabe atribuir, lo manda a
+todas: nunca devuelve un subconjunto por optimismo.
+
+`smoke:build` sirve el build nuevo en local con las credenciales del `.env`, así
+que comprueba también la fila en la hoja real. El servidor de desarrollo NO es
+un simulacro: escribe de verdad si hay credenciales.
+
+Rules:
+
+- Run it **before** saying a change is done, whenever you touched a landing, a
+  form component, `/api/lead`, an adapter, the pixel manager or the sheet
+  header. It drives ego-lite in ONE reused tab and checks: HTTP 200, the
+  declared destination, zero console errors and zero page exceptions, exactly
+  one POST per step with `lead_id`, the pixel event it must fire (and that it
+  does NOT fire the forbidden one), and the row in the sheet when credentials
+  are available.
+- It uses `?test=1`, so the notice goes only to internal mailboxes — but the ROW
+  is written to the real sheet. Each run prints the test row's `lead_id` and
+  phone; clean them with `npm run smoke:limpiar -- --telefono=<teléfono>` (or
+  `npm run smoke:limpiar` for every test row of every declared sheet).
+- `smoke:limpiar` deletes a row only when its `NOMBRE` starts with `SMOKE` **and**
+  its phone matches the request. It finds both columns by reading the live
+  header of the tab (never a fixed position) and deletes with `deleteDimension`
+  on the real `sheetId`, **one row per request and bottom-up**, re-reading and
+  re-checking each row immediately before deleting it: if the row no longer
+  matches, or it no longer exists because someone deleted it by hand, it skips
+  it and says so. It reports every row it deletes and every one it skips.
+  Without credentials it exits with an error and touches nothing.
+- Every run sweeps first: `smoke:build` and `npm run desplegar` run the cleanup
+  as their **first** step, so rows left behind by a run that died are cleared by
+  the next one instead of waiting for a run that finishes green.
+- Besides the happy path, each landing declares its real `variantes` in
+  `smoke/landings.config.mjs` (financing that does not qualify for Meta, the
+  honeypot, empty optional email, invalid phone, Trinidad spam). Every variant
+  carries its own expected outcome — destination, whether it must write a row,
+  and the pixel events it must fire or must not — and a variant that misses its
+  expectation is RED with the variant named in the cause. Each submission uses
+  its own test phone so "must not write a row" can actually be checked.
+- `--local` runs against a `CLINIC=<slug> npm run dev` you already started. It is
+  NOT a lenient mode: if the sheet is readable, the row is required and its
+  absence is red. The only reason to skip the row check is having no credentials
+  at all, and then the run says so in the summary.
+- A red smoke is a real failure: fix it or report it. Never weaken a check to
+  get it green, and never declare a landing working with the smoke in red.
+
+## Regla: primero la variante en rojo, después la implementación
+
+- **Landing nueva o cambio de flujo** (un paso nuevo, otro destino, otra
+  condición de calificación): primero se declara la variante en
+  `smoke/landings.config.mjs` con su resultado esperado —destino, fila sí/no y
+  eventos de píxel exigidos o prohibidos— y se comprueba que el smoke está ROJO
+  por la razón correcta. Sólo después se toca la implementación. Sin ese rojo
+  previo no se sabe si la variante prueba algo: un verde que nunca pudo ser rojo
+  no prueba nada.
+- Un **cuestionario multipaso** se declara con `pasos` en la variante: cada paso
+  dice qué selector tiene que estar visible (`formulario`), qué se rellena o se
+  marca (`campos`), cómo avanza (`siguiente`; opcional, porque hay pasos que
+  cambian al marcar la respuesta) y cuál es el envío real (`enviar: true`, con su
+  `boton` cuando no es un submit del propio formulario). El arnés espera visible
+  el paso siguiente antes de rellenarlo; el destino final lo declara
+  `variante.espera` y lo hereda el último paso.
+- `tests/smoke-cobertura.test.ts` impide añadir una página con formulario de
+  lead sin entrada en el smoke: o está en `LANDINGS` con su `ruta`, o en
+  `SIN_SMOKE` con su razón escrita. Lo mismo con los destinos de gracias del
+  repo. El rojo nombra el archivo y la ruta, y no se apaga con una entrada que
+  no recorra nada.
+- Cada campo del alta declara su `columna` de la hoja (`NOMBRE`, `TELEFONO`,
+  `EMAIL`), y la corrida comprueba que el valor está **en esa columna**, no sólo
+  que la fila exista. Una fila corrida una columna también existe: así pasó
+  desapercibido el alta de Lahera, con el `ID` fuera de su columna y el paso 2
+  devolviendo 404. Un campo sin `columna` (un hijo, un horario, una respuesta de
+  cuestionario) no se comprueba por columna a propósito: no tiene una propia.
+- `tests/smoke-cobertura.test.ts` fija el resto del estándar de una entrada: su
+  `espera`, su `envio`, su `hoja` (id y pestaña), el `pixel` con las dos listas
+  —lo que debe disparar y lo que no— y la variante `honeypot`, que es el spam
+  que ya llegó a las hojas. Una excepción se documenta con su razón al lado, no
+  se deja en blanco.
+
+## Subir a `main`: sólo con `npm run desplegar`
+
+- A `main` sólo se sube con `npm run desplegar`. Hace, en este orden: `smoke:build`
+  (si sale rojo, se para ahí y no sube nada), escribe `.git/smoke-ok` con el
+  commit y el árbol probados, `git push` sin `--force`, espera al run de GitHub
+  (`gh run watch`, tope de 45 minutos), corre `npm run smoke -- --opcionales`
+  contra producción y limpia las filas de prueba con `npm run smoke:limpiar`.
+  Termina con un resumen de qué se probó antes, qué se subió, qué se probó
+  después y cuántas filas se limpiaron. Desde otra rama se para y dice qué hacer.
+- El hook `pre-push` lo comprueba, para cualquier agente y sin recordatorios:
+  si el push incluye `main` y no hay marca, o la marca es de otro commit, de
+  otro árbol, no está en verde o tiene más de 30 minutos, el push se bloquea con
+  una sola instrucción: «Ejecuta «npm run desplegar» para probar el build y
+  subir a main». A cualquier otra rama se sube libremente, sin marca.
+- Instalación, una vez por clon: `npm run hooks`. Copia `scripts/git-hooks/pre-push`
+  (shim de `/bin/sh`) a `.git/hooks/pre-push`; la lógica está en
+  `scripts/git-hooks/pre-push.mjs` y la marca la leen y escriben los dos desde
+  `scripts/lib/marca-smoke.mjs`. Si `core.hooksPath` apunta a otro sitio, el
+  instalador lo dice y termina en rojo, porque entonces git no ejecutaría el hook.
+- En Windows no hay bit de ejecución: Git para Windows lanza los hooks con su
+  propio `sh`, así que el hook funciona igual. Compruébalo con
+  `git push --dry-run` (dry-run ejecuta el hook y no sube nada).
+- La única forma de saltárselo es `git push --no-verify`. Saltárselo es una
+  decisión consciente que se reporta, no un atajo: si se usa, se dice y se
+  justifica en el mismo mensaje en que se cuenta lo subido.

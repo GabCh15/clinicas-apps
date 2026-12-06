@@ -812,18 +812,33 @@ describe("S10 · primera fila libre y presupuesto de peticiones", () => {
     expect(campaign.some((call) => call.kind === "values-put")).toBe(false);
   });
 
-  it("una cabecera sin teléfono falla antes de escribir nada", async () => {
+  it("una cabecera sin teléfono ya no tira el alta: escribe el resto y avisa", async () => {
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
     const sa = await makeSaJson();
     const header = LIVE_CAMPAIGN_HEADER.filter((name) => name !== "MÓVIL");
     const tabs = campaignTabs(header);
     const { calls } = fakeSheets(tabs);
 
-    await expect(kpDentalAdapter.persistLead(lead, env(sa))).rejects.toThrow(
-      `sheets_header_mismatch:${KP_DENTAL_TAB} missing (MÓVIL | TELEFONO)`,
+    // Regla de la casa: la columna ausente se avisa, el alta NO se pierde.
+    const result = await kpDentalAdapter.persistLead(lead, env(sa));
+    expect(result).toMatchObject({ id: expect.any(String) });
+
+    const aviso = warn.mock.calls.find((call) => call[0] === "kp_dental_leads_columnas_faltantes");
+    expect(aviso).toBeDefined();
+    expect(aviso?.[1]).toEqual([...KP_PHONE_COLUMN_NAMES]);
+
+    // Se escribe lo que la hoja permite: fecha (A) y el tramo contiguo
+    // nombre/email/enlace (C:E). El teléfono no tiene columna y no se inventa.
+    const written = campaignRequests(calls).find((call) => call.kind === "values-update");
+    const ranges = (written!.body as { data: Array<{ range: string }> }).data.map(
+      (entry) => entry.range,
     );
-    expect(calls.filter((call) => call.kind !== "token" && call.kind !== "grid")).toHaveLength(0);
-    expect(tabs[KP_DENTAL_TAB].rows).toHaveLength(0);
-    expect(tabs[kpIngestaTab()].rows).toHaveLength(0);
+    expect(ranges).toEqual([`'${KP_DENTAL_TAB}'!A2`, `'${KP_DENTAL_TAB}'!C2:E2`]);
+    expect(tabs[KP_DENTAL_TAB].rows[0][2]).toBe("Ana Pérez");
+    expect(tabs[KP_DENTAL_TAB].header).toEqual(header);
+    // La ingesta sigue escribiendo su fila: el alta está completa.
+    expect(tabs[kpIngestaTab()].rows).toHaveLength(1);
+    warn.mockRestore();
   });
 
   it("una fila 1 vacía falla con 502 y no adivina ningún layout", async () => {
@@ -1050,7 +1065,11 @@ describe("S9 · dual-write a la ingesta consolidada LEADS", () => {
     );
 
     expect(res.status).toBe(200);
-    expect(res.json).toEqual({ ok: true, redirect: "/gracias?lead_ok=1" });
+    expect(res.json).toEqual({
+      ok: true,
+      redirect: "/gracias?lead_ok=1",
+      lead_id: expect.stringMatching(/^kp-[0-9a-f]{16}$/),
+    });
 
     // La cola de campaña sí quedó escrita: la fuente de verdad nunca se pierde.
     expect(tabs[KP_DENTAL_TAB].rows).toHaveLength(1);

@@ -59,7 +59,7 @@ const CLINIC_CONFIG = "src/config/clinic.ts";
 const LANDINGS = "src/landings/registry.ts";
 
 /** Rutas que no cambian lo que sirve ninguna clínica. */
-const IGNORABLES = [/^(?:tests|docs|\.github|\.tmp|scripts)\//, /\.md$/i];
+const IGNORABLES = [/^(?:tests|docs|smoke|\.github|\.tmp|scripts)\//, /\.md$/i];
 
 function warn(mensaje) {
   process.stderr.write(`clinicas-afectadas: ${mensaje}\n`);

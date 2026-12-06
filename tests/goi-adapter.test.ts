@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
-import { goiAdapter, GOI_SHEET_HEADER, resetGoiFetch, setGoiFetch } from "../functions/api/adapters/goi";
+import { goiAdapter, GOI_LEADS_HEADER, resetGoiFetch, setGoiFetch } from "../functions/api/adapters/goi";
 
 const row = {
   nombre: "María López",
@@ -8,6 +8,7 @@ const row = {
   horario: "tarde" as const,
   consent: true as const,
   clinic: "goi",
+  slug: "implantes" as const,
   utms: { utm_source: "meta", utm_medium: "cpc", utm_campaign: "implantes-goi" },
 };
 
@@ -31,16 +32,33 @@ describe("goiAdapter", () => {
       client_email: "test@proj.iam.gserviceaccount.com",
       private_key: `-----BEGIN PRIVATE KEY-----\n${b64}\n-----END PRIVATE KEY-----\n`,
     });
-    setGoiFetch(async (url: string) => {
+    setGoiFetch(async (url: string, init?: RequestInit) => {
       if (url === "https://oauth2.googleapis.com/token") {
         return Response.json({ access_token: "tok", expires_in: 3600 });
       }
-      if (url.includes(":append")) return Response.json({ updates: { updatedRows: 1 } });
+      // Lectura del grid: la cabecera viva y las filas, en una petición.
+      if (url.includes("includeGridData")) {
+        return Response.json({
+          sheets: [
+            {
+              properties: { title: "LEADS" },
+              data: [
+                {
+                  rowData: [
+                    { values: GOI_LEADS_HEADER.map((cell) => ({ userEnteredValue: { stringValue: cell } })) },
+                  ],
+                },
+              ],
+            },
+          ],
+        });
+      }
+      if ((init?.method ?? "GET") === "PUT") return Response.json({});
       return Response.json({ values: [["fecha"]] });
     });
     await expect(
       goiAdapter.persistLead(row, { SHEET_ID_GOI: "sheet-123", GOOGLE_SA_JSON: sa }),
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual({ id: expect.stringMatching(/^goi-[0-9a-f]{16}$/) });
   });
 
   it("throws a PII-free error when the secret is missing", async () => {
@@ -53,7 +71,7 @@ describe("goiAdapter", () => {
     }
   });
 
-  it("appends ID/UTM_* in the canonical columns under the live header", async () => {
+  it("writes every app value anchored in A under the live header", async () => {
     const kp = await crypto.subtle.generateKey(
       {
         name: "RSASSA-PKCS1-v1_5",
@@ -70,16 +88,36 @@ describe("goiAdapter", () => {
       client_email: "test@proj.iam.gserviceaccount.com",
       private_key: `-----BEGIN PRIVATE KEY-----\n${b64}\n-----END PRIVATE KEY-----\n`,
     });
-    // Header vivo de 29 columnas (A..AC): falta UTM_CAMPAIGN.
-    const liveHeader = GOI_SHEET_HEADER.slice(0, -1);
+    // Fila 1 viva de LEADS: 34 columnas, A..AH.
+    const liveHeader = GOI_LEADS_HEADER;
+    const filas: string[][] = [];
+    let anchoredRange = "";
+    let anchoredValues: string[] = [];
     let appendValues: string[] = [];
-    let putHeader: string[] | undefined;
+    let headerPut: string[] | undefined;
     setGoiFetch(async (url: string, init?: RequestInit) => {
       if (url === "https://oauth2.googleapis.com/token") {
         return Response.json({ access_token: "tok", expires_in: 3600 });
       }
+      const decoded = decodeURIComponent(url);
+      const gridRange = /[?&]ranges=([^&]+)/.exec(decoded)?.[1];
+      if (decoded.includes("includeGridData") && gridRange) {
+        const rowData = [liveHeader, ...filas].map((cells) => ({
+          values: cells.map((cell) => ({ userEnteredValue: { stringValue: cell } })),
+        }));
+        return Response.json({ sheets: [{ properties: { title: "LEADS" }, data: [{ rowData }] }] });
+      }
       if ((init?.method ?? "GET") === "PUT") {
-        putHeader = (JSON.parse(String(init!.body)) as { values: string[][] }).values[0];
+        const rango = decoded.slice(decoded.indexOf("/values/") + "/values/".length).split("?")[0] ?? "";
+        const fila = (JSON.parse(String(init!.body)) as { values: string[][] }).values[0];
+        // Fila entera sobre `A{n}` = el alta anclada; una celda o la fila 1 = otra escritura.
+        if (fila.length > 1 && /^'LEADS'!A\d+/.test(rango)) {
+          anchoredRange = rango;
+          anchoredValues = fila;
+          filas.push(fila);
+          return Response.json({});
+        }
+        headerPut = fila;
         return Response.json({});
       }
       if (url.includes(":append")) {
@@ -89,12 +127,18 @@ describe("goiAdapter", () => {
       return Response.json({ values: [liveHeader] });
     });
     await goiAdapter.persistLead(row, { SHEET_ID_GOI: "sheet-123", GOOGLE_SA_JSON: sa });
-    expect(appendValues).toHaveLength(30);
-    expect(appendValues[26]).toMatch(/^goi-[0-9a-f]{16}$/);
-    expect(appendValues[27]).toBe("meta");
-    expect(appendValues[28]).toBe("cpc");
-    expect(appendValues[29]).toBe("implantes-goi");
-    expect(putHeader).toEqual([...liveHeader, "UTM_CAMPAIGN"]);
+    // La fila va a LEADS, ANCLADA en la columna A de la fila calculada, del
+    // ancho vivo y con cada valor bajo su columna. Nada de `:append`.
+    expect(anchoredRange).toBe("'LEADS'!A2:AH2");
+    expect(appendValues).toEqual([]);
+    expect(anchoredValues).toHaveLength(34);
+    expect(anchoredValues[liveHeader.indexOf("ORIGEN")]).toBe("Implantes");
+    expect(anchoredValues[liveHeader.indexOf("ID")]).toMatch(/^goi-[0-9a-f]{16}$/);
+    expect(anchoredValues[liveHeader.indexOf("UTM_SOURCE")]).toBe("meta");
+    expect(anchoredValues[liveHeader.indexOf("UTM_MEDIUM")]).toBe("cpc");
+    expect(anchoredValues[liveHeader.indexOf("UTM_CAMPAIGN")]).toBe("implantes-goi");
+    // La cabecera del dueño nunca se reescribe.
+    expect(headerPut).toBeUndefined();
   });
 
   it("no-ops without touching Google when SHEETS_MOCK=1 (local/dev)", async () => {

@@ -1,6 +1,7 @@
 import { isAllowedClinic } from "../../../src/config/clinic";
 import { decodeTrinidadAnswers } from "../../../src/lib/trinidad-questionnaire";
 import { isDentalaraImplantesSlug } from "../adapters/dentalara";
+import { esSlugTrinidad } from "../adapters/trinidad-fonolla";
 import type { DocumentoTipo, LeadRow } from "../adapters/base";
 import { extractPequesAge } from "./peques";
 
@@ -96,10 +97,17 @@ export interface LeadInput {
   motivacion?: string;
   /** Lead de prueba: el aviso va SOLO a buzones internos, nunca al cliente. */
   test?: boolean;
+  /**
+   * Corrida del smoke (`?test=1&smoke=1`): la fila se escribe y el píxel se
+   * dispara, pero NO se envía correo ni push. Sólo vale junto a `test`: sin la
+   * pareja se ignora, para que nadie silencie el aviso de un lead real
+   * añadiendo un parámetro a mano.
+   */
+  smoke?: boolean;
 }
 
 export type ValidateResult =
-  | { ok: true; spam: boolean; row: LeadRow }
+  | { ok: true; spam: boolean; row: LeadRow; smoke: boolean }
   | { ok: false; error: string };
 
 const UTM_ALLOW = ["utm_source", "utm_medium", "utm_campaign", "utm_term", "utm_content"] as const;
@@ -133,7 +141,19 @@ function isEmail(v: string): boolean {
   return /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(v);
 }
 
+/**
+ * La pareja completa: `smoke` sólo silencia el aviso cuando el alta YA es de
+ * prueba (`test`). Sin `test`, `smoke` se ignora — ni siquiera se propaga —
+ * para que nadie pueda apagar el aviso de un lead real añadiendo un parámetro.
+ * Se comprueba aquí, en el servidor, y no sólo en el cliente: un cuerpo escrito
+ * a mano también pasa por esta puerta.
+ */
+export function esSmokeDePrueba(input: LeadInput): boolean {
+  return input.test === true && input.smoke === true;
+}
+
 export function validateLead(input: LeadInput): ValidateResult {
+  const smoke = esSmokeDePrueba(input);
   if (!isAllowedClinic(input.clinic)) return { ok: false, error: "invalid_clinic" };
   const spam = typeof input.hp === "string" && input.hp.trim().length > 0;
   // Vuelta-cole (sanchez-arranz): todos los datos de contacto pasan a
@@ -141,7 +161,10 @@ export function validateLead(input: LeadInput): ValidateResult {
   // 6-/7+, ver abajo). Otros slugs/clínicas sin cambios.
   const slugEarly = typeof input.slug === "string" ? input.slug.trim() : "";
   const isVueltaCole = input.clinic === "sanchez-arranz" && slugEarly === "vuelta-cole";
-  const isTrinidadVueltaCole = input.clinic === "trinidad-fonolla" && slugEarly === "vuelta-cole";
+  // Las landings de Trinidad: "sonrisa" hoy y "vuelta-cole" en las filas viejas.
+  // Comparar solo contra el slug histórico exigía `horario` a un formulario que
+  // no lo pregunta, y toda alta acababa en "Elige en qué horario prefieres…".
+  const isTrinidadVueltaCole = input.clinic === "trinidad-fonolla" && esSlugTrinidad(slugEarly);
   const isGoiPeques = input.clinic === "goi" && slugEarly === "peques";
   // Alineadores GOI y su versión aislada /navidad captan el teléfono como único
   // dato de contacto obligatorio. El nombre y el horario se guardan vacíos
@@ -342,7 +365,9 @@ export function validateLead(input: LeadInput): ValidateResult {
   } else if (typeof input.step === "number" && Number.isFinite(input.step)) row.step = input.step;
   if (typeof input.estado === "string" && input.estado) row.estado = input.estado;
   if (input.test === true) row.test = true;
-  return { ok: true, spam, row };
+  // `smoke` NO viaja en la fila: no es una columna de la hoja ni debe acabar
+  // escrita por un adaptador. Viaja aparte, como decisión de este alta.
+  return { ok: true, spam, row, smoke };
 }
 
 const DENTALARA_MAX_SELECT = 200;
@@ -390,6 +415,7 @@ function validateDentalara(
   const step = typeof input.step === "number" && Number.isFinite(input.step) ? input.step : 1;
   row.step = step;
   if (input.test === true) row.test = true;
+  const smoke = esSmokeDePrueba(input);
   if (typeof input.fbc === "string" && input.fbc) row.fbc = input.fbc;
   if (typeof input.fbp === "string" && input.fbp) row.fbp = input.fbp;
   if (step === 1) {
@@ -411,7 +437,7 @@ function validateDentalara(
         if (consulta) row.consulta = consulta;
       }
     }
-    return { ok: true, spam: base.spam, row };
+    return { ok: true, spam: base.spam, row, smoke };
   }
   const leadId = typeof input.lead_id === "string" ? input.lead_id.trim() : "";
   if (!leadId) return { ok: false, error: "missing_lead_id" };
@@ -434,7 +460,7 @@ function validateDentalara(
       if (typeof v !== "string") return v;
       (row[key] as string) = v;
     }
-    return { ok: true, spam: base.spam, row };
+    return { ok: true, spam: base.spam, row, smoke };
   }
   for (const [key, code] of [
     ["autonomo", "invalid_autonomo"],
@@ -447,5 +473,5 @@ function validateDentalara(
     if (typeof v !== "string") return v;
     (row[key] as string) = v;
   }
-  return { ok: true, spam: base.spam, row };
+  return { ok: true, spam: base.spam, row, smoke };
 }

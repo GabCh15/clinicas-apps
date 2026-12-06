@@ -19,7 +19,7 @@ const fields = [
     {/* Sin JS el navegador manda solo los inputs visibles: la clínica y el slug
         tienen que viajar igual, o el endpoint rechaza el lead. */}
     <input type="hidden" name="clinic" value="trinidad-fonolla" />
-    <input type="hidden" name="slug" value="vuelta-cole" />
+    <input type="hidden" name="slug" value="sonrisa" />
     {fields.map((field) => (
       <p>
         <span class="tf-lead-form-control-wrap">
@@ -67,7 +67,7 @@ const fields = [
 
     const payload = buildLeadPayload({
       clinic: "trinidad-fonolla",
-      slug: "vuelta-cole",
+      slug: "sonrisa",
       nombre: String(data.get("nombre") ?? ""),
       hijo: String(data.get("hijo") ?? ""),
       telefono: String(data.get("telefono") ?? ""),
