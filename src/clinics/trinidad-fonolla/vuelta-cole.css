@@ -1190,8 +1190,10 @@
   display: block;
 
   width: 100%;
-  max-width: 100%;
   height: auto;
+  aspect-ratio: 16 / 9;
+  object-fit: cover;
+  object-position: center 30%;
 }
 
 /* =====================================================
@@ -1307,6 +1309,10 @@
    ===================================================== */
 
 @media (max-width: 700px) {
+
+  .tf-signals-header h2 {
+    margin-inline: 15px;
+  }
 
   .tf-form-intro::before,
   .tf-form-intro::after,
