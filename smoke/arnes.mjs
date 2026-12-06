@@ -210,10 +210,10 @@ export function crearArnes({ taskSpace, listTaskSpaces, nombreEspacio = NOMBRE_E
     // Astro marca sus islas con `ssr` mientras son HTML del servidor y quita el
     // atributo al hidratar. Enviar antes de eso hace que el formulario haga su
     // envío nativo (recarga la misma página) y no salga ningún POST: así se
-    // produjo un rojo falso en /navidad de GOI el 2026-12-06.
+    // produjo un rojo falso en /navidad de GOI y en /sonrisa de Trinidad el 2026-12-06.
     await page
       .waitForFunction(() => document.querySelectorAll("astro-island[ssr]").length === 0, {
-        timeout: 2_000,
+        timeout: 10_000,
       })
       .catch(() => {});
     const status = await page.evaluate(() => {
