@@ -1217,6 +1217,87 @@ export interface EscribirFilaAncladaArgs extends FilaAncladaArgs {
 }
 
 /**
+ * `sheetId` numérico de cada pestaña, cacheado por libro: `updateCells` (notas)
+ * lo exige y resolverlo cuesta una petición que no se repite.
+ */
+const gidsPorLibro = new Map<string, Map<string, number>>();
+
+async function gidDePestana(args: {
+  fetchFn: FetchLike;
+  accessToken: string;
+  sheetId: string;
+  tab: string;
+}): Promise<number | null> {
+  const { fetchFn, accessToken, sheetId, tab } = args;
+  const cache = gidsPorLibro.get(sheetId);
+  const cacheado = cache?.get(columnNameKey(tab));
+  if (typeof cacheado === "number") return cacheado;
+  const res = await fetchFn(
+    `https://sheets.googleapis.com/v4/spreadsheets/${sheetId}?fields=${encodeURIComponent("sheets.properties(title,sheetId)")}`,
+    { headers: { Authorization: `Bearer ${accessToken}` } },
+  );
+  if (!res.ok) return null;
+  const json = (await res.json()) as { sheets?: Array<{ properties?: { title?: string; sheetId?: number } }> };
+  const mapa = new Map<string, number>();
+  for (const hoja of json.sheets ?? []) {
+    const titulo = hoja.properties?.title;
+    const gid = hoja.properties?.sheetId;
+    if (typeof titulo === "string" && typeof gid === "number") mapa.set(columnNameKey(titulo), gid);
+  }
+  gidsPorLibro.set(sheetId, mapa);
+  const encontrado = mapa.get(columnNameKey(tab));
+  return typeof encontrado === "number" ? encontrado : null;
+}
+
+/**
+ * Copia el texto de `DETALLE` a una NOTA de esa misma celda.
+ *
+ * Decisión del dueño (2026-12-06): el alta deja el `DETALLE` completo en una nota
+ * para poder leerlo al pasar el ratón, sin que la columna tenga que ser ancha ni
+ * que la fila crezca. La nota se escribe al dar de alta, así que no hay que
+ * refrescarla a mano.
+ *
+ * Es best-effort a propósito: si el libro no expone el `sheetId` de la pestaña o
+ * la nota falla, el alta NO se rompe ni se reintenta — el dato ya está escrito en
+ * su celda.
+ */
+async function anotarDetalle(args: EscribirFilaAncladaArgs & { fila: number }): Promise<void> {
+  const { fetchFn, accessToken, sheetId, tab, header, valores, fila } = args;
+  try {
+    const indice = header.findIndex(
+      (nombre) => columnNameKey(String(nombre ?? "")) === columnNameKey("DETALLE"),
+    );
+    const texto = indice >= 0 ? String(valores[indice] ?? "").trim() : "";
+    if (!texto) return;
+    const gid = await gidDePestana({ fetchFn, accessToken, sheetId, tab });
+    if (gid === null) return;
+    await fetchFn(`https://sheets.googleapis.com/v4/spreadsheets/${sheetId}:batchUpdate`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${accessToken}`, "Content-Type": "application/json" },
+      body: JSON.stringify({
+        requests: [
+          {
+            updateCells: {
+              range: {
+                sheetId: gid,
+                startRowIndex: fila - 1,
+                endRowIndex: fila,
+                startColumnIndex: indice,
+                endColumnIndex: indice + 1,
+              },
+              rows: [{ values: [{ note: texto.slice(0, 4000) }] }],
+              fields: "note",
+            },
+          },
+        ],
+      }),
+    });
+  } catch {
+    // La nota es una comodidad: nunca puede costar el alta.
+  }
+}
+
+/**
  * Escribe la fila de un alta anclada en la columna A de la fila calculada, en
  * `USER_ENTERED`, y devuelve la fila escrita. Si el PUT falla, avisa con
  * `warningKey` y usa el append como red: se pierde la alineación, nunca el alta.
@@ -1234,6 +1315,7 @@ export async function escribirFilaAnclada(args: EscribirFilaAncladaArgs): Promis
       values: [valores],
       valueInputOption: "USER_ENTERED",
     });
+    await anotarDetalle({ ...args, fila });
     return fila;
   } catch (error) {
     console.warn(warningKey, `${rango} rechazado (${String(error)}): se usa append`);
