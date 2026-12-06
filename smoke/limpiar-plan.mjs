@@ -15,6 +15,25 @@
 /** Prefijo que marca una fila como alta de prueba del smoke. */
 export const PREFIJO_PRUEBA = "SMOKE";
 
+/**
+ * Petición a Sheets con reintento para lo que NO es un fallo: Google limita la
+ * frecuencia (429) y a veces devuelve un 5xx pasajero. Una corrida hace cientos
+ * de peticiones, y el borrado va una por fila: sin reintento, un 429 en la
+ * relectura deja el despliegue en ROJO con la hoja ya limpia (pasó el 2026-12-06
+ * con la fila 89 de Trinidad). Solo se reintenta lo reintentable: un 403 o un
+ * 404 se devuelven tal cual para que el error se vea.
+ */
+export async function pedirConEspera(url, init, { fetchFn = fetch, intentos = 4, esperaMs = 800 } = {}) {
+  let respuesta;
+  for (let intento = 1; intento <= intentos; intento += 1) {
+    respuesta = await fetchFn(url, init);
+    const reintentable = respuesta.status === 429 || respuesta.status >= 500;
+    if (!reintentable || intento === intentos) return respuesta;
+    if (esperaMs > 0) await new Promise((resolver) => setTimeout(resolver, esperaMs * intento));
+  }
+  return respuesta;
+}
+
 /** Mayúsculas y sin tildes: una cabecera «Teléfono» y «TELEFONO» son la misma. */
 export function normalizar(valor) {
   return String(valor ?? "")

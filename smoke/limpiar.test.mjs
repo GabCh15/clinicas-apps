@@ -5,6 +5,7 @@ import {
   PASOS_DESPLEGAR,
   borrarFilasVerificadas,
   columnasDeCabecera,
+  pedirConEspera,
   comprobarFilaSigueIgual,
   filasDePrueba,
   normalizar,
@@ -310,5 +311,40 @@ describe("filas corridas una columna", () => {
       ["", "goi-real", "06/12/2026 1:14", "Marta", "600094615", "smoke@example.com"],
     ];
     expect(filasDePrueba(filas, { columnas }).borrar).toEqual([]);
+  });
+});
+
+describe("los límites de Google no rompen una limpieza correcta", () => {
+  const respuesta = (status) => ({ status, ok: status >= 200 && status < 300 });
+
+  it("un 429 pasajero se reintenta y la petición acaba bien", async () => {
+    const estados = [429, 429, 200];
+    let llamadas = 0;
+    const resultado = await pedirConEspera("url", {}, {
+      fetchFn: async () => respuesta(estados[llamadas++]),
+      esperaMs: 0,
+    });
+    expect(resultado.status).toBe(200);
+    expect(llamadas).toBe(3);
+  });
+
+  it("un 403 no se reintenta: es un error de verdad y se ve enseguida", async () => {
+    let llamadas = 0;
+    const resultado = await pedirConEspera("url", {}, {
+      fetchFn: async () => respuesta(403),
+      esperaMs: 0,
+    });
+    expect(resultado.status).toBe(403);
+    expect(llamadas).toBe(0);
+  });
+
+  it("si los límites no aflojan, se rinde y devuelve el último estado", async () => {
+    let llamadas = 0;
+    const resultado = await pedirConEspera("url", {}, {
+      fetchFn: async () => respuesta(429),
+      intentos: 3,
+      esperaMs: 0,
+    });
+    expect(resultado.status).toBe(429);
   });
 });

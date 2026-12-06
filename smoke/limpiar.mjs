@@ -26,6 +26,7 @@ import { LANDINGS } from "./landings.config.mjs";
 import {
   borrarFilasVerificadas,
   columnasDeCabecera,
+  pedirConEspera,
   filasDePrueba,
   rangosDescendentes,
   seleccionarHojas,
@@ -33,10 +34,11 @@ import {
 
 const BASE = "https://sheets.googleapis.com/v4/spreadsheets";
 
+
 /** `sheetId` real de cada pestaña, por título. */
 async function idsDePestanas({ token, id }) {
   const url = `${BASE}/${id}?fields=${encodeURIComponent("sheets.properties(sheetId,title)")}`;
-  const respuesta = await fetch(url, { headers: { authorization: `Bearer ${token}` } });
+  const respuesta = await pedirConEspera(url, { headers: { authorization: `Bearer ${token}` } });
   if (!respuesta.ok) throw new Error(`Sheets respondió HTTP ${respuesta.status} al leer las pestañas`);
   const datos = await respuesta.json();
   const mapa = new Map();
@@ -56,7 +58,7 @@ async function idsDePestanas({ token, id }) {
 async function leerFilaPorNumero({ token, id, tab, numeroFila }) {
   const rango = encodeURIComponent(`'${tab}'!A${numeroFila}:AZ${numeroFila}`);
   const url = `${BASE}/${id}/values/${rango}?majorDimension=ROWS`;
-  const respuesta = await fetch(url, { headers: { authorization: `Bearer ${token}` } });
+  const respuesta = await pedirConEspera(url, { headers: { authorization: `Bearer ${token}` } });
   if (!respuesta.ok) {
     throw new Error(`Sheets respondió HTTP ${respuesta.status} al releer la fila ${numeroFila} de «${tab}»`);
   }
@@ -70,7 +72,7 @@ async function leerFilaPorNumero({ token, id, tab, numeroFila }) {
 async function borrarRangoDeFila({ token, id, sheetId, numeroFila }) {
   const [rango] = rangosDescendentes([{ numeroFila }]);
   const peticiones = [{ deleteDimension: { range: { sheetId, dimension: "ROWS", ...rango } } }];
-  const respuesta = await fetch(`${BASE}/${id}:batchUpdate`, {
+  const respuesta = await pedirConEspera(`${BASE}/${id}:batchUpdate`, {
     method: "POST",
     headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
     body: JSON.stringify({ requests: peticiones }),
