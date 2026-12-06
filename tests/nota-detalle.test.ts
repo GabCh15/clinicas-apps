@@ -17,10 +17,15 @@ const VALORES = ["ld-1", "Ana", "Sede: Moratalaz · método de pago: Financia", 
 
 function doble({ conPestana = true } = {}) {
   const notas = [];
+  const filas = [];
   const fetchFn: FetchLike = async (url, init) => {
     if (url.includes("fields=") && url.includes("/v4/spreadsheets/")) {
       if (!conPestana) return new Response("boom", { status: 500 });
       return Response.json({ sheets: [{ properties: { title: "LEADS", sheetId: 1234 } }] });
+    }
+    if (init?.method === "PUT") {
+      filas.push(JSON.parse(String(init?.body)));
+      return Response.json({});
     }
     if (url.includes(":batchUpdate")) {
       notas.push(JSON.parse(String(init?.body)));
@@ -28,12 +33,12 @@ function doble({ conPestana = true } = {}) {
     }
     return Response.json({});
   };
-  return { fetchFn, notas };
+  return { fetchFn, notas, filas };
 }
 
 describe("la nota de DETALLE", () => {
   it("se escribe en la celda de DETALLE de la fila del alta, con su texto", async () => {
-    const { fetchFn, notas } = doble();
+    const { fetchFn, notas, filas } = doble();
     const fila = await escribirFilaAnclada({
       fetchFn,
       accessToken: "tok",
@@ -48,8 +53,11 @@ describe("la nota de DETALLE", () => {
     expect(notas).toHaveLength(1);
     const peticion = notas[0].requests[0].updateCells;
     expect(peticion.range).toEqual({ sheetId: 1234, startRowIndex: 1, endRowIndex: 2, startColumnIndex: 2, endColumnIndex: 3 });
-    expect(peticion.rows[0].values[0].note).toBe("Sede: Moratalaz · método de pago: Financia");
+    // La nota lleva los trozos uno por línea y cada renglón en mayúscula.
+    expect(peticion.rows[0].values[0].note).toBe("Sede: Moratalaz\nMétodo de pago: Financia");
     expect(peticion.fields).toBe("note");
+    // Y la celda se escribe con los mismos trozos separados por « · » y en mayúscula.
+    expect(filas[0].values[0][2]).toBe("Sede: Moratalaz · Método de pago: Financia");
   });
 
   it("si la hoja no expone su pestaña, el alta se escribe igual y sin nota", async () => {

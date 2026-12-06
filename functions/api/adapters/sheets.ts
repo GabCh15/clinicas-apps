@@ -1261,13 +1261,35 @@ async function gidDePestana(args: {
  * la nota falla, el alta NO se rompe ni se reintenta — el dato ya está escrito en
  * su celda.
  */
+/**
+ * Trozos del `DETALLE`: cada `clave: valor` es un renglón, y cada renglón empieza
+ * en mayúscula porque es una frase en español (`nómina: Sí` → `Nómina: Sí`).
+ */
+export function trozosDeDetalle(texto: string): string[] {
+  return String(texto ?? "")
+    .split(" · ")
+    .flatMap((parte) => parte.split("\n"))
+    .map((parte) => parte.trim())
+    .filter(Boolean)
+    .map((parte) => {
+      const primera = parte.charAt(0);
+      // Mayúscula si es una letra minúscula (incluidas á, é, í, ó, ú, ñ).
+      const esMinuscula = primera === primera.toLowerCase() && primera !== primera.toUpperCase();
+      return esMinuscula ? primera.toUpperCase() + parte.slice(1) : parte;
+    });
+}
+export function detalleDeCelda(texto: string): string {
+  return trozosDeDetalle(texto).join(" · ");
+}
+
 async function anotarDetalle(args: EscribirFilaAncladaArgs & { fila: number }): Promise<void> {
   const { fetchFn, accessToken, sheetId, tab, header, valores, fila } = args;
   try {
     const indice = header.findIndex(
       (nombre) => columnNameKey(String(nombre ?? "")) === columnNameKey("DETALLE"),
     );
-    const texto = indice >= 0 ? String(valores[indice] ?? "").trim() : "";
+    // La nota lleva los mismos trozos, uno por línea: se lee al pasar el ratón.
+    const texto = indice >= 0 ? trozosDeDetalle(String(valores[indice] ?? "")).join("\n") : "";
     if (!texto) return;
     const gid = await gidDePestana({ fetchFn, accessToken, sheetId, tab });
     if (gid === null) return;
@@ -1303,7 +1325,15 @@ async function anotarDetalle(args: EscribirFilaAncladaArgs & { fila: number }): 
  * `warningKey` y usa el append como red: se pierde la alineación, nunca el alta.
  */
 export async function escribirFilaAnclada(args: EscribirFilaAncladaArgs): Promise<number> {
-  const { fetchFn, accessToken, sheetId, tab, valores, warningKey } = args;
+  const { fetchFn, accessToken, sheetId, tab, warningKey } = args;
+  // El `DETALLE` se normaliza en un solo sitio: trozos con ` · ` y cada uno
+  // empezando en mayúscula, igual que quedó el histórico de las hojas.
+  const indiceDetalle = args.header.findIndex(
+    (nombre) => columnNameKey(String(nombre ?? "")) === columnNameKey("DETALLE"),
+  );
+  const valores = args.valores.map((valor, posicion) =>
+    posicion === indiceDetalle ? detalleDeCelda(valor) : valor,
+  );
   const fila = filaAnclada(args);
   const rango = `${a1Tab(tab)}!A${fila}:${toColLetters(valores.length)}${fila}`;
   try {
@@ -1315,7 +1345,7 @@ export async function escribirFilaAnclada(args: EscribirFilaAncladaArgs): Promis
       values: [valores],
       valueInputOption: "USER_ENTERED",
     });
-    await anotarDetalle({ ...args, fila });
+    await anotarDetalle({ ...args, valores, fila });
     return fila;
   } catch (error) {
     console.warn(warningKey, `${rango} rechazado (${String(error)}): se usa append`);
