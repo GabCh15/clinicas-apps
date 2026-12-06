@@ -41,6 +41,7 @@ import {
   encodeTrinidadAnswers,
   TRINIDAD_QUESTIONS_LEAD_ID_PARAM,
   TRINIDAD_QUESTIONS_PATH,
+  trinidadAnswersDetalle,
   trinidadAnswersOutcome,
   type TrinidadAnswers,
 } from "../src/lib/trinidad-questionnaire";
@@ -663,6 +664,14 @@ describe("cuestionario de Trinidad Fonollá", () => {
     expect(decodeTrinidadAnswers("dientes=si; respiracion=le-duelen")).toBeUndefined();
     expect(decodeTrinidadAnswers("dientes=si; habitos=desconocido")).toBeUndefined();
     expect(decodeTrinidadAnswers("texto libre sin clave=valor")).toBeUndefined();
+  });
+
+  it("acepta las señales nuevas y conserva el significado de formularios antiguos", () => {
+    const answers = decodeTrinidadAnswers("senales=colmillos-montados,dientes-amontonados,torcidos");
+    expect(answers).toBeDefined();
+    expect(trinidadAnswersDetalle(answers!)).toEqual([
+      "Señales: Colmillos montados, Dientes amontonados, Los dientes definitivos salen torcidos",
+    ]);
   });
 });
 
