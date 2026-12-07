@@ -45,7 +45,11 @@ export const NOMBRE_ESPACIO = "smoke landings";
  * veía como rojo intermitente en la primera alta de una clínica. Con 4 s las
  * escrituras quedan por debajo de 15/min y la causa deja de aparecer.
  */
-export const ESPERA_ENTRE_LANDINGS_MS = 4_000;
+// Ritmo entre landings. Estaba en 1.200 ms y hubo que subirlo a 4.000 cuando el
+// servidor perdía la primera escritura tras una ráfaga; con el reintento del 429
+// en el cliente de Sheets (400/800/1600 ms) ese fallo ya no cuesta un alta, así
+// que se queda en 2.000: la mitad de tiempo sin volver a la ráfaga original.
+export const ESPERA_ENTRE_LANDINGS_MS = 2_000;
 
 /**
  * Tope para que el formulario deje su marca de vinculación una vez a la vista.
