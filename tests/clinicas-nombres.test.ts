@@ -35,7 +35,7 @@ describe("nombre comercial por clínica", () => {
     expect(discrepancias).toEqual([]);
   });
 
-  it("cubre las seis clínicas vivas: ninguna cae al slug como nombre", () => {
+  it("cubre las siete clínicas vivas: ninguna cae al slug como nombre", () => {
     const clinicas = [
       "goi",
       "fades",
@@ -43,6 +43,7 @@ describe("nombre comercial por clínica", () => {
       "trinidad-fonolla",
       "barbara-lizaur",
       "kp-dental",
+      "lahera-dental",
     ];
     for (const clinic of clinicas) {
       expect(nombreClinica(clinic), clinic).not.toBe(clinic);
