@@ -41,11 +41,10 @@ const MARCAS = [
 ];
 
 /**
- * El único acoplamiento que hoy es real: `FormLeadSanchez.astro` es el motor de
- * formulario de GOI. Se congela aquí para que no crezca; cuando se renombre a un
- * nombre neutro, esta lista queda vacía y la prueba sigue valiendo.
+ * Ya no queda ninguno: el antiguo `FormLeadSanchez.astro` es hoy
+ * `FormLeadEstandar.astro`. La lista se queda para congelar cualquier caso nuevo.
  */
-const PIEZAS_AJENAS_CONOCIDAS = ["src/clinics/goi/estetica.astro", "src/clinics/goi/implantes.astro"];
+const PIEZAS_AJENAS_CONOCIDAS: string[] = [];
 
 function recorrer(dir: string, salida: string[] = []): string[] {
   let entradas: string[];
@@ -102,8 +101,8 @@ describe("nombres compartidos entre clínicas", () => {
         const ajeno = MARCAS.find((marca) => destino.toLowerCase().includes(marca));
         if (!ajeno || !propio) continue;
         if (ajeno === propio) continue;
-        // `FormLeadSanchez.astro` existe con nombre de una clínica retirada: es el
-        // motor de formulario de GOI. Nombre de retirada ⇒ siempre acoplamiento.
+        // Una pieza cuyo nombre lleva una clínica retirada siempre es sospechosa:
+        // el antiguo FormLeadSanchez era el motor de formulario de GOI.
         if (RETIRADAS_MARCAS.some((marca) => destino.toLowerCase().includes(marca))) acoplamientos.push(rel);
       }
     }

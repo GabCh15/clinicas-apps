@@ -120,7 +120,7 @@ describe("pasos de una landing", () => {
   it("una landing de un paso tiene un único paso que espera su destino", () => {
     const pasos = pasosDe(landingPorClave("goi-estetica"));
     expect(pasos).toHaveLength(1);
-    expect(pasos[0].formulario).toBe("#lead-form-sanchez-goi-estetica");
+    expect(pasos[0].formulario).toBe("#lead-form-estandar-goi-estetica");
     expect(pasos[0].espera).toBe("/gracias?lead_ok=1");
   });
 

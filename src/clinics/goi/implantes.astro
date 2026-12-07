@@ -1,7 +1,7 @@
 ---
 export const prerender = false;
 
-import FormLeadSanchez from "../../components/FormLeadSanchez.astro";
+import FormLeadEstandar from "../../components/FormLeadEstandar.astro";
 import LandingLayout from "../../layouts/LandingLayout.astro";
 import { getClinicConfig } from "../../config/clinic";
 
@@ -30,7 +30,7 @@ const consentText =
     <section id="formulario" class="form-section">
       <div class="form-shell">
         <h2>Vecino de Ciudad Real</h2>
-        <FormLeadSanchez
+        <FormLeadEstandar
           clinic={clinic}
           slug="impl"
           instanceId="goi-implantes"
