@@ -261,12 +261,45 @@ function etiquetaDeDato(dato: string): string {
 }
 
 /**
+ * Cada `clave: valor` UNA sola vez, y gana el último.
+ *
+ * El formulario manda la respuesta cerrada de financiación en su campo **y**
+ * dentro del texto libre de `situación` («… · Forma de pago: Pago único»), así
+ * que la etiqueta salía dos veces en `DETALLE` (fila real de `LEADS`: «Sede:
+ * Moratalaz · Forma de pago: Pago único · Forma de pago: Pago único»).
+ *
+ * Se parte por el separador porque un campo libre puede traer varios datos
+ * dentro, y quedarse con el último es lo correcto: los campos cerrados se
+ * añaden después del texto libre, así que el valor del campo —el que valida el
+ * servidor— es el que se queda, y no la copia del texto.
+ *
+ * El resto de `DETALLE` no se toca: dos datos con etiquetas distintas (o dos
+ * renglones que la clínica haya escrito a mano) siguen escribiéndose tal cual.
+ */
+function unaEtiquetaPorDato(partes: readonly string[]): string[] {
+  const trozos = partes
+    .flatMap((parte) => parte.split(KP_DETAIL_SEPARATOR))
+    .map((dato) => dato.trim())
+    .filter((dato) => dato.length > 0);
+  const vistas = new Set<string>();
+  const salida: string[] = [];
+  for (let i = trozos.length - 1; i >= 0; i -= 1) {
+    const etiqueta = etiquetaDeDato(trozos[i]);
+    if (vistas.has(etiqueta)) continue;
+    vistas.add(etiqueta);
+    salida.unshift(trozos[i]);
+  }
+  return salida;
+}
+
+/**
  * `DETALLE` en texto legible: la SEDE como primer label y después los `clave:
  * valor` que el formulario haya mandado, con ` · ` de separador. Nunca JSON.
  *
  * El valor cerrado se traduce a su etiqueta (lo que lee una recepcionista); un
  * valor desconocido se escribe tal cual, nunca se descarta en silencio. Sin
- * datos, un lead de sede lleva al menos su sede (`Sede: Moratalaz`).
+ * datos, un lead de sede lleva al menos su sede (`Sede: Moratalaz`). Y cada
+ * etiqueta aparece una sola vez por fila (`unaEtiquetaPorDato`).
  */
 export function kpLeadDetail(row: LeadRow): string {
   const parts: string[] = [];
@@ -286,7 +319,7 @@ export function kpLeadDetail(row: LeadRow): string {
   add("Peque", row.hijo);
   add("Edad", row.edad);
   add("Documento", row.documento);
-  return parts.join(KP_DETAIL_SEPARATOR);
+  return unaEtiquetaPorDato(parts).join(KP_DETAIL_SEPARATOR);
 }
 
 /**

@@ -434,6 +434,68 @@ describe("S6 · el paso 2 completa SU fila (por id) y no la de nadie más", () =
       "Sede: Av. Asturias · Forma de pago: Pago único · Situación: Le falta una muela",
     );
   });
+
+  /**
+   * El formulario manda la respuesta cerrada de financiación en su campo Y
+   * dentro del texto de `situación` (`… · Forma de pago: Pago único`), así que
+   * `DETALLE` acababa con la etiqueta dos veces: «Sede: Moratalaz · Forma de
+   * pago: Pago único · Forma de pago: Pago único» (fila real de la hoja).
+   * Cada etiqueta se escribe UNA vez; manda el campo, no el texto libre.
+   */
+  it.each([
+    [
+      "paso 2 de FormLeadKp",
+      "Disponibilidad: Puede invertir ahora · Forma de pago: Pago único",
+      "Sede: Moratalaz · Forma de pago: Pago único · Situación: Disponibilidad: Puede invertir ahora",
+    ],
+    [
+      "paso 2 de FinanciacionKp",
+      "Objetivo: Recuperar sus dientes · Disponibilidad: Puede invertir ahora · Forma de pago: Pago único",
+      "Sede: Moratalaz · Forma de pago: Pago único · Situación: Objetivo: Recuperar sus dientes · Disponibilidad: Puede invertir ahora",
+    ],
+  ])("%s: la forma de pago se escribe una sola vez en DETALLE", async (_nombre, situacion, esperado) => {
+    const tabla: TablaFalsa = {
+      header: [...LEADS_HEADER],
+      filas: [
+        fila("07/12/2026 11:53", "Mohammed talbi", "0034633516049", "", "Implantes", "", "", "", "", "", "", "kp-cef793e300ebb20b"),
+      ],
+    };
+    tabla.filas[0][COL.slug] = "moratalaz";
+    // Lo que dejó escrito el paso 1: su `situación` ya trae el `Forma de pago`.
+    tabla.filas[0][COL.detalle] = `Sede: Moratalaz · Situación: ${situacion}`;
+    const sa = await claveDeServicio();
+    hojaFalsa(tabla);
+
+    await kpDentalAdapter.persistLead(
+      altaPaso2({ lead_id: "kp-cef793e300ebb20b", slug: "moratalaz", situacion }),
+      envKp(sa),
+    );
+
+    const escrito = celda(tabla, 2, COL.detalle);
+    expect(escrito.match(/Forma de pago/g) ?? []).toHaveLength(1);
+    expect(escrito).toBe(esperado);
+  });
+
+  it("PRESERVE: lo que la clínica escribió a mano en DETALLE no se deduplica", async () => {
+    // Dos renglones con la MISMA etiqueta y valores distintos son de la clínica,
+    // no del formulario: el paso 2 no elige por ella.
+    const tabla: TablaFalsa = {
+      header: [...LEADS_HEADER],
+      filas: [
+        fila("07/12/2026 04:30", "SMOKE QA", "600820246", "smoke@example.com", "", "", "", "", "", "", "", "kp-abc123"),
+      ],
+    };
+    tabla.filas[0][COL.detalle] =
+      "Sede: Av. Asturias · Método de pago: Paga una parte · Método de pago: El resto a 12 meses";
+    const sa = await claveDeServicio();
+    hojaFalsa(tabla);
+
+    await kpDentalAdapter.persistLead(altaPaso2({ lead_id: "kp-abc123" }), envKp(sa));
+
+    expect(celda(tabla, 2, COL.detalle)).toBe(
+      "Sede: Av. Asturias · Forma de pago: Pago único · Método de pago: Paga una parte · Método de pago: El resto a 12 meses",
+    );
+  });
 });
 
 /** Una fila de `LEADS` con los campos que la prueba necesita, en su columna. */
