@@ -127,6 +127,17 @@ adaptador no las lee, no las escribe y no las nombra.
 
 ## Browser smoke — obligatory after touching a landing, a form or `/api/lead`
 
+**Two rules, both binding:**
+
+- **A landing with a new flow gets its smoke in the same change.** Declare it in
+  `smoke/landings.config.mjs` (form selector, one entry per step, the column each
+  field must land in, the destination, the pixel event, the variants) and let
+  `tests/smoke-cobertura.test.ts` fail if anything is missing. Procedure and the
+  change-to-what-to-touch table: `docs/smoke-landings.md`.
+- **Changing a flow that already has smoke means updating the smoke in the same
+  commit**, and updating it to *describe the new behaviour* — never to make it
+  pass. A smoke edited so a red goes green has stopped being a check.
+
 Unit tests do not prove that the browser works, and a green suite has shipped a
 broken form more than once (a `ReferenceError` in the submit handler, a native
 POST to `/api/lead` that 404s, a sheet header mismatch that returned 502). The
