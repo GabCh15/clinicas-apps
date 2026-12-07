@@ -956,10 +956,35 @@ export function detalleNormalizado(texto: string): { celda: string; nota: string
 }
 
 /**
+ * ¿La fila es de prueba? El smoke escribe sus altas con el `NOMBRE` empezando
+ * por `SMOKE` (`SMOKE QA`), y esas filas se borran a los minutos.
+ */
+export function esFilaDePrueba(nombre: unknown): boolean {
+  return String(nombre ?? "")
+    .trim()
+    .toUpperCase()
+    .startsWith("SMOKE");
+}
+
+/** El `NOMBRE` de la fila, si la fila viaja entera y la cabecera lo declara. */
+function nombreDeLaFila(header: string[], valores?: string[]): unknown {
+  if (!valores) return undefined;
+  const indice = header.findIndex(
+    (nombre) => columnNameKey(String(nombre ?? "")) === columnNameKey("NOMBRE"),
+  );
+  return indice >= 0 ? valores[indice] : undefined;
+}
+
+/**
  * Pone el `DETALLE` como nota de su celda. Lo usan el alta
  * (`escribirFilaAnclada`) y los segundos pasos, que completan el `DETALLE`
  * después con un `values.update` y sin pasar por la escritura de la fila: sin
  * esto, un alta que se completa en el cuestionario se quedaba sin nota.
+ *
+ * Las filas de PRUEBA (`NOMBRE` empieza por `SMOKE`) no llevan nota: se borran
+ * a los minutos, así que nadie la va a leer y la escritura —y la lectura del
+ * `gid` que la precede— es gasto de cuota de Google Sheets a cambio de nada.
+ * El dato de la celda se escribe igual: lo que se ahorra es esa segunda llamada.
  */
 export async function anotarDetalleEnFila(args: {
   fetchFn: FetchLike;
@@ -971,10 +996,15 @@ export async function anotarDetalleEnFila(args: {
   valores?: string[];
   /** O el `DETALLE` ya resuelto: lo usan los segundos pasos. */
   textoDetalle?: string;
+  /** `NOMBRE` de la fila cuando el llamador ya lo tiene (segundos pasos). */
+  nombre?: string;
   fila: number;
 }): Promise<void> {
   const { fetchFn, accessToken, sheetId, tab, header, valores, textoDetalle, fila } = args;
   try {
+    // La fila de prueba se salta la nota ANTES de leer el `gid`: son dos
+    // llamadas a Sheets las que no salen.
+    if (esFilaDePrueba(args.nombre ?? nombreDeLaFila(header, valores))) return;
     const indice = header.findIndex(
       (nombre) => columnNameKey(String(nombre ?? "")) === columnNameKey("DETALLE"),
     );
@@ -1023,6 +1053,8 @@ export async function anotarDetalleEnFila(args: {
  * - El dato es obligatorio: si Google rechaza la celda, el error llega al
  *   llamador como hasta hoy (`sheets_update_failed`, degradado con aviso).
  * - La nota es best-effort (`anotarDetalleEnFila`): nunca rompe la escritura.
+ * - Las filas de prueba (`NOMBRE` empieza por `SMOKE`) no llevan nota: se
+ *   borran a los minutos, así que esa escritura es sólo cuota gastada.
  */
 export async function escribirDetalle(args: {
   fetchFn: FetchLike;
@@ -1035,6 +1067,11 @@ export async function escribirDetalle(args: {
   fila: number;
   /** El `DETALLE` tal cual (la normalización es idempotente). */
   texto: string;
+  /**
+   * `NOMBRE` de la fila, si el llamador lo tiene (los segundos pasos lo leen
+   * del grid que ya trajeron): con él se salta la nota de las filas de prueba.
+   */
+  nombre?: string;
   /** Modo de entrada de la celda. Los segundos pasos escriben en `RAW`. */
   valueInputOption?: "RAW" | "USER_ENTERED";
 }): Promise<boolean> {
@@ -1054,7 +1091,16 @@ export async function escribirDetalle(args: {
       valueInputOption: args.valueInputOption ?? "RAW",
     });
   }
-  await anotarDetalleEnFila({ fetchFn, accessToken, sheetId, tab, header, textoDetalle: texto, fila });
+  await anotarDetalleEnFila({
+    fetchFn,
+    accessToken,
+    sheetId,
+    tab,
+    header,
+    textoDetalle: texto,
+    nombre: args.nombre,
+    fila,
+  });
   return true;
 }
 
@@ -1066,7 +1112,7 @@ export async function escribirDetalle(args: {
  * El `DETALLE` de la fila sale del mismo sitio que en los segundos pasos
  * (`detalleNormalizado`) y su nota de `anotarDetalleEnFila`: el alta escribe la
  * fila entera —el dato no se puede quedar a medias en un segundo camino— y la
- * nota va después, best-effort.
+ * nota va después, best-effort. Si la fila es de prueba, la nota no se pide.
  */
 export async function escribirFilaAnclada(args: EscribirFilaAncladaArgs): Promise<number> {
   const { fetchFn, accessToken, sheetId, tab, warningKey } = args;

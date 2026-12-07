@@ -35,8 +35,11 @@ const VALORES = ["ld-1", "Ana", "Sede: Moratalaz · método de pago: Financia", 
 function doble({ conPestana = true } = {}) {
   const notas: Array<Record<string, any>> = [];
   const filas: Array<{ values: string[][] }> = [];
+  // Lecturas de las propiedades del libro (de donde sale el `gid` de la pestaña).
+  const pestanas: string[] = [];
   const fetchFn: FetchLike = async (url, init) => {
     if (url.includes("fields=") && url.includes("/v4/spreadsheets/")) {
+      pestanas.push(url);
       if (!conPestana) return new Response("boom", { status: 500 });
       return Response.json({ sheets: [{ properties: { title: "LEADS", sheetId: 1234 } }] });
     }
@@ -50,7 +53,7 @@ function doble({ conPestana = true } = {}) {
     }
     return Response.json({});
   };
-  return { fetchFn, notas, filas };
+  return { fetchFn, notas, filas, pestanas };
 }
 
 describe("la nota de DETALLE", () => {
@@ -229,6 +232,87 @@ describe("escribirDetalle", () => {
         texto: "Sede: Moratalaz",
       }),
     ).rejects.toThrow(/sheets_update_failed/);
+  });
+});
+
+/* -------------------------------------------------------------------------- *
+ * T2 bis · Las filas de prueba (`SMOKE …`) no pagan la nota.
+ *
+ * La fila del smoke se borra a los minutos: su nota no tiene lector y es una
+ * segunda escritura que se come la cuota de Google Sheets (los 429 que dejaban
+ * el smoke en rojo intermitente). El dato de la celda se escribe igual.
+ * ------------------------------------------------------------------------ */
+
+describe("la nota de una fila de prueba", () => {
+  it("no se pide para una fila SMOKE, y la celda del DETALLE se escribe igual", async () => {
+    const { fetchFn, notas, filas, pestanas } = doble();
+    const fila = await escribirFilaAnclada({
+      fetchFn,
+      accessToken: "tok",
+      sheetId: HOJA("smoke-sin-nota"),
+      tab: "LEADS",
+      header: CABECERA,
+      rows: [],
+      valores: ["ld-smoke", "SMOKE QA", "sede: Moratalaz · nómina: sí", "600111444"],
+      warningKey: "prueba",
+    });
+    expect(fila).toBe(2);
+    // El dato sí: la fila entera, con el DETALLE normalizado en su columna.
+    expect(filas).toHaveLength(1);
+    expect(filas[0].values[0][2]).toBe("Sede: Moratalaz · Nómina: sí");
+    // La nota no: ni la escritura ni la lectura del gid que la precede.
+    expect(notas).toHaveLength(0);
+    expect(pestanas).toHaveLength(0);
+  });
+
+  it("tampoco se pide cuando el DETALLE llega en el segundo paso", async () => {
+    const { fetchFn, notas, filas, pestanas } = doble();
+    const escrito = await escribirDetalle({
+      fetchFn,
+      accessToken: "tok",
+      sheetId: HOJA("smoke-segundo-paso"),
+      tab: "LEADS",
+      header: CABECERA,
+      fila: 4,
+      texto: "sede: Moratalaz",
+      nombre: "SMOKE QA",
+    });
+    expect(escrito).toBe(true);
+    expect(filas).toHaveLength(1);
+    expect(notas).toHaveLength(0);
+    expect(pestanas).toHaveLength(0);
+  });
+
+  it("se pide igual para una fila normal (el `nombre` no es de prueba)", async () => {
+    const { fetchFn, notas, filas } = doble();
+    const escrito = await escribirDetalle({
+      fetchFn,
+      accessToken: "tok",
+      sheetId: HOJA("normal-con-nota"),
+      tab: "LEADS",
+      header: CABECERA,
+      fila: 4,
+      texto: "sede: Moratalaz",
+      nombre: "Ana",
+    });
+    expect(escrito).toBe(true);
+    expect(filas).toHaveLength(1);
+    expect(notas).toHaveLength(1);
+  });
+
+  it("una fila normal del alta sigue dejando su nota (el alta no cambia)", async () => {
+    const { fetchFn, notas } = doble();
+    await escribirFilaAnclada({
+      fetchFn,
+      accessToken: "tok",
+      sheetId: HOJA("normal-alta"),
+      tab: "LEADS",
+      header: CABECERA,
+      rows: [],
+      valores: ["ld-3", "Ana", "sede: Moratalaz", "600111555"],
+      warningKey: "prueba",
+    });
+    expect(notas).toHaveLength(1);
   });
 });
 

@@ -35,6 +35,22 @@ import { coincideEspera, explicarFalloDeDestino } from "./plan.mjs";
 export const NOMBRE_ESPACIO = "smoke landings";
 
 /**
+ * Ritmo por defecto entre landing y landing, en milisegundos. No es un
+ * reintento: cada alta cuesta varias llamadas a Google Sheets y la ráfaga de
+ * landings seguidas chocaba con el límite por minuto (`429`). Se ajusta con
+ * `--espera=<ms>` en `npm run smoke` (0 = sin ritmo).
+ */
+export const ESPERA_ENTRE_LANDINGS_MS = 1_200;
+
+/** La espera configurada en el entorno del proceso, con el valor por defecto si no hay o no vale. */
+function esperaDelEntorno() {
+  const crudo = process.env.SMOKE_ESPERA_ENTRE_LANDINGS_MS;
+  if (crudo === undefined || String(crudo).trim() === "") return ESPERA_ENTRE_LANDINGS_MS;
+  const ms = Number(crudo);
+  return Number.isFinite(ms) && ms >= 0 ? ms : ESPERA_ENTRE_LANDINGS_MS;
+}
+
+/**
  * Se instala en CADA documento nuevo, antes de los scripts de la página.
  * Deja `window.__egoSmoke` con los errores, las excepciones y las altas.
  */
@@ -113,11 +129,19 @@ function textoDe(error) {
  * Crea el arnés. Recibe los ayudantes de ego-lite inyectados (`taskSpace`,
  * `listTaskSpaces`) para que el módulo siga siendo un módulo normal.
  */
-export function crearArnes({ taskSpace, listTaskSpaces, nombreEspacio = NOMBRE_ESPACIO, timeoutMs = 30_000 } = {}) {
+export function crearArnes({
+  taskSpace,
+  listTaskSpaces,
+  nombreEspacio = NOMBRE_ESPACIO,
+  timeoutMs = 30_000,
+  esperaEntreLandingsMs = esperaDelEntorno(),
+} = {}) {
   /** @type {Map<string, {doc: string, errores: string[], excepciones: string[], peticiones: object[]}>} */
   const documentos = new Map();
   let task = null;
   let page = null;
+  /** Landings abiertas en esta corrida: la primera no espera a nadie. */
+  let aperturas = 0;
 
   async function abrirEspacio() {
     if (task && page) return { task, page };
@@ -204,6 +228,10 @@ export function crearArnes({ taskSpace, listTaskSpaces, nombreEspacio = NOMBRE_E
    */
   async function abrirLanding(url) {
     await abrirEspacio();
+    // Ritmo, no reintento: la espera va ANTES de navegar, para que las altas no
+    // salgan en ráfaga contra el límite por minuto de Sheets.
+    if (aperturas > 0 && esperaEntreLandingsMs > 0) await pausa(esperaEntreLandingsMs);
+    aperturas += 1;
     documentos.clear();
     await limpiarSesionDePrueba(url);
     await page.goto(url, { waitUntil: "load", timeout: timeoutMs });

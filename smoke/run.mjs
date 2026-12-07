@@ -8,6 +8,7 @@
  *   npm run smoke -- kp-dental                     # sólo una clínica
  *   npm run smoke -- --opcionales                  # incluye las entradas marcadas `opcional` con su razón
  *   npm run smoke -- --timeout=45000               # navegación más lenta (build en frío)
+ *   npm run smoke -- --espera=0                    # sin ritmo entre landing y landing (por defecto 1.200 ms)
  *
  * Qué comprueba cada landing (todas obligatorias para el verde):
  *   1. el documento responde 200,
@@ -60,7 +61,19 @@ function argumentos() {
     console.error(`smoke: --timeout debe ser un número de milisegundos (recibido: ${timeoutCrudo})`);
     process.exit(2);
   }
-  return { argv: argv.filter((token) => !token.startsWith("--timeout=")), timeoutMs };
+  // Ritmo entre landings (no es un reintento): se pasa al arnés por el entorno
+  // del proceso de ego-lite. Por defecto lo decide `arnes.mjs` (1.200 ms).
+  const esperaCrudo = argv.find((token) => token.startsWith("--espera="));
+  const esperaMs = esperaCrudo ? Number(esperaCrudo.slice("--espera=".length)) : undefined;
+  if (esperaMs !== undefined && (!Number.isFinite(esperaMs) || esperaMs < 0)) {
+    console.error(`smoke: --espera debe ser un número de milisegundos >= 0 (recibido: ${esperaCrudo})`);
+    process.exit(2);
+  }
+  return {
+    argv: argv.filter((token) => !token.startsWith("--timeout=") && !token.startsWith("--espera=")),
+    timeoutMs,
+    esperaMs,
+  };
 }
 
 /** El recorrido corre dentro de ego-lite, con la configuración ya resuelta. */
@@ -107,7 +120,7 @@ async function estadoDeHoja({ landing, variante, observacion, leadId, telefono, 
 }
 
 async function main() {
-  const { argv, timeoutMs } = argumentos();
+  const { argv, timeoutMs, esperaMs } = argumentos();
   const { seleccion, errores } = resolverBases(LANDINGS, argv);
   if (errores.length > 0) {
     for (const error of errores) console.error(`smoke: ${error}`);
@@ -145,6 +158,10 @@ async function main() {
     encoding: "utf8",
     maxBuffer: 64 * 1024 * 1024,
     timeout: TIEMPO_MAXIMO_EGO_MS,
+    env:
+      esperaMs === undefined
+        ? process.env
+        : { ...process.env, SMOKE_ESPERA_ENTRE_LANDINGS_MS: String(esperaMs) },
   });
 
   if (ego.error) {
