@@ -3,6 +3,12 @@
  * `npm run desplegar` — subir `main` sólo después de probar el build, y
  * comprobarlo después en producción.
  *
+ * Antes de los ocho pasos corre la fase de preparación (`smoke/preparar.mjs`,
+ * «0/8»): si faltan `node_modules` o el hook `pre-push` los instala, y si
+ * faltan la credencial de Google o `ego-browser` para con el mensaje de qué
+ * pedir y a quién. Es idempotente: con todo instalado sólo deja una línea por
+ * comprobación y no ejecuta nada.
+ *
  * Pasos, en este orden (si uno falla, se para con código de salida 1):
  *
  *   1. `smoke:limpiar` — barre las sobras de una corrida anterior. Si falla,
@@ -31,6 +37,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { ORIGEN_DESPLEGAR, escribirMarca, rutaMarca } from "../scripts/lib/marca-smoke.mjs";
 import { PASOS_DESPLEGAR } from "./limpiar-plan.mjs";
+import { preparar } from "./preparar.mjs";
 
 const RAIZ = process.cwd();
 const WORKFLOW = "deploy-vps.yml";
@@ -150,6 +157,11 @@ async function esperarRun(commit) {
 }
 
 async function main() {
+  // Fase 0: sin dependencias, hook, credencial o navegador no hay despliegue
+  // posible. Lo que se puede arreglar solo se arregla aquí; lo que no, para.
+  const preparacion = preparar({ log });
+  if (!preparacion.ok) return 1;
+  log("");
   const contexto = { estado: {} };
   for (const nombre of PASOS_DESPLEGAR) {
     const ejecutar = EJECUTORES[nombre];
