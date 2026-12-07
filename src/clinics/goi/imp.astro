@@ -1,0 +1,435 @@
+---
+import FormLeadKp from "../../components/FormLeadKp.astro";
+import { getClinicConfig } from "../../config/clinic";
+import LandingLayout from "../../layouts/LandingLayout.astro";
+import "../../styles/kp-dental-palette.css";
+
+const clinic = "goi";
+const slug = "imp";
+const config = getClinicConfig(clinic);
+const formProps = {
+  clinic,
+  slug,
+  submitLabel: "Enviar",
+  submitIcon: "send" as const,
+  namePlaceholder: "TU NOMBRE",
+  phonePlaceholder: "TELÉFONO",
+  emailPlaceholder: "EMAIL (opcional)",
+};
+const treatmentGoals = [
+  { title: "Comer con comodidad", text: "Valorar qué opciones tienes para tener tus dientes sanos y completos, asegurando que puedas comer todo lo que te gusta." },
+  { title: "Sonreír con confianza", text: "Hablar con el equipo sobre los cambios que te gustaría conseguir para tener una sonrisa armónica que te haga sentir a gusto con tu imagen y resalte los rasgos de tu rostro que más te gustan." },
+  { title: "Resolver tus dudas", text: "Conocer y entender el estado de tu boca y las alternativas que tienes para conseguir unos dientes sanos y una sonrisa que te guste." },
+];
+const reviews = [
+  { author: "Carmen R.", text: "Muy buen trato y muy buen trabajo. Estoy muy contenta con ellos." },
+  { author: "Enrique L.", text: "Todo espectacular: buen trato, facilidades de pago, sin dolor y compromiso con lo que se ofrece." },
+];
+---
+
+<LandingLayout
+  title="Implantes dentales en Ciudad Real | Clínica Dental Goi"
+  description="Implantes dentales en Clínica Dental Goi, Ciudad Real. Déjanos tus datos y te llamamos."
+  clinic={clinic}
+  pixelId={config.pixelId}
+  bleed
+  fontsHref="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400..800&display=swap"
+>
+  <div class="kp-moratalaz min-h-screen overflow-hidden bg-[#f3f6f5] font-[Bricolage_Grotesque,sans-serif] text-[#142321]">
+    <aside id="contacto" class="kp-form-card kp-hero-form-card min-w-0 border-y px-[47px] py-6 sm:px-16 sm:py-10">
+      <div class="mx-auto max-w-[760px]">
+        <FormLeadKp {...formProps} instanceId="goi-imp-hero" />
+      </div>
+    </aside>
+
+    <div class="border-y border-[#dce5e2] bg-white px-4 py-1 text-center text-[0.68rem] font-bold uppercase tracking-[0.24em] text-[#064b4a] sm:text-xs">
+      Clínica Dental Goi · Ciudad Real
+    </div>
+
+    <main>
+    <section class="border-y border-[#c7dad7] bg-[#dcebea] px-5 py-14 sm:px-8 sm:py-20" aria-labelledby="historia-imp">
+      <div class="mx-auto max-w-[900px] text-center">
+        <h1 id="historia-imp" class="text-[2rem] font-medium leading-[1.05] tracking-[-0.045em] text-[#063c3b] sm:text-5xl">
+          Cuidamos de tu salud dental en Ciudad Real
+        </h1>
+        <div class="mx-auto mt-7 max-w-[760px] space-y-5 text-[1.02rem] leading-relaxed text-[#294744] sm:mt-9 sm:text-lg">
+          <p>
+            En Clínica Dental Goi queremos entender qué te preocupa y ayudarte a encontrar una solución para tu boca.
+          </p>
+          <p class="font-semibold text-[#063c3b]">
+            Ven a conocer a Patricia y Javier y cuéntanos qué necesitas.
+          </p>
+        </div>
+        <figure class="mx-auto mt-9 max-w-[430px] overflow-hidden rounded-[28px] border border-[#b7ceca] bg-white shadow-[0_18px_50px_rgba(22,53,51,0.14)] sm:mt-11">
+          <img src="/img/goi-estetica/equipo-goi.webp" alt="Patricia y Javier, de Clínica Dental Goi" width="1450" height="1088" loading="lazy" decoding="async" class="block h-auto w-full" />
+        </figure>
+      </div>
+    </section>
+
+    <section class="bg-[#f7f2e8] px-5 py-14 sm:px-8 sm:py-20" aria-labelledby="resultados-imp">
+      <div class="mx-auto max-w-[1120px]">
+        <h2 id="resultados-imp" class="mx-auto max-w-[820px] text-center text-[2rem] font-medium leading-[1.04] tracking-[-0.04em] sm:text-5xl">
+          ¿Qué te gustaría recuperar?
+        </h2>
+        <p class="mx-auto mt-4 max-w-[760px] text-center text-lg font-medium leading-relaxed text-[#294744] sm:text-2xl">
+          Valoraremos el estado de tu boca y tus circunstancias para ofrecerte un plan que se ajuste a tus necesidades.
+        </p>
+        <p class="mx-auto mt-4 max-w-[760px] text-center text-lg font-medium leading-relaxed text-[#294744] sm:text-2xl">
+          Para que vivas luciendo tu sonrisa, comiendo cómodamente y disfrutando de tu día a día sin limitaciones.
+        </p>
+        <div class="mt-9 grid items-start gap-5 md:grid-cols-3 md:gap-6">
+          {treatmentGoals.map((goal) => (
+            <article class="rounded-[24px] border border-[#cfd9d5] bg-white p-6 shadow-[0_18px_50px_rgba(22,53,51,0.1)] sm:p-7">
+              <h3 class="text-2xl font-bold tracking-[-0.025em] text-[#063c3b]">{goal.title}</h3>
+              <p class="mt-3 leading-relaxed text-[#4f6764]">{goal.text}</p>
+            </article>
+          ))}
+        </div>
+
+        <aside class="kp-form-card mx-auto mt-8 max-w-[760px] rounded-[30px] border border-[#d8dfdc] bg-[#f7f2e8] px-0 py-5 shadow-[0_20px_60px_rgba(22,53,51,0.1)] sm:p-7">
+          <h3 class="mb-5 px-5 text-2xl font-bold leading-tight tracking-tight sm:px-0 sm:text-3xl">Ven a conocernos</h3>
+          <div class="px-5 sm:px-0">
+            <FormLeadKp {...formProps} instanceId="goi-imp-resultados" />
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="bg-white px-5 py-14 text-[#142321] sm:px-8 sm:py-20" aria-labelledby="despues-datos-imp">
+      <div class="mx-auto max-w-[1120px]">
+        <h2 id="despues-datos-imp" class="mx-auto max-w-[820px] text-center text-[2rem] font-medium leading-[1.04] tracking-[-0.04em] text-[#063c3b] sm:text-5xl">
+          ¿Y qué pasa después de dejar tus datos?
+        </h2>
+
+        <div class="mx-auto mt-9 max-w-[860px] divide-y divide-[#cfddda] border-y border-[#cfddda] sm:mt-12">
+          <article class="grid grid-cols-[48px_1fr] gap-x-5 py-8 sm:gap-x-7 sm:py-10">
+            <div class="grid h-12 w-12 place-items-center rounded-2xl bg-[#dcebea] text-[#064b4a]" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M13 2a9 9 0 0 1 9 9"/><path d="M13 6a5 5 0 0 1 5 5"/><path d="M13.8 16.6a1 1 0 0 0 1.2-.3l.4-.5A2 2 0 0 1 17 15h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2A18 18 0 0 1 2 4a2 2 0 0 1 2-2h3a2 2 0 0 1 2 2v3a2 2 0 0 1-.8 1.6l-.5.4a1 1 0 0 0-.3 1.2 14 14 0 0 0 6.4 6.4Z"/></svg>
+            </div>
+            <h3 class="col-start-2 text-xl font-bold leading-tight text-[#063c3b] sm:text-2xl">Pues que nos vamos a conocer. Pero primero, te llamamos.</h3>
+            <p class="col-start-2 mt-4 leading-relaxed text-[#4f6764]">Una persona de nuestro equipo se pondrá en contacto contigo, te preguntará qué te preocupa o qué te gustaría mejorar y buscaréis juntos un día que te venga bien para tu primera visita.</p>
+          </article>
+
+          <article class="grid grid-cols-[48px_1fr] gap-x-5 py-8 sm:gap-x-7 sm:py-10">
+            <div class="grid h-12 w-12 place-items-center rounded-2xl bg-[#dcebea] text-[#064b4a]" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 2v4M16 2v4M3 10h18"/><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M12 18s-3-1.8-3-4a1.75 1.75 0 0 1 3-1.2 1.75 1.75 0 0 1 3 1.2c0 2.2-3 4-3 4Z"/></svg>
+            </div>
+            <h3 class="col-start-2 text-xl font-bold leading-tight text-[#063c3b] sm:text-2xl">Cuando vengas a la clínica, te estaremos esperando.</h3>
+            <p class="col-start-2 mt-4 leading-relaxed text-[#4f6764]">Te recibiremos, realizaremos unas pruebas iniciales para conocer el estado completo de tu salud dental y después pasarás a consulta con el equipo.</p>
+          </article>
+
+          <article class="grid grid-cols-[48px_1fr] gap-x-5 py-8 sm:gap-x-7 sm:py-10">
+            <div class="grid h-12 w-12 place-items-center rounded-2xl bg-[#dcebea] text-[#064b4a]" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2M9 12h6M9 16h6M7 12h.01M7 16h.01"/></svg>
+            </div>
+            <h3 class="col-start-2 text-xl font-bold leading-tight text-[#063c3b] sm:text-2xl">El equipo revisará los resultados y te escuchará.</h3>
+            <p class="col-start-2 mt-4 leading-relaxed text-[#4f6764]">El equipo dedicará el tiempo necesario a entender qué necesitas. Porque no se trata solo de ver cómo están tus dientes, sino de encontrar la mejor manera de cuidarte.</p>
+          </article>
+
+          <article class="grid grid-cols-[48px_1fr] gap-x-5 py-8 sm:gap-x-7 sm:py-10">
+            <div class="grid h-12 w-12 place-items-center rounded-2xl bg-[#dcebea] text-[#064b4a]" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="25" height="25" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="19" r="3"/><circle cx="18" cy="5" r="3"/><path d="M8.6 17.5 16 7M12 19h3a3 3 0 0 0 3-3v-1"/></svg>
+            </div>
+            <h3 class="col-start-2 text-xl font-bold leading-tight text-[#063c3b] sm:text-2xl">Y después, ¿qué?</h3>
+            <p class="col-start-2 mt-4 leading-relaxed text-[#4f6764]">Te explicaremos las opciones de tratamiento que pueden funcionar en tu caso, teniendo en cuenta tus necesidades, tu tiempo, tu economía y tus circunstancias.</p>
+            <p class="col-start-2 mt-4 leading-relaxed text-[#4f6764]">Te contaremos en qué consiste cada una, resolveremos tus dudas y te daremos toda la información que necesitas para decidir.</p>
+            <p class="col-start-2 mt-5 text-xl font-bold text-[#063c3b]">Nosotros te orientamos. Tú decides.</p>
+          </article>
+        </div>
+      </div>
+    </section>
+
+    <section class="border-t border-white/10 bg-[#063c3b] px-5 py-14 text-[#f5f1e8] sm:px-8 sm:py-20" aria-labelledby="opiniones-imp">
+      <div class="mx-auto max-w-[1120px]">
+        <p class="text-center text-[0.68rem] font-bold uppercase tracking-[0.25em] text-[#b7d4d0] sm:text-xs">Opiniones</p>
+        <h2 id="opiniones-imp" class="mx-auto mt-3 max-w-[780px] text-center text-[2rem] font-medium leading-[1.05] tracking-[-0.04em] sm:text-5xl">
+          Lo que dicen nuestros pacientes
+        </h2>
+
+        <div class="mx-auto mt-9 grid max-w-[960px] gap-4 md:grid-cols-2 sm:gap-5">
+          {reviews.map((review) => (
+            <article class="flex min-h-[270px] flex-col rounded-[24px] border border-white/12 bg-white/[0.055] p-6 shadow-[0_20px_50px_rgba(0,0,0,0.16)] sm:p-7">
+              <div class="text-sm tracking-[0.16em] text-[#d8c28c]" aria-label="5 de 5 estrellas">★★★★★</div>
+              <blockquote class="mt-5 flex-1 text-[1.05rem] font-medium leading-[1.55] text-[#f2f5f4]">“{review.text}”</blockquote>
+              <div class="mt-7 border-t border-white/10 pt-4">
+                <p class="font-bold text-white">{review.author}</p>
+              </div>
+            </article>
+          ))}
+        </div>
+
+        <aside class="kp-form-card mx-auto mt-5 max-w-[760px] rounded-[30px] border border-[#d8dfdc] bg-[#f7f2e8] px-0 py-5 text-[#142321] shadow-[0_24px_70px_rgba(0,0,0,0.2)] sm:p-7">
+          <h3 class="mb-5 px-5 text-2xl font-bold leading-tight tracking-tight sm:px-0 sm:text-3xl">Ven a conocernos</h3>
+          <div class="px-5 sm:px-0">
+            <FormLeadKp {...formProps} instanceId="goi-imp-opiniones" />
+          </div>
+        </aside>
+      </div>
+    </section>
+
+    <section class="bg-[#dcebea] px-5 py-14 text-[#063c3b] sm:px-8 sm:py-20" aria-labelledby="contacto-clinica-imp">
+      <div class="mx-auto max-w-[980px]">
+        <p class="text-center text-[0.68rem] font-bold uppercase tracking-[0.25em] text-[#4d7470] sm:text-xs">Estamos cerca de ti</p>
+        <h2 id="contacto-clinica-imp" class="mx-auto mt-3 max-w-[720px] text-center text-[2rem] font-medium leading-[1.05] tracking-[-0.04em] sm:text-5xl">
+          Ven a vernos en Ciudad Real
+        </h2>
+
+        <div class="mt-9 grid overflow-hidden rounded-[30px] border border-[#b8ceca] bg-white sm:mt-12 md:grid-cols-[1.15fr_0.85fr]">
+          <div class="p-6 sm:p-9">
+            <address class="not-italic">
+              <p class="text-lg font-bold text-[#142321]">Clínica Dental Goi</p>
+              <p class="mt-3 max-w-[520px] text-base leading-relaxed text-[#4f6764]">Calle Alamillo Alto 4, local 2<br />Ciudad Real</p>
+            </address>
+
+            <dl class="mt-7 grid gap-5 border-t border-[#d9e4e1] pt-7 sm:grid-cols-2">
+              <div>
+                <dt class="text-xs font-bold uppercase tracking-[0.16em] text-[#66817e]">Teléfono</dt>
+                <dd class="mt-1"><a href="tel:+34687559836" class="text-lg font-bold text-[#063c3b] underline decoration-[#9ab6b2] underline-offset-4">687 55 98 36</a></dd>
+              </div>
+            </dl>
+          </div>
+
+          <div class="flex flex-col justify-center gap-3 border-t border-[#d9e4e1] bg-[#f7f2e8] p-6 sm:p-9 md:border-l md:border-t-0">
+            <a href="https://wa.me/34687559836?text=Hola%2C%20me%20gustar%C3%ADa%20pedir%20informaci%C3%B3n%20para%20visitar%20Cl%C3%ADnica%20Dental%20Goi" target="_blank" rel="noopener noreferrer" class="kp-whatsapp-button flex min-h-14 items-center justify-center gap-3 rounded-full bg-[#168b61] px-5 text-center font-bold uppercase tracking-[0.04em] text-white shadow-[0_14px_34px_rgba(22,139,97,0.24)] transition hover:bg-[#11744f] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#168b61]">
+              <svg aria-hidden="true" viewBox="0 0 24 24" class="h-6 w-6 fill-current"><path d="M12.04 2a9.84 9.84 0 0 0-8.52 14.77L2 22l5.37-1.48A9.98 9.98 0 0 0 12.04 22 9.96 9.96 0 0 0 22 12.06 9.96 9.96 0 0 0 12.04 2Zm0 18.32a8.25 8.25 0 0 1-4.2-1.15l-.3-.18-3.19.88.85-3.1-.2-.32a8.18 8.18 0 1 1 7.04 3.87Zm4.5-6.14c-.25-.12-1.46-.72-1.69-.8-.23-.09-.4-.13-.57.12-.16.25-.64.8-.79.97-.14.16-.29.18-.54.06-.24-.13-1.04-.38-1.98-1.22a7.45 7.45 0 0 1-1.37-1.7c-.14-.25-.01-.38.11-.5.11-.11.25-.29.37-.43.12-.15.16-.25.25-.41.08-.17.04-.31-.02-.44-.06-.12-.56-1.35-.77-1.85-.2-.48-.41-.42-.56-.43h-.48c-.17 0-.44.06-.67.31-.23.25-.87.85-.87 2.08 0 1.23.89 2.41 1.02 2.58.12.16 1.76 2.68 4.26 3.76.6.25 1.06.41 1.42.53.6.19 1.14.16 1.57.1.48-.07 1.46-.6 1.67-1.17.2-.58.2-1.07.14-1.17-.06-.1-.23-.17-.47-.29Z" /></svg>
+              Escríbenos por WhatsApp
+            </a>
+            <a href="https://www.google.com/maps/search/?api=1&amp;query=Cl%C3%ADnica+Dental+Goi+Calle+Alamillo+Alto+4+Ciudad+Real" target="_blank" rel="noopener noreferrer" class="flex min-h-14 items-center justify-center rounded-full border border-[#8caaa6] bg-white px-5 text-center font-bold uppercase tracking-[0.04em] text-[#063c3b] transition hover:bg-[#edf5f3] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-[#063c3b]">
+              Cómo llegar
+            </a>
+            <p class="mt-2 text-center text-sm leading-relaxed text-[#66817e]">Si lo prefieres, también puedes llamarnos directamente.</p>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    </main>
+
+    <footer id="kp-site-footer" class="border-t border-white/10 bg-[#042c2b] px-5 py-7 text-sm text-white/55">
+      <div class="mx-auto flex max-w-[1120px] flex-col items-center justify-between gap-4 text-center sm:flex-row sm:text-left">
+        <p class="font-bold text-white">Clínica Dental Goi · Ciudad Real</p>
+        <nav aria-label="Enlaces legales" class="flex flex-wrap justify-center gap-x-5 gap-y-2 sm:justify-end">
+          <a href="/privacidad" class="underline decoration-white/30 underline-offset-4 hover:text-white">Política de privacidad</a>
+          <a href="https://clinicadentalgoi.es/politica-de-cookies/" target="_blank" rel="noopener noreferrer" class="underline decoration-white/30 underline-offset-4 hover:text-white">Política de cookies</a>
+          <a href="https://clinicadentalgoi.es/aviso-legal/" target="_blank" rel="noopener noreferrer" class="underline decoration-white/30 underline-offset-4 hover:text-white">Aviso legal</a>
+        </nav>
+      </div>
+    </footer>
+
+    <div id="kp-sticky-cta" class="kp-sticky-cta" aria-hidden="true">
+      <button id="kp-sticky-cta-button" type="button" aria-haspopup="dialog" aria-controls="kp-lead-drawer">
+        Quiero visitaros
+      </button>
+    </div>
+
+    <dialog id="kp-lead-drawer" class="kp-lead-drawer" aria-labelledby="kp-lead-drawer-title">
+      <section class="kp-lead-drawer-panel">
+        <header class="mb-5 flex items-start justify-between gap-4">
+          <div>
+            <p class="text-xs font-bold uppercase tracking-[0.2em] text-[#53706c]">Clínica Dental Goi · Ciudad Real</p>
+            <h2 id="kp-lead-drawer-title" class="mt-2 text-3xl font-bold leading-tight text-[#142321]">Ven a conocernos</h2>
+          </div>
+          <button id="kp-lead-drawer-close" type="button" class="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-[#ccd8d4] bg-white text-2xl leading-none text-[#063c3b]" aria-label="Cerrar formulario">×</button>
+        </header>
+        <p class="mb-5 text-sm leading-relaxed text-[#4f6764]">Déjanos tus datos y te llamamos para conocer tu caso.</p>
+        <FormLeadKp {...formProps} instanceId="goi-imp-sticky" />
+      </section>
+    </dialog>
+  </div>
+</LandingLayout>
+
+<script is:inline>
+  (() => {
+    const stickyCta = document.getElementById("kp-sticky-cta");
+    const openButton = document.getElementById("kp-sticky-cta-button");
+    const drawer = document.getElementById("kp-lead-drawer");
+    const closeButton = document.getElementById("kp-lead-drawer-close");
+    const siteFooter = document.getElementById("kp-site-footer");
+    if (!(stickyCta instanceof HTMLElement) || !(openButton instanceof HTMLButtonElement) || !(drawer instanceof HTMLDialogElement) || !(closeButton instanceof HTMLButtonElement) || !(siteFooter instanceof HTMLElement)) return;
+
+    const updateStickyCta = () => {
+      const visible = window.scrollY > 12;
+      stickyCta.classList.toggle("is-visible", visible);
+      stickyCta.setAttribute("aria-hidden", String(!visible));
+      openButton.tabIndex = visible ? 0 : -1;
+      const footerOverlap = Math.max(0, window.innerHeight - siteFooter.getBoundingClientRect().top);
+      stickyCta.style.setProperty("--kp-footer-overlap", `${footerOverlap}px`);
+    };
+
+    openButton.addEventListener("click", () => drawer.showModal());
+    closeButton.addEventListener("click", () => drawer.close());
+    drawer.addEventListener("click", (event) => {
+      if (event.target === drawer) drawer.close();
+    });
+    drawer.addEventListener("close", () => openButton.focus({ preventScroll: true }));
+    window.addEventListener("scroll", updateStickyCta, { passive: true });
+    window.addEventListener("resize", updateStickyCta);
+    updateStickyCta();
+  })();
+</script>
+
+<style>
+  #contacto.kp-hero-form-card {
+    border-color: #ffdd57 !important;
+    background: #ffdd57 !important;
+  }
+
+  #contacto.kp-hero-form-card :global(.kp-consent-notice),
+  #contacto.kp-hero-form-card :global(.kp-consent-notice a) {
+    color: #2e2e4b !important;
+  }
+
+  #contacto.kp-hero-form-card :global(.kp-lead-form button[type="submit"]) {
+    background: #44447f !important;
+    color: #fff !important;
+  }
+
+  :global(#kp-lead-goi-imp-resultados-form button[type="submit"]),
+  #kp-sticky-cta-button {
+    background: #ffdd57 !important;
+    color: #2e2e4b !important;
+  }
+
+  :global(.kp-moratalaz),
+  :global(.kp-moratalaz *) {
+    font-family: "Bricolage Grotesque", sans-serif !important;
+  }
+
+  .kp-sticky-cta {
+    position: fixed;
+    z-index: 40;
+    right: 0;
+    bottom: var(--kp-footer-overlap, 0px);
+    left: 0;
+    display: flex;
+    justify-content: center;
+    padding: 0 0.75rem calc(0.75rem + env(safe-area-inset-bottom));
+    pointer-events: none;
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(120%);
+    transition: bottom 120ms linear, opacity 180ms ease, transform 240ms ease, visibility 240ms;
+  }
+  .kp-sticky-cta.is-visible {
+    visibility: visible;
+    opacity: 1;
+    transform: translateY(0);
+  }
+  .kp-sticky-cta button {
+    position: relative;
+    isolation: isolate;
+    width: min(300px, calc(100% - 2rem));
+    height: 59px;
+    padding: 0.9rem 10px;
+    overflow: hidden;
+    border: 1px solid rgba(255, 255, 255, 0.78);
+    border-radius: 999px;
+    background: #2e2e4b;
+    color: #fff;
+    font-size: 0.92rem;
+    font-weight: 800;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    box-shadow: 0 14px 38px rgba(46, 46, 75, 0.34);
+    pointer-events: auto;
+    animation: kp-pulse 1.9s ease-in-out infinite;
+  }
+  .kp-sticky-cta button::after {
+    position: absolute;
+    inset: -45% auto -45% -30%;
+    z-index: -1;
+    width: 20%;
+    content: "";
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.72), transparent);
+    transform: skewX(-18deg);
+    animation: kp-shine 2.6s ease-in-out infinite;
+  }
+  .kp-lead-drawer {
+    position: fixed;
+    inset: auto 0 0;
+    width: 100%;
+    max-width: none;
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    color: #142321;
+    overflow: visible;
+  }
+  .kp-lead-drawer::backdrop {
+    background: rgba(22, 22, 39, 0.62);
+    backdrop-filter: blur(3px);
+  }
+  .kp-lead-drawer-panel {
+    width: min(100%, 680px);
+    max-height: 90svh;
+    margin: 0 auto;
+    padding: 1.35rem 1.25rem calc(1.5rem + env(safe-area-inset-bottom));
+    overflow-y: auto;
+    border: 1px solid #d8dfdc;
+    border-bottom: 0;
+    border-radius: 28px 28px 0 0;
+    background: #eeeef6;
+    box-shadow: 0 -24px 70px rgba(0, 0, 0, 0.24);
+  }
+  .kp-lead-drawer[open] .kp-lead-drawer-panel { animation: kp-drawer-up 280ms ease-out; }
+  @keyframes kp-drawer-up {
+    from { transform: translateY(100%); }
+    to { transform: translateY(0); }
+  }
+
+  :global(.kp-moratalaz .kp-lead-form) { display: grid; gap: 0.275rem; }
+  :global(.kp-moratalaz .kp-lead-form > *) { margin-top: 0 !important; }
+  :global(.kp-moratalaz .kp-lead-form input[type="text"]),
+  :global(.kp-moratalaz .kp-lead-form input[type="tel"]),
+  :global(.kp-moratalaz .kp-lead-form input[type="email"]) {
+    border-color: #d5ddda !important;
+    border-radius: 10px !important;
+    background: #fff !important;
+    color: #142321 !important;
+  }
+  :global(.kp-moratalaz .kp-lead-form input[type="text"]),
+  :global(.kp-moratalaz .kp-lead-form input[type="tel"]),
+  :global(.kp-moratalaz .kp-lead-form input[type="email"]) { padding: 0.58rem 0.9rem; }
+  :global(.kp-moratalaz .kp-lead-form input::placeholder) { color: #71807c !important; }
+  :global(.kp-moratalaz .kp-lead-form p),
+  :global(.kp-moratalaz .kp-lead-form a) { color: #425653 !important; }
+  :global(.kp-moratalaz .kp-lead-form button[type="submit"]) {
+    position: relative;
+    overflow: hidden;
+    margin-top: 0.35rem !important;
+    background: #2e2e4b !important;
+    color: #fff !important;
+    box-shadow: 0 14px 30px rgba(46, 46, 75, 0.22) !important;
+    animation: kp-pulse 1.9s ease-in-out infinite;
+  }
+  :global(.kp-moratalaz .kp-lead-form button[type="submit"]::after) {
+    position: absolute;
+    inset: -45% auto -45% -30%;
+    width: 20%;
+    content: "";
+    background: linear-gradient(90deg, transparent, rgba(255,255,255,.72), transparent);
+    transform: skewX(-18deg);
+    animation: kp-shine 2.6s ease-in-out infinite;
+  }
+
+  @keyframes kp-pulse {
+    0%, 100% { transform: scale(1); }
+    50% { transform: scale(1.02); }
+  }
+  @keyframes kp-shine {
+    0%, 38% { left: -30%; opacity: 0; }
+    48% { opacity: 1; }
+    68%, 100% { left: 112%; opacity: 0; }
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .kp-lead-drawer[open] .kp-lead-drawer-panel,
+    .kp-sticky-cta button,
+    .kp-sticky-cta button::after,
+    :global(.kp-moratalaz .kp-lead-form button[type="submit"]),
+    :global(.kp-moratalaz .kp-lead-form button[type="submit"]::after) {
+      animation: none;
+    }
+  }
+</style>

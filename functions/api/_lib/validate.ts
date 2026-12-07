@@ -171,6 +171,7 @@ export function validateLead(input: LeadInput): ValidateResult {
   // no lo pregunta, y toda alta acababa en "Elige en qué horario prefieres…".
   const isTrinidadVueltaCole = input.clinic === "trinidad-fonolla" && esSlugTrinidad(slugEarly);
   const isGoiPeques = input.clinic === "goi" && slugEarly === "peques";
+  const isGoiImp = input.clinic === "goi" && slugEarly === "imp";
   // Alineadores GOI y su versión aislada /navidad captan el teléfono como único
   // dato de contacto obligatorio. El nombre y el horario se guardan vacíos
   // cuando el paciente no los facilita.
@@ -233,6 +234,7 @@ export function validateLead(input: LeadInput): ValidateResult {
   } else if (
     !isTrinidadVueltaCole &&
     !isGoiPeques &&
+    !isGoiImp &&
     !isGoiPhoneOnlyCampaign &&
     !isKpSedeLanding &&
     !isBarbaraLizaurImplantes &&

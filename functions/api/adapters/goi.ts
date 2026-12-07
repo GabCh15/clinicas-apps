@@ -154,6 +154,7 @@ export const GOI_ORIGEN_WARN_KEY = "goi_origen_desconocido";
 export const GOI_ORIGEN_POR_LANDING: Record<string, string> = {
   implantes: "Implantes",
   impl: "Implantes",
+  imp: "Implantes",
   estetica: "Estética",
   alineadores: "Estética",
   navidad: "Estética",

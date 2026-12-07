@@ -59,6 +59,8 @@ export const EMAIL_SMOKE = "smoke@example.com";
  */
 export const QUERY_SMOKE = "test=1&smoke=1";
 
+const LANDING_HOJA_GOI = { id: "13UH-myAJHopT89n3OiAMpcLqub9jFEOmvrCvoqciB5Q", tab: "LEADS", columnaId: "ID" };
+
 /**
  * Qué eventos del píxel debe emitir cada landing, y cuáles NO.
  *
@@ -75,6 +77,7 @@ export const PIXEL_POR_CLAVE = {
   "kp-av-asturias": { espera: ["user_lead"], prohibe: [] },
   "goi-estetica": { espera: ["user_lead"], prohibe: [] },
   "goi-navidad": { espera: ["user_lead"], prohibe: [] },
+  "goi-imp": { espera: ["user_lead"], prohibe: [] },
   "doctor-touron-impl": { espera: ["user_lead"], prohibe: [] },
   "barbara-lizaur-impl": { espera: ["user_lead"], prohibe: [] },
   "barbara-lizaur-navidad": { espera: ["user_lead"], prohibe: [] },
@@ -469,7 +472,7 @@ export const LANDINGS = [
     // functions/api/adapters/goi.ts (GOI_SHEET_ID_DEFAULT / GOI_SHEET_TAB_LEADS):
     // la única pestaña de leads de GOI. Las de campaña quedaron congeladas, así
     // que la fila del smoke se busca —y se limpia— en LEADS.
-    hoja: { id: "13UH-myAJHopT89n3OiAMpcLqub9jFEOmvrCvoqciB5Q", tab: "LEADS", columnaId: "ID" },
+    hoja: LANDING_HOJA_GOI,
     variantes: [
       {
         nombre: "email-vacio",
@@ -532,7 +535,7 @@ export const LANDINGS = [
     envio: { ariaBusy: true, etiqueta: "Enviando…" },
     // functions/api/adapters/goi.ts (GOI_SHEET_ID_DEFAULT / GOI_SHEET_TAB_LEADS):
     // todo slug de GOI entra en su única `LEADS` de 34 columnas.
-    hoja: { id: "13UH-myAJHopT89n3OiAMpcLqub9jFEOmvrCvoqciB5Q", tab: "LEADS", columnaId: "ID" },
+    hoja: LANDING_HOJA_GOI,
     variantes: [
       {
         // Honeypot: el servidor lo trata como spam y manda al gracias SIN
@@ -555,6 +558,35 @@ export const LANDINGS = [
           { sel: '#kp-lead-goi-vecino-form input[name="telefono"]', columna: "TELEFONO", valor: "12345" },
         ],
         rechazo: { selector: ERROR_KP("#kp-lead-goi-vecino-form"), texto: "teléfono" },
+        espera: null,
+        hoja: "no",
+        pixel: { espera: [], prohibe: ["user_lead"] },
+      },
+    ],
+  },
+  {
+    clave: "goi-imp",
+    estandar: true,
+    clinica: "goi",
+    ruta: "/imp",
+    host: HOST_POR_CLINICA.goi,
+    formulario: "#kp-lead-goi-imp-hero-form",
+    campos: [
+      { sel: '#kp-lead-goi-imp-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+      { sel: '#kp-lead-goi-imp-hero-form input[name="telefono"]', columna: "TELEFONO", valor: MARCADOR_TELEFONO },
+      { sel: '#kp-lead-goi-imp-hero-form input[name="email"]', columna: "EMAIL", valor: EMAIL_SMOKE },
+    ],
+    espera: "/gracias?lead_ok=1",
+    envio: { ariaBusy: true, etiqueta: "Enviando…" },
+    hoja: LANDING_HOJA_GOI,
+    variantes: [
+      {
+        nombre: "honeypot",
+        campos: [
+          { sel: '#kp-lead-goi-imp-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+          { sel: '#kp-lead-goi-imp-hero-form input[name="telefono"]', columna: "TELEFONO", valor: MARCADOR_TELEFONO },
+          { sel: HP("#kp-lead-goi-imp-hero-form"), valor: "spam", accion: "fijar" },
+        ],
         espera: null,
         hoja: "no",
         pixel: { espera: [], prohibe: ["user_lead"] },

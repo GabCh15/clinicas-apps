@@ -259,7 +259,7 @@ const bodyClass = isBarbaraLizaur
             "Clínica Dental Goi · Ciudad Real"
           )}
         </p>
-        <h1 class="mx-auto mb-6 text-[30px] font-extrabold leading-[1.12] tracking-tight sm:text-5xl md:text-7xl">
+        <h1 class:list={["mx-auto mb-6 leading-[1.12] tracking-tight sm:text-5xl md:text-7xl", clinic === "goi" ? "text-[28px] font-bold" : "text-[30px] font-extrabold"]}>
           {isTrinidadFonolla ? (
             <>HEMOS RECIBIDO<br /><span class="whitespace-nowrap">TU SOLICITUD</span></>
           ) : (
