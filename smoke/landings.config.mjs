@@ -1,6 +1,11 @@
 /**
  * Landings con campaña viva: lo que recorre `npm run smoke`.
  *
+ * Cómo declarar una landing nueva y qué tocar cuando cambia un flujo que ya tiene
+ * smoke: `docs/smoke-landings.md`. La regla corta está en `AGENTS.md`: una landing
+ * nueva trae su smoke en el mismo cambio, y un flujo que cambia actualiza su smoke
+ * en el mismo commit para DESCRIBIR lo nuevo, nunca para que pase.
+ *
  * Una entrada por landing. La lista la decide el dueño (2026-12): son las
  * landings que hoy tienen campaña de Meta activa, no todas las rutas del repo.
  * Añadir una landing es añadir una entrada aquí; el arnés no adivina nada.
