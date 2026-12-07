@@ -31,8 +31,6 @@ const CLINICAS = [
   { clínica: "kp-dental", host: "kp-dental.publiparadentistas.com", slug: "moratalaz", hoja: "1rx9kyOhd6Rv8gg_BVhO3S5zvN95HYpCjwMK6C3nOE4U" },
   { clínica: "fades", host: "fades.publiparadentistas.com", slug: "implantes", hoja: "1Esnd6HXGhjEfDfidVPio8-Or2Oe-wi62cvldmKyJThk" },
   { clínica: "goi", host: "goi.publiparadentistas.com", slug: "estetica", hoja: "13UH-myAJHopT89n3OiAMpcLqub9jFEOmvrCvoqciB5Q" },
-  { clínica: "dentalara", host: "dentalara.publiparadentistas.com", slug: "implantes", hoja: "1TaTVk-G-WGbAHD_JEVXnxX68ukNaJeNFxYJN-gm9MxU" },
-  { clínica: "sanchez-arranz", host: "sanchez-arranz.publiparadentistas.com", slug: "implantes", hoja: "1ed8OE99TxnyLEQvlZCS_2f344UvcYBUgJkrS01vVLxU" },
   { clínica: "doctor-touron", host: "doctor-touron.publiparadentistas.com", slug: "implantes", hoja: "1IRZj-LwTvS5AFjEdJKo92d1biE69gysuatbtMjmrutE" },
   { clínica: "trinidad-fonolla", host: "trinidad-fonolla.publiparadentistas.com", slug: "ortodoncia", hoja: "1gT3nlqZLoDv6EAYUodox14E0g5_2K_yjNIStCtXfc5Y" },
 ];
