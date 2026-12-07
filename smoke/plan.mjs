@@ -324,7 +324,84 @@ export function explicarFalloDeDestino({
   const erroresTexto = (errores ?? []).filter(Boolean).slice(0, 3).join(" · ");
   if (erroresTexto) partes.push(`errores de consola: ${erroresTexto}`);
 
-  return `no llegó a ${espera} y la URL final fue ${final}: ${partes.join("; ")}`;
+  // Las DOS rutas, nombradas: la que el flujo declara y la que la landing
+  // alcanzó. «La URL final no es la esperada» obligaba a abrir el config para
+  // saber qué se esperaba.
+  return `el flujo declara ${espera} y la landing llevó a ${final}: ${partes.join("; ")}`;
+}
+
+/** Nombre que el propio selector declara (`… input[name="cupon"]`), o null. */
+export function nombreDelSelector(sel) {
+  const encontrado = /\[name\s*=\s*["']([^"']+)["']\]/.exec(String(sel ?? ""));
+  return encontrado ? encontrado[1] : null;
+}
+
+/**
+ * Lo que la entrada DECLARA de un formulario frente a lo que el formulario ES,
+ * en las dos direcciones.
+ *
+ * Es el otro lado del respaldo de existencia: una entrada puede declarar un
+ * campo que la landing ya no tiene, y la landing puede ganar un campo que nadie
+ * declaró, con el smoke en verde en los dos casos. La causa se nombra con lo que
+ * hace falta para arreglarla sin abrir el navegador.
+ *
+ * - `declarados`: los campos del formulario, ya resueltos en la página
+ *   (`{ sel, name, existe, accion?, exige? }`). Los que se escriben a ciegas
+ *   (`accion: "fijar"`, el honeypot) no son datos del paciente: ni se exigen ni
+ *   cuentan como sobrantes. `exige: false` marca lo que la entrada declara en
+ *   otro paso o variante (`email-vacio` deja el email sin rellenar a propósito):
+ *   cuenta como declarado, pero este paso no lo exige.
+ * - `presentes`: nombres de los campos de DATO visibles del formulario.
+ * - `todos`: todos los nombres del formulario, ocultos incluidos. Un ignorado
+ *   declarado se busca aquí, porque puede vivir en un contenedor oculto.
+ * - `integrados`: `[{ name, razon }]` de la entrada: lo que no es del paciente y
+ *   aun así está en el formulario. Sin razón escrita no vale, y si desaparece
+ *   también es rojo (una entrada que ignora algo que ya no existe miente).
+ *
+ * Devuelve las causas; vacío es verde.
+ */
+export function compruebaCampos({ formulario = "", declarados = [], presentes = [], todos, integrados = [] } = {}) {
+  const causas = [];
+  const nombresDelFormulario = new Set(todos ?? presentes);
+  const declaradosNombres = new Set();
+  const aCiegas = new Set();
+  for (const campo of declarados ?? []) {
+    const nombre = campo?.name ?? nombreDelSelector(campo?.sel);
+    if (campo?.accion === "fijar") {
+      if (nombre) aCiegas.add(nombre);
+      continue;
+    }
+    if (nombre) declaradosNombres.add(nombre);
+    if (campo?.exige !== false && campo?.existe === false) {
+      const cual = nombre ? `name "${nombre}"` : "sin name en el selector";
+      causas.push(`el campo declarado ${campo.sel} (${cual}) no está en el formulario ${formulario}`);
+    }
+  }
+  const ignorados = new Set();
+  for (const integrado of integrados ?? []) {
+    const nombre = String(integrado?.name ?? "").trim();
+    const razon = String(integrado?.razon ?? "").trim();
+    if (!nombre) {
+      causas.push(`un campo de «integrados» no declara name en ${formulario}`);
+      continue;
+    }
+    ignorados.add(nombre);
+    if (!razon) {
+      causas.push(`el campo ignorado "${nombre}" no declara su razón en ${formulario}`);
+    }
+    if (!nombresDelFormulario.has(nombre)) {
+      causas.push(
+        `el campo ignorado "${nombre}" ya no está en el formulario ${formulario} (la entrada lo ignora porque ${razon || "no lo dice"}): quítalo de «integrados»`,
+      );
+    }
+  }
+  for (const nombre of new Set(presentes)) {
+    if (declaradosNombres.has(nombre) || aCiegas.has(nombre) || ignorados.has(nombre)) continue;
+    causas.push(
+      `sobra el campo name "${nombre}" en el formulario ${formulario}: está en la página y no lo declara la entrada (campos o integrados)`,
+    );
+  }
+  return causas;
 }
 
 /**
@@ -424,7 +501,9 @@ export function evaluarLanding(landing, observacion, { hoja, local = false, tele
   }
 
   if (!coincideEspera(observacion?.urlFinal, landing.espera)) {
-    causas.push(`la URL final ${observacion?.urlFinal ?? "(sin URL)"} no es la esperada (${landing.espera})`);
+    causas.push(
+      `el flujo declara ${landing.espera} y la landing llevó a ${observacion?.urlFinal ?? "(sin URL)"}`,
+    );
   }
 
   for (const mensaje of observacion?.errores ?? []) {
@@ -592,7 +671,7 @@ export function evaluarVariante(landing, variante, observacion, { hoja, local = 
       notas.push("la variante no exige destino");
     } else if (!coincideEspera(observacion?.urlFinal, variante.espera)) {
       causas.push(
-        `${prefijo}: la URL final ${observacion?.urlFinal ?? "(sin URL)"} no es la esperada por la variante (${variante.espera})`,
+        `${prefijo}: el flujo declara ${variante.espera} y la landing llevó a ${observacion?.urlFinal ?? "(sin URL)"}; no es la esperada por la variante`,
       );
     }
   }

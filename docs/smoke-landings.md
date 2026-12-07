@@ -60,6 +60,14 @@ Orden de trabajo:
 Regla: **el mismo commit**. Si el comportamiento cambia y el smoke no, el smoke
 miente y la próxima vez no se le cree. Y nunca `--no-verify`.
 
+El arnés, al abrir cada formulario, enumera sus campos reales y los compara con
+`campos` en las dos direcciones: un campo declarado que ya no existe y un campo
+con `name` que la entrada no declara son rojo y frenan el despliegue.
+Sólo se ignoran `type="hidden"`, el honeypot y el botón de envío; cualquier otra
+cosa que haya que ignorar se declara en la entrada con
+`integrados: [{ name: "cupon", razon: "lo añade una integración" }]`, y el arnés
+la exige igual: si el ignorado desaparece, también es rojo.
+
 ## Leer un rojo
 
 ```
@@ -69,7 +77,11 @@ POST con 502                       la app recibió y falló al guardar: mira el 
                                    (429, cabecera, permiso)
 la fila no aparece                 el alta no se guardó, o se borró (¿corrida en paralelo?)
 la fila está corrida               el id aparece en otra columna: escritura desplazada
-no llegó a /gracias                el destino declarado no coincide con el real
+el flujo declara X y la landing
+llevó a Y                          el destino declarado no coincide con el real
+el campo declarado no está         la entrada declara un campo que la landing ya no tiene
+sobra el campo name "X"            la landing tiene un campo que la entrada no declara:
+                                   decláralo en `campos` o en `integrados` con su razón
 ```
 
 Antes de llamarlo falso rojo: mira el POST y la hoja. Un rojo con destino distinto

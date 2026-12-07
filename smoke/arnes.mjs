@@ -29,7 +29,8 @@
  * rojo nombra la causa —la respuesta de /api/lead, el mensaje que enseña el
  * formulario o un envío nativo— en vez de dejar sólo la URL final.
  */
-import { coincideAccion, coincideEspera, esEnvioNativo, explicarFalloDeDestino } from "./plan.mjs";
+import { coincideAccion, coincideEspera, compruebaCampos, esEnvioNativo, explicarFalloDeDestino } from "./plan.mjs";
+import { camposDeLaEntrada, integradosDeFormulario } from "./landings.config.mjs";
 
 /** Nombre del TaskSpace del proyecto: se reutiliza entre ejecuciones si sigue vivo. */
 export const NOMBRE_ESPACIO = "smoke landings";
@@ -417,9 +418,97 @@ export function crearArnes({
     return urlActual();
   }
 
+  /**
+   * Enumera los campos REALES del formulario declarado.
+   *
+   * Cuenta como dato del paciente todo `input`/`select`/`textarea` con `name`
+   * que esté visible; no cuentan los `type="hidden"`, los botones ni el
+   * honeypot (vive en un contenedor oculto). Para los ignorados que no se ven,
+   * `todos` trae todos los nombres del formulario, que es donde se comprueba
+   * que un ignorado declarado sigue existiendo.
+   *
+   * Los campos declarados se resuelven en ESTA página: los selectores por id (el
+   * formulario de Trinidad) no dicen su `name`, así que se lee del elemento.
+   */
+  async function leerCampos(formulario, campos) {
+    try {
+      return await page.evaluate(
+        ([sel, declarados]) => {
+          const raiz = document.querySelector(sel);
+          if (!raiz) return null;
+          // Sin caja no hay campo que un humano pueda rellenar: cubre los
+          // contenedores `hidden`/`display:none` del honeypot y los pasos que
+          // todavía no se han revelado.
+          const visible = (elemento) => {
+            if (!elemento || elemento.hidden) return false;
+            if (String(elemento.type || "").toLowerCase() === "hidden") return false;
+            if (typeof elemento.checkVisibility === "function") return elemento.checkVisibility();
+            return elemento.getClientRects().length > 0;
+          };
+          // El botón de envío nunca es un dato del paciente.
+          const noEsDato = new Set(["hidden", "submit", "button", "reset", "image", "file"]);
+          const presentes = [...raiz.querySelectorAll("input[name], select[name], textarea[name]")]
+            .filter((elemento) => !noEsDato.has(String(elemento.type || "").toLowerCase()))
+            .filter(visible)
+            .map((elemento) => elemento.name)
+            .filter(Boolean);
+          const todos = [...raiz.querySelectorAll("[name]")].map((elemento) => elemento.name).filter(Boolean);
+          const leidos = declarados.map((campo) => {
+            const elemento = document.querySelector(campo.sel);
+            return {
+              sel: campo.sel,
+              accion: campo.accion,
+              exige: campo.exige !== false,
+              existe: Boolean(elemento),
+              name: elemento && elemento.name ? elemento.name : null,
+            };
+          });
+          return { presentes: [...new Set(presentes)], todos: [...new Set(todos)], declarados: leidos };
+        },
+        [formulario, campos ?? []],
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * El formulario que hay delante tiene que ser el que la entrada declara.
+   *
+   * Un campo declarado que ya no está y un campo que la entrada no declara son
+   * el mismo fallo (el config y la página cuentan historias distintas) y los dos
+   * frenan el recorrido: un flujo que no es el declarado no está probado.
+   *
+   * Los campos que se exigen son los del PASO; para lo que sobra cuenta todo lo
+   * que la entrada declara de esa landing, porque una variante puede dejar un
+   * campo sin rellenar a propósito.
+   */
+  async function exigirCampos(formulario, campos) {
+    const exigidos = new Map((campos ?? []).map((campo) => [campo.sel, { sel: campo.sel, accion: campo.accion }]));
+    const declarados = [...exigidos.values()];
+    for (const campo of camposDeLaEntrada(formulario)) {
+      if (!campo?.sel || exigidos.has(campo.sel)) continue;
+      declarados.push({ sel: campo.sel, accion: campo.accion, exige: false });
+    }
+    const lectura = await leerCampos(formulario, declarados);
+    // Sin raíz no hay nada que comparar: de eso ya se queja `prepararFormulario`.
+    if (!lectura) return;
+    const causas = compruebaCampos({
+      formulario,
+      declarados: lectura.declarados,
+      presentes: lectura.presentes,
+      todos: lectura.todos,
+      integrados: integradosDeFormulario(formulario),
+    });
+    if (causas.length > 0) {
+      throw new Error(`el formulario ${formulario} no es el que el smoke declara: ${causas.join("; ")}`);
+    }
+  }
+
   /** Rellena y marca los campos declarados; si uno no está, lo dice con su selector. */
   async function rellenar(formulario, campos) {
     await prepararFormulario(formulario);
+    await exigirCampos(formulario, campos);
     for (const campo of campos ?? []) {
       try {
         if (campo.accion === "marcar") {

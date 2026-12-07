@@ -1,10 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { HOST_POR_CLINICA, LANDINGS, landingPorClave, pasosDe } from "./landings.config.mjs";
+import {
+  HOST_POR_CLINICA,
+  LANDINGS,
+  camposDeLaEntrada,
+  integradosDeFormulario,
+  landingPorClave,
+  pasosDe,
+} from "./landings.config.mjs";
 import { buscaFila, compruebaColumnas, ocultarFila } from "./hoja.mjs";
 import {
   altaEnMemoria,
   codigoSalida,
   coincideEspera,
+  compruebaCampos,
   esBaseLocal,
   camposEsperados,
   evaluarLanding,
@@ -927,5 +935,204 @@ describe("la fila se identifica por su ID, no por estar en cualquier celda", () 
 
   it("sin columna de ID declarada se busca como siempre (landings fuera del estándar)", () => {
     expect(buscaFila(FILAS, { leadId: "ld-2" })).toMatchObject({ estado: "encontrada", fila: 3 });
+  });
+});
+
+/**
+ * Sincronización de campos: lo que la entrada DECLARA frente a lo que el
+ * formulario ES, en las dos direcciones.
+ *
+ * Nació del otro lado del respaldo de existencia: una entrada puede declarar un
+ * campo que ya no está, o la landing puede ganar un campo que nadie declaró y el
+ * smoke seguiría en verde. Los dos casos son el mismo fallo —el config y la
+ * página cuentan historias distintas— y los dos frenan el despliegue.
+ *
+ * `presentes` son los nombres de los campos de DATO visibles que el arnés
+ * enumera en la página; `todos`, todos los nombres del formulario (incluidos los
+ * ocultos), que es donde se comprueba que un ignorado declarado sigue existiendo.
+ */
+describe("compruebaCampos · lo declarado y lo que la landing es, en las dos direcciones", () => {
+  const FORM = "#form-de-prueba";
+  const declarado = (name, extra = {}) => ({ sel: `${FORM} input[name="${name}"]`, name, existe: true, ...extra });
+  const base = {
+    formulario: FORM,
+    declarados: [declarado("nombre"), declarado("telefono")],
+    presentes: ["nombre", "telefono"],
+    todos: ["nombre", "telefono", "hp"],
+    integrados: [],
+  };
+
+  it("si el formulario es el declarado, no hay ninguna causa", () => {
+    expect(compruebaCampos(base)).toEqual([]);
+  });
+
+  it("un campo declarado que ya no existe es rojo, con su sel y su name", () => {
+    const causas = compruebaCampos({
+      ...base,
+      declarados: [
+        declarado("nombre"),
+        declarado("telefono"),
+        { sel: `${FORM} input[name="email"]`, name: "email", existe: false },
+      ],
+    });
+    const texto = causas.join(" ");
+    expect(texto).toContain(`${FORM} input[name="email"]`);
+    expect(texto).toContain('name "email"');
+  });
+
+  it("un campo declarado por su id (sin name en el selector) que falta se nombra con su sel", () => {
+    const causas = compruebaCampos({
+      ...base,
+      declarados: [{ sel: "#tf-1-nombre", name: null, existe: false }],
+      presentes: [],
+    });
+    expect(causas.join(" ")).toContain("#tf-1-nombre");
+  });
+
+  it("un campo presente que la entrada no declara es rojo, y dice el name que sobra", () => {
+    const causas = compruebaCampos({ ...base, presentes: ["nombre", "telefono", "cupon"] });
+    expect(causas).toHaveLength(1);
+    expect(causas[0]).toContain('"cupon"');
+    expect(causas[0]).toContain("sobra");
+  });
+
+  it("un campo ignorado y declarado en la entrada no es un sobrante", () => {
+    const causas = compruebaCampos({
+      ...base,
+      presentes: ["nombre", "telefono", "cupon"],
+      todos: [...base.todos, "cupon"],
+      integrados: [{ name: "cupon", razon: "lo añade una integración de descuentos" }],
+    });
+    expect(causas).toEqual([]);
+  });
+
+  it("un ignorado que desaparece del formulario también es rojo", () => {
+    const causas = compruebaCampos({
+      ...base,
+      integrados: [{ name: "cupon", razon: "lo añade una integración de descuentos" }],
+    });
+    const texto = causas.join(" ");
+    expect(texto).toContain('"cupon"');
+    expect(texto).toContain("integrados");
+  });
+
+  it("un ignorado sin razón escrita no vale: el config no puede ignorar a ciegas", () => {
+    const causas = compruebaCampos({
+      ...base,
+      todos: [...base.todos, "cupon"],
+      integrados: [{ name: "cupon" }],
+    });
+    expect(causas.join(" ")).toContain("razón");
+  });
+
+  it("el honeypot no es un dato del paciente: se escribe a ciegas y no se exige ni sobra", () => {
+    // Declarado con `accion: "fijar"` y sin `name` resuelto (vive en un
+    // contenedor oculto): no aparece en los visibles y aun así no es un rojo.
+    const causas = compruebaCampos({
+      ...base,
+      declarados: [...base.declarados, { sel: `${FORM} input[name="hp"]`, name: null, existe: false, accion: "fijar" }],
+    });
+    expect(causas).toEqual([]);
+  });
+
+  it("un campo que la entrada declara en otra variante no es un sobrante", () => {
+    // `email-vacio` deja el email sin rellenar a propósito: el campo está en el
+    // formulario y lo declara la landing, así que no sobra. En este paso no se
+    // exige (`exige: false`), pero cuenta como declarado.
+    const causas = compruebaCampos({
+      ...base,
+      declarados: [
+        ...base.declarados,
+        { sel: `${FORM} input[name="email"]`, name: "email", existe: true, exige: false },
+      ],
+      presentes: ["nombre", "telefono", "email"],
+      todos: [...base.todos, "email"],
+    });
+    expect(causas).toEqual([]);
+  });
+
+  it("los campos del paso 2 se comprueban con los nombres de su propio formulario", () => {
+    const causas = compruebaCampos({
+      formulario: "#navidad-questions",
+      declarados: [declarado("forma_pago"), declarado("objetivo")],
+      presentes: ["forma_pago", "objetivo"],
+      todos: ["forma_pago", "objetivo"],
+    });
+    expect(causas).toEqual([]);
+  });
+});
+
+/**
+ * El rojo del destino tiene que nombrar las dos rutas: la que el flujo declara y
+ * la que la landing alcanzó. «La URL final no es la esperada» obligaba a abrir el
+ * config para saber qué se esperaba.
+ */
+describe("el rojo del destino nombra las dos rutas", () => {
+  it("en la landing: «el flujo declara /preguntas y la landing llevó a /preguntas2»", () => {
+    const landing = landingSintetica({ ruta: "/impl", espera: "/preguntas?lead_id=" });
+    const observacion = observacionVerde({ urlFinal: "https://sintetica.example/preguntas2?lead_id=abc" });
+    const texto = evaluarLanding(landing, observacion, {}).causas.join(" ");
+    expect(texto).toContain("el flujo declara /preguntas?lead_id=");
+    expect(texto).toContain("la landing llevó a https://sintetica.example/preguntas2?lead_id=abc");
+  });
+
+  it("en una variante, con su prefijo y sin perder el destino declarado", () => {
+    const landing = landingPorClave("lahera-impl");
+    const variante = landing.variantes.find((candidata) => candidata.nombre === "preguntas-califica");
+    const observacion = observacionVerde({ urlFinal: "https://lahera-dental.publiparadentistas.com/preguntas2" });
+    const texto = evaluarVariante(landing, variante, observacion, {}).causas.join(" ");
+    expect(texto).toContain(`el flujo declara ${variante.espera}`);
+    expect(texto).toContain("la landing llevó a https://lahera-dental.publiparadentistas.com/preguntas2");
+  });
+
+  it("cuando el recorrido no llega, el arnés también nombra las dos", () => {
+    const texto = explicarFalloDeDestino({
+      espera: "/preguntas?lead_id=",
+      urlFinal: "https://x.example/preguntas2?lead_id=abc",
+      peticiones: [],
+    });
+    expect(texto).toContain("el flujo declara /preguntas?lead_id=");
+    expect(texto).toContain("la landing llevó a https://x.example/preguntas2?lead_id=abc");
+  });
+});
+
+describe("camposDeLaEntrada · lo que la entrada declara, en cualquier paso o variante", () => {
+  it("incluye los campos que sólo declara una variante (el email de `email-vacio`)", () => {
+    const landing = landingPorClave("goi-estetica");
+    const variante = landing.variantes.find((candidata) => candidata.nombre === "email-vacio");
+    const declaraEmail = (campos) => campos.some((campo) => /name="email"/.test(String(campo.sel ?? "")));
+    expect(declaraEmail(variante.campos)).toBe(false);
+    expect(declaraEmail(camposDeLaEntrada(landing.formulario))).toBe(true);
+  });
+
+  it("incluye los campos de la continuación y de los pasos de las variantes", () => {
+    const landing = landingPorClave("kp-moratalaz");
+    const sels = camposDeLaEntrada(landing.formulario).map((campo) => campo.sel);
+    expect(sels).toContain('#kp-lead-moratalaz-hero-form input[name="nombre"]');
+    expect(sels.some((sel) => String(sel).includes('name="forma_pago"'))).toBe(true);
+  });
+
+  it("un formulario que no es de ninguna entrada no declara nada", () => {
+    expect(camposDeLaEntrada("#formulario-que-no-existe")).toEqual([]);
+  });
+});
+
+describe("integradosDeFormulario · cada formulario de la entrada conoce sus ignorados", () => {
+  it("los formularios de una landing resuelven a los ignorados que esa entrada declara", () => {
+    for (const landing of LANDINGS) {
+      const formularios = new Set([
+        landing.formulario,
+        landing.continuacion?.formulario,
+        ...(landing.variantes ?? []).flatMap((variante) => (variante.pasos ?? []).map((paso) => paso.formulario)),
+      ]);
+      for (const formulario of formularios) {
+        if (!formulario) continue;
+        expect(integradosDeFormulario(formulario), `${landing.clave}: ${formulario}`).toEqual(landing.integrados ?? []);
+      }
+    }
+  });
+
+  it("un formulario que no es de ninguna landing no ignora nada", () => {
+    expect(integradosDeFormulario("#formulario-que-no-existe")).toEqual([]);
   });
 });

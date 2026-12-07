@@ -941,6 +941,65 @@ export function landingPorClave(clave) {
 }
 
 /**
+ * Selectores de formulario que usa una entrada: el de la landing, el de su
+ * continuación y los de los pasos que declaren las variantes.
+ */
+function formulariosDe(landing) {
+  const formularios = new Set();
+  const meter = (paso) => {
+    if (paso?.formulario) formularios.add(paso.formulario);
+  };
+  meter(landing);
+  meter(landing.continuacion);
+  for (const variante of landing.variantes ?? []) {
+    for (const paso of variante.pasos ?? []) meter(paso);
+  }
+  return formularios;
+}
+
+/**
+ * Todos los campos que la ENTRADA de una landing declara, en cualquier paso o
+ * variante.
+ *
+ * El arnés compara los campos reales de un formulario con lo que la entrada
+ * declara de esa landing. Una variante puede dejar un campo sin rellenar a
+ * propósito (`email-vacio` deja el email vacío para probar que el alta se guarda
+ * igual): ese campo lo declara la landing en `campos`, así que no es un sobrante.
+ * Lo que no declara NADIE en la entrada es lo que sobra.
+ */
+export function camposDeLaEntrada(formulario) {
+  for (const landing of LANDINGS) {
+    if (!formulariosDe(landing).has(formulario)) continue;
+    return [
+      ...(landing.campos ?? []),
+      ...(landing.continuacion?.campos ?? []),
+      ...(landing.variantes ?? []).flatMap((variante) => [
+        ...(variante.campos ?? []),
+        ...(variante.continuacion?.campos ?? []),
+        ...(variante.pasos ?? []).flatMap((paso) => paso.campos ?? []),
+      ]),
+    ];
+  }
+  return [];
+}
+
+/**
+ * Los campos que el arnés tiene que IGNORAR en un formulario, con su razón.
+ *
+ * El arnés enumera los campos reales del formulario y los compara con los
+ * declarados. Lo que no es un dato del paciente pero sí está en la página
+ * (type="hidden", el honeypot y el botón de envío se ignoran siempre) se
+ * declara en la entrada como `integrados: [{ name, razon }]`, y el arnés los
+ * exige igual: un ignorado que desaparece también es rojo.
+ */
+export function integradosDeFormulario(formulario) {
+  for (const landing of LANDINGS) {
+    if (formulariosDe(landing).has(formulario)) return landing.integrados ?? [];
+  }
+  return [];
+}
+
+/**
  * Pasos del recorrido de una landing, en orden.
  *
  * El primero es el formulario de la propia landing; si la landing tiene un
