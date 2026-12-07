@@ -303,6 +303,7 @@ const radioCls = navySubmit
     // El <script> se ejecuta una vez por instancia del componente: evitar doble bind.
     if (form.dataset.sanchezBound === "1") return;
     form.dataset.sanchezBound = "1";
+    form.dataset.bound = "true";
     form.addEventListener("submit", async (event) => {
       event.preventDefault();
       // Segundo submit (doble clic o Enter) mientras el lead está en vuelo:

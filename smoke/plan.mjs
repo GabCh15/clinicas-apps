@@ -265,17 +265,39 @@ export function esEnvioNativo({ urlFinal, envioNativo = false, accionFormulario 
  * `accionFormulario` es la acción real leída antes de pulsar; sin ella, un POST
  * nativo no se puede distinguir de «no salió ninguna petición».
  */
-export function explicarFalloDeDestino({ espera, urlFinal, peticiones, alerta, envioNativo = false, accionFormulario } = {}) {
+export function explicarFalloDeDestino({
+  espera,
+  urlFinal,
+  urlInicial,
+  peticiones,
+  alerta,
+  envioNativo = false,
+  accionFormulario,
+  vinculado,
+  errores,
+} = {}) {
   const final = String(urlFinal ?? "(sin URL)");
+  const inicio = urlInicial ? String(urlInicial) : null;
   const partes = [];
   const posts = postsDeAlta(peticiones ?? []);
   const nativo = esEnvioNativo({ urlFinal: final, envioNativo, accionFormulario });
+  const navego = inicio ? !coincideAccion(final, inicio) : false;
 
   if (nativo) {
-    partes.push(`el formulario hizo el envío nativo: la isla no había hidratado y el navegador siguió la acción ${final} sin manejador`);
+    partes.push(`el formulario hizo el envío nativo: la isla no había hidratado y el navegador siguió la acción ${accionFormulario ?? final} sin manejador`);
   }
   if (posts.length === 0) {
-    if (!nativo) partes.push("no salió ninguna petición a /api/lead desde este formulario");
+    if (!nativo) {
+      if (navego) {
+        partes.push(
+          `no salió ninguna petición a /api/lead desde este formulario y la página navegó de ${inicio} a ${final} sin pasar por el formulario`,
+        );
+      } else {
+        partes.push(
+          "no salió ninguna petición a /api/lead desde este formulario: no hubo POST ni navegación, el clic no llegó al botón",
+        );
+      }
+    }
   } else {
     const ultimo = posts[posts.length - 1];
     const status = Number(ultimo.status ?? 0);
@@ -286,7 +308,10 @@ export function explicarFalloDeDestino({ espera, urlFinal, peticiones, alerta, e
     } else if (cuerpo && cuerpo.ok === false) {
       partes.push(`el POST a /api/lead respondió 200 con ok:false${codigo}`);
     } else if (typeof cuerpo?.redirect === "string" && cuerpo.redirect && !coincideEspera(cuerpo.redirect, espera)) {
-      partes.push(`el servidor pidió navegar a ${cuerpo.redirect}, que no es el destino declarado, y la página se quedó donde estaba`);
+      const traeId = typeof cuerpo?.lead_id === "string" && cuerpo.lead_id.length > 0;
+      partes.push(
+        `el servidor pidió navegar a ${cuerpo.redirect}, que no es el destino declarado${traeId ? "" : " y no trajo lead_id: el alta no se guardó (fallback del backend)"}`,
+      );
     } else {
       partes.push("el alta se envió y el servidor respondió ok, pero la página no navegó");
     }
@@ -294,6 +319,10 @@ export function explicarFalloDeDestino({ espera, urlFinal, peticiones, alerta, e
 
   const aLaVista = String(alerta ?? "").trim();
   if (aLaVista) partes.push(`la página muestra: «${aLaVista}»`);
+  if (accionFormulario) partes.push(`acción guardada del formulario: ${accionFormulario}`);
+  if (vinculado !== undefined) partes.push(`marca de vinculación del formulario: ${vinculado ? "sí" : "no"}`);
+  const erroresTexto = (errores ?? []).filter(Boolean).slice(0, 3).join(" · ");
+  if (erroresTexto) partes.push(`errores de consola: ${erroresTexto}`);
 
   return `no llegó a ${espera} y la URL final fue ${final}: ${partes.join("; ")}`;
 }

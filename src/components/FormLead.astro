@@ -156,4 +156,7 @@ const privacyHref = "/privacidad";
       showError("Sin conexión. Inténtalo de nuevo.");
     }
   });
+  // Frontera de vinculación: el arnés del smoke espera esta marca, no un
+  // tiempo. Inerte en producción: no cambia el envío ni lo que se ve.
+  if (form) form.dataset.bound = "true";
 </script>

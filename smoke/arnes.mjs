@@ -29,7 +29,7 @@
  * rojo nombra la causa —la respuesta de /api/lead, el mensaje que enseña el
  * formulario o un envío nativo— en vez de dejar sólo la URL final.
  */
-import { coincideEspera, esEnvioNativo, explicarFalloDeDestino } from "./plan.mjs";
+import { coincideAccion, coincideEspera, esEnvioNativo, explicarFalloDeDestino } from "./plan.mjs";
 
 /** Nombre del TaskSpace del proyecto: se reutiliza entre ejecuciones si sigue vivo. */
 export const NOMBRE_ESPACIO = "smoke landings";
@@ -39,14 +39,19 @@ export const NOMBRE_ESPACIO = "smoke landings";
  * reintento: cada alta cuesta varias llamadas a Google Sheets y la ráfaga de
  * landings seguidas chocaba con el límite por minuto (`429`). Se ajusta con
  * `--espera=<ms>` en `npm run smoke` (0 = sin ritmo).
+ *
+ * Con 1.200 ms quedaban ráfagas que el backend resolvía con su fallback
+ * (`redirect` a /gracias sin `lead_id`, «el alta no se guardó»): el smoke lo
+ * veía como rojo intermitente en la primera alta de una clínica. Con 4 s las
+ * escrituras quedan por debajo de 15/min y la causa deja de aparecer.
  */
-export const ESPERA_ENTRE_LANDINGS_MS = 1_200;
+export const ESPERA_ENTRE_LANDINGS_MS = 4_000;
 
 /**
- * Tope para que la isla del formulario hidrate una vez llevada a la vista.
- * No es un reintento: si no hidrata, el rojo lo dice con esta causa.
+ * Tope para que el formulario deje su marca de vinculación una vez a la vista.
+ * No es un reintento: si no se vincula, el rojo lo dice con esta causa.
  */
-export const TOPE_HIDRATACION_MS = 10_000;
+export const TOPE_VINCULACION_MS = 10_000;
 
 /** La espera configurada en el entorno del proceso, con el valor por defecto si no hay o no vale. */
 function esperaDelEntorno() {
@@ -96,6 +101,27 @@ export const FUENTE_INICIAL = `(() => {
     const texto = motivo && motivo.message ? motivo.name + ": " + motivo.message : describir(motivo);
     estado.excepciones.push("promesa rechazada sin capturar: " + texto);
   });
+
+  // Frontera de vinculación: el formulario queda marcado cuando su JavaScript
+  // engancha el manejador de submit. Así el arnés espera una condición real y
+  // no un tiempo. Un handler de documento en fase de captura (Trinidad) se
+  // refleja en <html data-form-bound="true">.
+  const addOriginal = EventTarget.prototype.addEventListener;
+  EventTarget.prototype.addEventListener = function (tipo, listener, opciones) {
+    const resultado = addOriginal.call(this, tipo, listener, opciones);
+    if (tipo === "submit" && listener) {
+      try {
+        if (this instanceof HTMLFormElement) {
+          this.dataset.bound = "true";
+        } else if (this === document && (opciones === true || (opciones && opciones.capture))) {
+          document.documentElement.dataset.formBound = "true";
+        }
+      } catch (e) {
+        // La marca es diagnóstico: si no se puede escribir, el arnés lo dirá.
+      }
+    }
+    return resultado;
+  };
 
   const fetchOriginal = window.fetch.bind(window);
   window.fetch = async function (entrada, opciones) {
@@ -150,6 +176,8 @@ export function crearArnes({
   let aperturas = 0;
   /** Acción real de cada formulario, leída ANTES de pulsar (diagnóstico nativo). */
   const accionesFormulario = new Map();
+  /** Formularios cuya marca de vinculación se observó de verdad. */
+  const formulariosVinculados = new Set();
 
   async function abrirEspacio() {
     if (task && page) return { task, page };
@@ -334,22 +362,29 @@ export function crearArnes({
     } catch {
       // Sin scroll, la espera de hidratación sigue siendo la misma.
     }
-    const tope = Math.min(timeoutMs, TOPE_HIDRATACION_MS);
+    const tope = Math.min(timeoutMs, TOPE_VINCULACION_MS);
     try {
+      // Condición real: la marca que deja el propio script al engancharse.
+      // Se lleva el formulario a la vista ANTES, para que una isla
+      // `client:visible` pueda hidratar y dejar su marca.
       await page.waitForFunction(
         (sel) => {
           const form = document.querySelector(sel);
-          if (!form) return true;
-          return !form.closest("astro-island[ssr]");
+          if (!form) return false;
+          if (form.dataset.bound === "true" || form.dataset.sanchezBound === "1") return true;
+          // Componentes que enganchan en captura a nivel de documento (Trinidad)
+          // dejan la marca en <html>; el formulario no la lleva propia.
+          return document.documentElement.dataset.formBound === "true";
         },
         formulario,
         { timeout: tope },
       );
     } catch (error) {
       throw new Error(
-        `la isla del formulario ${formulario} no hidrató en ${Math.round(tope / 1000)} s (${textoDe(error)})`,
+        `el formulario ${formulario} nunca se vinculó su JavaScript en ${Math.round(tope / 1000)} s (${textoDe(error)})`,
       );
     }
+    formulariosVinculados.add(formulario);
     return accionDelFormulario(formulario);
   }
 
@@ -573,6 +608,7 @@ export function crearArnes({
     const accion = await prepararFormulario(formulario);
     const boton = selectorBoton(formulario, botonDeclarado);
     await esperarBotonDeEnvio(boton);
+    const urlAntes = await urlActual();
     await page.evaluate(() => {
       if (window.__egoSmoke) window.__egoSmoke.retencion = { activa: true, usada: false, soltar: null };
     });
@@ -589,18 +625,28 @@ export function crearArnes({
     } catch (error) {
       const evidencia = await evidenciaDeLaPagina(formulario);
       const urlFinal = await urlActual();
+      const accionGuardada = accion?.accion ?? accionesFormulario.get(formulario)?.accion;
       const nativo = esEnvioNativo({
         urlFinal,
         envioNativo: evidencia?.envioNativo,
-        accionFormulario: accion?.accion ?? accionesFormulario.get(formulario)?.accion,
+        accionFormulario: accionGuardada,
       });
-      if (nativo) {
-        throw new Error(
-          `el formulario hizo el envío nativo: la isla no había hidratado (el clic llegó antes de que el manejador estuviera listo) y el navegador siguió la acción ${urlFinal}`,
-        );
-      }
+      const navego = !coincideAccion(urlFinal, urlAntes);
+      const causa = nativo
+        ? `el formulario hizo el envío nativo: la isla no había hidratado (el clic llegó antes de que el manejador estuviera listo) y el navegador siguió la acción ${urlFinal}`
+        : navego
+          ? `no salió ninguna petición a /api/lead: la página navegó de ${urlAntes} a ${urlFinal} sin POST`
+          : "no salió ninguna petición a /api/lead: no hubo POST ni navegación, el clic no llegó al botón";
       const alaVista = evidencia?.alerta ? `; la página muestra: «${evidencia.alerta}»` : "";
-      throw new Error(`el formulario ${formulario} no llegó a enviar a /api/lead (${textoDe(error)})${alaVista}`);
+      const errores = capturarErrores().consola.filter(Boolean).slice(-3).join(" · ");
+      const pistas = [
+        `acción guardada del formulario: ${accionGuardada ?? "(sin acción)"}`,
+        `marca de vinculación del formulario: ${formulariosVinculados.has(formulario) ? "sí" : "no"}`,
+      ];
+      if (errores) pistas.push(`errores de consola: ${errores}`);
+      throw new Error(
+        `el formulario ${formulario} no llegó a enviar a /api/lead (${textoDe(error)}): ${causa}${alaVista}; ${pistas.join("; ")}`,
+      );
     }
     const estado = await estadoBoton(boton);
     const altas = await contarAltas();
@@ -663,11 +709,11 @@ export function crearArnes({
    * el rojo se puede leer.
    */
   async function esperarRedirect(espera, { timeout = Math.min(timeoutMs, 20_000), formulario } = {}) {
-    const urlActual = await page.url();
-    if (coincideEspera(urlActual, espera)) {
+    const urlInicio = await page.url();
+    if (coincideEspera(urlInicio, espera)) {
       await soltar();
       await acumularSinRomper();
-      return urlActual;
+      return urlInicio;
     }
     try {
       await soltar();
@@ -675,7 +721,7 @@ export function crearArnes({
       throw new Error(`no se pudo soltar la respuesta retenida (${textoDe(error)})`);
     }
     const limite = Date.now() + timeout;
-    let ultima = urlActual;
+    let ultima = urlInicio;
     while (Date.now() < limite) {
       await pausa(250);
       try {
@@ -692,14 +738,23 @@ export function crearArnes({
     // El bucle sólo sale por tiempo o por destino cumplido: aquí el destino no
     // llegó, así que se explica con la evidencia de la página.
     const evidencia = formulario ? await evidenciaDeLaPagina(formulario) : null;
+    // El POST puede haber ocurrido en el documento anterior (la landing) y la
+    // página haber navegado ya a /gracias: la evidencia de ESTE documento sale
+    // vacía. Se suman las altas acumuladas de todos los documentos del
+    // recorrido, que es donde vive el POST real.
+    const peticionesVistas = [...peticiones(), ...(evidencia?.peticiones ?? [])];
+    const errores = capturarErrores().consola.filter(Boolean).slice(-3);
     throw new Error(
       explicarFalloDeDestino({
         espera,
         urlFinal: ultima,
-        peticiones: evidencia?.peticiones,
+        urlInicial: urlInicio,
+        peticiones: peticionesVistas,
         alerta: evidencia?.alerta,
         envioNativo: evidencia?.envioNativo,
         accionFormulario: formulario ? accionesFormulario.get(formulario)?.accion : undefined,
+        vinculado: formulario ? formulariosVinculados.has(formulario) : undefined,
+        errores,
       }),
     );
   }
