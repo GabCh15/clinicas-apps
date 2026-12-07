@@ -29,7 +29,7 @@
  * rojo nombra la causa —la respuesta de /api/lead, el mensaje que enseña el
  * formulario o un envío nativo— en vez de dejar sólo la URL final.
  */
-import { coincideEspera, explicarFalloDeDestino } from "./plan.mjs";
+import { coincideEspera, esEnvioNativo, explicarFalloDeDestino } from "./plan.mjs";
 
 /** Nombre del TaskSpace del proyecto: se reutiliza entre ejecuciones si sigue vivo. */
 export const NOMBRE_ESPACIO = "smoke landings";
@@ -41,6 +41,12 @@ export const NOMBRE_ESPACIO = "smoke landings";
  * `--espera=<ms>` en `npm run smoke` (0 = sin ritmo).
  */
 export const ESPERA_ENTRE_LANDINGS_MS = 1_200;
+
+/**
+ * Tope para que la isla del formulario hidrate una vez llevada a la vista.
+ * No es un reintento: si no hidrata, el rojo lo dice con esta causa.
+ */
+export const TOPE_HIDRATACION_MS = 10_000;
 
 /** La espera configurada en el entorno del proceso, con el valor por defecto si no hay o no vale. */
 function esperaDelEntorno() {
@@ -142,6 +148,8 @@ export function crearArnes({
   let page = null;
   /** Landings abiertas en esta corrida: la primera no espera a nadie. */
   let aperturas = 0;
+  /** Acción real de cada formulario, leída ANTES de pulsar (diagnóstico nativo). */
+  const accionesFormulario = new Map();
 
   async function abrirEspacio() {
     if (task && page) return { task, page };
@@ -234,16 +242,43 @@ export function crearArnes({
     aperturas += 1;
     documentos.clear();
     await limpiarSesionDePrueba(url);
+    const documentoAnterior = await page
+      .evaluate(() => (window.__egoSmoke ? window.__egoSmoke.doc : null))
+      .catch(() => null);
     await page.goto(url, { waitUntil: "load", timeout: timeoutMs });
-    // Astro marca sus islas con `ssr` mientras son HTML del servidor y quita el
-    // atributo al hidratar. Enviar antes de eso hace que el formulario haga su
-    // envío nativo (recarga la misma página) y no salga ningún POST: así se
-    // produjo un rojo falso en /navidad de GOI y en /sonrisa de Trinidad el 2026-12-06.
-    await page
-      .waitForFunction(() => document.querySelectorAll("astro-island[ssr]").length === 0, {
-        timeout: 10_000,
-      })
-      .catch(() => {});
+    // El `load` de ego-lite puede volver con el documento anterior si la
+    // navegación previa aún se estaba asentando. Interactuar entonces es la
+    // carrera que producía el envío nativo: el formulario del documento nuevo
+    // todavía no tenía manejador. Se exige un documento NUEVO y completo;
+    // antes esta espera miraba `astro-island[ssr]`, que en estas landings no
+    // existe (no hay islas), y el fallo se tragaba con `.catch(() => {})`.
+    try {
+      await page.waitForFunction(
+        (anterior) => {
+          const estado = window.__egoSmoke;
+          return Boolean(estado) && estado.doc !== anterior && document.readyState === "complete";
+        },
+        documentoAnterior,
+        { timeout: Math.min(timeoutMs, 25_000) },
+      );
+    } catch (error) {
+      throw new Error(`la landing ${url} no terminó de cargar en un documento nuevo (${textoDe(error)})`);
+    }
+    // LandingLayout bloquea y devuelve el scroll durante 2,5 s tras `load`
+    // (guarda anti auto-scroll de los WebView). Si el arnés rellena o pulsa en
+    // esa ventana, el navegador devuelve la página arriba entre el scroll y el
+    // clic: el clic cae donde el botón ya no está (o en otro control) y el POST
+    // nunca sale. El guard deja `scroll-behavior` inline en `auto` mientras
+    // dura; esperar a que lo suelte es la señal real, no un sleep fijo.
+    try {
+      await page.waitForFunction(
+        () => document.documentElement.style.scrollBehavior !== "auto",
+        undefined,
+        { timeout: Math.min(timeoutMs, 20_000) },
+      );
+    } catch (error) {
+      throw new Error(`la landing ${url} no soltó el bloqueo de scroll de la carga (${textoDe(error)})`);
+    }
     const status = await page.evaluate(() => {
       const navegacion = performance.getEntriesByType("navigation")[0];
       return navegacion && typeof navegacion.responseStatus === "number" ? navegacion.responseStatus : 0;
@@ -260,6 +295,64 @@ export function crearArnes({
     }
   }
 
+  /** Acción real del formulario (absoluta), o `null` si no se pudo leer. */
+  async function accionDelFormulario(formulario) {
+    try {
+      const accion = await page.evaluate((sel) => {
+        const form = document.querySelector(sel);
+        if (!form) return null;
+        return { accion: form.action || location.href, metodo: String(form.method || "get").toLowerCase() };
+      }, formulario);
+      if (accion?.accion) accionesFormulario.set(formulario, accion);
+      return accion;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Deja el formulario listo ANTES de rellenar o pulsar.
+   *
+   * Con `client:visible` la isla no hidrata hasta que entra en el viewport, así
+   * que primero se lleva el formulario a la vista y sólo después se espera. El
+   * orden inverso (esperar y luego rellenar) era la carrera: la espera se
+   * agotaba sin que la isla llegara a verse.
+   *
+   * La espera mira SÓLO la isla que contiene este formulario, no todas las de
+   * la página: una isla decorativa bajo el pliegue no puede tumbar el paso. Si
+   * no hidrata, se dice con su causa y su tope; nunca se sigue a ciegas.
+   */
+  async function prepararFormulario(formulario, queEs = "el formulario") {
+    await esperarFormulario(formulario, queEs);
+    try {
+      await page.evaluate((sel) => {
+        const form = document.querySelector(sel);
+        if (form && typeof form.scrollIntoView === "function") {
+          form.scrollIntoView({ block: "center", inline: "nearest" });
+        }
+      }, formulario);
+    } catch {
+      // Sin scroll, la espera de hidratación sigue siendo la misma.
+    }
+    const tope = Math.min(timeoutMs, TOPE_HIDRATACION_MS);
+    try {
+      await page.waitForFunction(
+        (sel) => {
+          const form = document.querySelector(sel);
+          if (!form) return true;
+          return !form.closest("astro-island[ssr]");
+        },
+        formulario,
+        { timeout: tope },
+      );
+    } catch (error) {
+      throw new Error(
+        `la isla del formulario ${formulario} no hidrató en ${Math.round(tope / 1000)} s (${textoDe(error)})`,
+      );
+    }
+    return accionDelFormulario(formulario);
+  }
+
   /**
    * Avanza un paso de un asistente multipaso.
    *
@@ -272,7 +365,7 @@ export function crearArnes({
   async function avanzar(boton, siguienteFormulario) {
     if (boton) {
       try {
-        await page.click(boton, { timeout: Math.min(timeoutMs, 25_000) });
+        await pulsarBoton(boton, `pulsar ${boton} para avanzar`);
       } catch (error) {
         throw new Error(`no se pudo pulsar ${boton} para avanzar (${textoDe(error)})`);
       }
@@ -287,7 +380,7 @@ export function crearArnes({
 
   /** Rellena y marca los campos declarados; si uno no está, lo dice con su selector. */
   async function rellenar(formulario, campos) {
-    await esperarFormulario(formulario);
+    await prepararFormulario(formulario);
     for (const campo of campos ?? []) {
       try {
         if (campo.accion === "marcar") {
@@ -350,6 +443,43 @@ export function crearArnes({
    */
   function selectorBoton(formulario, boton) {
     return boton || `${formulario} button[type="submit"], ${formulario} input[type="submit"]`;
+  }
+
+  /**
+   * Pulsa el control en un punto que de verdad lo recibe.
+   *
+   * En landings largas hay controles fijos (CTA adhesiva, flotantes) que pueden
+   * tapar el botón de envío. Un clic a ciegas en el centro acaba en el overlay:
+   * no sale ningún POST y el rojo parece del formulario. Se busca un punto del
+   * botón visible con `elementFromPoint`; si no hay ninguno, se delega en
+   * `page.click`, que además lleva el objetivo a la vista.
+   */
+  async function pulsarBoton(boton, etiqueta = "pulsar el control") {
+    let punto = null;
+    try {
+      punto = await page.evaluate((sel) => {
+        const elemento = document.querySelector(sel);
+        if (!elemento) return null;
+        elemento.scrollIntoView?.({ block: "center", inline: "nearest" });
+        const caja = elemento.getBoundingClientRect();
+        const xs = [caja.left + caja.width / 2, caja.left + caja.width / 4, caja.left + (caja.width * 3) / 4];
+        const ys = [caja.top + caja.height / 2, caja.top + caja.height / 4, caja.top + (caja.height * 3) / 4];
+        for (const y of ys) {
+          for (const x of xs) {
+            const encima = document.elementFromPoint(x, y);
+            if (encima && (encima === elemento || elemento.contains(encima))) return { x, y };
+          }
+        }
+        return null;
+      }, boton);
+    } catch {
+      punto = null;
+    }
+    if (punto) {
+      await page.mouse.click(punto.x, punto.y, { label: etiqueta });
+      return;
+    }
+    await page.click(boton, { timeout: Math.min(timeoutMs, 25_000) });
   }
 
   async function estadoBoton(selector) {
@@ -440,12 +570,13 @@ export function crearArnes({
    * vuelo. Devuelve el estado del botón y cuántas altas se han abierto.
    */
   async function enviar(formulario, botonDeclarado) {
+    const accion = await prepararFormulario(formulario);
     const boton = selectorBoton(formulario, botonDeclarado);
     await esperarBotonDeEnvio(boton);
     await page.evaluate(() => {
       if (window.__egoSmoke) window.__egoSmoke.retencion = { activa: true, usada: false, soltar: null };
     });
-    await page.click(boton, { timeout: Math.min(timeoutMs, 25_000) });
+    await pulsarBoton(boton, "pulsar enviar");
     try {
       await page.waitForFunction(() => (window.__egoSmoke ? window.__egoSmoke.peticiones.length : 0) > 0, undefined, {
         timeout: Math.min(timeoutMs, 25_000),
@@ -457,9 +588,15 @@ export function crearArnes({
       );
     } catch (error) {
       const evidencia = await evidenciaDeLaPagina(formulario);
-      if (evidencia?.envioNativo) {
+      const urlFinal = await urlActual();
+      const nativo = esEnvioNativo({
+        urlFinal,
+        envioNativo: evidencia?.envioNativo,
+        accionFormulario: accion?.accion ?? accionesFormulario.get(formulario)?.accion,
+      });
+      if (nativo) {
         throw new Error(
-          `el envío de ${formulario} fue un envío nativo (sin manejador): el clic llegó antes de que el formulario estuviera listo y los campos viajaron en la URL ${await urlActual()}`,
+          `el formulario hizo el envío nativo: la isla no había hidratado (el clic llegó antes de que el manejador estuviera listo) y el navegador siguió la acción ${urlFinal}`,
         );
       }
       const alaVista = evidencia?.alerta ? `; la página muestra: «${evidencia.alerta}»` : "";
@@ -562,6 +699,7 @@ export function crearArnes({
         peticiones: evidencia?.peticiones,
         alerta: evidencia?.alerta,
         envioNativo: evidencia?.envioNativo,
+        accionFormulario: formulario ? accionesFormulario.get(formulario)?.accion : undefined,
       }),
     );
   }

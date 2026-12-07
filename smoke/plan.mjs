@@ -219,6 +219,40 @@ export function postsDeAlta(peticiones) {
 }
 
 /**
+ * ¿La URL final es la acción del formulario?
+ *
+ * Es la firma del envío nativo cuando el formulario usa `method="post"` y
+ * `action="/api/lead"`: el navegador no deja los campos en la query, así que
+ * buscar los nombres de los inputs en la URL no sirve. La navegación acaba en
+ * la acción y no pasó por `fetch`, que es justo lo que hay que nombrar.
+ */
+export function coincideAccion(urlFinal, accionFormulario) {
+  if (!accionFormulario) return false;
+  const base = "http://smoke.invalid";
+  try {
+    const final = new URL(String(urlFinal), base);
+    const accion = new URL(String(accionFormulario), base);
+    const ruta = (ruta) => ruta.replace(/\/+$/, "") || "/";
+    return ruta(final.pathname) === ruta(accion.pathname);
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * ¿El envío fue el nativo del navegador, sin manejador?
+ *
+ * Hay dos firmas y las dos cuentan: los campos viajan en la URL (GET) o la URL
+ * final es la acción del formulario (POST). La segunda es la que faltaba: un
+ * POST nativo a /api/lead no deja query, así que el diagnóstico se quedaba en
+ * un genérico «no salió ninguna petición» y había que adivinar la causa.
+ */
+export function esEnvioNativo({ urlFinal, envioNativo = false, accionFormulario } = {}) {
+  if (envioNativo) return true;
+  return coincideAccion(urlFinal, accionFormulario);
+}
+
+/**
  * Causa de un destino que no llega, con la evidencia que la página SÍ tiene.
  *
  * `esperarRedirect` sólo sabía decir «la URL final fue …», y con eso un POST
@@ -227,18 +261,21 @@ export function postsDeAlta(peticiones) {
  * que cambia es que el rojo nombra lo que pasó y con qué respuesta.
  *
  * `envioNativo` es la firma de un envío del navegador sin manejador: los campos
- * del formulario viajan en la URL, no hubo `fetch` y la página se recargó.
+ * viajan en la URL (GET) o la página acabó en la acción del formulario (POST).
+ * `accionFormulario` es la acción real leída antes de pulsar; sin ella, un POST
+ * nativo no se puede distinguir de «no salió ninguna petición».
  */
-export function explicarFalloDeDestino({ espera, urlFinal, peticiones, alerta, envioNativo = false } = {}) {
+export function explicarFalloDeDestino({ espera, urlFinal, peticiones, alerta, envioNativo = false, accionFormulario } = {}) {
   const final = String(urlFinal ?? "(sin URL)");
   const partes = [];
   const posts = postsDeAlta(peticiones ?? []);
+  const nativo = esEnvioNativo({ urlFinal: final, envioNativo, accionFormulario });
 
-  if (envioNativo) {
-    partes.push(`el formulario se envió de forma nativa (envío nativo sin manejador) y sus campos viajaron en la URL ${final}`);
+  if (nativo) {
+    partes.push(`el formulario hizo el envío nativo: la isla no había hidratado y el navegador siguió la acción ${final} sin manejador`);
   }
   if (posts.length === 0) {
-    if (!envioNativo) partes.push("no salió ninguna petición a /api/lead desde este formulario");
+    if (!nativo) partes.push("no salió ninguna petición a /api/lead desde este formulario");
   } else {
     const ultimo = posts[posts.length - 1];
     const status = Number(ultimo.status ?? 0);
