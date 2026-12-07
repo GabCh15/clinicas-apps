@@ -58,6 +58,7 @@ on:
           - env-all
           - valores
           - limpiar-env
+          - retirar-clinicas
           - disco
           - reiniciar
           - dns-list
@@ -169,6 +170,10 @@ jobs:
               $SSH 'bash -s' < scripts/ops/valores.sh ;;
             limpiar-env)
               $SSH 'bash -s' < scripts/ops/limpiar-env.sh ;;
+            retirar-clinicas)
+              # Saca del servidor las dos clínicas retiradas. No toca Caddy:
+              # los vhosts se van con caddy-sync-force, que es otra decisión.
+              $SSH 'bash -s' < scripts/ops/retirar-clinicas.sh ;;
             disco)
               $SSH 'df -h / | tail -1; free -m | head -2' ;;
             reiniciar)
