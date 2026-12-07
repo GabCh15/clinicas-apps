@@ -8,8 +8,9 @@
 #
 #   1. Calcula los hosts que van a desaparecer (los que el servidor sirve y el
 #      archivo del repo ya no declara) y los imprime ANTES de tocar nada.
-#   2. Aborta si alguno de esos hosts no es `prueba-*`: fuera de la limpieza de
-#      pruebas, un borrado nunca es automático.
+#   2. Aborta si alguno de esos hosts no es `prueba-*` ni una de las clínicas
+#      retiradas de `RETIRADOS`. Fuera de esos dos casos, un borrado nunca es
+#      automático.
 #   3. Aplica igual que `caddy-sync`: respaldo, validación, recarga y
 #      restauración del respaldo si el archivo nuevo no valida.
 #
@@ -42,9 +43,13 @@ BORRADOS="$(comm -13 <(printf '%s\n' "$NUEVOS") <(printf '%s\n' "$ACTUAL") || tr
 if [ -n "$BORRADOS" ]; then
   echo "estos hosts se van a ELIMINAR del servidor:"
   printf '  %s\n' $BORRADOS
-  INTOCABLES="$(printf '%s\n' $BORRADOS | grep -Ev '^prueba-' || true)"
+  # Lista cerrada: los hosts `prueba-*` de la migración y las dos clínicas que
+  # salieron del desarrollo activo (ver scripts/ops/retirar-clinicas.sh). Cualquier
+  # otro host frena la tarea: un borrado fuera de esta lista es siempre a mano.
+  RETIRADOS='^(sanchez-arranz|dentalara)\.publiparadentistas\.com$'
+  INTOCABLES="$(printf '%s\n' $BORRADOS | grep -Ev '^prueba-' | grep -Ev "$RETIRADOS" || true)"
   if [ -n "$INTOCABLES" ]; then
-    echo "aborta: sólo se borran hosts prueba-*, y estos no lo son:"
+    echo "aborta: sólo se borran hosts prueba-* y las dos clínicas retiradas, y estos no son ninguna de las dos cosas:"
     printf '  %s\n' $INTOCABLES
     echo "agrégalos a deploy/caddy/Caddyfile (o quítalos del servidor a mano) y vuelve a lanzar; no se tocó nada"
     exit 1
