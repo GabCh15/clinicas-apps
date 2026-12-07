@@ -250,6 +250,18 @@ Rules:
 
 ## Subir a `main`: sólo con `npm run desplegar`
 
+- **Quién despliega:** cualquiera con acceso al repositorio, desde su propia máquina,
+  con `npm run desplegar`. No hace falta que lo haga el propietario ni pedir permiso
+  para subir un cambio ya probado. Lo que sí es obligatorio para todos es el
+  mecanismo: la puerta del smoke se corre en local y no se salta nunca con
+  `--no-verify` ni con un `git push` a `main` a mano.
+- **Preparación, una vez por máquina:** `ego-browser` instalado (no es un paquete
+  npm: el arnés corre dentro del navegador), el fichero de entorno con la
+  credencial de Google (es un secreto: se pide al propietario, no se genera) y
+  `npm run hooks`. La fase 0 de `npm run desplegar` comprueba las tres, instala
+  las dependencias y el hook si faltan, y para con el mensaje exacto si algo no se
+  puede resolver sola.
+
 - A `main` sólo se sube con `npm run desplegar`. Hace, en este orden: `smoke:build`
   (si sale rojo, se para ahí y no sube nada), escribe `.git/smoke-ok` con el
   commit y el árbol probados, `git push` sin `--force`, espera al run de GitHub
