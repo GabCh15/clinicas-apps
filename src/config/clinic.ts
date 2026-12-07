@@ -26,7 +26,7 @@ export const ALLOWED_CLINICS = ["goi", "fades", "template", "doctor-touron", "ba
 export type AllowedClinic = (typeof ALLOWED_CLINICS)[number];
 
 /** Rutas exclusivas del despliegue de Clínica Dental Goi. */
-export const GOI_ONLY_SLUGS = ["alineadores"] as const;
+export const GOI_ONLY_SLUGS = ["alineadores", "imp"] as const;
 
 /** Rutas exclusivas del despliegue de KP Dental (una por sede). */
 export const KP_DENTAL_ONLY_SLUGS = ["moratalaz", "av-asturias"] as const;

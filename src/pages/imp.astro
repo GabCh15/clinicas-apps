@@ -1,0 +1,12 @@
+---
+export const prerender = false;
+
+import GoiImp from "../clinics/goi/imp.astro";
+import { clinicFromEnv } from "../lib/clinic-env";
+
+if (clinicFromEnv() !== "goi") {
+  return new Response("Not found", { status: 404 });
+}
+---
+
+<GoiImp />
