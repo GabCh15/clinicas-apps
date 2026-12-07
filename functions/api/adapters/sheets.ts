@@ -16,11 +16,113 @@ export function resetSheetsFetch(): void {
   injectedFetch = undefined;
 }
 
+/* ------------------------------------------------------------------ *
+ * Reintento con espera creciente — el ÚNICO sitio que habla con Google.
+ *
+ * Un `429 RESOURCE_EXHAUSTED` no es un fallo del alta: la cuota se repone en
+ * segundos. Sin reintento, la escritura falla, el adaptador degrada y el
+ * paciente lee «inténtalo de nuevo» por algo que se arreglaba solo. Lo mismo
+ * con un 5xx de Google o una caída de red momentánea.
+ *
+ * Se reintenta 429 y 5xx (Google dice «ahora no») y el `fetch` rechazado. NO se
+ * reintentan 400, 403 ni 404: esperar no arregla una petición mal formada, un
+ * permiso que falta ni un tab que no existe.
+ *
+ * Espera creciente y ACOTADA: 400/800/1600 ms ⇒ 4 intentos como máximo, y un
+ * presupuesto total de espera por petición para no colgar al paciente (el
+ * tiempo de una Functions de Cloudflare es finito). Agotados los intentos se
+ * propaga el MISMO error de siempre (`sheets_*_failed:<detalle>`): la
+ * degradación y el correo «LEAD SIN GUARDAR» no cambian.
+ *
+ * Idempotencia: la escritura anclada (`updateRangeValues`, rango explícito) y
+ * la nota (`updateCells`) escriben en un sitio concreto, así que repetirlas es
+ * seguro. El `append` de respaldo NO lo es: si la petición se cae en la RED,
+ * Google pudo haber escrito la fila y el reintento la duplicaría — el alta
+ * aparecería dos veces en la hoja. Por eso el `append` reintenta solo cuando
+ * Google RESPONDE 429/5xx (esa respuesta dice que no escribió nada) y nunca una
+ * caída de red: ahí el fallo se propaga y decide el llamador.
+ * ------------------------------------------------------------------ */
+
+/** Esperas entre intentos (ms): 3 esperas ⇒ 4 intentos como máximo. */
+export const SHEETS_RETRY_WAITS_MS = [400, 800, 1600] as const;
+
+/**
+ * Tope de espera acumulada de una petición (ms). Con 400+800+1600 = 2.800 ms
+ * una escritura agota su presupuesto en 4 intentos; a partir de ahí las
+ * llamadas siguientes de la misma petición fallan rápido en vez de encadenar
+ * más esperas.
+ */
+export const SHEETS_RETRY_TOTAL_BUDGET_MS = 4000;
+
+/** ¿Merece la pena esperar y repetir la petición? */
+export function esReintentable(status: number): boolean {
+  return status === 429 || status >= 500;
+}
+
+const esperarPorDefecto = (ms: number): Promise<void> =>
+  new Promise((listo) => setTimeout(listo, ms));
+
+let esperar = esperarPorDefecto;
+
+/** Seam de tests: apunta las esperas en vez de dormirlas. */
+export function setSheetsRetrySleep(fn: ((ms: number) => Promise<void>) | undefined): void {
+  esperar = fn ?? esperarPorDefecto;
+}
+
+export function resetSheetsRetrySleep(): void {
+  esperar = esperarPorDefecto;
+}
+
+/**
+ * Un `append` no es idempotente: se detecta por la URL (`values:append`).
+ * El resto de peticiones del cliente (lecturas, `values.update` de rango
+ * explícito, notas) sí lo son.
+ */
+function esIdempotente(url: string): boolean {
+  return !String(url).includes(":append");
+}
+
+/**
+ * Envuelve un `fetch` con el reintento de arriba. El presupuesto de espera es
+ * del envoltorio, no de cada llamada: `resolveSheetsFetch` se llama una vez por
+ * alta y reparte el mismo `fetchFn` entre todas sus peticiones.
+ */
+export function conReintentos(fetchFn: FetchLike): FetchLike {
+  let gastadoMs = 0;
+  const cabeEspera = (ms: number): boolean => {
+    if (gastadoMs + ms > SHEETS_RETRY_TOTAL_BUDGET_MS) return false;
+    gastadoMs += ms;
+    return true;
+  };
+  return async (url, init) => {
+    const idempotente = esIdempotente(url);
+    for (let intento = 0; ; intento++) {
+      const espera = SHEETS_RETRY_WAITS_MS[intento];
+      let res: Response;
+      try {
+        res = await fetchFn(url, init);
+      } catch (error) {
+        // Sin respuesta no se sabe si Google escribió: solo se repite si la
+        // petición es idempotente (el `append` no lo es).
+        if (!idempotente || espera === undefined || !cabeEspera(espera)) throw error;
+        console.warn("sheets_reintento", `red caida (intento ${intento + 1}): ${espera} ms`);
+        await esperar(espera);
+        continue;
+      }
+      if (res.ok || espera === undefined || !esReintentable(res.status) || !cabeEspera(espera)) {
+        return res;
+      }
+      console.warn("sheets_reintento", `${res.status} (intento ${intento + 1}): ${espera} ms`);
+      await esperar(espera);
+    }
+  };
+}
+
 export function resolveSheetsFetch(): FetchLike {
-  if (injectedFetch) return injectedFetch;
+  if (injectedFetch) return conReintentos(injectedFetch);
   const g = globalThis.fetch;
   if (typeof g !== "function") throw new Error("sheets_fetch_unavailable");
-  return g.bind(globalThis);
+  return conReintentos(g.bind(globalThis));
 }
 
 const TOKEN_URL = "https://oauth2.googleapis.com/token";
@@ -587,6 +689,11 @@ export async function updateRangeValues(args: UpdateRangeArgs): Promise<void> {
  * Append crudo vía values.append (POST, USER_ENTERED), sin tocar el
  * header: el llamador ya lo aseguró.
  * Lanza sheets_append_failed:<detalle> si Google lo rechaza.
+ *
+ * NO es idempotente: si la petición se cae en la red, Google pudo escribir la
+ * fila. Por eso el reintento del cliente (`conReintentos`) repite el append solo
+ * ante un 429/5xx de Google —la respuesta dice que no escribió— y nunca ante
+ * una caída de red: un reintento ahí duplicaría el lead en la hoja.
  */
 export async function appendValuesRow(args: {
   fetchFn: FetchLike;
