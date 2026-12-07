@@ -26,6 +26,7 @@ export const CAMPAIGN_LABELS: Record<string, string> = {
   "120250747244200097": "GOI | NAVIDAD | CBO 70 | Landing | NOV2026",
   // Lahera · la primera campaña de Carlet (nombre copiado de la API).
   "120254222712320486": "LAHERA | IMPLANTES | CBO 60 | LANDING | DIC2026",
+  "120254323707460486": "LAHERA | IMPLANTES | CBO 60 | LANDING | DIC2026",
   // KP · escalamiento vertical de la sede de Tetuán (nombre copiado de la API).
   "120252942905570104": "KP | AV. DE ASTURIAS | IMPLANTES | ABO 150 | LANDING | DIC2026",
   // id: campaigns/planes/goi-alineadores.yaml · name: tests/campana-dry-run.test.ts (leída de la API)
