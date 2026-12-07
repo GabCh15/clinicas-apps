@@ -125,9 +125,9 @@ describe("no vuelve la lectura inline de CLINIC", () => {
 
   it("las páginas que necesitan la clínica usan el helper", () => {
     const users = astroFiles.filter((path) => read(path).includes("clinicFromEnv"));
-    // 34 páginas usaban `clinicFromEnv` antes de retirar Sánchez Arranz y
-    // Dentalara (sus páginas viven ahora en old/ y no se recorren): quedan 27.
-    expect(users).toHaveLength(27);
+    // La landing de GOI /imp añade una página al inventario.
+    expect(users.some((file) => file.replace(/\\/g, "/").endsWith("/imp.astro"))).toBe(true);
+    expect(users).toHaveLength(28);
   });
 });
 
