@@ -127,16 +127,26 @@ adaptador no las lee, no las escribe y no las nombra.
 
 ## Browser smoke — obligatory after touching a landing, a form or `/api/lead`
 
-**Two rules, both binding:**
+**Two rules and one backstop. The agent is the one who writes the declaration and
+the smoke; the tests exist so that forgetting cannot pass unnoticed.**
 
-- **A landing with a new flow gets its smoke in the same change.** Declare it in
-  `smoke/landings.config.mjs` (form selector, one entry per step, the column each
-  field must land in, the destination, the pixel event, the variants) and let
-  `tests/smoke-cobertura.test.ts` fail if anything is missing. Procedure and the
-  change-to-what-to-touch table: `docs/smoke-landings.md`.
-- **Changing a flow that already has smoke means updating the smoke in the same
-  commit**, and updating it to *describe the new behaviour* — never to make it
-  pass. A smoke edited so a red goes green has stopped being a check.
+- **Rule 1 — creation: declare before building.** A new landing with a new flow is
+  declared in `smoke/landings.config.mjs` (form selector, one entry per step, the
+  column each field must land in, the destination, the pixel event, the variants)
+  *before or in the same change as* the page. No route is exempt: a landing route
+  with no declaration fails the coverage test.
+- **Rule 2 — change: the smoke moves with the behaviour.** Changing a flow that
+  already has smoke means updating the declaration and the smoke in the **same
+  commit**, describing the new behaviour — never editing them to make a red go
+  green. A smoke edited so a red turns green has stopped being a check.
+- **Backstop.** Two tests make forgetting visible instead of trusting memory:
+  coverage by existence (a landing route without declaration is red even if
+  nothing "changed") and declaration against observation (the browser enumerates
+  the fields and the step destinations, and any difference from the declaration is
+  red, in both directions). Limits are real and stated: a branch nobody walks,
+  copy and visual order are not checked by any test.
+
+Procedure and the change-to-what-to-touch table: `docs/smoke-landings.md`.
 
 Unit tests do not prove that the browser works, and a green suite has shipped a
 broken form more than once (a `ReferenceError` in the submit handler, a native
