@@ -277,24 +277,13 @@ async function esperarDespliegue(contexto) {
 
 function probarProduccion(contexto) {
   log("");
-  // Si el cambio no toca ninguna landing, el sitio no cambió: probar producción
-  // no verifica nada nuevo y cuesta minutos y decenas de correos de prueba.
-  const alcance = alcanceProbado();
-  const sinLandings = alcance !== null && alcance.length === 0;
+  // El smoke de producción lo corre CI en el job `smoke` de `deploy-vps.yml`,
+  // con navegador y con la credencial, y no se puede saltar. Repetirlo aquí era
+  // hacer el mismo trabajo dos veces: 9 minutos más por despliegue, y encima
+  // contra la misma cuota de Sheets. Este paso solo informa de dónde se prueba.
   contexto.estado.proboProduccion = false;
-  if (sinLandings) {
-    log("desplegar · 7/8 smoke en producción: omitido");
-    log("  el cambio no afecta a ninguna landing, así que el sitio no cambió");
-    return undefined;
-  }
-  log("desplegar · 7/8 smoke en producción (con --opcionales)");
-  const produccion = npm(["run", "smoke", "--", "--opcionales"]);
-  if (produccion.status !== 0) {
-    log("");
-    log("desplegar · ROJO: el smoke en producción no está en verde. Producción ya sirve este commit.");
-    return { codigo: 1 };
-  }
-  contexto.estado.proboProduccion = true;
+  log("desplegar · 7/8 smoke en producción: lo hace CI (job `smoke`), aquí no se repite");
+  log("  si el push toca una landing, el run lo prueba contra producción antes de cerrar");
   return undefined;
 }
 
@@ -319,7 +308,7 @@ function resumen(contexto) {
   log(`  · subido: ${commit.slice(0, 7)} a main · run ${run.databaseId} de ${WORKFLOW} en verde`);
   log(
     proboProduccion
-      ? "  · después: smoke en producción (con --opcionales) en verde"
+      ? "  · después: smoke en producción, en el job `smoke` de CI"
       : "  · después: omitido (el cambio no toca ninguna landing)",
   );
   log(`  · filas de prueba limpiadas: ${filas === null ? "no se pudo leer el número (revisa la salida de arriba)" : filas}`);
