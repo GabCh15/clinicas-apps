@@ -109,8 +109,15 @@ const PIXEL_IDS: Record<AllowedClinic, string> = {
  * doctor-touron: el móvil que la clínica publica como teléfono de contacto y
  * WhatsApp (distinto de su fijo, que va en PRIVACY_CONTROLLERS). El resto no lo
  * publica.
+ *
+ * Los botones de cada landing toman el número de aquí (`getClinicConfig`), con
+ * una excepción declarada en el propio botón: la centralita de KP Moratalaz
+ * (34914397791), que no es el WhatsApp de la clínica.
  */
 const WHATSAPP_NUMBERS: Partial<Record<AllowedClinic, string>> = {
+  // Móvil de Clínica Dental Goi (Ciudad Real), el mismo en /implantes, /imp y
+  // /navidad.
+  goi: "34687559836",
   "doctor-touron": "34672562638",
   "barbara-lizaur": "34667257944",
   // Widget de WhatsApp publicado en kpdental.es para su centro de Avenida de
@@ -118,11 +125,21 @@ const WHATSAPP_NUMBERS: Partial<Record<AllowedClinic, string>> = {
   "kp-dental": "34609528059",
   // Móvil que la clínica publica como contacto y WhatsApp en su propia web.
   "lahera-dental": "34619181532",
+  // WhatsApp de Clínica Trinidad Fonollá (Córdoba), único en su página de
+  // gracias: la clínica no publica botón en la landing.
+  "trinidad-fonolla": "34655933003",
 };
 
 export function isAllowedClinic(clinic: string): clinic is AllowedClinic {
   return (ALLOWED_CLINICS as readonly string[]).includes(clinic);
 }
+
+/**
+ * Clínicas cuyo WhatsApp no se lista en la página raíz: la raíz publica sólo el
+ * NAP verificado (dirección, correo y teléfono) y el WhatsApp de Trinidad vive
+ * en su página de gracias, con el que la clínica confirma la visita.
+ */
+const WHATSAPP_NOT_ON_ROOT: readonly AllowedClinic[] = ["trinidad-fonolla"];
 
 export function getClinicConfig(clinic: string): ClinicConfig {
   if (!isAllowedClinic(clinic)) throw new Error(`Unknown clinic: ${clinic}`);
@@ -227,7 +244,9 @@ export function rootContactFor(clinic: string): RootContactLine[] {
       href: `tel:+${digitsOf(controller.phone)}`,
     });
   }
-  const whatsapp = getClinicConfig(clinic).whatsapp ?? "";
+  const whatsapp = WHATSAPP_NOT_ON_ROOT.includes(clinic)
+    ? ""
+    : getClinicConfig(clinic).whatsapp ?? "";
   // Si el teléfono verificado es el mismo número en formato nacional y el
   // WhatsApp lleva prefijo internacional, no lo repetimos en la página raíz.
   const whatsappDigits = digitsOf(whatsapp);

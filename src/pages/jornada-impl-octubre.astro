@@ -7,7 +7,7 @@ import { getClinicConfig } from "../config/clinic";
 
 const clinic = "doctor-touron";
 const config = getClinicConfig(clinic);
-const whatsapp = "https://wa.me/34672562638?text=Vengo%20por%20la%20jornada%20preventiva%2C%20os%20he%20visto%20en%20Instagram";
+const whatsapp = `https://wa.me/${config.whatsapp}?text=${encodeURIComponent("Vengo por la jornada preventiva, os he visto en Instagram")}`;
 ---
 
 <LandingLayout
@@ -162,7 +162,7 @@ const whatsapp = "https://wa.me/34672562638?text=Vengo%20por%20la%20jornada%20pr
           <h2>Contacta con nosotros</h2>
           <a href="tel:+34672562638">Móvil: 672 56 26 38</a>
           <a href="tel:+34886293360">Clínica: 886 29 33 60</a>
-          <a href={whatsapp} target="_blank" rel="noopener">Escríbenos por WhatsApp</a>
+          <a data-wa="footer" href={whatsapp} target="_blank" rel="noopener">Escríbenos por WhatsApp</a>
         </div>
         <div>
           <h2>Nuestro horario</h2>
@@ -182,7 +182,7 @@ const whatsapp = "https://wa.me/34672562638?text=Vengo%20por%20la%20jornada%20pr
     <aside class="sticky-cta" aria-label="Reserva tu revisión" aria-hidden="true">
       <div class="sticky-actions">
         <a class="sticky-signup" href="#formulario">Me apunto</a>
-        <a class="sticky-whatsapp" href={whatsapp} target="_blank" rel="noopener">
+        <a class="sticky-whatsapp" data-wa="flotante" href={whatsapp} target="_blank" rel="noopener">
           <span aria-hidden="true">●</span> WhatsApp
         </a>
       </div>

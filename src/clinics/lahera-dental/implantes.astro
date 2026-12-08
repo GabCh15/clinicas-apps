@@ -508,7 +508,8 @@ const pasos = [
 
   <a
     id="lahera-whatsapp-float"
-    href="https://wa.me/34619181532?text=Hola%2C%20quiero%20pedir%20informaci%C3%B3n%20sobre%20implantes%20dentales"
+    data-wa="flotante"
+    href={`https://wa.me/${config.whatsapp}?text=${encodeURIComponent("Hola, quiero pedir información sobre implantes dentales")}`}
     target="_blank"
     rel="noopener noreferrer"
     data-clinic={clinic}

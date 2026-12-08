@@ -8,7 +8,7 @@ import LandingLayout from "../../layouts/LandingLayout.astro";
 const clinic = "doctor-touron";
 const slug = "impl";
 const config = getClinicConfig(clinic);
-const whatsapp = "https://wa.me/34672562638?text=Hola%2C%20me%20gustar%C3%ADa%20pedir%20informaci%C3%B3n%20para%20visitar%20Dr.%20Tour%C3%B3n";
+const whatsapp = `https://wa.me/${config.whatsapp}?text=${encodeURIComponent("Hola, me gustaría pedir información para visitar Dr. Tourón")}`;
 const maps = "https://www.google.es/maps/place/Clinica+Dental+Dr.+Touron/@42.5973635,-8.7639778,1132m/data=!3m2!1e3!4b1!4m6!3m5!1s0xd2f153d685d706f:0xb710bc8c1ec4faa9!8m2!3d42.5973635!4d-8.7639778!16s%2Fg%2F11tk085bm6";
 
 const formProps = {
@@ -182,7 +182,7 @@ const benefits = [
           </div>
           <div class="flex flex-col justify-center gap-3 bg-black p-7 sm:p-10">
             <p class="mb-3 text-sm leading-relaxed text-white/70">Elige cómo prefieres contactar o abre la ruta directamente en el mapa.</p>
-            <a href={whatsapp} target="_blank" rel="noopener noreferrer" class="flex min-h-14 items-center justify-center rounded-full bg-[#f0cf67] px-4 text-sm font-bold uppercase tracking-[0.04em] text-black transition hover:bg-[#e4c25b]">WhatsApp</a>
+            <a data-wa="contacto" href={whatsapp} target="_blank" rel="noopener noreferrer" class="flex min-h-14 items-center justify-center rounded-full bg-[#f0cf67] px-4 text-sm font-bold uppercase tracking-[0.04em] text-black transition hover:bg-[#e4c25b]">WhatsApp</a>
             <a href={maps} target="_blank" rel="noopener noreferrer" class="flex min-h-14 items-center justify-center rounded-full bg-[#f0cf67] px-4 text-sm font-bold uppercase tracking-[0.04em] text-black transition hover:bg-[#e4c25b]">Cómo llegar</a>
           </div>
         </article>

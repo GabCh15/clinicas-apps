@@ -27,11 +27,12 @@ const isLaheraDental = clinic === "lahera-dental";
 // propio de gracias; el resto sigue el estilo goi de siempre.
 const isGeneric = ["fades", "doctor-touron", "template"].includes(clinic);
 
-// Mismo número que la landing (implantes.astro WA_LINK): 34687559836.
+// Los números salen de WHATSAPP_NUMBERS (src/config/clinic.ts).
 const WA_LINK_GOI =
-  "https://wa.me/34687559836?text=Acabo%20de%20dejar%20mis%20datos%20para%20la%20valoraci%C3%B3n%20en%20Cl%C3%ADnica%20Dental%20Goi%20y%20quiero%20confirmar%20mi%20visita";
+  `https://wa.me/${getClinicConfig("goi").whatsapp}?text=${encodeURIComponent("Acabo de dejar mis datos para la valoración en Clínica Dental Goi y quiero confirmar mi visita")}`;
 const WA_LINK_TRINIDAD_FONOLLA =
-  `https://wa.me/34655933003?text=${encodeURIComponent("Acabo de solicitar una valoración en Clínica Trinidad Fonollá y quiero confirmar la visita.")}`;
+  `https://wa.me/${getClinicConfig("trinidad-fonolla").whatsapp}?text=${encodeURIComponent("Acabo de solicitar una valoración en Clínica Trinidad Fonollá y quiero confirmar la visita.")}`;
+// 34667257944: el WhatsApp de Bárbara Lizaur en WHATSAPP_NUMBERS.
 const WA_LINK_BARBARA_LIZAUR =
   `https://wa.me/34667257944?text=${encodeURIComponent("hola, os he visto en un video")}`;
 
@@ -92,6 +93,7 @@ const bodyClass = isBarbaraLizaur
             <p>Estamos de lunes a viernes, de 10:00 a 14:00 y de 16:00 a 20:00.</p>
           </div>
           <a
+            data-wa="hero"
             href={WA_LINK_BARBARA_LIZAUR}
             target="_blank"
             rel="noopener noreferrer"
@@ -145,6 +147,7 @@ const bodyClass = isBarbaraLizaur
               // Lahera tiene una sola sede: el botón va directo a su WhatsApp,
               // sin preguntar nada.
               <a
+                data-wa="hero"
                 href={`https://wa.me/${config.whatsapp}?text=${encodeURIComponent("Hola, acabo de pedir mi primera cita en Clínica Laheradental")}`}
                 target="_blank"
                 rel="noopener noreferrer"
@@ -156,6 +159,7 @@ const bodyClass = isBarbaraLizaur
             ) : (
               <button
                 type="button"
+                data-wa="dialogo"
                 data-kp-whatsapp-selector-open
                 aria-haspopup="dialog"
                 aria-controls="kp-whatsapp-selector"
@@ -197,7 +201,9 @@ const bodyClass = isBarbaraLizaur
               </h2>
 
               <div class="mt-8 grid gap-3 sm:grid-cols-2">
+                {/* 34618534177: móvil de la sede de Moratalaz, distinto del WhatsApp de KP en WHATSAPP_NUMBERS. */}
                 <a
+                  data-wa="dialogo"
                   href="https://wa.me/34618534177"
                   target="_blank"
                   rel="noopener noreferrer"
@@ -207,6 +213,7 @@ const bodyClass = isBarbaraLizaur
                   Moratalaz
                 </a>
                 <a
+                  data-wa="dialogo"
                   href="https://wa.me/34609528059"
                   target="_blank"
                   rel="noopener noreferrer"
@@ -236,6 +243,7 @@ const bodyClass = isBarbaraLizaur
         {/* TODO(Codex): configurar whatsapp en getClinicConfig para activar el botón (sin números dummy). */}
         {config.whatsapp ? (
           <a
+            data-wa="hero"
             href={`https://wa.me/${config.whatsapp}`}
             target="_blank"
             rel="noopener noreferrer"
@@ -279,6 +287,7 @@ const bodyClass = isBarbaraLizaur
           Si quieres adelantarte y hablar con nosotros ahora, puedes escribirnos por WhatsApp.
         </p>
         <a
+          data-wa="hero"
           href={isTrinidadFonolla ? WA_LINK_TRINIDAD_FONOLLA : WA_LINK_GOI}
           target="_blank"
           rel="noopener noreferrer"

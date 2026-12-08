@@ -1,6 +1,7 @@
 ---
-const WHATSAPP_URL =
-  "https://wa.me/34672562638?text=Vengo%20por%20la%20jornada%20preventiva%2C%20os%20he%20visto%20en%20Instagram";
+import { getClinicConfig } from "../config/clinic";
+
+const WHATSAPP_URL = `https://wa.me/${getClinicConfig("doctor-touron").whatsapp}?text=${encodeURIComponent("Vengo por la jornada preventiva, os he visto en Instagram")}`;
 ---
 
 <section class="lp-touron-thanks">
@@ -24,6 +25,7 @@ const WHATSAPP_URL =
 
     <a
       class="lp-touron-thanks__button"
+      data-wa="hero"
       href={WHATSAPP_URL}
       target="_blank"
       rel="noopener noreferrer"
