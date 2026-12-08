@@ -146,6 +146,22 @@ fallo es silencioso y el camino no se puede unificar; una regla, cuando romperla
 al revisar. Llenar de tests lo que ya es visible es mantenimiento sin cobertura; llenar
 de reglas lo que falla en silencio es confianza sin red.
 
+**Skills de Playwright (herramientas del agente, no del repo).** Al tocar el smoke o
+cualquier prueba de navegador, lee primero la skill que corresponda en `.agents/skills/`
+— son las oficiales de la versión instalada de Playwright y una de referencia
+(`playwright-core`) con las reglas que valen aquí: locators por rol antes que por CSS,
+nunca `waitForTimeout`, aserciones que reintentan solas, y esperar a una condición del
+sistema y no a un sucedáneo. Se regeneran con:
+
+```bash
+npx playwright init-skills --loop=agents
+npx skills add testdino-hq/playwright-skill/core
+```
+
+No se versionan: son copias upstream y envejecerían como cualquier documento copiado.
+Nuestras reglas mandan cuando choquen (el smoke es un ejecutor propio con efectos
+reales, así que «usa `test()` y fixtures» no aplica).
+
 **Formularios: un componente, varias instancias.** Una landing monta el mismo
 componente de formulario en varios sitios (hero, bloques, cajón de móvil) cambiando
 solo `instanceId`, que decide el prefijo de los `id` y el diseño:

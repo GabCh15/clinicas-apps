@@ -18,3 +18,7 @@ campaigns/trabajo/
 # Scratch local: notas y scripts de diagnóstico, nunca se versionan.
 .tmp/
 .engram/
+
+# Skills de agentes: copias upstream regenerables (npx playwright init-skills)
+.agents/skills/
+.claude/skills/
