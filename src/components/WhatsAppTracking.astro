@@ -1,10 +1,12 @@
 <!--
 /**
  * S22 · Aviso de clic en los botones de WhatsApp.
+ * S1/S2 · Además del clic, el aviso lleva DÓNDE se pulsó: el sitio del botón
+ * (`boton`), la sección de la página (`seccion`) y el texto visible (`texto`).
  *
  * Este componente es sólo el cliente de `functions/api/whatsapp-click.ts`: no
  * pinta nada y no cambia ningún enlace. Escucha clics a nivel de DOCUMENTO (fase
- * de captura) para cubrir los 36 enlaces repartidos en las landings sin tocar
+ * de captura) para cubrir todos los botones repartidos en las landings sin tocar
  * cada uno, incluidos los que se añadan en el futuro.
  *
  * Reglas del encargo, literales:
@@ -13,17 +15,41 @@
  * - `navigator.sendBeacon` cuando existe (pensado exactamente para esto: enviar
  *   algo mientras la pestaña se va) y `fetch(..., { keepalive: true })` si no.
  * - `clinic`/`slug` salen del atributo `data-clinic`/`data-slug` más cercano al
- *   enlace; si no hay, del documento (`<html data-clinic>` que ya pone el
- *   layout) y del último segmento de la URL. `landing` es la URL actual.
+ *   botón; si no hay, del documento (`<html data-clinic>` que ya pone el layout)
+ *   y del último segmento de la URL. `landing` es la URL actual.
  * - UTMs de la propia URL. Sin cookies, sin almacenamiento del navegador y sin
  *   huella del dispositivo: el aviso no lleva datos personales porque aquí no
- *   hay formulario.
+ *   hay formulario (el envío automático sólo se marca, no copia lo escrito).
  * - `is:inline` a propósito: `LandingLayout` retira los `<script>` sin
  *   `is:inline` al empaquetar (bundle huérfano, verificado 2026-10-03) y este
  *   script tiene que viajar en el HTML.
  * - Guard `__waClickTracked`: con ViewTransitions los scripts inline se vuelven
  *   a ejecutar al cambiar de página. El guard deja UN solo listener y UN solo
  *   beacon por clic.
+ *
+ * QUÉ SE REGISTRA (S1) — un botón que no deja rastro no es estándar:
+ * 1. Anclas con `wa.me` / `api.whatsapp.com` en su `href`.
+ * 2. `<button>` de WhatsApp: con `data-wa` propio, con `data-wa-href` de
+ *    WhatsApp, o los que abren un diálogo (`aria-controls`) que contiene
+ *    enlaces de WhatsApp — así queda cubierto HOY el botón de sedes de KP, que
+ *    todavía no declara nada.
+ * 3. El envío automático del formulario (`data-empty-submit-whatsapp` con la
+ *    marca de WhatsApp y los campos de contacto vacíos, el mismo caso que
+ *    resuelve `FormLeadKp.astro`). No se toca el formulario: se escucha su
+ *    `submit` y se registra con `boton: "formulario"`.
+ *
+ * DÓNDE (S2):
+ * - `boton`: `data-wa="hero|contacto|flotante|footer|gracias|dialogo"` en el
+ *   propio botón (o en el ancestro más cercano que lo declare). Si no está, se
+ *   deduce del DOM (dentro de un diálogo → `dialogo`, dentro de `<footer>` →
+ *   `footer`, posición fija → `flotante`, botón que abre el diálogo →
+ *   `dialogo`) y, si no hay señal, se envía `sin-declarar`. Nunca vacío.
+ * - `seccion`: el `id` del ancestro más cercano que lo tenga (`section`,
+ *   `article`, `footer`, `header`, `dialog`, `main`) o, si no, el texto del
+ *   primer título dentro de esa sección. Si no hay ni id ni título, vacío: aquí
+ *   no se inventa nada.
+ * - `texto`: el texto visible del botón (espacios colapsados, con tope). Si el
+ *   botón es sólo un icono, su nombre accesible (`aria-label` o `title`).
  */
 -->
 
@@ -34,6 +60,10 @@
 
     var ENDPOINT = "/api/whatsapp-click";
     var UTM_KEYS = ["utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term"];
+    var SIN_DECLARAR = "sin-declarar";
+    var FORMULARIO = "formulario";
+    var MAX_LEN = 120;
+    var SECTION_TAGS = { section: 1, article: 1, footer: 1, header: 1, dialog: 1, main: 1 };
 
     function isWhatsAppHref(href) {
       if (!href) return false;
@@ -41,14 +71,26 @@
     }
 
     /** Atributo `data-<name>` propio o del ancestro más cercano (link, wrapper, main). */
-    function nearestAttr(link, name) {
-      var node = link;
-      while (node && node.getAttribute) {
-        var value = node.getAttribute("data-" + name);
+    function nearestAttr(node, name) {
+      var current = node;
+      while (current && current.getAttribute) {
+        var value = current.getAttribute("data-" + name);
         if (value) return value;
-        node = node.parentElement;
+        current = current.parentElement;
       }
       return "";
+    }
+
+    function tagOf(node) {
+      return node && node.tagName ? String(node.tagName).toLowerCase() : "";
+    }
+
+    /** Texto de una línea, sin espacios de sobra y con tope. */
+    function clean(value) {
+      return String(value == null ? "" : value)
+        .replace(/\s+/g, " ")
+        .trim()
+        .slice(0, MAX_LEN);
     }
 
     /** Último segmento de la ruta, para saber en qué landing se hizo clic. */
@@ -91,6 +133,95 @@
       }
     }
 
+    /** ¿El botón abre un diálogo que contiene enlaces de WhatsApp? */
+    function opensWhatsAppDialog(node) {
+      var controls = node.getAttribute ? node.getAttribute("aria-controls") : "";
+      if (!controls || typeof document.getElementById !== "function") return false;
+      var dialog = document.getElementById(controls.trim());
+      if (!dialog) return false;
+      var links = dialog.querySelectorAll ? dialog.querySelectorAll("a") : [];
+      for (var i = 0; i < links.length; i++) {
+        if (isWhatsAppHref(links[i].getAttribute("href"))) return true;
+      }
+      return false;
+    }
+
+    /** ¿Este elemento es un botón de WhatsApp aunque no tenga `href`? */
+    function isWhatsAppButton(node) {
+      if (!node.hasAttribute) return false;
+      // `data-wa` en el propio botón: es la declaración estándar.
+      if (node.hasAttribute("data-wa")) return true;
+      if (isWhatsAppHref(node.getAttribute("data-wa-href"))) return true;
+      return opensWhatsAppDialog(node);
+    }
+
+    /** Texto visible del botón; si es un icono, su nombre accesible. */
+    function visibleText(node) {
+      var text = clean(node.textContent);
+      if (text) return text;
+      return clean(node.getAttribute("aria-label") || node.getAttribute("title"));
+    }
+
+    /** Primer título dentro de un contenedor (sección sin id). */
+    function headingIn(node) {
+      var headings = node.querySelectorAll ? node.querySelectorAll("h1, h2, h3, h4") : [];
+      for (var i = 0; i < headings.length; i++) {
+        var text = clean(headings[i].textContent);
+        if (text) return text;
+      }
+      return "";
+    }
+
+    /**
+     * Sección de la página donde está el botón: el id del ancestro más cercano
+     * que lo tenga o, si no, el título más cercano dentro de esa sección.
+     */
+    function sectionOf(node) {
+      var current = node;
+      while (current && current.getAttribute) {
+        var id = clean(current.getAttribute("id"));
+        if (id) return id;
+        if (SECTION_TAGS[tagOf(current)]) {
+          var title = headingIn(current);
+          if (title) return title;
+        }
+        current = current.parentElement;
+      }
+      return "";
+    }
+
+    /** ¿Está el botón en una capa fija/sticky (la típica burbuja flotante)? */
+    function isFloating(node) {
+      var current = node;
+      var depth = 0;
+      while (current && current.getAttribute && depth < 6) {
+        try {
+          var position = window.getComputedStyle(current).position;
+          if (position === "fixed" || position === "sticky") return true;
+        } catch (e) {}
+        current = current.parentElement;
+        depth++;
+      }
+      return false;
+    }
+
+    function inDialog(node) {
+      return !!(node.closest && node.closest("dialog, [role='dialog']"));
+    }
+
+    /** Sitio deducido del DOM cuando el botón no lo declara. */
+    function deducedSite(node, opensDialog) {
+      if (inDialog(node) || opensDialog) return "dialogo";
+      if (node.closest && node.closest("footer")) return "footer";
+      if (isFloating(node)) return "flotante";
+      return SIN_DECLARAR;
+    }
+
+    /** Etiqueta del sitio: la declarada o, si falta, la deducida. Nunca vacía. */
+    function siteOf(node, opensDialog) {
+      return clean(nearestAttr(node, "wa")) || deducedSite(node, opensDialog);
+    }
+
     function send(payload) {
       try {
         var body = JSON.stringify(payload);
@@ -114,6 +245,54 @@
       }
     }
 
+    /** Payload común: clínica, landing, UTMs y el «dónde» de este botón. */
+    function report(element, boton, seccion, texto) {
+      var clinic =
+        nearestAttr(element, "clinic") ||
+        (document.documentElement && document.documentElement.getAttribute("data-clinic")) ||
+        "";
+      var slug = nearestAttr(element, "slug") || pathSlug();
+      send({
+        clinic: clinic,
+        slug: slug,
+        landing: currentLanding(),
+        referrer: currentReferrer(),
+        utms: utms(),
+        boton: boton,
+        seccion: seccion,
+        texto: texto,
+      });
+    }
+
+    /**
+     * El envío automático (`FormLeadKp.astro`) se marca desde aquí, sin tocar el
+     * formulario: mismo caso que resuelve el componente — destino de WhatsApp y
+     * los tres campos de contacto vacíos.
+     */
+    function formTarget(form) {
+      var target = form.getAttribute ? form.getAttribute("data-empty-submit-whatsapp") : "";
+      return isWhatsAppHref(target || "") ? target : "";
+    }
+
+    function contactFieldsEmpty(form) {
+      var names = ["nombre", "telefono", "email"];
+      for (var i = 0; i < names.length; i++) {
+        var field = form.querySelector ? form.querySelector('[name="' + names[i] + '"]') : null;
+        var value = field && typeof field.value === "string" ? field.value : "";
+        if (value.trim().length > 0) return false;
+      }
+      return true;
+    }
+
+    /** El submit de un botón dentro del formulario ya lo cuenta el listener de submit. */
+    function submitButtonOfWhatsAppForm(node) {
+      if (!node.closest) return false;
+      var form = node.closest("form");
+      if (!form || !formTarget(form)) return false;
+      var type = (node.getAttribute("type") || "submit").toLowerCase();
+      return type === "submit";
+    }
+
     document.addEventListener(
       "click",
       function (event) {
@@ -121,23 +300,42 @@
         // el target real del clic.
         var target = event.target;
         if (!target || !target.closest) return;
+
         var link = target.closest("a");
-        if (!link) return;
-        if (!isWhatsAppHref(link.getAttribute("href"))) return;
+        if (link) {
+          if (!isWhatsAppHref(link.getAttribute("href"))) return;
+          report(link, siteOf(link, false), sectionOf(link), visibleText(link));
+          return;
+        }
 
-        var clinic =
-          nearestAttr(link, "clinic") ||
-          (document.documentElement && document.documentElement.getAttribute("data-clinic")) ||
-          "";
-        var slug = nearestAttr(link, "slug") || pathSlug();
+        var button = target.closest("button");
+        if (!button) return;
+        if (!isWhatsAppButton(button)) return;
+        // El envío automático del formulario lo registra el listener de submit:
+        // aquí se evitaría la fila duplicada.
+        if (submitButtonOfWhatsAppForm(button)) return;
+        var opensDialog = opensWhatsAppDialog(button);
+        report(button, siteOf(button, opensDialog), sectionOf(button), visibleText(button));
+      },
+      true,
+    );
 
-        send({
-          clinic: clinic,
-          slug: slug,
-          landing: currentLanding(),
-          referrer: currentReferrer(),
-          utms: utms(),
-        });
+    document.addEventListener(
+      "submit",
+      function (event) {
+        var form = event.target;
+        if (!form || !form.getAttribute) return;
+        if (!formTarget(form)) return;
+        // Con datos de contacto es un alta normal (la registra el endpoint de
+        // leads), no el salto automático a WhatsApp.
+        if (!contactFieldsEmpty(form)) return;
+        var submit = form.querySelector ? form.querySelector('[type="submit"]') : null;
+        report(
+          form,
+          clean(nearestAttr(form, "wa")) || FORMULARIO,
+          sectionOf(form),
+          (submit && visibleText(submit)) || FORMULARIO,
+        );
       },
       true,
     );

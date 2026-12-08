@@ -9,6 +9,11 @@
  * Reglas que se comprueban aquí:
  * - Una fila por clic, en la pestaña que la app crea y mantiene (`WHATSAPP`),
  *   con las columnas FECHA, LANDING, SLUG y las cinco UTMs.
+ * - S1/S2 (T1): el registro lleva DÓNDE — sitio del botón (`BOTON`), sección de
+ *   la página (`SECCION`) y texto visible (`TEXTO`) — y se registran también los
+ *   `<button>` que abren un diálogo y el envío automático desde el formulario.
+ * - S3 (T2): las tres columnas nuevas van AL FINAL de la cabecera, sin reordenar
+ *   las existentes, así que una pestaña vieja de 8 columnas sigue funcionando.
  * - FECHA en hora de Madrid (`dd/mm/yyyy HH:mm`, el mismo formato humano de las
  *   pestañas de campaña).
  * - Sin datos personales: no hay formulario, nada se inventa.
@@ -200,6 +205,9 @@ const goiClick = {
   clinic: "goi",
   slug: "implantes",
   landing: "/implantes?utm_source=meta",
+  boton: "hero",
+  seccion: "hero-implantes",
+  texto: "Pedir cita por WhatsApp",
   utms: {
     utm_source: "meta",
     utm_medium: "paid_social",
@@ -208,6 +216,18 @@ const goiClick = {
     utm_term: "implantes-coruna",
   },
 };
+
+/** Cabecera anterior a S3: 8 columnas, sin BOTON/SECCION/TEXTO. */
+const OLD_HEADER = [
+  "FECHA",
+  "LANDING",
+  "SLUG",
+  "UTM_SOURCE",
+  "UTM_MEDIUM",
+  "UTM_CAMPAIGN",
+  "UTM_CONTENT",
+  "UTM_TERM",
+];
 
 const GOI_ROW = [
   CLICK_DATE,
@@ -218,6 +238,9 @@ const GOI_ROW = [
   "noviembre",
   "video-a",
   "implantes-coruna",
+  "hero",
+  "hero-implantes",
+  "Pedir cita por WhatsApp",
 ];
 
 let warn: ReturnType<typeof vi.spyOn>;
@@ -318,9 +341,16 @@ describe("S22 · una fila por clic en la pestaña WHATSAPP de la clínica", () =
 
     expect(res.json).toEqual({ ok: true, recorded: true });
     const tab = sheet.tabs.get(WHATSAPP_SHEET_TAB)!;
-    // La fila 1 del dueño no se reescribe ni se reordena.
-    expect(sheet.calls.filter((call) => call.kind === "header-write")).toEqual([]);
-    expect(tab.header).toEqual(ownerHeader);
+    // Lo del dueño no se reordena: lo que falta (las tres de S3) se agrega al final.
+    expect(tab.header).toEqual([...ownerHeader, "BOTON", "SECCION", "TEXTO"]);
+    const writes = sheet.calls.filter((call) => call.kind === "header-write");
+    expect(writes).toHaveLength(1);
+    expect((writes[0].body as { values: string[][] }).values[0]).toEqual([
+      ...ownerHeader,
+      "BOTON",
+      "SECCION",
+      "TEXTO",
+    ]);
     // La fila vieja queda intacta y la nueva entra bajo su nombre.
     expect(tab.rows[0]).toEqual(["viejo", "01/01/2026 09:00", "hola"]);
     expect(tab.rows[1]).toEqual([
@@ -333,10 +363,12 @@ describe("S22 · una fila por clic en la pestaña WHATSAPP de la clínica", () =
       "noviembre",
       "video-a",
       "implantes-coruna",
+      "hero",
+      "hero-implantes",
+      "Pedir cita por WhatsApp",
     ]);
-    // Una sola escritura de datos, y nada de reescribir la fila 1.
+    // Una sola escritura de datos; de la fila 1 sólo se añaden las que faltaban.
     expect(sheet.calls.filter((call) => call.kind === "append")).toHaveLength(1);
-    expect(sheet.calls.filter((call) => call.kind === "header-write")).toHaveLength(0);
   });
 
   it("si la pestaña existe con una cabecera parcial, agrega las columnas que faltan al final", async () => {
@@ -354,14 +386,14 @@ describe("S22 · una fila por clic en la pestaña WHATSAPP de la clínica", () =
     expect(res.json).toEqual({ ok: true, recorded: true });
     const tab = sheet.tabs.get(WHATSAPP_SHEET_TAB)!;
     // Lo del dueño conserva su orden; lo que faltaba se agrega al final.
-    expect(tab.header).toEqual(["FECHA", "LANDING", "SLUG", "UTM_SOURCE", "UTM_MEDIUM", "UTM_CAMPAIGN", "UTM_CONTENT", "UTM_TERM"]);
+    expect(tab.header).toEqual([...OLD_HEADER, "BOTON", "SECCION", "TEXTO"]);
     expect(tab.rows[0]).toEqual(["01/01/2026 09:00", "/vieja"]);
     expect(tab.rows[1]).toEqual(GOI_ROW);
   });
 
   it("no guarda datos personales: no hay formulario y nada se inventa", async () => {
     // Un payload con datos personales (que el componente nunca manda) no debe
-    // filtrarlos a la hoja: el contrato son las 8 columnas del clic.
+    // filtrarlos a la hoja: el contrato son las columnas del clic.
     const sheet = fakeSheets();
     await handleWhatsAppClick(
       clickRequest({
@@ -445,7 +477,7 @@ describe("S22 · una fila por clic en la pestaña WHATSAPP de la clínica", () =
 
     expect(sheet.calls[0].url).toContain("oauth2.googleapis.com/token");
     expect(sheet.tabs.get(WHATSAPP_SHEET_TAB)!.rows).toEqual([
-      [CLICK_DATE, "/estetica", "estetica", "", "", "", "", ""],
+      [CLICK_DATE, "/estetica", "estetica", "", "", "", "", "", "sin-declarar", "", ""],
     ]);
     // Sólo se consulta la hoja de la clínica del clic.
     expect(sheet.calls.filter((call) => call.kind === "metadata")).toHaveLength(1);
@@ -491,6 +523,412 @@ describe("S22 · endpoint: contrato de entrada", () => {
 
     expect(res.json).toEqual({ ok: true, recorded: true });
     expect(sheet.tabs.get(WHATSAPP_SHEET_TAB)!.rows).toHaveLength(1);
+  });
+});
+
+describe("S3 · columnas BOTON, SECCION y TEXTO al final de la cabecera", () => {
+  it("conserva las 8 columnas de siempre y añade las tres al final", () => {
+    expect([...WHATSAPP_SHEET_HEADER]).toEqual([...OLD_HEADER, "BOTON", "SECCION", "TEXTO"]);
+  });
+
+  it("la fila lleva sitio, sección y texto, en ese orden, al final", async () => {
+    const sheet = fakeSheets();
+    await handleWhatsAppClick(clickRequest(goiClick), ENV, {
+      fetchFn: sheet.fetchFn,
+      now: CLICK_AT,
+    });
+
+    const row = sheet.tabs.get(WHATSAPP_SHEET_TAB)!.rows[0];
+    expect(row).toEqual(GOI_ROW);
+    expect(row.slice(-3)).toEqual(["hero", "hero-implantes", "Pedir cita por WhatsApp"]);
+  });
+
+  it("una pestaña vieja de 8 columnas sigue escribiendo bien y suma las tres al final", async () => {
+    const oldRow = ["01/01/2026 09:00", "/vieja", "vieja", "", "", "", "", ""];
+    const sheet = fakeSheets({
+      [WHATSAPP_SHEET_TAB]: { header: [...OLD_HEADER], rows: [[...oldRow]] },
+    });
+
+    const res = await handleWhatsAppClick(clickRequest(goiClick), ENV, {
+      fetchFn: sheet.fetchFn,
+      now: CLICK_AT,
+    });
+
+    expect(res.json).toEqual({ ok: true, recorded: true });
+    const tab = sheet.tabs.get(WHATSAPP_SHEET_TAB)!;
+    // Las 8 de siempre conservan su sitio; las nuevas caen al final.
+    expect(tab.header).toEqual([...OLD_HEADER, "BOTON", "SECCION", "TEXTO"]);
+    // La fila vieja no se toca.
+    expect(tab.rows[0]).toEqual(oldRow);
+    // La nueva entra bajo su nombre (las tres últimas son las nuevas).
+    expect(tab.rows[1]).toEqual(GOI_ROW);
+    // La fila 1 sólo se reescribe para añadir las columnas que faltaban.
+    const writes = sheet.calls.filter((call) => call.kind === "header-write");
+    expect(writes).toHaveLength(1);
+    expect((writes[0].body as { values: string[][] }).values[0]).toEqual([
+      ...OLD_HEADER,
+      "BOTON",
+      "SECCION",
+      "TEXTO",
+    ]);
+  });
+
+  it("sin sitio declarado escribe 'sin-declarar', nunca vacío", async () => {
+    const sheet = fakeSheets();
+    await handleWhatsAppClick(
+      clickRequest({ clinic: "goi", slug: "peques", landing: "/peques" }),
+      ENV,
+      { fetchFn: sheet.fetchFn, now: CLICK_AT },
+    );
+
+    expect(sheet.tabs.get(WHATSAPP_SHEET_TAB)!.rows[0].slice(-3)).toEqual([
+      "sin-declarar",
+      "",
+      "",
+    ]);
+  });
+
+  it("sanea sitio, sección y texto: ni saltos de línea ni campos sin tope", async () => {
+    const sheet = fakeSheets();
+    await handleWhatsAppClick(
+      clickRequest({
+        ...goiClick,
+        boton: "hero\ndialogo",
+        seccion: "x".repeat(500),
+        texto: "Pedir\tcita",
+      }),
+      ENV,
+      { fetchFn: sheet.fetchFn, now: CLICK_AT },
+    );
+
+    const [boton, seccion, texto] = sheet.tabs.get(WHATSAPP_SHEET_TAB)!.rows[0].slice(-3);
+    expect(boton).toBe("hero dialogo");
+    expect(seccion.length).toBeLessThanOrEqual(300);
+    expect(texto).toBe("Pedir cita");
+  });
+});
+
+/* -------------------------------------------------------------------------- *
+ * DOM mínimo en memoria para ejecutar el script inline del componente.
+ * El repo no trae jsdom y no se añaden dependencias: el componente sólo usa
+ * unas pocas APIs del DOM, que aquí se replican (captura de eventos incluida).
+ * ------------------------------------------------------------------------ */
+
+type Attrs = Record<string, string>;
+
+function matchesSelector(node: FakeElement, selector: string): boolean {
+  return selector.split(",").some((raw) => {
+    const part = raw.trim();
+    if (!part) return false;
+    const attr = /^\[([a-z0-9_-]+)(?:=(?:"([^"]*)"|'([^']*)'|([^\]]*)))?\]$/i.exec(part);
+    if (attr) {
+      const name = attr[1];
+      if (!node.hasAttribute(name)) return false;
+      const expected = attr[2] ?? attr[3] ?? attr[4];
+      return expected === undefined ? true : node.getAttribute(name) === expected;
+    }
+    if (part.startsWith("#")) return node.getAttribute("id") === part.slice(1);
+    if (part.startsWith(".")) {
+      return (node.getAttribute("class") ?? "").split(/\s+/).includes(part.slice(1));
+    }
+    return node.tagName === part.toUpperCase();
+  });
+}
+
+class FakeElement {
+  readonly tagName: string;
+  private readonly attrs = new Map<string, string>();
+  readonly childNodes: FakeElement[] = [];
+  parentElement: FakeElement | null = null;
+  text = "";
+  value = "";
+
+  constructor(tagName: string, attrs: Attrs = {}) {
+    this.tagName = tagName.toUpperCase();
+    for (const [name, value] of Object.entries(attrs)) this.attrs.set(name, value);
+  }
+
+  getAttribute(name: string): string | null {
+    return this.attrs.has(name) ? this.attrs.get(name)! : null;
+  }
+
+  hasAttribute(name: string): boolean {
+    return this.attrs.has(name);
+  }
+
+  setAttribute(name: string, value: string): void {
+    this.attrs.set(name, String(value));
+  }
+
+  get textContent(): string {
+    return [this.text, ...this.childNodes.map((child) => child.textContent)]
+      .filter((part) => part.length > 0)
+      .join(" ");
+  }
+
+  append(...children: FakeElement[]): this {
+    for (const child of children) {
+      child.parentElement = this;
+      this.childNodes.push(child);
+    }
+    return this;
+  }
+
+  closest(selector: string): FakeElement | null {
+    let node: FakeElement | null = this;
+    while (node) {
+      if (matchesSelector(node, selector)) return node;
+      node = node.parentElement;
+    }
+    return null;
+  }
+
+  querySelectorAll(selector: string): FakeElement[] {
+    const out: FakeElement[] = [];
+    const walk = (node: FakeElement) => {
+      for (const child of node.childNodes) {
+        if (matchesSelector(child, selector)) out.push(child);
+        walk(child);
+      }
+    };
+    walk(this);
+    return out;
+  }
+
+  querySelector(selector: string): FakeElement | null {
+    return this.querySelectorAll(selector)[0] ?? null;
+  }
+}
+
+function el(tag: string, attrs: Attrs = {}, ...children: Array<FakeElement | string>): FakeElement {
+  const node = new FakeElement(tag, attrs);
+  for (const child of children) {
+    if (typeof child === "string") node.text = node.text ? `${node.text} ${child}` : child;
+    else node.append(child);
+  }
+  return node;
+}
+
+interface MountTrackingArgs {
+  root: FakeElement;
+  pathname?: string;
+  search?: string;
+  referrer?: string;
+}
+
+/** Cuerpos JSON que el componente ha enviado con `sendBeacon`. */
+async function payloadsOf(beacons: Blob[]): Promise<Array<Record<string, unknown>>> {
+  return Promise.all(beacons.map(async (blob) => JSON.parse(await blob.text())));
+}
+
+function mountTracking(args: MountTrackingArgs) {
+  const listeners: Array<{ type: string; fn: (event: unknown) => void }> = [];
+  const beacons: Blob[] = [];
+  const doc = {
+    documentElement: args.root,
+    referrer: args.referrer ?? "",
+    addEventListener(type: string, fn: (event: unknown) => void) {
+      listeners.push({ type, fn });
+    },
+    getElementById(id: string) {
+      return args.root.querySelector(`[id="${id}"]`);
+    },
+  };
+  const win = {
+    __waClickTracked: false,
+    location: { pathname: args.pathname ?? "/implantes", search: args.search ?? "" },
+    getComputedStyle(node: FakeElement) {
+      return { position: node.getAttribute("data-test-position") ?? "static" };
+    },
+  };
+  const nav = {
+    sendBeacon(_url: string, blob: Blob) {
+      beacons.push(blob);
+      return true;
+    },
+  };
+
+  const component = read("src/components/WhatsAppTracking.astro");
+  const inline = /<script[^>]*is:inline[^>]*>([\s\S]*?)<\/script>/.exec(component)?.[1];
+  if (!inline) throw new Error("el componente no trae un <script is:inline>");
+  new Function("window", "document", "navigator", inline)(win, doc, nav);
+
+  return {
+    beacons,
+    dispatch(type: "click" | "submit", target: FakeElement) {
+      for (const listener of listeners) {
+        if (listener.type === type) listener.fn({ type, target });
+      }
+    },
+  };
+}
+
+/** Simula un clic y devuelve los payloads enviados (uno por beacon). */
+async function clickPayloads(
+  root: FakeElement,
+  target: FakeElement,
+  opts: Omit<MountTrackingArgs, "root"> = {},
+): Promise<Array<Record<string, unknown>>> {
+  const mounted = mountTracking({ root, ...opts });
+  mounted.dispatch("click", target);
+  return payloadsOf(mounted.beacons);
+}
+
+async function submitPayloads(
+  root: FakeElement,
+  form: FakeElement,
+  opts: Omit<MountTrackingArgs, "root"> = {},
+): Promise<Array<Record<string, unknown>>> {
+  const mounted = mountTracking({ root, ...opts });
+  mounted.dispatch("submit", form);
+  return payloadsOf(mounted.beacons);
+}
+
+describe("T1 · el clic viaja con su sitio, su sección y su texto", () => {
+  it("una ancla de WhatsApp con data-wa manda boton, seccion y texto", async () => {
+    const link = el("a", { href: "https://wa.me/34600111222?text=hola", "data-wa": "hero" }, "Pedir cita");
+    const root = el(
+      "html",
+      { "data-clinic": "goi" },
+      el("main", {}, el("section", { id: "portada" }, link)),
+    );
+
+    const [payload] = await clickPayloads(root, link);
+
+    expect(payload).toMatchObject({
+      clinic: "goi",
+      slug: "implantes",
+      boton: "hero",
+      seccion: "portada",
+      texto: "Pedir cita",
+    });
+  });
+
+  it("un <button data-wa> (diálogo) también se registra", async () => {
+    const button = el("button", { type: "button", "data-wa": "dialogo" }, "Elegir sede");
+    const root = el("html", {}, el("main", {}, el("section", { id: "sedes" }, button)));
+
+    const [payload] = await clickPayloads(root, button, { pathname: "/av-asturias" });
+
+    expect(payload).toMatchObject({
+      slug: "av-asturias",
+      boton: "dialogo",
+      seccion: "sedes",
+      texto: "Elegir sede",
+    });
+  });
+
+  it("el botón que HOY abre el diálogo de sedes (sin data-wa) también se registra", async () => {
+    // Antes de T3 el botón no declara sitio: se reconoce por `aria-controls`
+    // apuntando a un diálogo que contiene enlaces de WhatsApp, y el sitio se
+    // deduce del DOM.
+    const dialog = el(
+      "dialog",
+      { id: "kp-whatsapp-selector" },
+      el("a", { href: "https://wa.me/34618534177" }, "Moratalaz"),
+    );
+    const button = el(
+      "button",
+      { type: "button", "aria-haspopup": "dialog", "aria-controls": "kp-whatsapp-selector" },
+      "Escribir por WhatsApp",
+    );
+    const root = el(
+      "html",
+      {},
+      el("main", {}, el("section", { id: "gracias" }, button)),
+      dialog,
+    );
+
+    const [payload] = await clickPayloads(root, button, { pathname: "/gracias" });
+
+    expect(payload).toMatchObject({
+      boton: "dialogo",
+      seccion: "gracias",
+      texto: "Escribir por WhatsApp",
+    });
+  });
+
+  it("sin data-wa el sitio se deduce y sale 'sin-declarar', nunca vacío", async () => {
+    const bare = el("a", { href: "https://wa.me/34600111222" }, "WhatsApp");
+    const empty = el("a", { href: "https://api.whatsapp.com/send?phone=34600111222", "data-wa": "" }, "Otro");
+    const root = el("html", {}, el("main", {}, el("div", {}, bare, empty)));
+
+    const [barePayload] = await clickPayloads(root, bare);
+    const [emptyDeclared] = await clickPayloads(root, empty);
+
+    expect(barePayload.boton).toBe("sin-declarar");
+    expect(emptyDeclared.boton).toBe("sin-declarar");
+  });
+
+  it("la sección se deduce del id o, si no lo hay, del título cercano", async () => {
+    const link = el("a", { href: "https://wa.me/34600111222", "data-wa": "contacto" }, "Escríbenos");
+    const root = el("html", {}, el("main", {}, el("section", {}, el("h2", {}, "Contacto"), link)));
+
+    const [payload] = await clickPayloads(root, link);
+
+    expect(payload.seccion).toBe("Contacto");
+  });
+
+  it("si el botón no tiene texto visible usa su nombre accesible (aria-label)", async () => {
+    const link = el(
+      "a",
+      { href: "https://wa.me/34600111222", "data-wa": "flotante", "aria-label": "Hablar por WhatsApp" },
+    );
+    const root = el("html", {}, el("main", {}, el("div", {}, link)));
+
+    const [payload] = await clickPayloads(root, link);
+
+    expect(payload.texto).toBe("Hablar por WhatsApp");
+  });
+
+  it("un enlace que no es de WhatsApp sigue sin registrarse", async () => {
+    const link = el("a", { href: "tel:+34600111222" }, "Llamar");
+    const root = el("html", {}, el("main", {}, link));
+
+    expect(await clickPayloads(root, link)).toEqual([]);
+  });
+
+  it("el envío automático del formulario se registra como 'formulario'", async () => {
+    const submit = el("button", { type: "submit" }, "Enviar");
+    const form = el(
+      "form",
+      { "data-empty-submit-whatsapp": "https://wa.me/34600111222" },
+      el("input", { name: "nombre" }),
+      el("input", { name: "telefono" }),
+      el("input", { name: "email" }),
+      submit,
+    );
+    const root = el("html", { "data-clinic": "barbara-lizaur" }, el("main", {}, el("section", { id: "lead" }, form)));
+
+    const [payload] = await submitPayloads(root, form);
+
+    expect(payload).toMatchObject({
+      clinic: "barbara-lizaur",
+      boton: "formulario",
+      seccion: "lead",
+      texto: "Enviar",
+    });
+  });
+
+  it("un formulario con datos de contacto no es el envío automático: sin registro", async () => {
+    const form = el(
+      "form",
+      { "data-empty-submit-whatsapp": "https://wa.me/34600111222" },
+      el("input", { name: "nombre" }),
+      el("input", { name: "telefono" }),
+      el("input", { name: "email" }),
+    );
+    form.querySelector('[name="nombre"]')!.value = "Lucía";
+    const root = el("html", {}, el("main", {}, form));
+
+    expect(await submitPayloads(root, form)).toEqual([]);
+  });
+
+  it("un formulario sin envío automático a WhatsApp no registra nada", async () => {
+    const form = el("form", {}, el("input", { name: "nombre" }));
+    const root = el("html", {}, el("main", {}, form));
+
+    expect(await submitPayloads(root, form)).toEqual([]);
   });
 });
 

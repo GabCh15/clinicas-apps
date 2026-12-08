@@ -51,6 +51,10 @@ export const WHATSAPP_SHEET_TAB = "WHATSAPP";
  * Columnas de la pestaña `WHATSAPP`, en este orden. Nada de datos personales:
  * el clic no pasa por ningún formulario, así que no hay nombre, teléfono ni IP
  * que guardar (y nada se inventa).
+ *
+ * S3 · `BOTON`, `SECCION` y `TEXTO` (el «dónde» del clic) van AL FINAL y las
+ * ocho primeras no se reordenan: las pestañas `WHATSAPP` que ya existen siguen
+ * funcionando sin migración manual porque la fila se alinea por nombre.
  */
 export const WHATSAPP_SHEET_HEADER = [
   "FECHA",
@@ -61,7 +65,16 @@ export const WHATSAPP_SHEET_HEADER = [
   "UTM_CAMPAIGN",
   "UTM_CONTENT",
   "UTM_TERM",
+  "BOTON",
+  "SECCION",
+  "TEXTO",
 ] as const;
+
+/**
+ * Sitio del botón cuando el cliente no lo declara (ni lo deduce del DOM).
+ * Nunca se deja la columna vacía ni se inventa una etiqueta que no toque.
+ */
+export const WHATSAPP_SHEET_UNKNOWN_SITE = "sin-declarar";
 
 const SHEETS_API = "https://sheets.googleapis.com/v4/spreadsheets";
 
@@ -195,11 +208,17 @@ function serviceAccountFrom(env: Env): { clientEmail: string; privateKey: string
  * Fila del clic, en el orden de `WHATSAPP_SHEET_HEADER`. `FECHA` va en hora de
  * Madrid con el mismo formato humano que las pestañas de campaña
  * (`dd/mm/yyyy HH:mm`, ver `formatKpCampaignDate`).
+ *
+ * `boton` nunca queda vacío (`sin-declarar`); `seccion` y `texto` quedan vacíos
+ * sólo si el cliente no encontró nada que registrar: no se rellena por suposición.
  */
 export function whatsappClickSheetRow(args: {
   slug: string;
   landing: string;
   utms: Record<string, string>;
+  boton: string;
+  seccion: string;
+  texto: string;
   now: Date;
 }): string[] {
   const utm = (key: string) => args.utms[key] ?? "";
@@ -212,6 +231,9 @@ export function whatsappClickSheetRow(args: {
     utm("utm_campaign"),
     utm("utm_content"),
     utm("utm_term"),
+    args.boton,
+    args.seccion,
+    args.texto,
   ];
 }
 
@@ -281,6 +303,10 @@ export async function handleWhatsAppClick(
   const slug = cleanText(payload.slug) || "general";
   const landing = cleanText(payload.landing);
   const utms = cleanUtms(payload.utms);
+  // S2 · el «dónde»: sitio del botón (nunca vacío), sección y texto visible.
+  const boton = cleanText(payload.boton) || WHATSAPP_SHEET_UNKNOWN_SITE;
+  const seccion = cleanText(payload.seccion);
+  const texto = cleanText(payload.texto);
 
   // Corrida local o e2e (`SHEETS_MOCK=1`): mismo criterio que el aviso de lead.
   // Sin esto, un dev o un e2e escribiría clics de prueba en la hoja real.
@@ -323,7 +349,7 @@ export async function handleWhatsAppClick(
       sheetId,
       tab: WHATSAPP_SHEET_TAB,
       header: [...WHATSAPP_SHEET_HEADER],
-      row: whatsappClickSheetRow({ slug, landing, utms, now }),
+      row: whatsappClickSheetRow({ slug, landing, utms, boton, seccion, texto, now }),
     });
     return { status: 200, json: { ok: true, recorded: true } };
   } catch (err) {
