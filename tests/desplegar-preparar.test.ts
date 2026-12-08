@@ -188,42 +188,43 @@ describe("preparar · falta la credencial", () => {
 });
 
 describe("preparar · falta el navegador del arnés", () => {
-  it("para y dice que ego-browser no es un paquete npm", () => {
+  it("para y dice el comando exacto de Playwright", () => {
     const { ok, lineas, llamadas } = prepararConDobles({ navegador: () => ({ disponible: false }) });
 
     expect(ok).toBe(false);
     expect(llamadas).toEqual([]);
     const mensaje = lineas[lineas.length - 1];
     expect(mensaje).toContain("ROJO");
-    expect(mensaje).toContain("ego-browser");
-    expect(mensaje).toContain("no es un paquete npm");
-    expect(mensaje).toContain("skill ego-browser");
+    expect(mensaje).toContain("Chromium de Playwright");
+    expect(mensaje).toContain("npx playwright install chromium");
     expect(mensaje).toContain("npm run desplegar");
   });
 });
 
-describe("navegadorDisponible · la señal de siempre (ENOENT al lanzarlo)", () => {
-  it("el binario que arranca está disponible", () => {
-    const consultas: string[] = [];
+describe("navegadorDisponible · la ruta que da Playwright", () => {
+  it("está disponible cuando el ejecutable de Chromium existe", () => {
     const { disponible } = navegadorDisponible({
-      ejecutar: (comando: string, argumentos: string[]) => {
-        consultas.push([comando, ...argumentos].join(" "));
-        return { status: 0, stdout: "ego-browser 0.6.4.31\n" };
-      },
+      rutaEjecutable: () => "/ruta/chromium",
+      existe: () => true,
     });
     expect(disponible).toBe(true);
-    expect(consultas).toEqual(["ego-browser --version"]);
   });
 
-  it("sin el binario en el PATH no está disponible", () => {
+  it("no está si el ejecutable no existe", () => {
     const { disponible } = navegadorDisponible({
-      ejecutar: () => ({ status: null, error: { code: "ENOENT", message: "spawnSync ego-browser ENOENT" } }) as never,
+      rutaEjecutable: () => "/ruta/chromium",
+      existe: () => false,
     });
     expect(disponible).toBe(false);
   });
 
-  it("un navegador que arranca y falla tampoco vale", () => {
-    const { disponible } = navegadorDisponible({ ejecutar: () => ({ status: 1 }) });
+  it("no está si Playwright no puede dar la ruta", () => {
+    const { disponible } = navegadorDisponible({
+      rutaEjecutable: () => {
+        throw new Error("playwright no instalado");
+      },
+      existe: () => true,
+    });
     expect(disponible).toBe(false);
   });
 });

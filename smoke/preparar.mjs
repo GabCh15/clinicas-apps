@@ -27,6 +27,7 @@
  * las seis ramas en vitest sin tocar el disco ni lanzar procesos.
  */
 import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -165,30 +166,41 @@ export function comprobarCredencial({
 }
 
 /**
- * ¿Está `ego-browser`? Se lanza con `--version`, igual que el arnés lo lanza
- * para correr el smoke: si el sistema dice ENOENT, no está en el PATH.
+ * ¿Está el Chromium de Playwright? `npx playwright install chromium` lo deja
+ * donde Playwright lo espera; para comprobarlo se pregunta a Playwright mismo por
+ * su ruta ejecutable, sin lanzar un navegador.
  */
 export function navegadorDisponible({
-  ejecutar = (comando, argumentos) => spawnSync(comando, argumentos, { encoding: "utf8", timeout: TIEMPO_EGO_MS }),
+  rutaEjecutable = () => {
+    // Playwright sabe dónde vive su Chromium: se le pregunta a él en vez de
+    // lanzar `npx` (en Windows, `npx` es `npx.cmd` y un spawnSync pelado da
+    // ENOENT; ese falso negativo ya nos costó una tarde).
+    const { chromium } = createRequire(import.meta.url)("playwright");
+    return chromium.executablePath();
+  },
+  existe = fs.existsSync,
 } = {}) {
-  const salida = ejecutar("ego-browser", ["--version"]) ?? {};
-  const disponible = !salida.error && salida.status === 0;
-  return { disponible };
+  try {
+    return { disponible: existe(rutaEjecutable()) };
+  } catch {
+    return { disponible: false };
+  }
 }
 
 /**
- * Paso 4: el navegador del arnés. No es un paquete npm, así que aquí no se
- * instala nada: se PARA y se dice cómo conseguirlo.
+ * Paso 4: el navegador del arnés. El smoke corre sobre Playwright, así que aquí
+ * no se instala nada: se PARA y se dice el comando exacto. (`ego-browser` sigue
+ * siendo necesario para trabajar en la UI de Meta, pero no para la puerta.)
  */
 export function comprobarNavegador({ navegador = navegadorDisponible, log = () => {} } = {}) {
   if (navegador()?.disponible) {
-    log(linea("navegador", "ego-browser ya está disponible"));
+    log(linea("navegador", "el Chromium de Playwright ya está disponible"));
     return { ok: true };
   }
   log(
     linea(
       "navegador",
-      "ROJO: falta «ego-browser» en el PATH. «ego-browser» no es un paquete npm y «npm ci» no lo instala: instálalo siguiendo la skill ego-browser y repite «npm run desplegar».",
+      "ROJO: falta el Chromium de Playwright. Instálalo con «npx playwright install chromium» y repite «npm run desplegar». (No es un paquete npm: el navegador se descarga aparte.)",
     ),
   );
   return { ok: false };
