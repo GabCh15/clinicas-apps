@@ -26,8 +26,11 @@ import { LANDINGS } from "./landings.config.mjs";
 import {
   borrarFilasVerificadas,
   columnasDeCabecera,
+  columnasDeCabeceraWhatsApp,
+  comprobarFilaWhatsAppSigueIgual,
   pedirConEspera,
   filasDePrueba,
+  filasDePruebaWhatsApp,
   rangosDescendentes,
   seleccionarHojas,
 } from "./limpiar-plan.mjs";
@@ -81,6 +84,91 @@ async function borrarRangoDeFila({ token, id, sheetId, numeroFila }) {
     const detalle = await respuesta.text().catch(() => "");
     throw new Error(`Sheets respondió HTTP ${respuesta.status} al borrar${detalle ? `: ${detalle.slice(0, 200)}` : ""}`);
   }
+}
+
+/**
+ * Pestañas `WHATSAPP` de los mismos libros seleccionados.
+ *
+ * Sólo se borra una fila si su `LANDING` contiene `test=1` (la query con la que
+ * visita el smoke), y se vuelve a comprobar justo antes de cada borrado con
+ * `comprobarFilaWhatsAppSigueIgual`. Si la pestaña no existe, no es un error:
+ * no hay nada que limpiar y se dice.
+ */
+async function limpiarFilasWhatsApp({ token, hojas, idsPorLibro }) {
+  let borradas = 0;
+  let fallos = 0;
+  const libros = [];
+  const vistos = new Set();
+  for (const hoja of hojas) {
+    if (vistos.has(hoja.id)) continue;
+    vistos.add(hoja.id);
+    libros.push({ id: hoja.id, tab: "WHATSAPP", clave: hoja.clave });
+  }
+  if (libros.length === 0) return { borradas, fallos };
+
+  console.log(`smoke:limpiar · pestañas WHATSAPP: ${libros.length} libro(s)`);
+  for (const hoja of libros) {
+    const etiqueta = `«WHATSAPP» (${hoja.clave})`;
+    try {
+      if (!idsPorLibro.has(hoja.id)) idsPorLibro.set(hoja.id, await idsDePestanas({ token, id: hoja.id }));
+      const ids = idsPorLibro.get(hoja.id);
+      if (!ids.has(hoja.tab)) {
+        console.log(`smoke:limpiar · ${etiqueta}: la pestaña no existe en ese libro — nada que borrar`);
+        continue;
+      }
+
+      const filas = await leerFilasDeHoja({ token, hoja });
+      if (filas.length === 0) {
+        console.log(`smoke:limpiar · ${etiqueta}: la pestaña está vacía — nada que borrar`);
+        continue;
+      }
+      const { columnas, faltan, celdas } = columnasDeCabeceraWhatsApp(filas[0]);
+      if (faltan.length > 0) {
+        console.error(
+          `smoke:limpiar · ${etiqueta}: la cabecera no tiene ${faltan.join(" ni ")} (leída: ${celdas.join(" | ") || "(vacía)"}) — no se toca nada`,
+        );
+        fallos += 1;
+        continue;
+      }
+
+      const { borrar } = filasDePruebaWhatsApp(filas, { columnas });
+      if (borrar.length === 0) {
+        console.log(`smoke:limpiar · ${etiqueta}: no hay filas con LANDING test=1 — nada que borrar`);
+        continue;
+      }
+      for (const fila of borrar) {
+        console.log(
+          `smoke:limpiar · ${etiqueta}: fila ${fila.numeroFila} · ${fila.landing} · ${fila.boton || "(sin boton)"} · ${fila.seccion || "(sin seccion)"}`,
+        );
+      }
+
+      const resultado = await borrarFilasVerificadas({
+        filas: borrar,
+        columnas,
+        comprobar: comprobarFilaWhatsAppSigueIgual,
+        leerFila: (numeroFila) => leerFilaPorNumero({ token, id: hoja.id, tab: hoja.tab, numeroFila }),
+        borrarRango: (numeroFila) => borrarRangoDeFila({ token, id: hoja.id, sheetId: ids.get(hoja.tab), numeroFila }),
+        log: (linea) => console.log(`smoke:limpiar · ${etiqueta}: ${linea}`),
+      });
+      borradas += resultado.borradas;
+      fallos += resultado.fallos;
+      if (resultado.borradas === 0) {
+        console.log(
+          `smoke:limpiar · ${etiqueta}: ninguna de las ${borrar.length} fila(s) candidatas se pudo borrar — no se ha tocado nada`,
+        );
+      } else if (resultado.saltadas > 0) {
+        console.log(
+          `smoke:limpiar · ${etiqueta}: borradas ${resultado.borradas} de ${borrar.length} fila(s) candidatas (${resultado.saltadas} ya no coincidían)`,
+        );
+      } else {
+        console.log(`smoke:limpiar · ${etiqueta}: borradas ${resultado.borradas} fila(s) de prueba`);
+      }
+    } catch (error) {
+      console.error(`smoke:limpiar · ${etiqueta}: ${error?.message ?? error}`);
+      fallos += 1;
+    }
+  }
+  return { borradas, fallos };
 }
 
 async function main() {
@@ -185,6 +273,10 @@ async function main() {
       fallos += 1;
     }
   }
+
+  const whatsapp = await limpiarFilasWhatsApp({ token, hojas, idsPorLibro });
+  borradas += whatsapp.borradas;
+  fallos += whatsapp.fallos;
 
   console.log(`\nsmoke:limpiar · ${borradas} fila(s) de prueba borradas en ${hojas.length} hoja(s)`);
   if (fallos > 0) {

@@ -19,7 +19,7 @@ import { createSign } from "node:crypto";
 import { readFileSync } from "node:fs";
 
 const ARCHIVO_ENV = new URL("../.env", import.meta.url);
-const ALCANCE_LECTURA = "https://www.googleapis.com/auth/spreadsheets.readonly";
+export const ALCANCE_LECTURA = "https://www.googleapis.com/auth/spreadsheets.readonly";
 /** Escritura: la usan `smoke:limpiar` (borrar sus filas de prueba) y el smoke
  * (ocultar la fila en cuanto la escribe). */
 export const ALCANCE_ESCRITURA = "https://www.googleapis.com/auth/spreadsheets";
@@ -337,6 +337,20 @@ async function leerFilas({ token, hoja, fetchFn = fetch }) {
 /** Filas de la pestaña (`A:AD`) con un token ya emitido. */
 export async function leerFilasDeHoja({ token, hoja, fetchFn = fetch }) {
   return leerFilas({ token, hoja, fetchFn });
+}
+
+/** Títulos de las pestañas del libro (sólo metadatos, sin leer celdas). */
+export async function leerTitulosDePestanas({ token, hoja, fetchFn = fetch }) {
+  const campos = encodeURIComponent("sheets.properties(title)");
+  const url = `https://sheets.googleapis.com/v4/spreadsheets/${hoja.id}?fields=${campos}`;
+  const respuesta = await fetchFn(url, { headers: { authorization: `Bearer ${token}` } });
+  if (!respuesta.ok) {
+    throw new Error(`Sheets respondió HTTP ${respuesta.status} al leer las pestañas`);
+  }
+  const datos = await respuesta.json();
+  return (datos.sheets ?? [])
+    .map((entrada) => entrada?.properties?.title)
+    .filter((titulo) => typeof titulo === "string");
 }
 
 /**

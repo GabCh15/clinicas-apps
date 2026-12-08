@@ -150,6 +150,9 @@ export const LANDINGS = [
     clinica: "kp-dental",
     ruta: "/moratalaz",
     host: HOST_POR_CLINICA["kp-dental"],
+    // Botón de contacto de la landing. La sección es la que el componente
+    // deduce del DOM (el h2 de la sección de contacto), no una posición.
+    whatsapp: { selector: '[data-wa="contacto"]', boton: "contacto", seccion: "Ven a vernos en Moratalaz" },
     // El contacto se guarda en el paso 1; la financiación completa la misma
     // fila en el paso 2 (`/moratalaz-financiacion`) y ahí decide el servidor.
     formulario: "#kp-lead-moratalaz-hero-form",
@@ -238,6 +241,7 @@ export const LANDINGS = [
     clinica: "kp-dental",
     ruta: "/av-asturias",
     host: HOST_POR_CLINICA["kp-dental"],
+    whatsapp: { selector: '[data-wa="contacto"]', boton: "contacto", seccion: "Ven a vernos en Tetuán" },
     formulario: "#kp-lead-av-asturias-hero-form",
     campos: [
       { sel: '#kp-lead-av-asturias-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
@@ -320,6 +324,10 @@ export const LANDINGS = [
     clinica: "lahera-dental",
     ruta: "/impl",
     host: HOST_POR_CLINICA["lahera-dental"],
+    // El botón flotante de Lahera declara su sitio y tiene id propio: el
+    // componente usa ese id como sección (no hay ancestro con id). La pestaña
+    // WHATSAPP no existía en su libro: el primer clic del endpoint la crea.
+    whatsapp: { selector: '#lahera-whatsapp-float[data-wa="flotante"]', boton: "flotante", seccion: "lahera-whatsapp-float" },
     // Un solo paso, pero no termina en /gracias: el id de la fila viaja al
     // cuestionario (`/preguntas?lead_id=…`), que completa ESA misma fila.
     formulario: "#kp-lead-lahera-impl-form",
@@ -465,6 +473,11 @@ export const LANDINGS = [
     clinica: "goi",
     ruta: "/estetica",
     host: HOST_POR_CLINICA.goi,
+    // La landing de estética de GOI no publica ningún botón de WhatsApp: no hay
+    // [data-wa] ni enlace wa.me en /estetica. No se inventa un clic que medir.
+    whatsapp: null,
+    // Razón escrita de la ausencia: sin botón no hay fila de WHATSAPP que pedir.
+    razonSinWhatsapp: "la landing /estetica no publica botón de WhatsApp (no hay [data-wa] ni enlace wa.me)",
     formulario: "#lead-form-estandar-goi-estetica",
     campos: [
       { sel: '#lead-form-estandar-goi-estetica input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
@@ -529,6 +542,9 @@ export const LANDINGS = [
     clinica: "goi",
     ruta: "/navidad",
     host: HOST_POR_CLINICA.goi,
+    // Burbuja flotante de la Navidad de GOI. Cuelga del contenedor de página, sin
+    // ancestro con id ni sección: el componente envía SECCION vacía.
+    whatsapp: { selector: '[data-wa="flotante"]', boton: "flotante", seccion: "" },
     // `showEmail={false}` y `nameRequired={false}`: la campaña capta sólo
     // nombre y teléfono, así que no se rellena ni se exige email.
     formulario: "#kp-lead-goi-vecino-form",
@@ -575,6 +591,7 @@ export const LANDINGS = [
     clinica: "goi",
     ruta: "/imp",
     host: HOST_POR_CLINICA.goi,
+    whatsapp: { selector: '[data-wa="contacto"]', boton: "contacto", seccion: "Ven a vernos en Ciudad Real" },
     formulario: "#kp-lead-goi-imp-hero-form",
     campos: [
       { sel: '#kp-lead-goi-imp-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
@@ -603,6 +620,7 @@ export const LANDINGS = [
     clinica: "doctor-touron",
     ruta: "/impl",
     host: HOST_POR_CLINICA["doctor-touron"],
+    whatsapp: { selector: '[data-wa="contacto"]', boton: "contacto", seccion: "Ven a vernos en Vilagarcía de Arousa" },
     formulario: "#kp-lead-doctor-touron-hero-form",
     campos: [
       { sel: '#kp-lead-doctor-touron-hero-form input[name="nombre"]', valor: "SMOKE QA" },
@@ -665,6 +683,9 @@ export const LANDINGS = [
     clinica: "barbara-lizaur",
     ruta: "/impl",
     host: HOST_POR_CLINICA["barbara-lizaur"],
+    // Hay un botón de WhatsApp por sede; todos declaran el MISMO sitio
+    // (`contacto`) y la misma sección, así que el primero es representativo.
+    whatsapp: { selector: '[data-wa="contacto"]', boton: "contacto", seccion: "Ven a vernos en Ciudad Lineal" },
     formulario: "#kp-lead-barbara-lizaur-hero-form",
     campos: [
       { sel: '#kp-lead-barbara-lizaur-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
@@ -724,6 +745,7 @@ export const LANDINGS = [
     clinica: "barbara-lizaur",
     ruta: "/navidad",
     host: HOST_POR_CLINICA["barbara-lizaur"],
+    whatsapp: { selector: '[data-wa="contacto"]', boton: "contacto", seccion: "Ven a vernos en Ciudad Lineal" },
     formulario: "#kp-lead-barbara-lizaur-hero-form",
     campos: CAMPOS_BARBARA_NAVIDAD,
     espera: "/gracias?lead_ok=1",
@@ -817,6 +839,10 @@ export const LANDINGS = [
     clinica: "trinidad-fonolla",
     ruta: "/sonrisa",
     host: HOST_POR_CLINICA["trinidad-fonolla"],
+    // Trinidad no publica WhatsApp en /sonrisa: WHATSAPP_NOT_ON_ROOT deja su
+    // número fuera de la raíz y su único botón vive en la página de gracias.
+    whatsapp: null,
+    razonSinWhatsapp: "Trinidad no publica botón de WhatsApp en /sonrisa (WHATSAPP_NOT_ON_ROOT: su número vive en la página de gracias)",
     formulario: 'form[data-tf-lead]:has(#tf-1-nombre)',
     campos: [
       { sel: "#tf-1-nombre", columna: "NOMBRE", valor: "SMOKE QA" },

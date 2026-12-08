@@ -44,6 +44,7 @@
 import { ALCANCE_ESCRITURA, cargarCredenciales, ocultarFila, tokenDeAcceso, verificarAusenciaFila, verificarFila } from "./hoja.mjs";
 import { LANDINGS, QUERY_SMOKE } from "./landings.config.mjs";
 import { ejecutar } from "./landings.mjs";
+import { consultaConMarcador, evaluarClicWhatsApp, verificarFilaWhatsApp, WHATSAPP_TAB } from "./whatsapp.mjs";
 import {
   codigoSalida,
   esBaseLocal,
@@ -103,6 +104,32 @@ async function estadoDeHoja({ landing, variante, observacion, leadId, telefono, 
   return { ...verificada, ocultado: await ocultador(landing.hoja, verificada.fila) };
 }
 
+/**
+ * La fila del clic de WhatsApp en su pestaña. Sólo se busca cuando el endpoint
+ * respondió `recorded:true`; si no, no hay fila que buscar y el rojo ya nombra
+ * la causa de la respuesta. La pestaña es la MISMA hoja de la clínica.
+ */
+async function estadoDeWhatsapp({ landing, observacion, credenciales, marcador }) {
+  if (!landing.whatsapp) return null;
+  if (observacion?.whatsapp?.fallo) {
+    return { estado: "no-verificable", motivo: `el clic no se pudo medir: ${observacion.whatsapp.fallo}` };
+  }
+  const respuesta = observacion?.whatsapp?.respuesta;
+  if (!respuesta) {
+    return { estado: "no-verificable", motivo: "no se observó la respuesta de /api/whatsapp-click" };
+  }
+  if (respuesta.cuerpo?.recorded !== true) {
+    return { estado: "no-verificable", motivo: "el endpoint no registró el clic (recorded:false): no hay fila que buscar" };
+  }
+  return verificarFilaWhatsApp({
+    credenciales,
+    hoja: { id: landing.hoja.id, tab: WHATSAPP_TAB },
+    declaracion: landing.whatsapp,
+    ruta: landing.ruta,
+    marcador,
+  });
+}
+
 async function main() {
   const { argv, timeoutMs, esperaMs } = argumentos();
   const { seleccion, errores } = resolverBases(LANDINGS, argv);
@@ -116,10 +143,14 @@ async function main() {
   }
 
   console.log(`smoke · ${seleccion.length} landing(s)`);
+  // Marcador único por corrida: la fila de WHATSAPP de ESTE clic se reconoce
+  // por el `smoke_run` de su LANDING, no por parecerse a una corrida anterior.
+  const marcadorWhatsApp = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+  const consulta = consultaConMarcador(QUERY_SMOKE, marcadorWhatsApp);
   for (const { landing, base } of seleccion) {
     const variantes = (landing.variantes ?? []).length;
     console.log(
-      `  · ${landing.clave}: ${base}${landing.ruta}?${QUERY_SMOKE}${variantes > 0 ? ` (+${variantes} variante(s))` : ""}`,
+      `  · ${landing.clave}: ${base}${landing.ruta}?${consulta}${variantes > 0 ? ` (+${variantes} variante(s))` : ""}`,
     );
   }
 
@@ -146,6 +177,7 @@ async function main() {
       timeoutMs,
       telefonos,
       esperaMs,
+      consulta,
       avisar: (linea) => console.log(linea),
     });
   } catch (error) {
@@ -174,13 +206,15 @@ async function main() {
   const evaluados = [];
   for (const { landing, base, variante, observacion, leadId, telefono } of resultados) {
     const hoja = await estadoDeHoja({ landing, variante, observacion, leadId, telefono, credenciales, ocultador });
-    const opciones = { hoja, local: esBaseLocal(base), telefono };
+    const whatsapp = variante ? null : await estadoDeWhatsapp({ landing, observacion, credenciales, marcador: marcadorWhatsApp });
+    const opciones = { hoja, local: esBaseLocal(base), telefono, whatsapp };
     evaluados.push({
       landing,
       variante: variante ?? null,
       leadId,
       telefono,
       hoja,
+      whatsapp,
       evaluacion: variante
         ? evaluarVariante(landing, variante, observacion, opciones)
         : evaluarLanding(landing, observacion, opciones),

@@ -311,11 +311,22 @@ export function rangosDescendentes(filas) {
  * siguiente. Una fila que ya no existe (la borró alguien a mano) tampoco es un
  * error: se informa y se sigue.
  *
+ * `comprobar(celdas, { columnas, telefonoEsperado })` decide si la fila releída
+ * sigue siendo la planeada. Por defecto es la comprobación de las altas de
+ * `LEADS`; la limpieza de `WHATSAPP` pasa la suya (LANDING con `test=1`).
+ *
  * `leerFila(numeroFila)` devuelve las celdas releídas o `null` si la fila ya no
  * está; `borrarRango(numeroFila)` borra esa fila. Se inyectan para poder probar
  * el orden y las comprobaciones sin red ni Google.
  */
-export async function borrarFilasVerificadas({ filas, columnas, leerFila, borrarRango, log = () => {} }) {
+export async function borrarFilasVerificadas({
+  filas,
+  columnas,
+  leerFila,
+  borrarRango,
+  comprobar = comprobarFilaSigueIgual,
+  log = () => {},
+}) {
   const ordenadas = [...(filas ?? [])].sort((a, b) => b.numeroFila - a.numeroFila);
   let borradas = 0;
   let saltadas = 0;
@@ -335,7 +346,7 @@ export async function borrarFilasVerificadas({ filas, columnas, leerFila, borrar
       log(`fila ${fila.numeroFila}: ya no existe (la borró alguien a mano), no se borra`);
       continue;
     }
-    const comprobacion = comprobarFilaSigueIgual(celdas, { columnas, telefonoEsperado: fila.telefono });
+    const comprobacion = comprobar(celdas, { columnas, telefonoEsperado: fila.telefono });
     if (!comprobacion.coincide) {
       saltadas += 1;
       log(`fila ${fila.numeroFila}: ya no coincide, no se borra — ${comprobacion.motivo}`);
@@ -344,7 +355,8 @@ export async function borrarFilasVerificadas({ filas, columnas, leerFila, borrar
     try {
       await borrarRango(fila.numeroFila);
       borradas += 1;
-      log(`fila ${fila.numeroFila}: verificada y borrada · ${comprobacion.nombre} · ${comprobacion.telefono}`);
+      const detalle = comprobacion.descripcion ?? [comprobacion.nombre, comprobacion.telefono].filter(Boolean).join(" · ");
+      log(`fila ${fila.numeroFila}: verificada y borrada${detalle ? ` · ${detalle}` : ""}`);
     } catch (error) {
       fallos += 1;
       log(`fila ${fila.numeroFila}: error al borrar (${error?.message ?? error})`);
@@ -352,6 +364,92 @@ export async function borrarFilasVerificadas({ filas, columnas, leerFila, borrar
   }
 
   return { borradas, saltadas, fallos };
+}
+
+/**
+ * Columnas de la pestaña `WHATSAPP`, por NOMBRE de cabecera. No se exigen
+ * FECHA ni TEXTO: para borrar una fila de prueba basta con identificarla por
+ * `LANDING` y, si están, comprobar el resto.
+ *
+ * Devuelve los índices 0-based y las que faltan: nunca una posición fija.
+ */
+export function columnasDeCabeceraWhatsApp(cabecera) {
+  const celdas = (cabecera ?? []).map(normalizar);
+  const buscar = (...nombres) => {
+    for (const nombre of nombres) {
+      const indice = celdas.indexOf(nombre);
+      if (indice !== -1) return indice;
+    }
+    return -1;
+  };
+  const columnas = {
+    fecha: buscar("FECHA"),
+    landing: buscar("LANDING"),
+    slug: buscar("SLUG"),
+    boton: buscar("BOTON"),
+    seccion: buscar("SECCION"),
+  };
+  const faltan = [];
+  if (columnas.landing === -1) faltan.push("LANDING");
+  return { columnas, faltan, celdas };
+}
+
+/** ¿El `LANDING` de esta fila trae `test=1`? (la marca del smoke, no `test=10`) */
+export function esLandingDePruebaWhatsApp(valor) {
+  try {
+    const url = new URL(String(valor ?? ""), "http://smoke.invalid");
+    return url.searchParams.get("test") === "1";
+  } catch {
+    return false;
+  }
+}
+
+/**
+ * Filas de `WHATSAPP` que dejó una corrida del smoke: `LANDING` contiene
+ * `test=1`. Una fila de un clic real nunca lo lleva (el usuario no visita la
+ * landing con la query del smoke), así que no se toca.
+ *
+ * Devuelve `{ borrar }`, con la fila y sus valores para poder verificar antes
+ * de cada `deleteDimension`. `fecha` es informativa; no decide nada.
+ */
+export function filasDePruebaWhatsApp(filas, { columnas } = {}) {
+  const borrar = [];
+  if (!columnas) return { borrar };
+  for (let indice = 1; indice < (filas?.length ?? 0); indice += 1) {
+    const fila = filas[indice] ?? [];
+    const landing = valorDeCelda(fila, columnas.landing);
+    if (!esLandingDePruebaWhatsApp(landing)) continue;
+    borrar.push({
+      numeroFila: indice + 1,
+      landing,
+      slug: valorDeCelda(fila, columnas.slug),
+      boton: valorDeCelda(fila, columnas.boton),
+      seccion: valorDeCelda(fila, columnas.seccion),
+      fecha: valorDeCelda(fila, columnas.fecha),
+      telefono: "",
+    });
+  }
+  return { borrar };
+}
+
+/**
+ * Justo antes de borrar una fila de `WHATSAPP`, la relectura tiene que seguir
+ * trayendo `test=1` en `LANDING`: entre el plan y el borrado la hoja pudo
+ * cambiar y el número apuntar a una fila de un clic real.
+ */
+export function comprobarFilaWhatsAppSigueIgual(celdas, { columnas } = {}) {
+  const landing = valorDeCelda(celdas, columnas?.landing);
+  if (!esLandingDePruebaWhatsApp(landing)) {
+    return {
+      coincide: false,
+      motivo: `su LANDING ya no trae test=1 («${landing || "(vacío)"}»)`,
+      landing,
+    };
+  }
+  const detalle = [valorDeCelda(celdas, columnas?.slug), valorDeCelda(celdas, columnas?.boton), valorDeCelda(celdas, columnas?.seccion)]
+    .filter(Boolean)
+    .join(" · ");
+  return { coincide: true, motivo: "", landing, descripcion: detalle };
 }
 
 /**

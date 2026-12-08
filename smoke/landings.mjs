@@ -31,6 +31,7 @@ async function recorrer(landing, { base, url, variante, telefono }, arnes, avisa
     pixelEventos: [],
     envio: null,
     error: null,
+    whatsapp: null,
   };
   const pasos = variante ? pasosDeVariante(landing, variante) : pasosDe(landing);
   // Una variante de rechazo se queda en el primer paso: el envío inválido no
@@ -40,6 +41,21 @@ async function recorrer(landing, { base, url, variante, telefono }, arnes, avisa
   try {
     const carga = await arnes.abrirLanding(url);
     observacion.status = carga.status;
+
+    // El clic de WhatsApp se mide UNA vez por landing, antes del formulario:
+    // la landing original es donde vive el botón, y el recorrido del alta
+    // navega a otra página. Las variantes no repiten el clic.
+    if (!variante && landing.whatsapp) {
+      try {
+        const respuesta = await arnes.pulsarWhatsApp(landing.whatsapp);
+        observacion.whatsapp = { respuesta };
+        const cuerpo = respuesta?.cuerpo ?? {};
+        avisar(`  whatsapp: HTTP ${respuesta?.status ?? "?"} · ok ${cuerpo.ok} · recorded ${cuerpo.recorded}`);
+      } catch (error) {
+        observacion.whatsapp = { fallo: String(error?.message ?? error) };
+        avisar(`  whatsapp: fallo — ${observacion.whatsapp.fallo}`);
+      }
+    }
 
     for (const [indice, paso] of aRecorrer.entries()) {
       const ultimo = indice === aRecorrer.length - 1;
@@ -124,6 +140,7 @@ export async function ejecutar({
   telefono,
   timeoutMs = 30_000,
   esperaMs,
+  consulta = QUERY_SMOKE,
   avisar = () => {},
 }) {
   const arnes = crearArnes({ timeoutMs, esperaEntreLandingsMs: esperaMs });
@@ -136,7 +153,7 @@ export async function ejecutar({
 
   try {
     for (const { landing, base } of seleccion) {
-      const url = `${base}${landing.ruta}?${QUERY_SMOKE}`;
+      const url = `${base}${landing.ruta}?${consulta}`;
       avisar(`→ ${landing.clave}: ${url}`);
       resultados.push(await recorrer(landing, { base, url, telefono: telefonoDe(landing.clave) }, arnes, avisar));
 

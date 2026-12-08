@@ -5,6 +5,7 @@
  */
 import { compruebaColumnas } from "./hoja.mjs";
 import { MARCADOR_TELEFONO, pasosDe } from "./landings.config.mjs";
+import { evaluarClicWhatsApp } from "./whatsapp.mjs";
 
 export const BASE_LOCAL = "http://localhost:4321";
 
@@ -567,7 +568,7 @@ function causasDeColumnas(landing, variante, hoja, telefono) {
   });
 }
 
-export function evaluarLanding(landing, observacion, { hoja, local = false, telefono } = {}) {
+export function evaluarLanding(landing, observacion, { hoja, local = false, telefono, whatsapp } = {}) {
   const causas = [];
   const notas = [];
   const pasos = pasosDe(landing);
@@ -670,6 +671,21 @@ export function evaluarLanding(landing, observacion, { hoja, local = false, tele
     if (causas.length === 0) {
       notas.push(`píxel: ${(pixel.espera ?? []).join(", ") || "sin eventos exigidos"} ✓`);
     }
+  }
+
+  // Clic de WhatsApp: la respuesta del endpoint y, con `recorded:true`, la fila
+  // de `WHATSAPP` con su SLUG, BOTON y SECCION. Una landing sin botón declara
+  // `whatsapp: null` con su razón y no entra aquí (no hay clic que medir). Sólo
+  // se juzga cuando el recorrido intentó medirlo (`observacion.whatsapp` existe):
+  // una observación sintética sin ese campo no es un clic fallido.
+  if (landing.whatsapp && Object.prototype.hasOwnProperty.call(observacion ?? {}, "whatsapp")) {
+    const deWhatsApp = evaluarClicWhatsApp({
+      declaracion: landing.whatsapp,
+      clic: observacion?.whatsapp,
+      fila: whatsapp,
+    });
+    causas.push(...deWhatsApp.causas);
+    notas.push(...deWhatsApp.notas);
   }
 
   if (hoja?.estado === "ausente") {

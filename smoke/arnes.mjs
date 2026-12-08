@@ -42,6 +42,7 @@
 import { chromium } from "playwright";
 import { coincideAccion, coincideEspera, compruebaCampos, esEnvioNativo, explicarFalloDeDestino } from "./plan.mjs";
 import { camposDeLaEntrada, integradosDeFormulario } from "./landings.config.mjs";
+import { esClicWhatsAppDeRed } from "./whatsapp.mjs";
 
 /**
  * Ritmo por defecto entre landing y landing, en milisegundos. No es un
@@ -270,6 +271,8 @@ export function crearArnes({
   let registrosDeRed = new Map();
   /** Lecturas de cuerpo en vuelo: `peticiones()` las espera antes de devolver. */
   let cuerposPendientes = [];
+  /** El bloqueo de `wa.me` se instala UNA vez por sesión, antes del primer clic. */
+  let whatsappBloqueado = false;
 
   async function abrirSesion() {
     if (sesion) return sesion;
@@ -286,6 +289,7 @@ export function crearArnes({
     altasDeRed = [];
     registrosDeRed = new Map();
     cuerposPendientes = [];
+    whatsappBloqueado = false;
     if (!actual) return;
     await actual.cerrar?.();
   }
@@ -890,6 +894,136 @@ export function crearArnes({
   }
 
   /**
+   * Bloquea la navegación real a WhatsApp ANTES del clic.
+   *
+   * El smoke no puede abrir `wa.me` ni la app: el clic se mide, el mensaje no se
+   * envía. Se enruta en el contexto cuando existe (así también cubre el popup de
+   * `target="_blank"`) y, si no, en la pestaña.
+   */
+  async function bloquearNavegacionWhatsApp() {
+    if (whatsappBloqueado) return;
+    const destino = typeof page.context === "function" ? page.context() : page;
+    const bloquear = (ruta) => ruta.abort("blockedbyclient");
+    if (typeof destino?.route === "function") {
+      await destino.route(/https?:\/\/(?:www\.)?wa\.me\//i, bloquear);
+      await destino.route(/https?:\/\/(?:www\.)?api\.whatsapp\.com\//i, bloquear);
+    } else if (typeof page.route === "function") {
+      await page.route(/https?:\/\/(?:www\.)?wa\.me\//i, bloquear);
+      await page.route(/https?:\/\/(?:www\.)?api\.whatsapp\.com\//i, bloquear);
+    }
+    whatsappBloqueado = true;
+  }
+
+  /**
+   * Espera la respuesta de `/api/whatsapp-click` EN LA RED, con su cuerpo. El
+   * clic usa `sendBeacon`, así que la respuesta no está en `fetch`: Playwright
+   * la ve igual y aquí se lee.
+   */
+  function esperarWhatsAppEnRed() {
+    let terminado = false;
+    let resolver;
+    const promesa = new Promise((listo) => {
+      resolver = listo;
+    });
+    const terminar = (resultado) => {
+      if (terminado) return;
+      terminado = true;
+      clearTimeout(temporizador);
+      page.off("response", alResponder);
+      page.off("requestfailed", alFallar);
+      resolver(resultado);
+    };
+    const alResponder = (respuesta) => {
+      if (!esClicWhatsAppDeRed(respuesta.request())) return;
+      const status = respuesta.status();
+      const url = respuesta.request().url();
+      respuesta
+        .text()
+        .then((texto) => {
+          let cuerpo = texto;
+          try {
+            cuerpo = JSON.parse(texto);
+          } catch {
+            // Un cuerpo no JSON se conserva como texto para el rojo.
+          }
+          terminar({ respuesta: { status, url, cuerpo } });
+        })
+        .catch(() => terminar({ respuesta: { status, url, cuerpo: null } }));
+    };
+    const alFallar = (peticion) => {
+      if (!esClicWhatsAppDeRed(peticion)) return;
+      terminar({
+        fallo: `${peticion.failure()?.errorText ?? "la petición se cortó sin respuesta"} (${peticion.url()})`,
+      });
+    };
+    const temporizador = setTimeout(() => terminar({ sinPeticion: true }), Math.min(timeoutMs, 25_000));
+    page.on("response", alResponder);
+    page.on("requestfailed", alFallar);
+    return { promesa, cancelar: () => terminar({ sinPeticion: true }) };
+  }
+
+  /**
+   * Pulsa el botón de WhatsApp declarado y devuelve la respuesta REAL del
+   * endpoint. No envía ningún mensaje: la ruta a `wa.me` está abortada.
+   *
+   * El clic se dispara sobre el elemento (`element.click()`): en landings como
+   * Lahera el botón flotante está oculto hasta hacer scroll y `page.click` se
+   * quedaría esperando a que sea visible, mientras que el listener de documento
+   * (el que mide) sí recibe este clic. Para los `<button data-wa>` que abren un
+   * diálogo se espera además a que el diálogo declarado esté visible.
+   */
+  async function pulsarWhatsApp(declaracion) {
+    const selector = declaracion?.selector;
+    if (!selector) throw new Error("la landing no declara selector de WhatsApp");
+    const info = await page
+      .evaluate((sel) => {
+        const elemento = document.querySelector(sel);
+        if (!elemento) return null;
+        const controls = elemento.getAttribute ? elemento.getAttribute("aria-controls") : "";
+        return {
+          tag: elemento.tagName ? String(elemento.tagName).toLowerCase() : "",
+          controls: controls ? String(controls).trim() : "",
+        };
+      }, selector)
+      .catch(() => null);
+    if (!info) throw new Error(`no se encontró el botón de WhatsApp declarado: ${selector}`);
+
+    await bloquearNavegacionWhatsApp();
+    const espera = esperarWhatsAppEnRed();
+    let resultado;
+    try {
+      const pulsado = await page.evaluate((sel) => {
+        const elemento = document.querySelector(sel);
+        if (!elemento) return false;
+        elemento.click();
+        return true;
+      }, selector);
+      if (!pulsado) throw new Error(`el botón de WhatsApp ${selector} desapareció antes del clic`);
+      if (info.controls) {
+        await page
+          .waitForSelector(`#${String(info.controls).replace(/([^a-zA-Z0-9_-])/g, "\\$1")}`, {
+            state: "visible",
+            timeout: Math.min(timeoutMs, 5_000),
+          })
+          .catch(() => {});
+      }
+      resultado = await espera.promesa;
+    } finally {
+      espera.cancelar();
+    }
+
+    if (!resultado?.respuesta) {
+      const causa = resultado?.fallo
+        ? `la petición POST a /api/whatsapp-click no obtuvo respuesta: ${resultado.fallo}`
+        : "no salió ninguna petición POST a /api/whatsapp-click: el clic no llegó al botón o su listener no envió el beacon";
+      throw new Error(`no se pudo medir el clic de WhatsApp ${selector}: ${causa}`);
+    }
+    await acumularSinRomper();
+    return resultado.respuesta;
+  }
+
+
+  /**
    * El rojo de un envío que no llegó a /api/lead. Nombra la causa con lo que la
    * red y la página dicen: la petición que no obtuvo respuesta (con su motivo),
    * el envío nativo sin manejador, la navegación sin POST o el clic que no llegó.
@@ -1107,6 +1241,7 @@ export function crearArnes({
     mensajeError,
     urlActual,
     enviar,
+    pulsarWhatsApp,
     segundoIntento,
     esperarRedirect,
     soltar,
