@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 /**
- * `npm run smoke` — smoke de las landings con campaña viva, sobre ego-lite.
+ * `npm run smoke` — smoke de las landings con campaña viva, sobre Playwright.
  *
  *   npm run smoke                                  # producción, landings obligatorias
  *   npm run smoke -- --local                       # contra http://localhost:4321
@@ -8,7 +8,7 @@
  *   npm run smoke -- kp-dental                     # sólo una clínica
  *   npm run smoke -- --opcionales                  # incluye las entradas marcadas `opcional` con su razón
  *   npm run smoke -- --timeout=45000               # navegación más lenta (build en frío)
- *   npm run smoke -- --espera=0                    # sin ritmo entre landing y landing (por defecto 1.200 ms)
+ *   npm run smoke -- --espera=0                    # sin ritmo entre landing y landing (por defecto 2.000 ms)
  *
  * Qué comprueba cada landing (todas obligatorias para el verde):
  *   1. el documento responde 200,
@@ -17,6 +17,13 @@
  *   4. la respuesta de /api/lead es 200 y trae `lead_id`,
  *   5. la fila aparece en la hoja — sólo si hay credenciales; si no, se marca
  *      «no verificable» (decisión del dueño, Q2B).
+ *
+ * El POST a /api/lead SE OBSERVA, no se infiere: `arnes.mjs` espera la
+ * respuesta de la red y lee su estado y su cuerpo. Antes se deducía de la URL
+ * final y del píxel, y «no salió ninguna petición» podía significar tres cosas
+ * distintas (no hubo clic, la isla no había hidratado, o el servidor contestó
+ * con un error). El rojo lleva ahora la respuesta real: estado, cuerpo del
+ * error y `lead_id` cuando lo hay.
  *
  * Además del camino feliz recorre las `variantes` que declare cada landing
  * (financiación que no califica, honeypot, email vacío, teléfono inválido… o un
@@ -31,27 +38,23 @@
  * se limpia con `npm run smoke:limpiar -- --telefono=…`. Si el ocultado falla, se
  * avisa en las notas y la fila se verifica igual.
  *
- * Este proceso es Node normal: resuelve las bases, lanza `ego-browser nodejs`
- * con el recorrido y, al volver, lee la hoja y decide el veredicto.
+ * Este proceso es Node normal: resuelve las bases, recorre las landings con
+ * Playwright en este mismo proceso, lee la hoja y decide el veredicto.
  */
-import { spawnSync } from "node:child_process";
 import { ALCANCE_ESCRITURA, cargarCredenciales, ocultarFila, tokenDeAcceso, verificarAusenciaFila, verificarFila } from "./hoja.mjs";
 import { LANDINGS, QUERY_SMOKE } from "./landings.config.mjs";
+import { ejecutar } from "./landings.mjs";
 import {
-  altaEnMemoria,
   codigoSalida,
   esBaseLocal,
   esOpcional,
   evaluarLanding,
   evaluarVariante,
+  motivoSinLecturaDeHoja,
   resolverBases,
   resumir,
   telefonosDeCorrida,
 } from "./plan.mjs";
-
-const MARCA = "__EGO_SMOKE__";
-const URL_RECORRIDO = new URL("./landings.mjs", import.meta.url).href;
-const TIEMPO_MAXIMO_EGO_MS = 15 * 60 * 1000;
 
 function argumentos() {
   const argv = process.argv.slice(2);
@@ -61,8 +64,8 @@ function argumentos() {
     console.error(`smoke: --timeout debe ser un número de milisegundos (recibido: ${timeoutCrudo})`);
     process.exit(2);
   }
-  // Ritmo entre landings (no es un reintento): se pasa al arnés por el entorno
-  // del proceso de ego-lite. Por defecto lo decide `arnes.mjs` (1.200 ms).
+  // Ritmo entre landings (no es un reintento): lo aplica el arnés entre una
+  // landing y la siguiente. Por defecto lo decide `arnes.mjs` (2.000 ms).
   const esperaCrudo = argv.find((token) => token.startsWith("--espera="));
   const esperaMs = esperaCrudo ? Number(esperaCrudo.slice("--espera=".length)) : undefined;
   if (esperaMs !== undefined && (!Number.isFinite(esperaMs) || esperaMs < 0)) {
@@ -74,24 +77,6 @@ function argumentos() {
     timeoutMs,
     esperaMs,
   };
-}
-
-/** El recorrido corre dentro de ego-lite, con la configuración ya resuelta. */
-function guionDeEgo({ seleccion, timeoutMs, telefonos }) {
-  const configuracion = JSON.stringify({ seleccion, timeoutMs, telefonos });
-  return [
-    `const { ejecutar } = await import(${JSON.stringify(URL_RECORRIDO)});`,
-    `const resultados = await ejecutar(Object.assign(${configuracion}, { taskSpace, listTaskSpaces, avisar: (linea) => console.log(linea) }));`,
-    `console.log(${JSON.stringify(MARCA)} + JSON.stringify(resultados));`,
-    "",
-  ].join("\n");
-}
-
-function leerResultados(salida) {
-  for (const linea of String(salida).split(/\r?\n/)) {
-    if (linea.startsWith(MARCA)) return JSON.parse(linea.slice(MARCA.length));
-  }
-  return null;
 }
 
 /**
@@ -106,11 +91,10 @@ function leerResultados(salida) {
  * ocultado fallido no cambia el veredicto.
  */
 async function estadoDeHoja({ landing, variante, observacion, leadId, telefono, credenciales, ocultador }) {
-  if (observacion?.fallo) return { estado: "no-verificable", motivo: "el recorrido no llegó a enviar" };
-  if (altaEnMemoria(observacion?.peticiones)) {
-    // El backend respondió `mocked: true`: no tocó Google, no hay fila que buscar.
-    return { estado: "no-verificable", motivo: "el backend resolvió el alta en memoria (mock): nada llegó a la hoja" };
-  }
+  // Sin nada que buscar no se lee la hoja; con `lead_id` SIEMPRE se busca, aunque
+  // el recorrido fallara después del alta (la fila se escribió igual).
+  const sinLectura = motivoSinLecturaDeHoja({ observacion, leadId });
+  if (sinLectura) return { estado: "no-verificable", motivo: sinLectura };
   if (variante && String(variante.hoja ?? "si") === "no") {
     return verificarAusenciaFila({ credenciales, hoja: landing.hoja, leadId, telefono });
   }
@@ -153,31 +137,19 @@ async function main() {
     );
   }
 
-  const ego = spawnSync("ego-browser", ["nodejs"], {
-    input: guionDeEgo({ seleccion, timeoutMs, telefonos }),
-    encoding: "utf8",
-    maxBuffer: 64 * 1024 * 1024,
-    timeout: TIEMPO_MAXIMO_EGO_MS,
-    env:
-      esperaMs === undefined
-        ? process.env
-        : { ...process.env, SMOKE_ESPERA_ENTRE_LANDINGS_MS: String(esperaMs) },
-  });
-
-  if (ego.error) {
-    const motivo = String(ego.error.message ?? ego.error);
-    if (motivo.includes("ENOENT")) {
-      console.error("smoke: ego-browser no está en el PATH. Instálalo (skill ego-browser) o ejecuta desde una shell donde exista.");
-    } else {
-      console.error(`smoke: no se pudo lanzar ego-lite: ${motivo}`);
-    }
-    process.exit(3);
-  }
-
-  const resultados = leerResultados(ego.stdout) ?? leerResultados(ego.stderr);
-  if (!resultados) {
-    console.error("smoke: ego-lite no devolvió resultados. Salida:");
-    console.error(String(ego.stderr || ego.stdout || "").trim().split(/\r?\n/).slice(-30).join("\n"));
+  // El recorrido corre en ESTE proceso: Playwright es una librería de Node, así
+  // que ya no hay un navegador externo al que pasarle un guion.
+  let resultados;
+  try {
+    resultados = await ejecutar({
+      seleccion,
+      timeoutMs,
+      telefonos,
+      esperaMs,
+      avisar: (linea) => console.log(linea),
+    });
+  } catch (error) {
+    console.error(`smoke: el recorrido no se pudo completar: ${error?.message ?? error}`);
     process.exit(3);
   }
 

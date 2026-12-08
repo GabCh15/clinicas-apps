@@ -1,22 +1,27 @@
 /**
- * Arnés de smoke sobre ego-lite.
+ * Arnés de smoke sobre Playwright.
  *
- * Una sola pestaña de agente, reutilizada para todas las landings del recorrido
- * (nunca una pestaña nueva por landing): el TaskSpace del proyecto se abre una
- * vez y la Page `p1` se navega con `goto()`.
+ * Un solo navegador y UNA sola pestaña a la vez: por cada landing se abre una
+ * sesión nueva (`browser.newContext()`), se recorre y se cierra. La sesión
+ * nueva es lo que antes se conseguía con CDP: el `sessionStorage` del origen
+ * arranca vacío, así que `PixelManager` vuelve a disparar el lead en la segunda
+ * sede de la misma clínica (sin esto, la segunda landing nunca convertía).
  *
- * Qué mide, sin intercepción de red (ego-lite no la tiene):
- * - el código HTTP del documento (`performance…responseStatus`),
+ * Qué mide:
+ * - el código HTTP del documento (la respuesta del `goto`),
  * - los errores de consola y las excepciones de página, desde el primer script
- *   del documento (el hook se instala antes de que corra la página),
- * - cada POST a /api/lead, con su estado y su cuerpo,
+ *   del documento (`FUENTE_INICIAL`, instalado antes de que corra la página),
+ * - cada POST a /api/lead SE OBSERVA EN LA RED, no se infiere: Playwright ve la
+ *   petición, su respuesta, su estado y su cuerpo. Antes se deducía de la URL
+ *   final y del píxel, y «no salió ninguna petición» podía significar tres cosas
+ *   distintas (no hubo clic, la isla no había hidratado, o el POST salió y el
+ *   servidor contestó con un error).
  * - el estado del botón mientras la petición está en vuelo: la respuesta se
- *   RETIENE (no se falsea) para poder observar el botón deshabilitado y
- *   comprobar que un segundo clic no abre otro POST.
+ *   RETIENE en la página (no se falsea) para poder observar el botón
+ *   deshabilitado y comprobar que un segundo clic no abre otro POST.
  *
- * Lo que NO puede hacer: forzar una respuesta (un 500, por ejemplo) ni leer
- * peticiones que no pasen por `fetch` de la página. Esa parte de las antiguas
- * specs de Playwright queda documentada en `odd/tasks/plan-calidad-landings.md`.
+ * Lo que NO hace: forzar una respuesta (un 500, por ejemplo). El smoke mira lo
+ * que el producto hace, no lo que haría con un servidor de mentira.
  *
  * Asistentes multipaso: `avanzar()` cambia de paso (pulsa el botón declarado y
  * espera visible el selector del paso siguiente) y `enviar()` acepta el botón
@@ -26,14 +31,12 @@
  * asistentes el control lo enseña el propio manejador ya hidratado, así que su
  * visibilidad es la señal real de que el formulario está listo (pulsar antes
  * sería un envío nativo del navegador). Y si el destino declarado no llega, el
- * rojo nombra la causa —la respuesta de /api/lead, el mensaje que enseña el
+ * rojo nombra la causa —la respuesta REAL de /api/lead, el mensaje que enseña el
  * formulario o un envío nativo— en vez de dejar sólo la URL final.
  */
+import { chromium } from "playwright";
 import { coincideAccion, coincideEspera, compruebaCampos, esEnvioNativo, explicarFalloDeDestino } from "./plan.mjs";
 import { camposDeLaEntrada, integradosDeFormulario } from "./landings.config.mjs";
-
-/** Nombre del TaskSpace del proyecto: se reutiliza entre ejecuciones si sigue vivo. */
-export const NOMBRE_ESPACIO = "smoke landings";
 
 /**
  * Ritmo por defecto entre landing y landing, en milisegundos. No es un
@@ -41,15 +44,11 @@ export const NOMBRE_ESPACIO = "smoke landings";
  * landings seguidas chocaba con el límite por minuto (`429`). Se ajusta con
  * `--espera=<ms>` en `npm run smoke` (0 = sin ritmo).
  *
- * Con 1.200 ms quedaban ráfagas que el backend resolvía con su fallback
- * (`redirect` a /gracias sin `lead_id`, «el alta no se guardó»): el smoke lo
- * veía como rojo intermitente en la primera alta de una clínica. Con 4 s las
- * escrituras quedan por debajo de 15/min y la causa deja de aparecer.
+ * Estaba en 1.200 ms y hubo que subirlo cuando el servidor perdía la primera
+ * escritura tras una ráfaga; con el reintento del 429 en el cliente de Sheets
+ * (400/800/1600 ms) ese fallo ya no cuesta un alta, así que se queda en 2.000:
+ * la mitad de tiempo sin volver a la ráfaga original.
  */
-// Ritmo entre landings. Estaba en 1.200 ms y hubo que subirlo a 4.000 cuando el
-// servidor perdía la primera escritura tras una ráfaga; con el reintento del 429
-// en el cliente de Sheets (400/800/1600 ms) ese fallo ya no cuesta un alta, así
-// que se queda en 2.000: la mitad de tiempo sin volver a la ráfaga original.
 export const ESPERA_ENTRE_LANDINGS_MS = 2_000;
 
 /**
@@ -57,6 +56,9 @@ export const ESPERA_ENTRE_LANDINGS_MS = 2_000;
  * No es un reintento: si no se vincula, el rojo lo dice con esta causa.
  */
 export const TOPE_VINCULACION_MS = 10_000;
+
+/** El endpoint de altas: lo único que cuenta como POST en el veredicto. */
+const PATRON_ALTA = /\/api\/lead(?:\?|$)/;
 
 /** La espera configurada en el entorno del proceso, con el valor por defecto si no hay o no vale. */
 function esperaDelEntorno() {
@@ -68,7 +70,12 @@ function esperaDelEntorno() {
 
 /**
  * Se instala en CADA documento nuevo, antes de los scripts de la página.
- * Deja `window.__egoSmoke` con los errores, las excepciones y las altas.
+ *
+ * Deja `window.__egoSmoke` con los errores, las excepciones y la puerta que
+ * retiene la respuesta del alta (para poder mirar el botón en vuelo). El
+ * registro de peticiones que lleva dentro ya NO decide el veredicto: el POST se
+ * observa en la red con Playwright (`arnes.mjs`). Se conserva porque es la
+ * evidencia de la propia página y la puerta de la retención vive ahí.
  */
 export const FUENTE_INICIAL = `(() => {
   if (window.__egoSmokeInstalado) return;
@@ -162,20 +169,71 @@ function textoDe(error) {
   return error.message ? String(error.message) : String(error);
 }
 
+/** El cuerpo de una respuesta, tal cual se puede leer (JSON si lo es). */
+function parsearCuerpo(texto) {
+  try {
+    return JSON.parse(texto);
+  } catch {
+    return texto;
+  }
+}
+
+/** ¿Esta petición de red es el alta? (método y ruta, antes de mirar la respuesta) */
+function esAltaDeRed(peticion) {
+  if (!peticion) return false;
+  if (String(peticion.method?.() ?? "").toUpperCase() !== "POST") return false;
+  return PATRON_ALTA.test(String(peticion.url?.() ?? ""));
+}
+
 /**
- * Crea el arnés. Recibe los ayudantes de ego-lite inyectados (`taskSpace`,
- * `listTaskSpaces`) para que el módulo siga siendo un módulo normal.
+ * El navegador de verdad: un Chromium, una sesión (contexto + pestaña) por
+ * landing. Playwright falla al abrir si no está el navegador instalado; el
+ * mensaje dice cómo instalarlo en vez de dejar un error de canal.
+ */
+function navegadorPlaywright() {
+  let navegador = null;
+  return {
+    async abrirSesion() {
+      if (!navegador) {
+        try {
+          navegador = await chromium.launch({ headless: true });
+        } catch (error) {
+          throw new Error(
+            `no se pudo abrir Chromium de Playwright (${textoDe(error)}). Instálalo con: npx playwright install chromium`,
+          );
+        }
+      }
+      const contexto = await navegador.newContext();
+      const page = await contexto.newPage();
+      await page.addInitScript({ content: FUENTE_INICIAL });
+      return {
+        page,
+        cerrar: async () => {
+          await contexto.close().catch(() => {});
+        },
+      };
+    },
+    async cerrar() {
+      if (navegador) await navegador.close().catch(() => {});
+      navegador = null;
+    },
+  };
+}
+
+/**
+ * Crea el arnés. `navegador` se puede inyectar (`{ abrirSesion, cerrar }`) para
+ * probar el cableado con una pestaña de mentira; por defecto es Playwright.
  */
 export function crearArnes({
-  taskSpace,
-  listTaskSpaces,
-  nombreEspacio = NOMBRE_ESPACIO,
+  navegador,
   timeoutMs = 30_000,
   esperaEntreLandingsMs = esperaDelEntorno(),
 } = {}) {
-  /** @type {Map<string, {doc: string, errores: string[], excepciones: string[], peticiones: object[]}>} */
+  const fuente = navegador ?? navegadorPlaywright();
+  /** @type {Map<string, {doc: string, errores: string[], excepciones: string[]}>} */
   const documentos = new Map();
-  let task = null;
+  /** Sesión actual: una pestaña, cerrada al empezar la landing siguiente. */
+  let sesion = null;
   let page = null;
   /** Landings abiertas en esta corrida: la primera no espera a nadie. */
   let aperturas = 0;
@@ -183,23 +241,86 @@ export function crearArnes({
   const accionesFormulario = new Map();
   /** Formularios cuya marca de vinculación se observó de verdad. */
   const formulariosVinculados = new Set();
+  /** Altas de ESTA landing, tal como las vio la red (`status`, `cuerpo`, `fallo`). */
+  let altasDeRed = [];
+  /** Registro de cada petición de alta, por si llega su respuesta después. */
+  let registrosDeRed = new Map();
+  /** Lecturas de cuerpo en vuelo: `peticiones()` las espera antes de devolver. */
+  let cuerposPendientes = [];
 
-  async function abrirEspacio() {
-    if (task && page) return { task, page };
-    if (typeof taskSpace !== "function") throw new Error("ego-lite no está disponible: falta el ayudante taskSpace");
-    const espacios = typeof listTaskSpaces === "function" ? await listTaskSpaces() : [];
-    const propio = espacios.find((espacio) => espacio.name === nombreEspacio && espacio.ownership === "agent");
-    try {
-      task = propio ? await taskSpace(propio.id) : await taskSpace(nombreEspacio);
-    } catch (error) {
-      if (!String(textoDe(error)).includes("NAME_IN_USE")) throw error;
-      // El nombre lo tiene un espacio que no es del agente: se usa otro nombre.
-      task = await taskSpace(`${nombreEspacio} ${new Date().toISOString().slice(0, 16)}`);
-    }
-    const paginas = await task.pages();
-    page = paginas[0] ?? (await task.newPage());
-    await page.cdp("Page.addScriptToEvaluateOnNewDocument", { source: FUENTE_INICIAL });
-    return { task, page };
+  async function abrirSesion() {
+    if (sesion) return sesion;
+    sesion = await fuente.abrirSesion();
+    page = sesion.page;
+    conectarRed();
+    return sesion;
+  }
+
+  async function cerrarSesion() {
+    const actual = sesion;
+    sesion = null;
+    page = null;
+    altasDeRed = [];
+    registrosDeRed = new Map();
+    cuerposPendientes = [];
+    if (!actual) return;
+    await actual.cerrar?.();
+  }
+
+  /**
+   * El corazón del cambio: cada POST a /api/lead se anota con la respuesta que
+   * devolvió el servidor —estado y cuerpo— o con el motivo por el que no hubo
+   * respuesta. Sin esto, «no salió ninguna petición» podía significar tres cosas.
+   */
+  function conectarRed() {
+    page.on("request", (peticion) => {
+      if (!esAltaDeRed(peticion)) return;
+      const registro = {
+        url: peticion.url(),
+        metodo: "POST",
+        status: 0,
+        cuerpo: null,
+        inicio: Date.now(),
+        fin: null,
+      };
+      registrosDeRed.set(peticion, registro);
+      altasDeRed.push(registro);
+    });
+    page.on("response", (respuesta) => {
+      const peticion = respuesta.request();
+      if (!esAltaDeRed(peticion)) return;
+      const registro =
+        registrosDeRed.get(peticion) ??
+        { url: peticion.url(), metodo: "POST", status: 0, cuerpo: null, inicio: Date.now(), fin: null };
+      if (!registrosDeRed.has(peticion)) {
+        registrosDeRed.set(peticion, registro);
+        altasDeRed.push(registro);
+      }
+      registro.status = respuesta.status();
+      const lectura = respuesta
+        .text()
+        .then((texto) => {
+          registro.cuerpo = parsearCuerpo(texto);
+        })
+        .catch(() => {
+          // Un cuerpo que no se puede leer (redirección, 204) no invalida el estado.
+        })
+        .finally(() => {
+          registro.fin = Date.now();
+        });
+      cuerposPendientes.push(lectura);
+    });
+    page.on("requestfailed", (peticion) => {
+      if (!esAltaDeRed(peticion)) return;
+      let registro = registrosDeRed.get(peticion);
+      if (!registro) {
+        registro = { url: peticion.url(), metodo: "POST", status: 0, cuerpo: null, inicio: Date.now(), fin: null };
+        registrosDeRed.set(peticion, registro);
+        altasDeRed.push(registro);
+      }
+      registro.fallo = peticion.failure()?.errorText ?? "la petición se cortó sin respuesta";
+      registro.fin = Date.now();
+    });
   }
 
   async function acumular() {
@@ -211,14 +332,14 @@ export function crearArnes({
           doc: estado.doc,
           errores: estado.errores,
           excepciones: estado.excepciones,
-          peticiones: estado.peticiones,
         }),
       );
     });
     if (buffer) documentos.set(buffer.doc, buffer);
   }
 
-  async function acumularSinRomper() {    try {
+  async function acumularSinRomper() {
+    try {
       await acumular();
     } catch {
       // La página puede estar navegando o bloqueada: lo ya acumulado sigue valiendo.
@@ -226,76 +347,28 @@ export function crearArnes({
   }
 
   /**
-   * Deja el origen de la landing como si fuera un visitante nuevo.
-   *
-   * `PixelManager` dispara el lead UNA vez por sesión de navegador
-   * (`sessionStorage.lead_fired`). La pestaña del arnés es una sola y las dos
-   * sedes de KP comparten origen, así que sin esto la segunda landing de la
-   * misma clínica nunca convierte: falso rojo que además tapa un fallo real.
-   * Se limpia sólo la sesión, no las cookies.
-   */
-  async function limpiarSesionDePrueba(url) {
-    let origen;
-    try {
-      origen = new URL(url).origin;
-    } catch {
-      return;
-    }
-    try {
-      await page.cdp("Storage.clearDataForOrigin", { origin: origen, storageTypes: "session_storage" });
-      return;
-    } catch {
-      // Sin CDP se intenta desde la propia página.
-    }
-    try {
-      await page.goto(origen + "/", { waitUntil: "domcontentloaded", timeout: timeoutMs });
-      await page.evaluate(() => {
-        try {
-          sessionStorage.clear();
-        } catch {
-          /* nada que limpiar */
-        }
-      });
-    } catch {
-      // Si el origen no responde, se navega igual: el fallo saldrá por otro lado.
-    }
-  }
-
-  /**
-   * Abre la landing en la pestaña compartida y mide el código HTTP del
-   * documento. Empieza una landing nueva: lo acumulado de la anterior se
+   * Abre la landing en una sesión nueva y mide el código HTTP del documento.
+   * Empieza una landing nueva: la sesión anterior se cierra y lo acumulado se
    * descarta (si no, los errores y las altas de una landing se colarían en el
-   * veredicto de la siguiente).
+   * veredicto de la siguiente). El contexto nuevo deja el `sessionStorage` del
+   * origen vacío, que es lo que hace que el píxel vuelva a disparar el lead.
    */
   async function abrirLanding(url) {
-    await abrirEspacio();
     // Ritmo, no reintento: la espera va ANTES de navegar, para que las altas no
     // salgan en ráfaga contra el límite por minuto de Sheets.
     if (aperturas > 0 && esperaEntreLandingsMs > 0) await pausa(esperaEntreLandingsMs);
     aperturas += 1;
+    await cerrarSesion();
     documentos.clear();
-    await limpiarSesionDePrueba(url);
-    const documentoAnterior = await page
-      .evaluate(() => (window.__egoSmoke ? window.__egoSmoke.doc : null))
-      .catch(() => null);
-    await page.goto(url, { waitUntil: "load", timeout: timeoutMs });
-    // El `load` de ego-lite puede volver con el documento anterior si la
-    // navegación previa aún se estaba asentando. Interactuar entonces es la
-    // carrera que producía el envío nativo: el formulario del documento nuevo
-    // todavía no tenía manejador. Se exige un documento NUEVO y completo;
-    // antes esta espera miraba `astro-island[ssr]`, que en estas landings no
-    // existe (no hay islas), y el fallo se tragaba con `.catch(() => {})`.
+    accionesFormulario.clear();
+    formulariosVinculados.clear();
+    await abrirSesion();
+
+    let respuesta = null;
     try {
-      await page.waitForFunction(
-        (anterior) => {
-          const estado = window.__egoSmoke;
-          return Boolean(estado) && estado.doc !== anterior && document.readyState === "complete";
-        },
-        documentoAnterior,
-        { timeout: Math.min(timeoutMs, 25_000) },
-      );
+      respuesta = await page.goto(url, { waitUntil: "load", timeout: timeoutMs });
     } catch (error) {
-      throw new Error(`la landing ${url} no terminó de cargar en un documento nuevo (${textoDe(error)})`);
+      throw new Error(`la landing ${url} no terminó de cargar (${textoDe(error)})`);
     }
     // LandingLayout bloquea y devuelve el scroll durante 2,5 s tras `load`
     // (guarda anti auto-scroll de los WebView). Si el arnés rellena o pulsa en
@@ -304,20 +377,14 @@ export function crearArnes({
     // nunca sale. El guard deja `scroll-behavior` inline en `auto` mientras
     // dura; esperar a que lo suelte es la señal real, no un sleep fijo.
     try {
-      await page.waitForFunction(
-        () => document.documentElement.style.scrollBehavior !== "auto",
-        undefined,
-        { timeout: Math.min(timeoutMs, 20_000) },
-      );
+      await page.waitForFunction(() => document.documentElement.style.scrollBehavior !== "auto", undefined, {
+        timeout: Math.min(timeoutMs, 20_000),
+      });
     } catch (error) {
       throw new Error(`la landing ${url} no soltó el bloqueo de scroll de la carga (${textoDe(error)})`);
     }
-    const status = await page.evaluate(() => {
-      const navegacion = performance.getEntriesByType("navigation")[0];
-      return navegacion && typeof navegacion.responseStatus === "number" ? navegacion.responseStatus : 0;
-    });
     await acumular();
-    return { status, url: await page.url() };
+    return { status: respuesta ? respuesta.status() : 0, url: page.url() };
   }
 
   async function esperarFormulario(formulario, queEs = "el formulario") {
@@ -512,7 +579,7 @@ export function crearArnes({
     for (const campo of campos ?? []) {
       try {
         if (campo.accion === "marcar") {
-          await page.click(campo.sel, { timeout: 5_000 });
+          await marcar(campo.sel);
         } else if (campo.accion === "fijar") {
           // El honeypot vive en un contenedor oculto: `fill` exige un elemento
           // visible y fallaría, así que el valor se escribe en el DOM (que es
@@ -524,6 +591,52 @@ export function crearArnes({
       } catch (error) {
         throw new Error(`campo no encontrado: ${campo.sel} (${textoDe(error)})`);
       }
+    }
+  }
+
+  /**
+   * Marca un `radio` o un `checkbox` como lo haría una persona.
+   *
+   * Las landings visten las opciones como tarjetas: el `input` queda oculto
+   * (`opacity: 0`, `sr-only`) y el clic lo recibe el `label` que lo envuelve.
+   * Playwright no pulsa un control así aunque exista —no es visible ni recibe
+   * el clic en su punto—, pero quien rellena el formulario pulsa la tarjeta, no
+   * el `input`. Por eso se busca su etiqueta asociada y se pulsa esa:
+   * `element.labels` da las dos formas que valen, el `label[for=id]` y el
+   * `label` ancestro. La etiqueta se marca con un atributo temporal para
+   * poder pulsarla por selector único (las tarjetas no llevan id) y se limpia
+   * después.
+   *
+   * Sólo si el control no declara ninguna etiqueta se marca directamente con
+   * `check({ force: true })`, que cambia el estado sin exigir visibilidad.
+   *
+   * La tarjeta se pulsa por coordenadas (`pulsarBoton`) y no con `page.click`
+   * porque algunas llevan una animación de latido infinita
+   * (`kp-choice-pulse`): Playwright las declara inestables y se queda esperando
+   * a que dejen de moverse, y nunca dejan.
+   */
+  async function marcar(selector) {
+    const etiqueta = await page.evaluate((sel) => {
+      const control = document.querySelector(sel);
+      if (!control || !("labels" in control)) return null;
+      const label = [...(control.labels ?? [])].find(Boolean);
+      if (!label) return null;
+      const marca = `smoke-marca-${Math.random().toString(36).slice(2)}`;
+      label.setAttribute("data-smoke-marca", marca);
+      return `[data-smoke-marca="${marca}"]`;
+    }, selector);
+    if (!etiqueta) {
+      await page.locator(selector).check({ force: true, timeout: Math.min(timeoutMs, 25_000) });
+      return;
+    }
+    try {
+      await pulsarBoton(etiqueta);
+    } finally {
+      await page
+        .evaluate((sel) => {
+          document.querySelector(sel)?.removeAttribute("data-smoke-marca");
+        }, etiqueta)
+        .catch(() => {});
     }
   }
 
@@ -556,10 +669,10 @@ export function crearArnes({
     }
   }
 
-  /** URL actual, tolerante a que la pestaña esté navegando. */
+  /** URL actual. `page.url()` es sincrónica en Playwright; la firma se conserva. */
   async function urlActual() {
     try {
-      return await page.url();
+      return page.url();
     } catch {
       return "";
     }
@@ -604,7 +717,7 @@ export function crearArnes({
       punto = null;
     }
     if (punto) {
-      await page.mouse.click(punto.x, punto.y, { label: etiqueta });
+      await page.mouse.click(punto.x, punto.y);
       return;
     }
     await page.click(boton, { timeout: Math.min(timeoutMs, 25_000) });
@@ -623,8 +736,8 @@ export function crearArnes({
     }, selector);
   }
 
-  async function contarAltas() {
-    return page.evaluate(() => (window.__egoSmoke ? window.__egoSmoke.peticiones.length : 0));
+  function contarAltas() {
+    return altasDeRed.length;
   }
 
   /**
@@ -650,14 +763,13 @@ export function crearArnes({
   }
 
   /**
-   * Lo que la página sabe cuando un envío no llega a su destino: las altas de
-   * ESTE documento con su respuesta y el mensaje que el formulario muestra al
-   * usuario. Es la evidencia del rojo, no una suposición.
+   * Lo que la página sabe cuando un envío no llega a su destino: el mensaje que
+   * el formulario muestra al usuario y si los campos viajaron en la URL. Las
+   * altas NO se leen de aquí: se observan en la red.
    */
   async function evidenciaDeLaPagina(formulario) {
     try {
       return await page.evaluate((sel) => {
-        const estado = window.__egoSmoke || {};
         const formulario = document.querySelector(sel);
         const alertas = [...document.querySelectorAll('[role="alert"], [data-form-error], [data-kp-lead-error]')]
           .filter((elemento) => {
@@ -677,16 +789,7 @@ export function crearArnes({
         } catch {
           envioNativo = false;
         }
-        return {
-          alerta: alertas.join(" · "),
-          envioNativo,
-          peticiones: (estado.peticiones || []).map((peticion) => ({
-            metodo: peticion.metodo,
-            url: peticion.url,
-            status: peticion.status,
-            cuerpo: peticion.cuerpo,
-          })),
-        };
+        return { alerta: alertas.join(" · "), envioNativo };
       }, formulario);
     } catch {
       return null;
@@ -694,8 +797,82 @@ export function crearArnes({
   }
 
   /**
-   * Pulsa enviar con la respuesta retenida, así el botón se puede observar en
-   * vuelo. Devuelve el estado del botón y cuántas altas se han abierto.
+   * Espera la respuesta del alta EN LA RED (no una marca de la página) y la
+   * devuelve con su estado, o el motivo por el que no hubo respuesta.
+   */
+  function esperarAltaEnRed() {
+    let terminado = false;
+    let resolver;
+    const promesa = new Promise((listo) => {
+      resolver = listo;
+    });
+    const terminar = (resultado) => {
+      if (terminado) return;
+      terminado = true;
+      clearTimeout(temporizador);
+      page.off("response", alResponder);
+      page.off("requestfailed", alFallar);
+      resolver(resultado);
+    };
+    const alResponder = (respuesta) => {
+      if (!esAltaDeRed(respuesta.request())) return;
+      terminar({ respuesta: { status: respuesta.status(), url: respuesta.request().url() } });
+    };
+    const alFallar = (peticion) => {
+      if (!esAltaDeRed(peticion)) return;
+      terminar({
+        fallo: {
+          url: peticion.url(),
+          texto: peticion.failure()?.errorText ?? "la petición se cortó sin respuesta",
+        },
+      });
+    };
+    const temporizador = setTimeout(() => terminar({ sinPeticion: true }), Math.min(timeoutMs, 25_000));
+    page.on("response", alResponder);
+    page.on("requestfailed", alFallar);
+    return { promesa, cancelar: () => terminar({ sinPeticion: true }) };
+  }
+
+  /**
+   * El rojo de un envío que no llegó a /api/lead. Nombra la causa con lo que la
+   * red y la página dicen: la petición que no obtuvo respuesta (con su motivo),
+   * el envío nativo sin manejador, la navegación sin POST o el clic que no llegó.
+   */
+  function explicarEnvio({ formulario, accionGuardada, urlAntes, urlFinal, evidencia, resultado }) {
+    const nativo = esEnvioNativo({
+      urlFinal,
+      envioNativo: evidencia?.envioNativo,
+      accionFormulario: accionGuardada,
+    });
+    const partes = [];
+    if (resultado?.fallo) {
+      partes.push(
+        `la petición POST a /api/lead no obtuvo respuesta del servidor: ${resultado.fallo.texto} (${resultado.fallo.url})`,
+      );
+    } else if (nativo) {
+      partes.push(
+        `el formulario hizo el envío nativo: la isla no había hidratado (el clic llegó antes de que el manejador estuviera listo) y el navegador siguió la acción ${urlFinal}`,
+      );
+    } else if (urlAntes && urlFinal && !coincideAccion(urlFinal, urlAntes)) {
+      partes.push(`no salió ninguna petición a /api/lead: la página navegó de ${urlAntes} a ${urlFinal} sin POST`);
+    } else {
+      partes.push("no salió ninguna petición a /api/lead: no hubo POST ni navegación, el clic no llegó al botón");
+    }
+
+    const aLaVista = String(evidencia?.alerta ?? "").trim();
+    if (aLaVista) partes.push(`la página muestra: «${aLaVista}»`);
+    partes.push(`acción guardada del formulario: ${accionGuardada ?? "(sin acción)"}`);
+    partes.push(`marca de vinculación del formulario: ${formulariosVinculados.has(formulario) ? "sí" : "no"}`);
+    const erroresVistos = capturarErrores().consola.filter(Boolean).slice(-3).join(" · ");
+    if (erroresVistos) partes.push(`errores de consola: ${erroresVistos}`);
+
+    return `el formulario ${formulario} no llegó a enviar a /api/lead: ${partes.join("; ")}`;
+  }
+
+  /**
+   * Pulsa enviar con la respuesta retenida en la página, así el botón se puede
+   * observar en vuelo, y espera la respuesta REAL de /api/lead en la red.
+   * Devuelve el estado del botón y cuántas altas se han abierto.
    */
   async function enviar(formulario, botonDeclarado) {
     const accion = await prepararFormulario(formulario);
@@ -705,46 +882,32 @@ export function crearArnes({
     await page.evaluate(() => {
       if (window.__egoSmoke) window.__egoSmoke.retencion = { activa: true, usada: false, soltar: null };
     });
-    await pulsarBoton(boton, "pulsar enviar");
+    const espera = esperarAltaEnRed();
+    let resultado;
     try {
-      await page.waitForFunction(() => (window.__egoSmoke ? window.__egoSmoke.peticiones.length : 0) > 0, undefined, {
-        timeout: Math.min(timeoutMs, 25_000),
-      });
-      await page.waitForFunction(
-        () => window.__egoSmoke && window.__egoSmoke.peticiones.some((peticion) => peticion.status !== 0),
-        undefined,
-        { timeout: Math.min(timeoutMs, 25_000) },
-      );
-    } catch (error) {
+      await pulsarBoton(boton, "pulsar enviar");
+      resultado = await espera.promesa;
+    } finally {
+      espera.cancelar();
+    }
+    if (!resultado?.respuesta) {
       const evidencia = await evidenciaDeLaPagina(formulario);
       const urlFinal = await urlActual();
-      const accionGuardada = accion?.accion ?? accionesFormulario.get(formulario)?.accion;
-      const nativo = esEnvioNativo({
-        urlFinal,
-        envioNativo: evidencia?.envioNativo,
-        accionFormulario: accionGuardada,
-      });
-      const navego = !coincideAccion(urlFinal, urlAntes);
-      const causa = nativo
-        ? `el formulario hizo el envío nativo: la isla no había hidratado (el clic llegó antes de que el manejador estuviera listo) y el navegador siguió la acción ${urlFinal}`
-        : navego
-          ? `no salió ninguna petición a /api/lead: la página navegó de ${urlAntes} a ${urlFinal} sin POST`
-          : "no salió ninguna petición a /api/lead: no hubo POST ni navegación, el clic no llegó al botón";
-      const alaVista = evidencia?.alerta ? `; la página muestra: «${evidencia.alerta}»` : "";
-      const errores = capturarErrores().consola.filter(Boolean).slice(-3).join(" · ");
-      const pistas = [
-        `acción guardada del formulario: ${accionGuardada ?? "(sin acción)"}`,
-        `marca de vinculación del formulario: ${formulariosVinculados.has(formulario) ? "sí" : "no"}`,
-      ];
-      if (errores) pistas.push(`errores de consola: ${errores}`);
       throw new Error(
-        `el formulario ${formulario} no llegó a enviar a /api/lead (${textoDe(error)}): ${causa}${alaVista}; ${pistas.join("; ")}`,
+        explicarEnvio({
+          formulario,
+          accionGuardada: accion?.accion ?? accionesFormulario.get(formulario)?.accion,
+          urlAntes,
+          urlFinal,
+          evidencia,
+          resultado,
+        }),
       );
     }
     const estado = await estadoBoton(boton);
-    const altas = await contarAltas();
+    const altas = contarAltas();
     await acumular();
-    return { boton: estado, altas };
+    return { boton: estado, altas, respuesta: resultado.respuesta };
   }
 
   /**
@@ -760,7 +923,7 @@ export function crearArnes({
       const rect = elemento.getBoundingClientRect();
       return { x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 };
     }, boton);
-    if (caja) await page.mouse.click(caja.x, caja.y, { label: "segundo clic en enviar" });
+    if (caja) await page.mouse.click(caja.x, caja.y);
     await page.evaluate((sel) => {
       const elemento = document.querySelector(sel);
       if (!elemento) return;
@@ -768,7 +931,7 @@ export function crearArnes({
       formulario.dispatchEvent(new Event("submit", { cancelable: true, bubbles: true }));
     }, boton);
     await page.waitForTimeout(300);
-    return { altas: await contarAltas() };
+    return { altas: contarAltas() };
   }
 
   async function soltar() {
@@ -790,19 +953,14 @@ export function crearArnes({
   /**
    * Espera la redirección al destino declarado y suelta la respuesta retenida.
    *
-   * No se usa `page.waitForURL`: en ego lite (0.6.4.28) esa espera NO ve la
-   * navegación que dispara el propio script de la página (`window.location.href`
-   * tras el fetch) y agota el tiempo con la URL vieja. Se sondea `page.url()`,
-   * que sí la ve en cuanto el documento nuevo queda comprometido.
-   *
    * Si el destino no llega, el rojo NO se queda en «la URL final fue …»: se
-   * recoge lo que la página tiene (la respuesta de /api/lead, el mensaje que
-   * enseña el formulario y si hubo un envío nativo) y se nombra la causa. El
-   * destino se sigue exigiendo igual (sigue siendo rojo); lo que cambia es que
-   * el rojo se puede leer.
+   * recoge lo que la red tiene (la respuesta REAL de /api/lead, con su estado y
+   * su cuerpo), el mensaje que enseña el formulario y si hubo un envío nativo,
+   * y se nombra la causa. El destino se sigue exigiendo igual (sigue siendo
+   * rojo); lo que cambia es que el rojo se puede leer.
    */
   async function esperarRedirect(espera, { timeout = Math.min(timeoutMs, 20_000), formulario } = {}) {
-    const urlInicio = await page.url();
+    const urlInicio = await urlActual();
     if (coincideEspera(urlInicio, espera)) {
       await soltar();
       await acumularSinRomper();
@@ -818,7 +976,7 @@ export function crearArnes({
     while (Date.now() < limite) {
       await pausa(250);
       try {
-        ultima = await page.url();
+        ultima = await urlActual();
       } catch {
         continue; // navegando: la URL todavía no está disponible
       }
@@ -829,20 +987,15 @@ export function crearArnes({
       }
     }
     // El bucle sólo sale por tiempo o por destino cumplido: aquí el destino no
-    // llegó, así que se explica con la evidencia de la página.
+    // llegó, así que se explica con la evidencia de la página y de la red.
     const evidencia = formulario ? await evidenciaDeLaPagina(formulario) : null;
-    // El POST puede haber ocurrido en el documento anterior (la landing) y la
-    // página haber navegado ya a /gracias: la evidencia de ESTE documento sale
-    // vacía. Se suman las altas acumuladas de todos los documentos del
-    // recorrido, que es donde vive el POST real.
-    const peticionesVistas = [...peticiones(), ...(evidencia?.peticiones ?? [])];
     const errores = capturarErrores().consola.filter(Boolean).slice(-3);
     throw new Error(
       explicarFalloDeDestino({
         espera,
         urlFinal: ultima,
         urlInicial: urlInicio,
-        peticiones: peticionesVistas,
+        peticiones: await peticiones(),
         alerta: evidencia?.alerta,
         envioNativo: evidencia?.envioNativo,
         accionFormulario: formulario ? accionesFormulario.get(formulario)?.accion : undefined,
@@ -863,11 +1016,13 @@ export function crearArnes({
     return { consola, excepciones };
   }
 
-  /** Altas a /api/lead vistas en todos los documentos del recorrido. */
-  function peticiones() {
-    const todas = [];
-    for (const buffer of documentos.values()) todas.push(...buffer.peticiones);
-    return todas;
+  /**
+   * Altas a /api/lead de esta landing, con lo que devolvió el servidor: estado,
+   * cuerpo (`lead_id`, `ok`, `error`) y, si no hubo respuesta, el motivo.
+   */
+  async function peticiones() {
+    await Promise.all(cuerposPendientes);
+    return altasDeRed.map((registro) => ({ ...registro }));
   }
 
   /**
@@ -884,14 +1039,8 @@ export function crearArnes({
   }
 
   async function cerrar() {
-    if (!task) return;
-    try {
-      await task.finish({ keep: [] });
-    } catch {
-      // El espacio se cierra al terminar el proceso de todas formas.
-    }
-    task = null;
-    page = null;
+    await cerrarSesion();
+    await fuente.cerrar?.();
   }
 
   return {

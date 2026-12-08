@@ -218,6 +218,47 @@ export function postsDeAlta(peticiones) {
   );
 }
 
+/** El cuerpo de una respuesta en una línea, sin cortar lo que importa. */
+export function cuerpoEnUnaLinea(cuerpo, limite = 300) {
+  if (cuerpo === null || cuerpo === undefined) return "";
+  const texto = typeof cuerpo === "string" ? cuerpo : JSON.stringify(cuerpo);
+  if (!texto) return "";
+  return texto.length > limite ? `${texto.slice(0, limite)}…` : texto;
+}
+
+/** `lead_id` del cuerpo de una respuesta, si lo trae. */
+export function leadIdDe(peticion) {
+  const id = peticion?.cuerpo?.lead_id;
+  return typeof id === "string" && id.length > 0 ? id : null;
+}
+
+/**
+ * Qué contestó el POST a /api/lead: estado, cuerpo y `lead_id`.
+ *
+ * Es el corazón del cambio: el POST se observa en la red, así que el veredicto
+ * puede decir QUÉ respondió el servidor en vez de deducirlo de la URL final y
+ * del píxel. Y una petición que no llegó a ningún servidor (puerto cerrado, red
+ * cortada) se nombra como tal, no como «no salió ninguna petición».
+ *
+ * Devuelve "" cuando el alta fue correcta (200 con `ok`), que es lo que no es
+ * una causa de rojo.
+ */
+export function describirAlta(peticion) {
+  const status = Number(peticion?.status ?? 0);
+  const cuerpo = peticion?.cuerpo;
+  const id = leadIdDe(peticion);
+  const conId = id ? `, lead_id ${id}` : "";
+  if (status === 0) {
+    const motivo = String(peticion?.fallo ?? "").trim();
+    return `la petición POST a /api/lead no obtuvo respuesta del servidor${motivo ? `: ${motivo}` : ""}`;
+  }
+  const cuerpoTexto = cuerpoEnUnaLinea(cuerpo);
+  const conCuerpo = cuerpoTexto ? ` con ${cuerpoTexto}` : " sin cuerpo";
+  if (status !== 200) return `el POST a /api/lead respondió ${status}${conCuerpo}${conId}`;
+  if (cuerpo && cuerpo.ok === false) return `el POST a /api/lead respondió 200 con ok:false${conCuerpo}${conId}`;
+  return "";
+}
+
 /**
  * ¿La URL final es la acción del formulario?
  *
@@ -302,18 +343,23 @@ export function explicarFalloDeDestino({
     const ultimo = posts[posts.length - 1];
     const status = Number(ultimo.status ?? 0);
     const cuerpo = ultimo.cuerpo;
-    const codigo = typeof cuerpo?.error === "string" && cuerpo.error ? ` (${cuerpo.error})` : "";
-    if (status !== 200) {
-      partes.push(`el POST a /api/lead respondió ${status || "(sin respuesta)"}${codigo}`);
-    } else if (cuerpo && cuerpo.ok === false) {
-      partes.push(`el POST a /api/lead respondió 200 con ok:false${codigo}`);
+    const detalle = describirAlta(ultimo);
+    if (status === 0) {
+      // La petición salió y no hubo respuesta: es un rojo distinto de «no salió
+      // ninguna petición» y se nombra con el motivo de la red.
+      partes.push(detalle || "la petición POST a /api/lead no obtuvo respuesta del servidor");
+    } else if (status !== 200 || (cuerpo && cuerpo.ok === false)) {
+      partes.push(detalle);
     } else if (typeof cuerpo?.redirect === "string" && cuerpo.redirect && !coincideEspera(cuerpo.redirect, espera)) {
-      const traeId = typeof cuerpo?.lead_id === "string" && cuerpo.lead_id.length > 0;
+      const traeId = leadIdDe(ultimo) !== null;
       partes.push(
         `el servidor pidió navegar a ${cuerpo.redirect}, que no es el destino declarado${traeId ? "" : " y no trajo lead_id: el alta no se guardó (fallback del backend)"}`,
       );
     } else {
-      partes.push("el alta se envió y el servidor respondió ok, pero la página no navegó");
+      const id = leadIdDe(ultimo);
+      partes.push(
+        `el alta se envió y el servidor respondió ok${id ? ` (lead_id ${id})` : ""}, pero la página no navegó`,
+      );
     }
   }
 
@@ -414,12 +460,30 @@ export function altaEnMemoria(peticiones) {
 }
 
 /**
+ * ¿Hay motivo para NO leer la hoja en este resultado?
+ *
+ * `null` significa «hay que leerla». La regla es la evidencia, no el ánimo: una
+ * alta que respondió con `lead_id` dejó fila escrita, así que se busca aunque el
+ * recorrido fallara después (así se reportaron como «no llegó a la hoja» las
+ * filas 107-110 de KP el 2026-12-08, que sí estaban). Sólo se deja de leer
+ * cuando no hay nada que buscar: el alta se resolvió en memoria (mock) o el
+ * recorrido se cortó antes de enviar.
+ */
+export function motivoSinLecturaDeHoja({ observacion, leadId } = {}) {
+  if (altaEnMemoria(observacion?.peticiones)) {
+    return "el backend resolvió el alta en memoria (mock): nada llegó a la hoja";
+  }
+  if (observacion?.fallo && !leadId) return "el recorrido no llegó a enviar";
+  return null;
+}
+
+/**
  * Veredicto de una landing. Verde sólo si se cumplen TODAS las condiciones
  * obligatorias: HTTP 200, destino esperado, cero errores de consola y de página,
  * un POST por paso con `lead_id`, y la fila en la hoja cuando hay credenciales.
  *
  * `hoja` (opcional, lo resuelve `run.mjs` en Node) es
- * `{ estado: "encontrada" | "ausente" | "no-verificable", fila?, motivo? }`.
+ * `{ estado: "encontrada" | "corrida" | "ausente" | "no-verificable", fila?, motivo? }`.
  */
 /**
  * Campos que el recorrido deja escritos: los de la landing y, encima, los de la
@@ -442,6 +506,28 @@ export function camposEsperados(landing, variante, telefono) {
   return [...porSelector.values()].map((campo) =>
     telefono && campo.valor === MARCADOR_TELEFONO ? { ...campo, valor: telefono } : campo,
   );
+}
+
+/**
+ * La fila de prueba cuando el recorrido se cortó DESPUÉS del alta.
+ *
+ * Un fallo en el paso 2 no borra lo que ya pasó: el POST del paso 1 guardó la
+ * fila y su `lead_id`. Decir «no llegó a la hoja» era falso —así se reportaron
+ * las filas 107-110 de KP el 2026-12-08, que estaban escritas—. Se anota la fila
+ * y su ocultado SIN tocar el veredicto: el fallo ya es rojo, y las columnas de
+ * una fila a medio escribir no se juzgan (la completaba el paso que se cayó).
+ */
+function notasDeLaFilaTrasElFallo(landing, hoja, notas) {
+  if (hoja?.estado === "encontrada") {
+    notas.push(`fila ${hoja.fila} en la hoja «${landing.hoja.tab}» (el recorrido se cortó después del alta)`);
+    causasDeOcultado(hoja, notas);
+  } else if (hoja?.estado === "corrida") {
+    notas.push(`la fila ${hoja.fila} de la hoja «${landing.hoja.tab}» está corrida: ${hoja.motivo ?? "sin motivo"}`);
+  } else if (hoja?.estado === "no-verificable") {
+    notas.push(`fila no verificable en la hoja «${landing.hoja.tab}»: ${hoja.motivo ?? "sin credenciales"}`);
+  }
+  // `ausente` con un fallo no se anota: sin el recorrido completo la falta de
+  // fila puede ser del propio corte y no hay un rojo nuevo que contar.
 }
 
 /**
@@ -487,6 +573,7 @@ export function evaluarLanding(landing, observacion, { hoja, local = false, tele
   const pasos = pasosDe(landing);
 
   if (observacion?.fallo) {
+    notasDeLaFilaTrasElFallo(landing, hoja, notas);
     return {
       estado: "rojo",
       causas: [String(observacion.fallo)],
@@ -519,7 +606,7 @@ export function evaluarLanding(landing, observacion, { hoja, local = false, tele
   }
   for (const post of posts) {
     if (Number(post.status) !== 200) {
-      causas.push(`POST /api/lead respondió ${post.status || "(sin respuesta)"}`);
+      causas.push(describirAlta(post) || `POST /api/lead respondió ${post.status || "(sin respuesta)"}`);
     }
   }
   // Identidad del alta. La mayoría de flujos NO devuelve `lead_id` en el
@@ -587,6 +674,12 @@ export function evaluarLanding(landing, observacion, { hoja, local = false, tele
 
   if (hoja?.estado === "ausente") {
     causas.push(`la fila no aparece en la hoja «${landing.hoja.tab}»${hoja.motivo ? `: ${hoja.motivo}` : ""}`);
+  } else if (hoja?.estado === "corrida") {
+    // La fila existe pero el ID no está en SU columna: es el rojo que costó
+    // días en Lahera, y no puede colarse como verde por no ser «ausente».
+    causas.push(
+      `la fila ${hoja.fila} de la hoja «${landing.hoja.tab}» está corrida${hoja.motivo ? `: ${hoja.motivo}` : ""}`,
+    );
   } else if (hoja?.estado === "no-verificable") {
     notas.push(`fila no verificable en la hoja «${landing.hoja.tab}»: ${hoja.motivo ?? "sin credenciales"}`);
   } else if (hoja?.estado === "encontrada") {
@@ -622,6 +715,7 @@ export function evaluarVariante(landing, variante, observacion, { hoja, local = 
   const opcional = esOpcional(landing);
 
   if (observacion?.fallo) {
+    notasDeLaFilaTrasElFallo(landing, hoja, notas);
     return { estado: "rojo", causas: [`${prefijo}: ${String(observacion.fallo)}`], notas, opcional };
   }
 
@@ -655,7 +749,12 @@ export function evaluarVariante(landing, variante, observacion, { hoja, local = 
     }
     for (const post of posts) {
       if (Number(post.status) !== 400) {
-        causas.push(`${prefijo}: el envío inválido respondió ${post.status || "(sin respuesta)"} en vez de rechazarse con 400`);
+        const motivo = String(post.fallo ?? "").trim();
+        const cuerpo = cuerpoEnUnaLinea(post.cuerpo);
+        const cola = motivo ? `: ${motivo}` : cuerpo ? ` (${cuerpo})` : "";
+        causas.push(
+          `${prefijo}: el envío inválido respondió ${post.status || "(sin respuesta)"}${cola} en vez de rechazarse con 400`,
+        );
       }
     }
     if (!coincideEspera(observacion?.urlFinal, landing.ruta)) {
@@ -664,7 +763,7 @@ export function evaluarVariante(landing, variante, observacion, { hoja, local = 
   } else {
     for (const post of posts) {
       if (Number(post.status) !== 200) {
-        causas.push(`${prefijo}: POST /api/lead respondió ${post.status || "(sin respuesta)"}`);
+        causas.push(`${prefijo}: ${describirAlta(post) || `POST /api/lead respondió ${post.status || "(sin respuesta)"}`}`);
       }
     }
     if (variante?.espera === null || variante?.espera === undefined) {

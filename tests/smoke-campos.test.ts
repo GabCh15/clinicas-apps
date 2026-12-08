@@ -27,9 +27,10 @@ type Lectura = { presentes: string[]; todos: string[]; declarados: Declarado[] }
 function pestanaFalsa(lectura: Lectura) {
   const rellenados: string[] = [];
   const page = {
-    cdp: async () => ({}),
-    goto: async () => null,
-    url: async () => URL_LANDING,
+    on: () => {},
+    off: () => {},
+    goto: async () => ({ status: () => 200 }),
+    url: () => URL_LANDING,
     waitForSelector: async () => null,
     waitForFunction: async () => true,
     evaluate: async (fn: unknown) => {
@@ -38,7 +39,7 @@ function pestanaFalsa(lectura: Lectura) {
       if (fuente.includes("scrollIntoView")) return true;
       if (fuente.includes("querySelectorAll")) return lectura;
       if (fuente.includes("__egoSmoke")) {
-        return { doc: "doc-prueba", errores: [], excepciones: [], peticiones: [] };
+        return { doc: "doc-prueba", errores: [], excepciones: [] };
       }
       return null;
     },
@@ -49,12 +50,11 @@ function pestanaFalsa(lectura: Lectura) {
     click: async () => undefined,
     waitForTimeout: async () => undefined,
   };
-  const task = { pages: async () => [page], newPage: async () => page, finish: async () => null };
-  const arnes = crearArnes({
-    taskSpace: async () => task,
-    listTaskSpaces: async () => [],
-    esperaEntreLandingsMs: 0,
-  });
+  const navegador = {
+    abrirSesion: async () => ({ page, cerrar: async () => {} }),
+    cerrar: async () => {},
+  };
+  const arnes = crearArnes({ navegador, esperaEntreLandingsMs: 0 });
   return { arnes, rellenados };
 }
 

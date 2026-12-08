@@ -1,7 +1,7 @@
 /**
- * Recorrido de las landings dentro de ego-lite.
+ * Recorrido de las landings sobre Playwright.
  *
- * Un solo TaskSpace y UNA sola pestaña para todas las landings (`arnes.mjs`).
+ * Un solo navegador y UNA sola pestaña a la vez (`arnes.mjs`).
  * Por cada landing: abre con la query de `QUERY_SMOKE` (`test=1&smoke=1`), recorre sus pasos (rellenar, enviar,
  * esperar el destino declarado) —o el asistente multipaso que declare una
  * variante: avanzar, rellenar, enviar—, comprueba que el botón queda en vuelo
@@ -98,7 +98,8 @@ async function recorrer(landing, { base, url, variante, telefono }, arnes, avisa
     const { consola, excepciones } = arnes.capturarErrores();
     observacion.errores = consola;
     observacion.excepciones = excepciones;
-    observacion.peticiones = arnes.peticiones();
+    // El POST se observa en la red: cada alta trae su estado y su cuerpo.
+    observacion.peticiones = await arnes.peticiones();
     // El píxel se lee en la página final: es donde se emite (o no) el
     // evento del lead. Se lee aparte porque la marca vive por documento.
     observacion.pixelEventos = await arnes.eventosPixel();
@@ -122,11 +123,10 @@ export async function ejecutar({
   telefonos,
   telefono,
   timeoutMs = 30_000,
-  taskSpace,
-  listTaskSpaces,
+  esperaMs,
   avisar = () => {},
 }) {
-  const arnes = crearArnes({ taskSpace, listTaskSpaces, timeoutMs });
+  const arnes = crearArnes({ timeoutMs, esperaEntreLandingsMs: esperaMs });
   const resultados = [];
   const telefonoDe = (clave, nombreVariante) => {
     const entrada = telefonos?.[clave];
