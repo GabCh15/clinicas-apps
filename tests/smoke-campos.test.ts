@@ -50,11 +50,9 @@ function pestanaFalsa(lectura: Lectura) {
     click: async () => undefined,
     waitForTimeout: async () => undefined,
   };
-  const navegador = {
-    abrirSesion: async () => ({ page, cerrar: async () => {} }),
-    cerrar: async () => {},
-  };
-  const arnes = crearArnes({ navegador, esperaEntreLandingsMs: 0 });
+  // La sesión se inyecta: el arnés no abre ningún navegador.
+  const lanzar = async () => ({ page, cerrar: async () => {} });
+  const arnes = crearArnes({ lanzar, esperaEntreLandingsMs: 0 });
   return { arnes, rellenados };
 }
 

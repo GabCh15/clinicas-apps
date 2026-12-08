@@ -92,17 +92,14 @@ function pestanaFalsa(guion: Guion) {
       },
     },
   };
-  const navegador = {
-    abrirSesion: async () => ({ page, cerrar: async () => {} }),
-    cerrar: async () => {},
-  };
-  return navegador;
+  // La sesión se inyecta: el arnés no abre ningún navegador.
+  return async () => ({ page, cerrar: async () => {} });
 }
 
 /** Abre la landing, envía y devuelve lo observado (o el mensaje de rojo). */
 async function enviarCon(guion: Guion, opciones: { timeoutMs?: number } = {}) {
   const arnes = crearArnes({
-    navegador: pestanaFalsa(guion),
+    lanzar: pestanaFalsa(guion),
     esperaEntreLandingsMs: 0,
     timeoutMs: opciones.timeoutMs ?? 30_000,
   });

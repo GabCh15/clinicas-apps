@@ -68,6 +68,10 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 15
+    env:
+      # Aquí no se abre navegador: las pruebas inyectan uno falso. Quien lo
+      # necesita es el job `smoke`, y allí lo pone el `postinstall` del `npm ci`.
+      PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
     outputs:
       # Slugs separados por comas, o ALL / NONE. Una sola línea: es lo que
       # consume el job `deploy`.
@@ -212,3 +216,37 @@ jobs:
             echo "Se despliegan: $CLINICAS"
             bash scripts/deploy-vps.sh --clinic "$CLINICAS"
           fi
+
+  # Probar al desplegar, en CI: el smoke real contra producción, con navegador y
+  # con la credencial de Google. Esto es lo que antes solo podía correr en la
+  # máquina de una persona (ego-lite necesitaba su sesión); con Playwright el
+  # navegador es un binario y el test puede vivir aquí.
+  #
+  # Escribe filas de prueba en las hojas REALES y las borra al terminar: por eso
+  # necesita `GOOGLE_SA_JSON`. La puerta local (`npm run desplegar`) sigue
+  # existiendo; esto es la red de seguridad de lo que ya está en `main`.
+  smoke:
+    needs: deploy
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - run: npm ci
+
+      - name: Smoke en producción
+        env:
+          GOOGLE_SA_JSON: ${{ secrets.GOOGLE_SA_JSON }}
+        run: npm run smoke -- --opcionales
+
+      - name: Limpiar las filas de prueba
+        if: always()
+        env:
+          GOOGLE_SA_JSON: ${{ secrets.GOOGLE_SA_JSON }}
+        run: npm run smoke:limpiar

@@ -1,6 +1,11 @@
 /**
  * Arnés de smoke sobre Playwright.
  *
+ * El navegador se PIDE, no se abre aquí: `crearArnes({ lanzar })` recibe el
+ * lanzador de la sesión (por defecto, Playwright). Así las pruebas del arnés
+ * inyectan una sesión falsa y no arrancan ningún Chromium; sólo el recorrido
+ * real (`run.mjs`/`build.mjs`) abre navegador.
+ *
  * Un solo navegador y UNA sola pestaña a la vez: por cada landing se abre una
  * sesión nueva (`browser.newContext()`), se recorre y se cierra. La sesión
  * nueva es lo que antes se conseguía con CDP: el `sessionStorage` del origen
@@ -186,14 +191,17 @@ function esAltaDeRed(peticion) {
 }
 
 /**
- * El navegador de verdad: un Chromium, una sesión (contexto + pestaña) por
+ * El lanzador de verdad: un Chromium, una sesión (contexto + pestaña) por
  * landing. Playwright falla al abrir si no está el navegador instalado; el
  * mensaje dice cómo instalarlo en vez de dejar un error de canal.
+ *
+ * No se lanza nada al construir el arnés: el navegador se abre en la primera
+ * `lanzar()`, y sólo en el camino real (`run.mjs`/`build.mjs`).
  */
-function navegadorPlaywright() {
+function lanzadorPlaywright() {
   let navegador = null;
   return {
-    async abrirSesion() {
+    async lanzar() {
       if (!navegador) {
         try {
           navegador = await chromium.launch({ headless: true });
@@ -221,15 +229,21 @@ function navegadorPlaywright() {
 }
 
 /**
- * Crea el arnés. `navegador` se puede inyectar (`{ abrirSesion, cerrar }`) para
- * probar el cableado con una pestaña de mentira; por defecto es Playwright.
+ * Crea el arnés. La sesión se PIDE, no se abre aquí: `lanzar` se inyecta para
+ * poder probar el cableado con una sesión falsa sin arrancar un navegador, y
+ * por defecto es Playwright (sólo el recorrido real lo usa).
+ *
+ * `lanzar` admite las dos formas que se usan:
+ * - una función `() => sesión`, con `sesión = { page, cerrar }`;
+ * - un lanzador `{ lanzar, cerrar }`, que además cierra el navegador al final
+ *   (`cerrar()` del lanzador). La forma de función no cierra nada.
  */
 export function crearArnes({
-  navegador,
+  lanzar = lanzadorPlaywright(),
   timeoutMs = 30_000,
   esperaEntreLandingsMs = esperaDelEntorno(),
 } = {}) {
-  const fuente = navegador ?? navegadorPlaywright();
+  const fuente = typeof lanzar === "function" ? { lanzar, cerrar: async () => {} } : lanzar;
   /** @type {Map<string, {doc: string, errores: string[], excepciones: string[]}>} */
   const documentos = new Map();
   /** Sesión actual: una pestaña, cerrada al empezar la landing siguiente. */
@@ -250,7 +264,7 @@ export function crearArnes({
 
   async function abrirSesion() {
     if (sesion) return sesion;
-    sesion = await fuente.abrirSesion();
+    sesion = await fuente.lanzar();
     page = sesion.page;
     conectarRed();
     return sesion;

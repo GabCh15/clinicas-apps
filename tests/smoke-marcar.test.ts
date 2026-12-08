@@ -92,11 +92,9 @@ function pestanaFalsa({ etiqueta, clickRompe = false }: Pestana) {
       { sel: TEXTO, accion: "escribir", existe: true, name: "nombre" },
     ],
   };
-  const navegador = {
-    abrirSesion: async () => ({ page, cerrar: async () => {} }),
-    cerrar: async () => {},
-  };
-  const arnes = crearArnes({ navegador, esperaEntreLandingsMs: 0 });
+  // La sesión se inyecta: el arnés no abre ningún navegador.
+  const lanzar = async () => ({ page, cerrar: async () => {} });
+  const arnes = crearArnes({ lanzar, esperaEntreLandingsMs: 0 });
   return { arnes, pulsados, marcados, rellenados, limpiados, mirados, clics };
 }
 

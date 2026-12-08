@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "postinstall": "playwright install chromium",
     "dev": "astro dev",
     "dev:goi": "cross-env CLINIC=goi astro dev",
     "dev:fades": "cross-env CLINIC=fades astro dev",

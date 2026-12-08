@@ -27,57 +27,67 @@ function pestanaFalsa({
   posts = [],
 }: { vinculado?: boolean; navegaA?: string | null; posts?: object[] } = {}) {
   let url = "http://localhost:4321/prueba";
+  const oyentes = new Map<string, Set<(valor: unknown) => void>>();
+  const on = (tipo: string, fn: (valor: unknown) => void) => {
+    if (!oyentes.has(tipo)) oyentes.set(tipo, new Set());
+    oyentes.get(tipo)!.add(fn);
+  };
+  const off = (tipo: string, fn: (valor: unknown) => void) => {
+    oyentes.get(tipo)?.delete(fn);
+  };
+  // El POST se emite por la red de mentira: es lo que el arnés observa.
+  const disparar = () => {
+    for (const post of posts as { status?: number; cuerpo?: unknown }[]) {
+      const peticion = { url: () => ACCION, method: () => "POST", failure: () => null };
+      for (const fn of [...(oyentes.get("request") ?? [])]) fn(peticion);
+      const respuesta = { status: () => post.status ?? 200, request: () => peticion, text: async () => JSON.stringify(post.cuerpo ?? {}) };
+      for (const fn of [...(oyentes.get("response") ?? [])]) fn(respuesta);
+    }
+  };
   const page = {
-    cdp: async () => ({}),
-    goto: async () => null,
-    url: async () => url,
+    on,
+    off,
+    goto: async () => ({ status: () => 200 }),
+    url: () => url,
     waitForFunction: async (fn: unknown) => {
       const fuente = String(fn);
       if (fuente.includes("dataset.bound") && !vinculado) throw new Error("marca ausente");
-      // La espera de /api/lead del arnés: sin POST, se agota.
-      if (fuente.includes("peticiones.length") && posts.length === 0) throw new Error("tiempo agotado");
-      if (fuente.includes("peticion.status") && !posts.some((p) => (p as { status?: number }).status !== 0)) {
-        throw new Error("tiempo agotado");
-      }
       return true;
     },
     waitForSelector: async () => null,
     evaluate: async (fn: unknown) => {
       const fuente = String(fn);
-      if (fuente.includes("performance.getEntriesByType")) return 200;
       if (fuente.includes("elementFromPoint")) return { x: 10, y: 20 };
-      if (fuente.includes("scrollIntoView")) return true;
+      if (fuente.includes("aria-busy")) return { deshabilitado: true, ariaBusy: "true", etiqueta: "Enviando…" };
       if (fuente.includes("form.action")) return { accion: ACCION, metodo: "post" };
-      if (fuente.includes("alertas")) return { alerta: "", envioNativo: false, peticiones: posts, url };
-      if (fuente.includes("__egoSmoke")) {
-        return { doc: "doc-prueba", errores: [], excepciones: [], peticiones: posts };
-      }
+      if (fuente.includes("scrollIntoView")) return true;
+      if (fuente.includes("alertas")) return { alerta: "", envioNativo: false };
+      if (fuente.includes("__egoSmoke")) return { doc: "doc-prueba", errores: [], excepciones: [] };
       return null;
     },
     waitForTimeout: (ms: number) => new Promise((resolver) => setTimeout(resolver, ms)),
     waitForLoadState: async () => null,
     click: async () => {
       if (navegaA) url = navegaA;
+      disparar();
     },
     fill: async () => null,
     mouse: {
       click: async () => {
         if (navegaA) url = navegaA;
+        disparar();
       },
     },
   };
-  const task = {
-    pages: async () => [page],
-    newPage: async () => page,
-    finish: async () => null,
-  };
-  const taskSpace = async () => task;
-  return { taskSpace, listTaskSpaces: async () => [] };
+  // La sesión se inyecta: el arnés no abre ningún navegador.
+  return async () => ({ page, cerrar: async () => {} });
 }
 
-async function mensajeDeEnvio(opciones: Parameters<typeof pestanaFalsa>[0]) {
-  const { taskSpace, listTaskSpaces } = pestanaFalsa(opciones);
-  const arnes = crearArnes({ taskSpace, listTaskSpaces, esperaEntreLandingsMs: 0 });
+async function mensajeDeEnvio(
+  opciones: { vinculado?: boolean; navegaA?: string | null; posts?: object[] },
+  timeoutMs = 30_000,
+) {
+  const arnes = crearArnes({ lanzar: pestanaFalsa(opciones), esperaEntreLandingsMs: 0, timeoutMs });
   await arnes.abrirLanding("http://localhost:4321/prueba");
   try {
     await arnes.enviar(FORMULARIO);
@@ -91,14 +101,14 @@ async function mensajeDeEnvio(opciones: Parameters<typeof pestanaFalsa>[0]) {
 
 describe("frontera de vinculación y diagnóstico del envío", () => {
   it("una página que acaba en la acción del formulario sin POST se nombra como envío nativo", async () => {
-    const mensaje = await mensajeDeEnvio({ navegaA: ACCION });
+    const mensaje = await mensajeDeEnvio({ navegaA: ACCION }, 150);
     expect(mensaje).toContain("envío nativo");
     expect(mensaje).toContain("la isla no había hidratado");
     expect(mensaje).toContain(ACCION);
   });
 
   it("sin POST ni navegación dice que el clic no llegó al botón", async () => {
-    const mensaje = await mensajeDeEnvio({});
+    const mensaje = await mensajeDeEnvio({}, 150);
     expect(mensaje).toContain("no hubo POST ni navegación");
     expect(mensaje).toContain("el clic no llegó al botón");
     expect(mensaje).toContain("marca de vinculación del formulario: sí");
