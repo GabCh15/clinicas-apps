@@ -61,7 +61,11 @@ export function cargarCredenciales(alcance = ALCANCE_LECTURA) {
   return null;
 }
 
-export async function tokenDeAcceso(credenciales, alcance = credenciales?.alcance ?? ALCANCE_LECTURA) {
+export async function tokenDeAcceso(
+  credenciales,
+  alcance = credenciales?.alcance ?? ALCANCE_LECTURA,
+  fetchFn = fetch,
+) {
   const ahora = Math.floor(Date.now() / 1000);
   const cabecera = base64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
   const cuerpo = base64url(
@@ -74,7 +78,7 @@ export async function tokenDeAcceso(credenciales, alcance = credenciales?.alcanc
     }),
   );
   const firma = base64url(createSign("RSA-SHA256").update(`${cabecera}.${cuerpo}`).sign(credenciales.private_key));
-  const respuesta = await fetch("https://oauth2.googleapis.com/token", {
+  const respuesta = await fetchFn("https://oauth2.googleapis.com/token", {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
     body: new URLSearchParams({
@@ -287,10 +291,38 @@ export async function ocultarFila({ token, hoja, fila, fetchFn = fetch, gids } =
   }
 }
 
-async function leerFilas({ token, hoja }) {
-  const rango = encodeURIComponent(`'${hoja.tab}'!A:AD`);
-  const url = `https://sheets.googleapis.com/v4/spreadsheets/${hoja.id}/values/${rango}?majorDimension=ROWS`;
-  const respuesta = await fetch(url, { headers: { authorization: `Bearer ${token}` } });
+/**
+ * Lecturas de la comprobación de la fila.
+ *
+ * Una lectura de Sheets es una FOTO, no la hoja: la corrida del 2026-12-08 (KP,
+ * filas 107-110 de `LEADS`) enseñó las dos formas en que una foto miente. La
+ * fila se escribió y la lectura no la traía —la app y Google no son el mismo
+ * reloj—, y una lectura ancha (`A:AD`) puede venir corta. Por eso la
+ * comprobación RELEE en cada intento (nunca decide con la foto anterior), espera
+ * un poco más cada vez y, cuando la lectura ancha no trae la fila, la busca
+ * DIRIGIDA por su `ID` en su columna: si la fila está en la hoja, se encuentra.
+ * Lo que no puede pasar es que una foto vieja diga «no llegó».
+ */
+const INTENTOS_LECTURA = 8;
+const ESPERA_LECTURA_MS = 1_200;
+/** Tope de una espera suelta; la ventana completa ronda la medio minuto. */
+const ESPERA_MAXIMA_MS = 6_000;
+
+function letraDeColumna(indice) {
+  let numero = Number(indice) + 1;
+  let letra = "";
+  while (numero > 0) {
+    const resto = (numero - 1) % 26;
+    letra = String.fromCharCode(65 + resto) + letra;
+    numero = Math.floor((numero - 1) / 26);
+  }
+  return letra;
+}
+
+/** Una lectura concreta de la pestaña (`'tab'!rango`). */
+async function leerRango({ token, hoja, rango, fetchFn = fetch }) {
+  const url = `https://sheets.googleapis.com/v4/spreadsheets/${hoja.id}/values/${encodeURIComponent(rango)}?majorDimension=ROWS`;
+  const respuesta = await fetchFn(url, { headers: { authorization: `Bearer ${token}` } });
   if (!respuesta.ok) {
     throw new Error(`Sheets respondió HTTP ${respuesta.status} al leer «${hoja.tab}»`);
   }
@@ -298,42 +330,115 @@ async function leerFilas({ token, hoja }) {
   return Array.isArray(datos.values) ? datos.values : [];
 }
 
+async function leerFilas({ token, hoja, fetchFn = fetch }) {
+  return leerRango({ token, hoja, rango: `'${hoja.tab}'!A:AD`, fetchFn });
+}
+
 /** Filas de la pestaña (`A:AD`) con un token ya emitido. */
-export async function leerFilasDeHoja({ token, hoja }) {
-  return leerFilas({ token, hoja });
+export async function leerFilasDeHoja({ token, hoja, fetchFn = fetch }) {
+  return leerFilas({ token, hoja, fetchFn });
+}
+
+/**
+ * Lee la fila POR SU ID, sin depender de la lectura ancha.
+ *
+ * Primero el `ID` en SU columna (`A:A`, o la que declare la cabecera); con el
+ * número de fila que sale de ahí, la fila entera (`A{n}:AD{n}`). Es la lectura
+ * que hoy encuentra las filas que la foto ancha no trajo. Devuelve
+ * `{ fila, valores } | null`.
+ */
+async function filaDirigidaPorId({ token, hoja, leadId, cabecera, fetchFn = fetch }) {
+  const objetivo = String(leadId ?? "").trim();
+  const columnaId = String(hoja?.columnaId ?? "").trim();
+  if (!objetivo || !columnaId) return null;
+  const indiceId = (cabecera ?? []).findIndex(
+    (nombre) => String(nombre ?? "").trim().toUpperCase() === columnaId.toUpperCase(),
+  );
+  if (indiceId < 0) return null;
+  const letra = letraDeColumna(indiceId);
+  const columna = await leerRango({ token, hoja, rango: `'${hoja.tab}'!${letra}:${letra}`, fetchFn });
+  let fila = 0;
+  // De abajo arriba: si el ID se repite, la fila buena es la última escrita.
+  for (let indice = columna.length - 1; indice >= 1; indice -= 1) {
+    const celda = String(columna[indice]?.[0] ?? "").trim();
+    if (celda === objetivo) {
+      fila = indice + 1;
+      break;
+    }
+  }
+  if (fila < 2) return null;
+  const filaLeida = await leerRango({
+    token,
+    hoja,
+    rango: `'${hoja.tab}'!A${fila}:AD${fila}`,
+    fetchFn,
+  });
+  const valores = filaLeida[0];
+  return Array.isArray(valores) ? { fila, valores } : null;
+}
+
+function esperaDelIntento(intento, esperaMs) {
+  if (!(esperaMs > 0)) return Promise.resolve();
+  const ms = Math.min(esperaMs * intento, ESPERA_MAXIMA_MS);
+  return new Promise((resolver) => setTimeout(resolver, ms));
 }
 
 /**
  * Comprueba la fila del alta. Devuelve
- * `{ estado: "encontrada", fila } | { estado: "ausente", motivo } | { estado: "no-verificable", motivo }`.
- * Reintenta un par de veces: la hoja tarda un instante en reflejar el alta.
+ * `{ estado: "encontrada", fila } | { estado: "corrida", fila, motivo } |
+ *  { estado: "ausente", motivo } | { estado: "no-verificable", motivo }`.
+ *
+ * Cada intento LEE de nuevo: la comprobación no reutiliza una lectura anterior
+ * (esa foto es justo la que no traía la fila). Entre intento e intento espera un
+ * poco más, y si la lectura ancha no trae la fila la busca dirigida por su `ID`.
+ * Una fila con el `ID` fuera de su columna se devuelve como `corrida`: no es un
+ * problema de tiempo, es el rojo.
  */
-export async function verificarFila({ credenciales, hoja, leadId, telefono, intentos = 3, esperaMs = 2_000 }) {
+export async function verificarFila({
+  credenciales,
+  hoja,
+  leadId,
+  telefono,
+  intentos = INTENTOS_LECTURA,
+  esperaMs = ESPERA_LECTURA_MS,
+  fetchFn = fetch,
+}) {
   const columnaId = hoja?.columnaId;
   if (!credenciales) {
     return { estado: "no-verificable", motivo: "sin GOOGLE_SA_JSON (ni en el entorno ni en .env)" };
   }
   let token;
   try {
-    token = await tokenDeAcceso(credenciales);
+    token = await tokenDeAcceso(credenciales, credenciales?.alcance ?? ALCANCE_LECTURA, fetchFn);
   } catch (error) {
     return { estado: "no-verificable", motivo: String(error?.message ?? error) };
   }
   for (let intento = 1; intento <= intentos; intento += 1) {
     let filas;
     try {
-      filas = await leerFilas({ token, hoja });
+      filas = await leerFilas({ token, hoja, fetchFn });
     } catch (error) {
       return { estado: "no-verificable", motivo: String(error?.message ?? error) };
     }
+    const cabecera = filas[0] ?? [];
     const resultado = buscaFila(filas, { leadId, telefono, columnaId });
-    if (resultado.estado === "encontrada") {
+    if (resultado.estado === "encontrada" || resultado.estado === "corrida") {
       // La fila y la cabecera viajan juntas: quien llama comprueba que cada
       // campo cayó en SU columna (`compruebaColumnas`), no solo que la fila
-      // exista. Una fila corrida también «existe».
-      return { ...resultado, cabecera: filas[0] ?? [] };
+      // exista. Una fila corrida también «existe» y hay que decir cuál es.
+      return { ...resultado, cabecera };
     }
-    if (intento < intentos) await new Promise((resolver) => setTimeout(resolver, esperaMs));
+    // La lectura ancha no la trae: se busca por su ID en su columna.
+    let dirigida;
+    try {
+      dirigida = await filaDirigidaPorId({ token, hoja, leadId, cabecera, fetchFn });
+    } catch (error) {
+      return { estado: "no-verificable", motivo: String(error?.message ?? error) };
+    }
+    if (dirigida) {
+      return { ...resultado, estado: "encontrada", fila: dirigida.fila, por: "lead_id", valores: dirigida.valores, cabecera };
+    }
+    if (intento < intentos) await esperaDelIntento(intento, esperaMs);
   }
   return { estado: "ausente", motivo: `no hay fila con lead_id ${leadId ?? "(sin id)"}` };
 }
