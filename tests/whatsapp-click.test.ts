@@ -33,6 +33,8 @@ import {
   handleWhatsAppClick,
 } from "../functions/api/whatsapp-click";
 import { clearAccessTokenCache } from "../functions/api/adapters/sheets";
+import { KP_DENTAL_SHEET_ID_DEFAULT } from "../functions/api/adapters/kp-dental";
+import { GOI_SHEET_ID_DEFAULT } from "../functions/api/adapters/goi";
 
 const root = join(__dirname, "..");
 const read = (path: string) => readFileSync(join(root, path), "utf8");
@@ -444,16 +446,58 @@ describe("S22 · una fila por clic en la pestaña WHATSAPP de la clínica", () =
     expect(failing.calls.filter((url) => !url.includes("oauth2.googleapis.com"))).toHaveLength(1);
   });
 
-  it("sin SHEET_ID_<CLINICA> no rompe: 200, sin escritura y con rastro", async () => {
+  it("con SHEET_ID_<CLINICA> presente escribe en ESA hoja, no en la de por defecto", async () => {
     const sheet = fakeSheets();
-    const res = await handleWhatsAppClick(clickRequest(goiClick), {}, {
+    const res = await handleWhatsAppClick(clickRequest(goiClick), {
+      ...ENV,
+      SHEET_ID_GOI: "hoja-clic-explicita",
+    }, {
       fetchFn: sheet.fetchFn,
+      now: CLICK_AT,
     });
+
+    expect(res.json).toEqual({ ok: true, recorded: true });
+    const metadata = sheet.calls.filter((call) => call.kind === "metadata");
+    expect(metadata).toHaveLength(1);
+    expect(metadata[0].url).toContain("hoja-clic-explicita");
+    expect(metadata[0].url).not.toContain(GOI_SHEET_ID_DEFAULT);
+  });
+
+  it("sin SHEET_ID_<CLINICA> usa el id por defecto y REGISTRA el clic", async () => {
+    // El fallo de producción: sin la variable el endpoint no sabía a qué hoja
+    // escribir y todos los clics quedaban en `recorded:false`.
+    const sheet = fakeSheets();
+    const res = await handleWhatsAppClick(
+      clickRequest({ clinic: "kp-dental", slug: "moratalaz", landing: "/moratalaz" }),
+      { GOOGLE_SA_JSON: ENV.GOOGLE_SA_JSON },
+      { fetchFn: sheet.fetchFn, now: CLICK_AT },
+    );
+
+    expect(res.status).toBe(200);
+    expect(res.json).toEqual({ ok: true, recorded: true });
+    // La escritura va a la hoja por defecto de KP, la misma de su adaptador.
+    const metadata = sheet.calls.filter((call) => call.kind === "metadata");
+    expect(metadata).toHaveLength(1);
+    expect(metadata[0].url).toContain(KP_DENTAL_SHEET_ID_DEFAULT);
+    expect(sheet.calls.filter((call) => call.kind === "append")).toHaveLength(1);
+    expect(sheet.tabs.get(WHATSAPP_SHEET_TAB)!.rows).toHaveLength(1);
+    expect(warnedWith("whatsapp_click_sheet_skipped_missing_sheet_id")).toBe(false);
+  });
+
+  it("una clínica sin id conocido ni variable no rompe: 200, sin escritura y con rastro", async () => {
+    // `template` es una clínica permitida sin adaptador con hoja: no se inventa
+    // un id (el mismo contrato de antes para lo que de verdad no tiene hoja).
+    const sheet = fakeSheets();
+    const res = await handleWhatsAppClick(
+      clickRequest({ clinic: "template", slug: "landing" }),
+      ENV,
+      { fetchFn: sheet.fetchFn },
+    );
 
     expect(res.status).toBe(200);
     expect(res.json).toEqual({ ok: true, recorded: false });
     expect(sheet.calls).toEqual([]);
-    expect(warnedWith("whatsapp_click_sheet_skipped_missing_sheet_id:goi")).toBe(true);
+    expect(warnedWith("whatsapp_click_sheet_skipped_missing_sheet_id:template")).toBe(true);
   });
 
   it("SHEETS_MOCK=1 (dev/e2e): no toca Google y lo registra", async () => {

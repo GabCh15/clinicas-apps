@@ -1,6 +1,7 @@
 import type { Env } from "./adapters/base";
 import { isAllowedClinic } from "../../src/config/clinic";
 import { formatMadridDateTime } from "./_lib/notify";
+import { hojaDeClinica } from "./_lib/hojas";
 import {
   createServiceAccountJwt,
   ensureHeaderAndAppend,
@@ -20,9 +21,11 @@ import {
  * DESTINO: la hoja de la clínica, no el correo. El primer intento avisaba por
  * Brevo y el dueño lo rechazó por coste ("nos llena el rate limit de brevo"):
  * 300 correos/día gratis se agotan con un clic por correo. Ahora cada clic es
- * UNA fila en la pestaña `WHATSAPP` de la hoja de esa clínica
- * (`SHEET_ID_<CLINICA>`, la misma que recibe sus leads). Sin freno de un
- * minuto: el coste lo paga la hoja, no el buzón.
+ * UNA fila en la pestaña `WHATSAPP` de la hoja de esa clínica (la misma que
+ * recibe sus leads). El id sale de `hojaDeClinica` (`_lib/hojas.ts`): la
+ * variable `SHEET_ID_<CLINICA>` manda y, si falta, se usa el id por defecto del
+ * adaptador de la clínica. Sin freno de un minuto: el coste lo paga la hoja, no
+ * el buzón.
  *
  * La pestaña es NUESTRA (no es una pestaña del dueño): se crea con su cabecera
  * si falta y, si ya existe con otra cabecera, la fila se alinea POR NOMBRE sin
@@ -30,8 +33,8 @@ import {
  *
  * Contrato de respuesta (SIEMPRE 200, nunca lanza):
  * - `{ ok: true, recorded: true }`   clic aceptado y fila escrita.
- * - `{ ok: true, recorded: false }`  clic aceptado, fila NO escrita (sin
- *   `SHEET_ID_<CLINICA>`, `SHEETS_MOCK=1` o fallo de Sheets). El motivo queda
+ * - `{ ok: true, recorded: false }`  clic aceptado, fila NO escrita (la clínica
+ *   no tiene hoja conocida, `SHEETS_MOCK=1` o fallo de Sheets). El motivo queda
  *   en el registro del proceso.
  * - `{ ok: false, error }`           entrada rechazada (`invalid_body`,
  *   `unknown_clinic`). También deja rastro.
@@ -87,11 +90,6 @@ const knownTabs = new Set<string>();
 /** Vacía la memoria de pestañas confirmadas (tests y arranque limpio). */
 export function clearWhatsAppClickSheetCache(): void {
   knownTabs.clear();
-}
-
-/** Variable de entorno con la hoja de la clínica, igual que la usan los leads. */
-export function whatsappSheetIdEnvName(clinic: string): string {
-  return `SHEET_ID_${clinic.trim().toUpperCase().replace(/-/g, "_")}`;
 }
 
 export interface WhatsAppClickResponse {
@@ -315,8 +313,7 @@ export async function handleWhatsAppClick(
     return { status: 200, json: { ok: true, recorded: false } };
   }
 
-  const envName = whatsappSheetIdEnvName(clinic);
-  const sheetId = env[envName]?.trim();
+  const sheetId = hojaDeClinica(clinic, env);
   if (!sheetId) {
     // Sin hoja no hay dónde registrar: que quede en el registro, no en silencio.
     console.warn(`whatsapp_click_sheet_skipped_missing_sheet_id:${clinic}`);
