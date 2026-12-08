@@ -127,6 +127,25 @@ adaptador no las lee, no las escribe y no las nombra.
 
 ## Browser smoke — obligatory after touching a landing, a form or `/api/lead`
 
+**Qué se comprueba y qué se escribe como regla.** Antes de añadir un test, o una
+regla, la pregunta es una: si alguien se olvida, ¿el fallo se ve o no se ve?
+
+```text
+se ve pronto (rojo, 500, build roto)   no hace falta test: el sistema ya avisa
+se ve en el diff                       regla escrita + revisión
+no se ve en ninguna parte              test obligatorio: nadie lo va a notar
+  (un dato perdido, un formulario que parece bien y no envía, un texto que promete de más)
+```
+
+Y por encima de las dos, cuando se puede, **hacerlo imposible**: un solo helper, un
+solo componente, un solo camino (`escribirFilaAnclada`, `escribirDetalle`). Lo que no
+tiene segunda forma de hacerse no puede derivar y no cuesta nada en cada corrida.
+
+Orden de preferencia: **construcción > test > regla**. Un test se justifica cuando el
+fallo es silencioso y el camino no se puede unificar; una regla, cuando romperla se ve
+al revisar. Llenar de tests lo que ya es visible es mantenimiento sin cobertura; llenar
+de reglas lo que falla en silencio es confianza sin red.
+
 **Formularios: un componente, varias instancias.** Una landing monta el mismo
 componente de formulario en varios sitios (hero, bloques, cajón de móvil) cambiando
 solo `instanceId`, que decide el prefijo de los `id` y el diseño:
