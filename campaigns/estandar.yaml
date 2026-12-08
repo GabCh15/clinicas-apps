@@ -59,10 +59,13 @@ conjunto:
     - instagram
     - audience_network
 
+  # `biz_disco_feed` (Business Explore) queda FUERA a propósito: es la pestaña de
+  # descubrimiento de negocios de Facebook, con tráfico de menor calidad, y las
+  # campañas vivas de Lahera no lo llevan. Estaba en el estándar y por eso cada
+  # campaña nacía desviándose de él sin que nadie lo decidiera.
   facebook_positions:
     - feed
     - right_hand_column
-    - biz_disco_feed
     - story
     - facebook_reels
 

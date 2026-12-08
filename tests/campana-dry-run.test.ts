@@ -90,13 +90,7 @@ describe("payload en seco · campaña", () => {
           targeting: {
             targeting_automation: { advantage_audience: 0 },
             publisher_platforms: ["facebook", "instagram", "audience_network"],
-            facebook_positions: [
-              "feed",
-              "right_hand_column",
-              "biz_disco_feed",
-              "story",
-              "facebook_reels",
-            ],
+            facebook_positions: ["feed", "right_hand_column", "story", "facebook_reels"],
             instagram_positions: ["stream", "explore_home", "story", "reels"],
             audience_network_positions: ["classic", "rewarded_video"],
             age_min: 18,
@@ -302,7 +296,7 @@ describe("plan espejo de la campaña viva de GOI", () => {
         targeting: {
           targeting_automation: { advantage_audience: 0 },
           publisher_platforms: ["facebook", "instagram", "audience_network"],
-          facebook_positions: ["feed", "right_hand_column", "biz_disco_feed", "story", "facebook_reels"],
+          facebook_positions: ["feed", "right_hand_column", "story", "facebook_reels"],
           instagram_positions: ["stream", "explore_home", "story", "reels"],
           audience_network_positions: ["classic", "rewarded_video"],
           age_min: 18,
