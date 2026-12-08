@@ -306,7 +306,7 @@ const { slug, storageKey, volverA } = Astro.props;
     const situacion = objetivo === "me-quedo"
       ? "Objetivo: Prefiere quedarse aquí · Valoración igualmente solicitada"
       : formaPago === "pago-unico"
-        ? "Objetivo: Recuperar sus dientes · Disponibilidad: Puede invertir ahora · Forma de pago: Pago único"
+        ? "Objetivo: Recuperar sus dientes · Disponibilidad: Puede invertir ahora"
         : formaPago === "ahora-no"
           ? "Objetivo: Recuperar sus dientes · Disponibilidad: No puede invertir ahora · Valoración igualmente solicitada"
           : `Objetivo: Recuperar sus dientes · Disponibilidad: Puede invertir con pago fraccionado · Nómina o aval: ${nomina === "si" ? "Sí" : "No"} · Cuota mensual: ${cuotaLabels[cuota]}`;
