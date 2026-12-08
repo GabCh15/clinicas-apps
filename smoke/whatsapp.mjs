@@ -195,6 +195,15 @@ export function buscaFilaWhatsApp(filas, { declaracion, ruta, marcador } = {}) {
     const url = urlDeLanding(landing);
     if (objetivo) {
       if (url.searchParams.get(PARAM_MARCADOR_WHATSAPP) !== objetivo) continue;
+      // El marcador es de la CORRIDA, no de la landing: dos landings de la misma
+      // clínica comparten hoja y pestaña, así que sin la ruta se cogía la fila
+      // de la otra (`/imp` cuando se probaba `/navidad`, `/av-asturias` cuando se
+      // probaba `/moratalaz`) y el rojo culpaba a la landing equivocada.
+      // El marcador es de la CORRIDA, no de la landing: dos landings de la misma
+      // clínica comparten hoja y pestaña, así que sin la ruta se cogía la fila
+      // de la otra (`/imp` cuando se probaba `/navidad`, `/av-asturias` cuando se
+      // probaba `/moratalaz`) y el rojo culpaba a la landing equivocada.
+      if (ruta && rutaDeLanding(landing) !== rutaNormalizada(ruta)) continue;
     } else if (ruta && rutaDeLanding(landing) !== rutaNormalizada(ruta)) {
       continue;
     }

@@ -239,3 +239,24 @@ describe("smoke:limpiar borra sólo las filas de WhatsApp con test=1", () => {
     expect(resultado).toMatchObject({ borradas: 1, saltadas: 1, fallos: 0 });
   });
 });
+
+describe("la fila es la de ESTA landing, no la de otra de la misma hoja", () => {
+  it("con el marcador de la corrida, dos landings de la misma clínica no se confunden", () => {
+    // KP comparte hoja y pestaña `WHATSAPP` entre `/moratalaz` y `/av-asturias`,
+    // y el marcador es de la corrida: sin mirar la ruta se cogía la última fila
+    // escrita, que era la de la otra landing, y el rojo culpaba a la equivocada.
+    const cabecera = ["FECHA", "LANDING", "SLUG", "UTM_SOURCE", "UTM_MEDIUM", "UTM_CAMPAIGN", "UTM_CONTENT", "UTM_TERM", "BOTON", "SECCION", "TEXTO"];
+    const filas = [
+      cabecera,
+      ["08/12/2026 23:01", "/moratalaz?test=1&smoke=1&smoke_run=ABC", "moratalaz", "", "", "", "", "", "flotante", "Ven a vernos en Moratalaz", "WhatsApp"],
+      ["08/12/2026 23:00", "/av-asturias?test=1&smoke=1&smoke_run=ABC", "av-asturias", "", "", "", "", "", "flotante", "Ven a vernos en Tetuán", "WhatsApp"],
+    ];
+    const resultado = buscaFilaWhatsApp(filas, {
+      declaracion: { boton: "flotante", seccion: "Ven a vernos en Moratalaz" },
+      ruta: "/moratalaz",
+      marcador: "ABC",
+    });
+    expect(resultado.estado).toBe("encontrada");
+    expect(resultado.fila).toBe(2);
+  });
+});
