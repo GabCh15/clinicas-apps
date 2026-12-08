@@ -127,6 +127,22 @@ adaptador no las lee, no las escribe y no las nombra.
 
 ## Browser smoke — obligatory after touching a landing, a form or `/api/lead`
 
+**Formularios: un componente, varias instancias.** Una landing monta el mismo
+componente de formulario en varios sitios (hero, bloques, cajón de móvil) cambiando
+solo `instanceId`, que decide el prefijo de los `id` y el diseño:
+
+```astro
+<FormLeadKp {...formProps} instanceId="moratalaz-hero" />
+<FormLeadKp {...formProps} instanceId="moratalaz-opiniones" />
+<FormLeadKp {...formProps} instanceId="moratalaz-sticky" />
+```
+
+Nunca se copia el marcado para una segunda colocación, y `formProps` no se bifurca
+entre instancias: si un campo o una validación cambia, cambia para todas. El smoke
+envía desde una y declara la landing una sola vez; si alguna vez una landing necesita
+un formulario **distinto de verdad** (otro componente, otro flujo), se declara como
+entrada propia del smoke y se envía aparte.
+
 **Two rules and one backstop. The agent is the one who writes the declaration and
 the smoke; the tests exist so that forgetting cannot pass unnoticed.**
 
