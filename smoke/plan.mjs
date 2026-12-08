@@ -306,6 +306,12 @@ export function esEnvioNativo({ urlFinal, envioNativo = false, accionFormulario 
  * viajan en la URL (GET) o la página acabó en la acción del formulario (POST).
  * `accionFormulario` es la acción real leída antes de pulsar; sin ella, un POST
  * nativo no se puede distinguir de «no salió ninguna petición».
+ *
+ * `estadoFormulario` es la línea con las señales observadas del formulario (isla
+ * hidratada, manejador propio, marca de página como diagnóstico) y `faltan` son
+ * las señales que no estaban. Se nombran para saber qué falló; y si no falta
+ * ninguna, se dice que el rojo NO es de vinculación en vez de repetir una marca
+ * de página que el clic nunca confirmó.
  */
 export function explicarFalloDeDestino({
   espera,
@@ -315,7 +321,8 @@ export function explicarFalloDeDestino({
   alerta,
   envioNativo = false,
   accionFormulario,
-  vinculado,
+  estadoFormulario,
+  faltan,
   errores,
 } = {}) {
   const final = String(urlFinal ?? "(sin URL)");
@@ -326,7 +333,7 @@ export function explicarFalloDeDestino({
   const navego = inicio ? !coincideAccion(final, inicio) : false;
 
   if (nativo) {
-    partes.push(`el formulario hizo el envío nativo: la isla no había hidratado y el navegador siguió la acción ${accionFormulario ?? final} sin manejador`);
+    partes.push(`el formulario hizo el envío nativo: el manejador no cortó el submit y el navegador siguió la acción ${accionFormulario ?? final}`);
   }
   if (posts.length === 0) {
     if (!nativo) {
@@ -367,7 +374,13 @@ export function explicarFalloDeDestino({
   const aLaVista = String(alerta ?? "").trim();
   if (aLaVista) partes.push(`la página muestra: «${aLaVista}»`);
   if (accionFormulario) partes.push(`acción guardada del formulario: ${accionFormulario}`);
-  if (vinculado !== undefined) partes.push(`marca de vinculación del formulario: ${vinculado ? "sí" : "no"}`);
+  if (estadoFormulario) partes.push(`estado del formulario: ${estadoFormulario}`);
+  if ((faltan ?? []).length > 0) partes.push(`señal que faltó: ${faltan.join(" y ")}`);
+  else if (estadoFormulario) {
+    partes.push(
+      "las dos señales del formulario (isla hidratada y manejador propio) estaban puestas: el rojo no es de vinculación",
+    );
+  }
   const erroresTexto = (errores ?? []).filter(Boolean).slice(0, 3).join(" · ");
   if (erroresTexto) partes.push(`errores de consola: ${erroresTexto}`);
 

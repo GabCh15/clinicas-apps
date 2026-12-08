@@ -35,13 +35,18 @@
  * Antes de pulsar, `enviar()` exige que el botón de envío esté VISIBLE: en los
  * asistentes el control lo enseña el propio manejador ya hidratado, así que su
  * visibilidad es la señal real de que el formulario está listo (pulsar antes
- * sería un envío nativo del navegador). Y si el destino declarado no llega, el
+ * sería un envío nativo del navegador). Además, `prepararFormulario()` exige DOS
+ * señales DEL FORMULARIO, no de la página: su `astro-island` ya hidratada (sin
+ * `[ssr]`) y su propio manejador de submit (`data-bound`). La marca
+ * `<html data-form-bound>` es sólo diagnóstico: la enciende el listener de
+ * cualquier formulario de la landing, así que se satisfacía por accidente y daba
+ * por listo un formulario que no lo estaba. Y si el destino declarado no llega, el
  * rojo nombra la causa —la respuesta REAL de /api/lead, el mensaje que enseña el
  * formulario o un envío nativo— en vez de dejar sólo la URL final.
  */
 import { chromium } from "playwright";
 import { coincideAccion, coincideEspera, compruebaCampos, esEnvioNativo, explicarFalloDeDestino } from "./plan.mjs";
-import { camposDeLaEntrada, integradosDeFormulario } from "./landings.config.mjs";
+import { camposDeLaEntrada, integradosDeFormulario, manejoDeFormulario } from "./landings.config.mjs";
 import { esClicWhatsAppDeRed } from "./whatsapp.mjs";
 
 /**
@@ -58,10 +63,91 @@ import { esClicWhatsAppDeRed } from "./whatsapp.mjs";
 export const ESPERA_ENTRE_LANDINGS_MS = 2_000;
 
 /**
- * Tope para que el formulario deje su marca de vinculación una vez a la vista.
- * No es un reintento: si no se vincula, el rojo lo dice con esta causa.
+ * Tope para que el formulario enseñe sus DOS señales de listo una vez a la
+ * vista: su isla hidratada y su propio manejador de submit. Es un tope común a
+ * las dos esperas (no una por espera), así que el paso nunca dura más que esto.
+ * No es un reintento: si una señal no llega, el rojo la nombra.
  */
 export const TOPE_VINCULACION_MS = 10_000;
+
+/**
+ * La isla que CONTIENE el formulario ya hidrató.
+ *
+ * Astro deja `ssr` en el `astro-island` mientras es HTML del servidor y lo
+ * quita al hidratar: misma lección que el falso rojo de `goi-navidad`
+ * (commit f0e4fee). La diferencia es el alcance: se mira SÓLO la isla de ESTE
+ * formulario, no todas las de la página, porque una isla decorativa —o la de
+ * otro formulario— no dice nada sobre éste.
+ */
+export function islaDelFormularioHidratada(selector) {
+  const elemento = document.querySelector(selector);
+  if (!elemento) return false;
+  const isla = elemento.closest("astro-island");
+  return !isla || !isla.hasAttribute("ssr");
+}
+
+/**
+ * El formulario tiene SU propio manejador, no el de la página.
+ *
+ * La marca la deja `FUENTE_INICIAL` al ver un listener de `submit` registrado
+ * SOBRE el propio `HTMLFormElement` (o el propio componente, que la escribe)
+ * y vale `"1"` o `"true"` según el componente que la escriba.
+ *
+ * Cuando el selector apunta a un paso (`fieldset`) y no al formulario, no hay
+ * marca que leer del formulario: esa parte del paso se conforma con la isla.
+ */
+export function formularioConManejadorPropio(selector) {
+  const elemento = document.querySelector(selector);
+  if (!elemento) return false;
+  if (!(elemento instanceof HTMLFormElement)) return true;
+  const marca = elemento.dataset.bound;
+  return marca === "true" || marca === "1" || elemento.dataset.sanchezBound === "1";
+}
+
+/**
+ * Qué señal falta, dicho con el nombre de la señal. Vacío = no falta ninguna
+ * (entonces el rojo es de otra cosa y el mensaje no debe culpar a la
+ * vinculación).
+ */
+function señalesQueFaltan(senales) {
+  const faltan = [];
+  if (!senales) return faltan;
+  if (senales.isla && !senales.isla.hidratada) faltan.push("isla sin hidratar (astro-island[ssr])");
+  // Con el enganche declarado en documento no hay manejador propio que exigir:
+  // la marca de página lo explica, pero no es una señal del formulario.
+  if (senales.manejo !== "documento" && senales.manejadorPropio === false) {
+    faltan.push("sin manejador propio del formulario (data-bound)");
+  }
+  return faltan;
+}
+
+/**
+ * Las señales observadas del formulario, en una línea, para el rojo. La marca
+ * de página se sigue leyendo, pero SIEMPRE se nombra como diagnóstico: es la
+ * señal que mentía (la satisface el listener de otra isla).
+ */
+function describirSenales(senales) {
+  if (!senales) return "no se pudo leer el estado del formulario";
+  const partes = [];
+  partes.push(
+    senales.isla
+      ? `isla del formulario ${senales.isla.hidratada ? "hidratada" : "SIN hidratar (astro-island[ssr])"}`
+      : "el formulario no vive en ninguna astro-island",
+  );
+  if (senales.manejadorPropio === null) {
+    partes.push("manejador propio: no se puede leer (el selector no apunta al formulario)");
+  } else if (senales.manejo === "documento") {
+    partes.push(
+      `manejador de submit: declarado en DOCUMENTO para esta landing (el formulario no lleva data-bound propio: ${senales.manejadorPropio ? "sí" : "no"})`,
+    );
+  } else {
+    partes.push(`manejador propio del formulario (data-bound): ${senales.manejadorPropio ? "sí" : "NO"}`);
+  }
+  // Diagnóstico, no puerta: se nombra para explicar el rojo, nunca para dar el
+  // formulario por listo.
+  partes.push(`marca de página (sólo diagnóstico, no es señal del formulario): ${senales.marcaPagina ? "sí" : "no"}`);
+  return partes.join("; ");
+}
 
 /** El endpoint de altas: lo único que cuenta como POST en el veredicto. */
 const PATRON_ALTA = /\/api\/lead(?:\?|$)/;
@@ -121,18 +207,19 @@ export const FUENTE_INICIAL = `(() => {
   });
 
   // Frontera de vinculación: el formulario queda marcado cuando su JavaScript
-  // engancha el manejador de submit. Así el arnés espera una condición real y
-  // no un tiempo. Un handler de documento en fase de captura (Trinidad) se
-  // refleja en <html data-form-bound="true">.
+  // engancha SU manejador de submit (data-bound sobre el propio
+  // HTMLFormElement). Esa es la ÚNICA señal de manejador que el arnés usa como
+  // puerta, porque es del formulario y no de la página.
   //
-  // La marca significa «el formulario tiene SU manejador», no «alguien escucha
-  // submits». Por eso un listener con la bandera __waTracking NO cuenta: es el
-  // de WhatsAppTracking.astro (un tracking de clics que también escucha el
-  // envío automático), no el del formulario. Cuando contaba, el arnés daba el
-  // formulario por vinculado en cuanto la página arrancaba y pulsaba antes de
-  // que el script del formulario estuviera listo: el rojo «no hubo POST ni
-  // navegación, el clic no llegó al botón» aparecía cada tres corridas, con
-  // «marca de vinculación: sí» —un rojo que se contradecía a sí mismo.
+  // <html data-form-bound> es DIAGNÓSTICO. Cualquier listener de documento en
+  // captura la enciende, así que en una landing con dos formularios el listener
+  // de uno daba por listo al otro: así salió el rojo «la isla no había
+  // hidratado… marca de vinculación: sí». Se sigue leyendo para explicar el
+  // rojo, nunca para autorizar el clic.
+  //
+  // Un listener con la bandera __waTracking tampoco cuenta: es el de
+  // WhatsAppTracking.astro (un tracking de clics que también escucha el envío
+  // automático), no el del formulario.
   const addOriginal = EventTarget.prototype.addEventListener;
   EventTarget.prototype.addEventListener = function (tipo, listener, opciones) {
     const resultado = addOriginal.call(this, tipo, listener, opciones);
@@ -144,7 +231,7 @@ export const FUENTE_INICIAL = `(() => {
           document.documentElement.dataset.formBound = "true";
         }
       } catch (e) {
-        // La marca es diagnóstico: si no se puede escribir, el arnés lo dirá.
+        // La marca de página es diagnóstico: si no se puede escribir, el arnés lo dirá.
       }
     }
     return resultado;
@@ -263,8 +350,8 @@ export function crearArnes({
   let aperturas = 0;
   /** Acción real de cada formulario, leída ANTES de pulsar (diagnóstico nativo). */
   const accionesFormulario = new Map();
-  /** Formularios cuya marca de vinculación se observó de verdad. */
-  const formulariosVinculados = new Set();
+  /** Formularios cuyas dos señales se observaron de verdad antes de pulsar. */
+  const formulariosListos = new Set();
   /** Altas de ESTA landing, tal como las vio la red (`status`, `cuerpo`, `fallo`). */
   let altasDeRed = [];
   /** Registro de cada petición de alta, por si llega su respuesta después. */
@@ -388,7 +475,7 @@ export function crearArnes({
     await cerrarSesion();
     documentos.clear();
     accionesFormulario.clear();
-    formulariosVinculados.clear();
+    formulariosListos.clear();
     await abrirSesion();
 
     let respuesta = null;
@@ -470,6 +557,43 @@ export function crearArnes({
   }
 
   /**
+   * Las señales que la página muestra AHORA para ESTE formulario.
+   *
+   * Se leen para explicar un rojo (y para no repetir «marca: sí» cuando el clic
+   * no llegó), nunca para autorizar el paso.
+   */
+  async function leerSenales(formulario) {
+    try {
+      return await page.evaluate((sel) => {
+        const elemento = document.querySelector(sel);
+        const form = elemento
+          ? elemento instanceof HTMLFormElement
+            ? elemento
+            : elemento.closest("form")
+          : null;
+        const contenedor = form ?? elemento;
+        const isla = contenedor && typeof contenedor.closest === "function" ? contenedor.closest("astro-island") : null;
+        return {
+          existe: Boolean(elemento),
+          esFormulario: Boolean(form),
+          isla: isla ? { hidratada: !isla.hasAttribute("ssr") } : null,
+          manejadorPropio: form
+            ? form.dataset.bound === "true" || form.dataset.bound === "1" || form.dataset.sanchezBound === "1"
+            : null,
+          marcaPagina: document.documentElement.dataset.formBound === "true",
+        };
+      }, formulario).then((senales) =>
+        // El sitio del enganche lo declara la entrada (`manejoDeFormulario`), no
+        // se adivina en la página: con "documento" el formulario no lleva
+        // `data-bound` propio y la marca de página es sólo diagnóstico.
+        senales ? { ...senales, manejo: manejoDeFormulario(formulario) } : senales,
+      );
+    } catch {
+      return null;
+    }
+  }
+
+  /**
    * Deja el formulario listo ANTES de rellenar o pulsar.
    *
    * Con `client:visible` la isla no hidrata hasta que entra en el viewport, así
@@ -477,9 +601,21 @@ export function crearArnes({
    * orden inverso (esperar y luego rellenar) era la carrera: la espera se
    * agotaba sin que la isla llegara a verse.
    *
-   * La espera mira SÓLO la isla que contiene este formulario, no todas las de
-   * la página: una isla decorativa bajo el pliegue no puede tumbar el paso. Si
-   * no hidrata, se dice con su causa y su tope; nunca se sigue a ciegas.
+   * Se exigen DOS condiciones observadas en la página, las dos del formulario:
+   *
+   * 1. la `astro-island` que lo CONTIENE ya no lleva `[ssr]` (hidrató);
+   * 2. el propio `HTMLFormElement` lleva su manejador (`data-bound`), no el de
+   *    la página. La marca `<html data-form-bound>` NO es puerta: la enciende
+   *    el listener de cualquier formulario de la landing, así que se satisface
+   *    por accidente y daba por listo un formulario que no lo estaba.
+   *
+   * La condición 2 se exige cuando el enganche es del formulario, que es lo que
+   * declara la entrada (`manejoSubmit`, por defecto `"propio"`). Si la landing
+   * declara `"documento"` (Trinidad: listener de documento en captura) esa señal
+   * no existe en el formulario y la marca de página se queda en diagnóstico.
+   *
+   * Las dos esperan con el MISMO tope (no uno por espera) y cada una falla con
+   * su causa nombrada; nunca se sigue a ciegas ni se espera un tiempo fijo.
    */
   async function prepararFormulario(formulario, queEs = "el formulario") {
     await esperarFormulario(formulario, queEs);
@@ -491,31 +627,53 @@ export function crearArnes({
         }
       }, formulario);
     } catch {
-      // Sin scroll, la espera de hidratación sigue siendo la misma.
+      // Sin scroll, las esperas de listo siguen siendo las mismas.
     }
     const tope = Math.min(timeoutMs, TOPE_VINCULACION_MS);
+    const segundos = Math.round(tope / 1000);
+    const limite = Date.now() + tope;
     try {
-      // Condición real: la marca que deja el propio script al engancharse.
-      // Se lleva el formulario a la vista ANTES, para que una isla
-      // `client:visible` pueda hidratar y dejar su marca.
-      await page.waitForFunction(
-        (sel) => {
-          const form = document.querySelector(sel);
-          if (!form) return false;
-          if (form.dataset.bound === "true" || form.dataset.sanchezBound === "1") return true;
-          // Componentes que enganchan en captura a nivel de documento (Trinidad)
-          // dejan la marca en <html>; el formulario no la lleva propia.
-          return document.documentElement.dataset.formBound === "true";
-        },
-        formulario,
-        { timeout: tope },
-      );
+      // Condición 1: la isla de ESTE formulario, no la de la página. Se lleva el
+      // formulario a la vista ANTES, para que una isla `client:visible` pueda
+      // hidratar.
+      await page.waitForFunction(islaDelFormularioHidratada, formulario, { timeout: tope });
     } catch (error) {
+      const senales = await leerSenales(formulario);
+      // La señal que se acaba de esperar y no llegó se nombra siempre, aunque la
+      // lectura de estado no se pueda hacer: es el hecho que produjo el rojo.
+      const faltan = señalesQueFaltan(senales);
+      const islaFaltante = "isla sin hidratar (astro-island[ssr])";
+      if (!faltan.includes(islaFaltante)) faltan.unshift(islaFaltante);
       throw new Error(
-        `el formulario ${formulario} nunca se vinculó su JavaScript en ${Math.round(tope / 1000)} s (${textoDe(error)})`,
+        `la isla del formulario ${formulario} no hidrató en ${segundos} s: sigue con el render de servidor ` +
+          `(astro-island[ssr]) y el arnés no rellena ni pulsa sobre HTML del servidor. ` +
+          `Señal que faltó: ${faltan.join(" y ")}. ` +
+          `Estado del formulario: ${describirSenales(senales)} (${textoDe(error)})`,
       );
     }
-    formulariosVinculados.add(formulario);
+    try {
+      // Condición 2: el manejador del FORMULARIO. El tope es el que queda del
+      // paso, no otro completo: las dos señales comparten el mismo límite.
+      // Con el enganche declarado en documento no hay señal en el formulario
+      // que esperar: la marca de página se lee sólo para explicar el rojo.
+      if (manejoDeFormulario(formulario) === "propio") {
+        await page.waitForFunction(formularioConManejadorPropio, formulario, {
+          timeout: Math.max(1, limite - Date.now()),
+        });
+      }
+    } catch (error) {
+      const senales = await leerSenales(formulario);
+      const faltan = señalesQueFaltan(senales);
+      const manejadorFaltante = "sin manejador propio del formulario (data-bound)";
+      if (!faltan.includes(manejadorFaltante)) faltan.push(manejadorFaltante);
+      throw new Error(
+        `el formulario ${formulario} no registró su propio manejador de submit en ${segundos} s: ` +
+          `la marca de página no vale como señal porque la puede encender otro formulario. ` +
+          `Señal que faltó: ${faltan.join(" y ")}. ` +
+          `Estado del formulario: ${describirSenales(senales)} (${textoDe(error)})`,
+      );
+    }
+    formulariosListos.add(formulario);
     await comprobarInstanciaUnica(formulario);
     return accionDelFormulario(formulario);
   }
@@ -1027,8 +1185,13 @@ export function crearArnes({
    * El rojo de un envío que no llegó a /api/lead. Nombra la causa con lo que la
    * red y la página dicen: la petición que no obtuvo respuesta (con su motivo),
    * el envío nativo sin manejador, la navegación sin POST o el clic que no llegó.
+   *
+   * `senales` son las que la página muestra AHORA para ESTE formulario (isla y
+   * manejador propio). Se nombran para decir qué faltó; y si ninguna falta, se
+   * dice expresamente que el rojo NO es de vinculación: es lo contrario de la
+   * línea «marca de vinculación: sí» que se contradecía con «el clic no llegó».
    */
-  function explicarEnvio({ formulario, accionGuardada, urlAntes, urlFinal, evidencia, resultado }) {
+  function explicarEnvio({ formulario, accionGuardada, urlAntes, urlFinal, evidencia, resultado, senales }) {
     const nativo = esEnvioNativo({
       urlFinal,
       envioNativo: evidencia?.envioNativo,
@@ -1041,7 +1204,7 @@ export function crearArnes({
       );
     } else if (nativo) {
       partes.push(
-        `el formulario hizo el envío nativo: la isla no había hidratado (el clic llegó antes de que el manejador estuviera listo) y el navegador siguió la acción ${urlFinal}`,
+        `el formulario hizo el envío nativo: el manejador no cortó el submit y el navegador siguió la acción ${urlFinal}`,
       );
     } else if (urlAntes && urlFinal && !coincideAccion(urlFinal, urlAntes)) {
       partes.push(`no salió ninguna petición a /api/lead: la página navegó de ${urlAntes} a ${urlFinal} sin POST`);
@@ -1052,7 +1215,16 @@ export function crearArnes({
     const aLaVista = String(evidencia?.alerta ?? "").trim();
     if (aLaVista) partes.push(`la página muestra: «${aLaVista}»`);
     partes.push(`acción guardada del formulario: ${accionGuardada ?? "(sin acción)"}`);
-    partes.push(`marca de vinculación del formulario: ${formulariosVinculados.has(formulario) ? "sí" : "no"}`);
+    partes.push(`estado del formulario: ${describirSenales(senales)}`);
+    const faltan = señalesQueFaltan(senales);
+    if (faltan.length > 0) {
+      partes.push(`señal que faltó: ${faltan.join(" y ")}`);
+    } else if (senales) {
+      partes.push(
+        `las dos señales del formulario (isla hidratada y manejador propio) estaban puestas` +
+          `${formulariosListos.has(formulario) ? " al pulsar y siguen puestas" : ""}: el rojo no es de vinculación`,
+      );
+    }
     const erroresVistos = capturarErrores().consola.filter(Boolean).slice(-3).join(" · ");
     if (erroresVistos) partes.push(`errores de consola: ${erroresVistos}`);
 
@@ -1083,6 +1255,7 @@ export function crearArnes({
     if (!resultado?.respuesta) {
       const evidencia = await evidenciaDeLaPagina(formulario);
       const urlFinal = await urlActual();
+      const senales = await leerSenales(formulario);
       throw new Error(
         explicarEnvio({
           formulario,
@@ -1091,6 +1264,7 @@ export function crearArnes({
           urlFinal,
           evidencia,
           resultado,
+          senales,
         }),
       );
     }
@@ -1180,6 +1354,7 @@ export function crearArnes({
     // llegó, así que se explica con la evidencia de la página y de la red.
     const evidencia = formulario ? await evidenciaDeLaPagina(formulario) : null;
     const errores = capturarErrores().consola.filter(Boolean).slice(-3);
+    const senales = formulario ? await leerSenales(formulario) : null;
     throw new Error(
       explicarFalloDeDestino({
         espera,
@@ -1189,7 +1364,8 @@ export function crearArnes({
         alerta: evidencia?.alerta,
         envioNativo: evidencia?.envioNativo,
         accionFormulario: formulario ? accionesFormulario.get(formulario)?.accion : undefined,
-        vinculado: formulario ? formulariosVinculados.has(formulario) : undefined,
+        estadoFormulario: formulario ? describirSenales(senales) : undefined,
+        faltan: formulario ? señalesQueFaltan(senales) : undefined,
         errores,
       }),
     );

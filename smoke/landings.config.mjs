@@ -843,6 +843,11 @@ export const LANDINGS = [
     // número fuera de la raíz y su único botón vive en la página de gracias.
     whatsapp: null,
     razonSinWhatsapp: "Trinidad no publica botón de WhatsApp en /sonrisa (WHATSAPP_NOT_ON_ROOT: su número vive en la página de gracias)",
+    // Su envío lo resuelve un listener de DOCUMENTO en fase de captura
+    // (Trinidad: `src/clinics/trinidad-fonolla/VueltaColeForm.astro`), así que el
+    // formulario no lleva `data-bound` propio: se declara aquí y la marca de
+    // página queda como diagnóstico, nunca como puerta.
+    manejoSubmit: "documento",
     formulario: 'form[data-tf-lead]:has(#tf-1-nombre)',
     campos: [
       { sel: "#tf-1-nombre", columna: "NOMBRE", valor: "SMOKE QA" },
@@ -1023,6 +1028,29 @@ export function integradosDeFormulario(formulario) {
     if (formulariosDe(landing).has(formulario)) return landing.integrados ?? [];
   }
   return [];
+}
+
+/**
+ * Dónde vive el manejador de `submit` del formulario de una entrada.
+ *
+ * La puerta del arnés exige la señal DEL FORMULARIO (`data-bound` sobre su
+ * `HTMLFormElement`), porque la marca de página `<html data-form-bound>` la
+ * enciende el listener de CUALQUIER formulario de la landing y daba por listo
+ * uno que no lo estaba.
+ *
+ * Hay una forma de enganche que no se puede leer del formulario: el listener de
+ * DOCUMENTO en fase de captura (`trinidad-fonolla/VueltaColeForm.astro`). Para
+ * esas landings se declara `manejoSubmit: "documento"` con su razón, y entonces
+ * la marca de página se lee sólo como DIAGNÓSTICO (explica el rojo) y la puerta
+ * que queda es la isla del formulario. Por defecto es `"propio"`: exigir la
+ * señal del formulario es la regla, y una entrada nueva tiene que declarar lo
+ * contrario por escrito.
+ */
+export function manejoDeFormulario(formulario) {
+  for (const landing of LANDINGS) {
+    if (formulariosDe(landing).has(formulario)) return landing.manejoSubmit ?? "propio";
+  }
+  return "propio";
 }
 
 /**

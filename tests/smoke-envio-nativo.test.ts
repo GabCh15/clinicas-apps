@@ -1,11 +1,15 @@
 /**
- * El rojo del arnés nombra la frontera real: la marca de vinculación del
- * formulario, el envío nativo por acción y el clic que no llega al botón.
+ * El rojo del arnés nombra la frontera real: la isla del formulario sin
+ * hidratar, el formulario sin manejador propio, el envío nativo por acción y el
+ * clic que no llega al botón.
  *
  * Motivo: el smoke falló varias veces con «no salió ninguna petición a
  * /api/lead» cuando el formulario había hecho su envío nativo (la URL final era
  * su `action`) o cuando la página ya había navegado y el POST vivía en el
- * documento anterior. Esperar por tiempo no distinguía esos casos.
+ * documento anterior. Esperar por tiempo no distinguía esos casos. Y la marca
+ * que se esperaba antes (`<html data-form-bound>`) era de PÁGINA: el listener de
+ * otro formulario de la misma landing la encendía, así que el rojo decía «marca
+ * de vinculación: sí» sobre un formulario que nunca se vinculó.
  *
  * Se prueba con pestañas de mentira: lo que se mide es el diagnóstico, no el
  * navegador real.
@@ -18,8 +22,10 @@ const ACCION = "http://localhost:4321/api/lead";
 const FORMULARIO = "#formulario-de-prueba";
 
 /**
- * Pestaña mínima. `vinculado` decide si la marca aparece; `navegaA` decide si
- * el clic acaba en una URL; `posts` son las altas del documento actual.
+ * Pestaña mínima. `vinculado` decide si el formulario lleva su propio manejador
+ * (`data-bound`); `navegaA` decide si el clic acaba en una URL; `posts` son las
+ * altas del documento actual. La isla hidrata siempre: esta prueba mide el
+ * diagnóstico del envío, no la puerta (esa vive en `smoke-vinculacion.test.ts`).
  */
 function pestanaFalsa({
   vinculado = true,
@@ -62,6 +68,15 @@ function pestanaFalsa({
       if (fuente.includes("form.action")) return { accion: ACCION, metodo: "post" };
       if (fuente.includes("scrollIntoView")) return true;
       if (fuente.includes("alertas")) return { alerta: "", envioNativo: false };
+      if (fuente.includes("marcaPagina")) {
+        return {
+          existe: true,
+          esFormulario: true,
+          isla: { hidratada: true },
+          manejadorPropio: vinculado,
+          marcaPagina: false,
+        };
+      }
       if (fuente.includes("__egoSmoke")) return { doc: "doc-prueba", errores: [], excepciones: [] };
       return null;
     },
@@ -103,20 +118,24 @@ describe("frontera de vinculación y diagnóstico del envío", () => {
   it("una página que acaba en la acción del formulario sin POST se nombra como envío nativo", async () => {
     const mensaje = await mensajeDeEnvio({ navegaA: ACCION }, 150);
     expect(mensaje).toContain("envío nativo");
-    expect(mensaje).toContain("la isla no había hidratado");
+    expect(mensaje).toContain("el manejador no cortó el submit");
     expect(mensaje).toContain(ACCION);
   });
 
-  it("sin POST ni navegación dice que el clic no llegó al botón", async () => {
+  it("sin POST ni navegación dice que el clic no llegó al botón, sin dar la vinculación por buena", async () => {
     const mensaje = await mensajeDeEnvio({}, 150);
     expect(mensaje).toContain("no hubo POST ni navegación");
     expect(mensaje).toContain("el clic no llegó al botón");
-    expect(mensaje).toContain("marca de vinculación del formulario: sí");
+    // Las dos señales se nombran como estado, y se dice que el rojo es de otra cosa.
+    expect(mensaje).toContain("manejador propio del formulario (data-bound): sí");
+    expect(mensaje).toContain("el rojo no es de vinculación");
+    expect(mensaje).not.toContain("marca de vinculación del formulario: sí");
   });
 
-  it("si el formulario nunca deja la marca, lo dice con su tope", async () => {
+  it("si el formulario nunca registra su propio manejador, lo dice con su tope", async () => {
     const mensaje = await mensajeDeEnvio({ vinculado: false });
-    expect(mensaje).toContain("nunca se vinculó su JavaScript");
+    expect(mensaje).toContain("no registró su propio manejador de submit");
+    expect(mensaje).toContain("sin manejador propio");
     expect(mensaje).toContain("10 s");
   });
 
@@ -145,12 +164,25 @@ describe("frontera de vinculación y diagnóstico del envío", () => {
         },
       ],
       accionFormulario: ACCION,
-      vinculado: true,
+      estadoFormulario: "isla del formulario hidratada; manejador propio del formulario (data-bound): sí",
+      faltan: [],
       errores: ["Error de prueba"],
     });
     expect(texto).toContain("el servidor pidió navegar a /gracias");
     expect(texto).toContain("acción guardada del formulario");
-    expect(texto).toContain("marca de vinculación del formulario: sí");
+    expect(texto).toContain("el rojo no es de vinculación");
     expect(texto).toContain("Error de prueba");
+  });
+
+  it("con una señal ausente, la evidencia nombra cuál faltó", () => {
+    const texto = explicarFalloDeDestino({
+      espera: "/gracias?lead_ok=1",
+      urlFinal: "http://localhost:4321/prueba",
+      peticiones: [],
+      estadoFormulario: "isla del formulario SIN hidratar (astro-island[ssr])",
+      faltan: ["isla sin hidratar (astro-island[ssr])"],
+    });
+    expect(texto).toContain("señal que faltó: isla sin hidratar");
+    expect(texto).not.toContain("el rojo no es de vinculación");
   });
 });
