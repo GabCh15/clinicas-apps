@@ -15,7 +15,7 @@
     "build": "astro build",
     "build:node": "cross-env DEPLOY_TARGET=node astro build",
     "clinicas-afectadas": "node scripts/clinicas-afectadas.mjs",
-    "test": "npm run test:serie && npm run test:paralelo",
+    "test": "npm run test:serie && npm run test:paralelo && npm run test:smoke",
     "test:serie": "vitest run --no-file-parallelism tests/deploy-target-adapter.test.ts tests/clinic-env.test.ts tests/deploy-vps-build-unico.test.ts",
     "test:paralelo": "vitest run --exclude tests/deploy-target-adapter.test.ts --exclude tests/clinic-env.test.ts --exclude tests/deploy-vps-build-unico.test.ts",
     "test:smoke": "vitest run --config smoke/vitest.config.mjs",
@@ -37,6 +37,7 @@
   },
   "devDependencies": {
     "cross-env": "^10.1.0",
+    "playwright": "^1.65.2",
     "typescript": "^5.5.0",
     "vitest": "^2.1.0"
   }

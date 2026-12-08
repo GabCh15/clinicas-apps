@@ -66,6 +66,7 @@ describe("variantes declaradas en la configuración", () => {
       "lahera-impl",
       "goi-estetica",
       "goi-navidad",
+      "goi-imp",
       "doctor-touron-impl",
       "barbara-lizaur-impl",
       "barbara-lizaur-navidad",
