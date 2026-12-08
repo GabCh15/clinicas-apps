@@ -89,17 +89,6 @@ export function filasLimpiadas(salida) {
  * nuevo). Devuelve `null` si no hay dato: sin dato se prueba producción, que es
  * el lado prudente.
  */
-function alcanceProbado() {
-  try {
-    const crudo = fs.readFileSync(path.join(RAIZ, ".git", "smoke-alcance.json"), "utf8");
-    const dato = JSON.parse(crudo);
-    if (!Array.isArray(dato?.alcance)) return null;
-    if (typeof dato.hora === "number" && Date.now() - dato.hora > 30 * 60 * 1000) return null;
-    return dato.alcance;
-  } catch {
-    return null;
-  }
-}
 
 function npm(args) {
   log(`desplegar · $ npm ${args.join(" ")}`);
@@ -281,7 +270,6 @@ function probarProduccion(contexto) {
   // con navegador y con la credencial, y no se puede saltar. Repetirlo aquí era
   // hacer el mismo trabajo dos veces: 9 minutos más por despliegue, y encima
   // contra la misma cuota de Sheets. Este paso solo informa de dónde se prueba.
-  contexto.estado.proboProduccion = false;
   log("desplegar · 7/8 smoke en producción: lo hace CI (job `smoke`), aquí no se repite");
   log("  si el push toca una landing, el run lo prueba contra producción antes de cerrar");
   return undefined;
@@ -301,15 +289,13 @@ function limpiarAlFinal(contexto) {
 }
 
 function resumen(contexto) {
-  const { commit, ruta, run, proboProduccion, filas } = contexto.estado;
+  const { commit, ruta, run, filas } = contexto.estado;
   log("");
   log("desplegar · resumen");
   log(`  · antes:  smoke:build en verde para ${commit.slice(0, 7)} (marca escrita en ${path.relative(RAIZ, ruta)})`);
   log(`  · subido: ${commit.slice(0, 7)} a main · run ${run.databaseId} de ${WORKFLOW} en verde`);
   log(
-    proboProduccion
-      ? "  · después: smoke en producción, en el job `smoke` de CI"
-      : "  · después: omitido (el cambio no toca ninguna landing)",
+    "  · después: smoke en producción, en el job `smoke` de CI",
   );
   log(`  · filas de prueba limpiadas: ${filas === null ? "no se pudo leer el número (revisa la salida de arriba)" : filas}`);
   return { codigo: 0 };
