@@ -755,9 +755,15 @@ function mountTracking(args: MountTrackingArgs) {
 
   return {
     beacons,
-    dispatch(type: "click" | "submit", target: FakeElement) {
+    listeners,
+    /**
+     * `extra` deja mirar lo que el componente hace CON el evento (si lo cancela
+     * o lo corta). Los listeners que el componente registra se despachan con la
+     * misma forma que antes: sin `extra`, el evento es `{ type, target }`.
+     */
+    dispatch(type: "click" | "submit", target: FakeElement, extra: Record<string, unknown> = {}) {
       for (const listener of listeners) {
-        if (listener.type === type) listener.fn({ type, target });
+        if (listener.type === type) listener.fn({ type, target, ...extra });
       }
     },
   };
@@ -929,6 +935,41 @@ describe("T1 · el clic viaja con su sitio, su sección y su texto", () => {
     const root = el("html", {}, el("main", {}, form));
 
     expect(await submitPayloads(root, form)).toEqual([]);
+  });
+
+  it("el clic en el submit de un formulario normal no se bloquea ni se registra", async () => {
+    // El formulario de Trinidad (`VueltaColeForm`) es un `<form action="/api/lead">`
+    // con `<input type="submit">`, no un botón de WhatsApp: su envío lo resuelve
+    // su propio script. El tracking escucha en captura sobre DOCUMENTO, así que
+    // el clic pasa por él; si lo cancelara o lo cortara, el envío no saldría y
+    // el clic «no llegaría al botón».
+    const submit = el("input", { type: "submit", value: "Solicitar revisión gratuita" });
+    const form = el("form", { action: "/api/lead", "data-tf-lead": "" }, submit);
+    const root = el("html", {}, el("main", {}, el("section", { id: "formulario" }, form)));
+    const montado = mountTracking({ root });
+    const cancelado: string[] = [];
+
+    montado.dispatch("click", submit, {
+      preventDefault: () => cancelado.push("preventDefault"),
+      stopPropagation: () => cancelado.push("stopPropagation"),
+      stopImmediatePropagation: () => cancelado.push("stopImmediatePropagation"),
+    });
+
+    expect(cancelado).toEqual([]);
+    expect(await payloadsOf(montado.beacons)).toEqual([]);
+  });
+
+  it("el listener de submit del componente se identifica para el arnés de smoke", () => {
+    // El arnés da por «vinculado» un formulario cuando ve un listener de
+    // `submit` en documento y captura (`smoke/arnes.mjs`). Éste no es el del
+    // formulario: si contara, el arnés diría «vinculado» sin que el script del
+    // formulario hubiera enganchado. Por eso lleva su marca.
+    const root = el("html", {}, el("main", {}, el("a", { href: "https://wa.me/34600111222" }, "WhatsApp")));
+    const montado = mountTracking({ root });
+    const submits = montado.listeners.filter((listener) => listener.type === "submit");
+
+    expect(submits).toHaveLength(1);
+    expect((submits[0].fn as unknown as { __waTracking?: boolean }).__waTracking).toBe(true);
   });
 });
 

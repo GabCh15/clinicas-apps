@@ -123,6 +123,15 @@ export const FUENTE_INICIAL = `(() => {
   // engancha el manejador de submit. Así el arnés espera una condición real y
   // no un tiempo. Un handler de documento en fase de captura (Trinidad) se
   // refleja en <html data-form-bound="true">.
+  //
+  // La marca significa «el formulario tiene SU manejador», no «alguien escucha
+  // submits». Por eso un listener con la bandera __waTracking NO cuenta: es el
+  // de WhatsAppTracking.astro (un tracking de clics que también escucha el
+  // envío automático), no el del formulario. Cuando contaba, el arnés daba el
+  // formulario por vinculado en cuanto la página arrancaba y pulsaba antes de
+  // que el script del formulario estuviera listo: el rojo «no hubo POST ni
+  // navegación, el clic no llegó al botón» aparecía cada tres corridas, con
+  // «marca de vinculación: sí» —un rojo que se contradecía a sí mismo.
   const addOriginal = EventTarget.prototype.addEventListener;
   EventTarget.prototype.addEventListener = function (tipo, listener, opciones) {
     const resultado = addOriginal.call(this, tipo, listener, opciones);
@@ -130,7 +139,7 @@ export const FUENTE_INICIAL = `(() => {
       try {
         if (this instanceof HTMLFormElement) {
           this.dataset.bound = "true";
-        } else if (this === document && (opciones === true || (opciones && opciones.capture))) {
+        } else if (this === document && (opciones === true || (opciones && opciones.capture)) && !listener.__waTracking) {
           document.documentElement.dataset.formBound = "true";
         }
       } catch (e) {
@@ -425,6 +434,38 @@ export function crearArnes({
   }
 
   /**
+   * El selector de la entrada tiene que casar EXACTAMENTE UN formulario.
+   *
+   * Una landing lleva la misma `form` varias veces (hero, bloques, cajón de
+   * móvil: `instanceId`), así que un selector ancho casaría varias y el smoke
+   * acabaría rellenando y enviando «la primera» sin que nadie lo hubiera
+   * decidido: el rojo aparecería en un formulario que el smoke no eligió. Con
+   * dos o más coincidencias se para y se dice, no se elige a ciegas.
+   *
+   * Lo que no se comprueba aquí: que las copias sean iguales. Son el MISMO
+   * componente con distinto `instanceId`, así que no pueden divergir en marcado
+   * sin que alguien escriba un componente aparte, y eso se ve en el diff. Es
+   * regla de desarrollo, no comprobación automática.
+   */
+  async function comprobarInstanciaUnica(formulario) {
+    let cuantos = null;
+    try {
+      cuantos = await page.evaluate(`document.querySelectorAll(${JSON.stringify(formulario)}).length`);
+    } catch (error) {
+      throw new Error(`no se pudo contar las instancias de ${formulario} (${textoDe(error)})`);
+    }
+    // Una sesión de mentira (las pruebas del arnés) no tiene documento que
+    // contar: donde no se puede medir, no se inventa un veredicto.
+    if (typeof cuantos !== "number") return;
+    if (cuantos !== 1) {
+      throw new Error(
+        `el selector ${formulario} casa ${cuantos} formularios: el smoke envía UNA instancia y con dos o más no se sabe ` +
+          `cuál. Acota el selector a la copia que se quiere enviar.`,
+      );
+    }
+  }
+
+  /**
    * Deja el formulario listo ANTES de rellenar o pulsar.
    *
    * Con `client:visible` la isla no hidrata hasta que entra en el viewport, así
@@ -471,6 +512,7 @@ export function crearArnes({
       );
     }
     formulariosVinculados.add(formulario);
+    await comprobarInstanciaUnica(formulario);
     return accionDelFormulario(formulario);
   }
 

@@ -320,24 +320,35 @@
       true,
     );
 
-    document.addEventListener(
-      "submit",
-      function (event) {
-        var form = event.target;
-        if (!form || !form.getAttribute) return;
-        if (!formTarget(form)) return;
-        // Con datos de contacto es un alta normal (la registra el endpoint de
-        // leads), no el salto automático a WhatsApp.
-        if (!contactFieldsEmpty(form)) return;
-        var submit = form.querySelector ? form.querySelector('[type="submit"]') : null;
-        report(
-          form,
-          clean(nearestAttr(form, "wa")) || FORMULARIO,
-          sectionOf(form),
-          (submit && visibleText(submit)) || FORMULARIO,
-        );
-      },
-      true,
-    );
+    /**
+     * El envío automático (`FormLeadKp.astro`) se marca desde aquí, sin tocar el
+     * formulario: mismo caso que resuelve el componente — destino de WhatsApp y
+     * los tres campos de contacto vacíos.
+     */
+    function onSubmitWhatsApp(event) {
+      var form = event.target;
+      if (!form || !form.getAttribute) return;
+      if (!formTarget(form)) return;
+      // Con datos de contacto es un alta normal (la registra el endpoint de
+      // leads), no el salto automático a WhatsApp.
+      if (!contactFieldsEmpty(form)) return;
+      var submit = form.querySelector ? form.querySelector('[type="submit"]') : null;
+      report(
+        form,
+        clean(nearestAttr(form, "wa")) || FORMULARIO,
+        sectionOf(form),
+        (submit && visibleText(submit)) || FORMULARIO,
+      );
+    }
+
+    // BANDERA PROPIA (`__waTracking`): éste NO es el manejador del formulario,
+    // es el del tracking. El arnés de smoke decide si un formulario está
+    // «vinculado» al ver un listener de `submit` en documento y captura; si
+    // contara el de aquí, el arnés pulsaría antes de que el script del
+    // formulario hubiera enganchado y el rojo («el clic no llegó al botón»)
+    // aparecería cada tres corridas. La bandera se pone ANTES de registrar, que
+    // es cuando el arnés instrumenta `addEventListener`.
+    onSubmitWhatsApp.__waTracking = true;
+    document.addEventListener("submit", onSubmitWhatsApp, true);
   })();
 </script>
