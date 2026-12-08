@@ -226,8 +226,11 @@ jobs:
   # necesita `GOOGLE_SA_JSON`. La puerta local (`npm run desplegar`) sigue
   # existiendo; esto es la red de seguridad de lo que ya está en `main`.
   smoke:
-    needs: deploy
-    if: github.ref == 'refs/heads/main'
+    needs: [deploy, test]
+    # NONE = el push no toca landings, componentes ni /api/lead: no hay nada que
+    # pueda romper un formulario, así que no se gasta una corrida de 9 minutos ni
+    # cuota de Sheets.
+    if: github.ref == 'refs/heads/main' && needs.test.outputs.clinicas != 'NONE'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -237,6 +240,18 @@ jobs:
         with:
           node-version: "22"
           cache: npm
+
+      # El navegador son ~290 MB en disco y 9 s de descarga. Con la caché, las
+      # corridas siguientes lo encuentran y el `postinstall` no baja nada. La
+      # clave lleva la versión exacta de Playwright: al subirla, se renueva.
+      - name: Versión de Playwright
+        id: playwright
+        run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.playwright.outputs.version }}
 
       - run: npm ci
 
