@@ -124,7 +124,7 @@ async function estadoDeWhatsapp({ landing, observacion, credenciales, marcador }
   return verificarFilaWhatsApp({
     credenciales,
     hoja: { id: landing.hoja.id, tab: WHATSAPP_TAB },
-    declaracion: landing.whatsapp,
+    enviado: observacion?.whatsapp?.enviado,
     ruta: landing.ruta,
     marcador,
   });

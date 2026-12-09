@@ -33,10 +33,15 @@ function fila({ landing, slug = "impl", boton = "contacto", seccion = "Ven a ver
   return [fecha, landing, slug, "", "", "", "", "", boton, seccion, "WhatsApp"];
 }
 
-const DECLARACION = { selector: '[data-wa="contacto"]', boton: "contacto", seccion: "Ven a vernos en Ciudad Real" };
+const ENVIADO = {
+  slug: "impl",
+  boton: "contacto",
+  seccion: "Ven a vernos en Ciudad Real",
+  texto: "Escríbenos por WhatsApp",
+};
 
 describe("declaración de WhatsApp en landings.config", () => {
-  it("cada landing declara whatsapp: objeto con selector/boton/seccion o null con su razón", () => {
+  it("cada landing declara whatsapp: objeto con selector o null con su razón; el botón y la sección ya no se escriben a mano", () => {
     for (const landing of LANDINGS) {
       const donde = landing.clave;
       expect(Object.prototype.hasOwnProperty.call(landing, "whatsapp"), donde).toBe(true);
@@ -47,15 +52,15 @@ describe("declaración de WhatsApp en landings.config", () => {
       }
       expect(typeof landing.whatsapp.selector, donde).toBe("string");
       expect(landing.whatsapp.selector, donde).toContain("[data-wa=");
-      expect(typeof landing.whatsapp.boton, donde).toBe("string");
-      expect(landing.whatsapp.boton.length, donde).toBeGreaterThan(0);
-      expect(typeof landing.whatsapp.seccion, donde).toBe("string");
+      // El criterio es el beacon; un literal escrito aquí volvería a mentir.
+      expect(landing.whatsapp, donde).not.toHaveProperty("boton");
+      expect(landing.whatsapp, donde).not.toHaveProperty("seccion");
     }
   });
 
   it("Lahera y Trinidad son los dos casos que el encargo nombra", () => {
     const lahera = LANDINGS.find((landing) => landing.clave === "lahera-impl");
-    expect(lahera.whatsapp).toMatchObject({ boton: "flotante", seccion: "lahera-whatsapp-float" });
+    expect(lahera.whatsapp.selector).toContain("lahera-whatsapp-float");
     const trinidad = LANDINGS.find((landing) => landing.clave === "trinidad-sonrisa");
     expect(trinidad.whatsapp).toBeNull();
     expect(trinidad.razonSinWhatsapp).toContain("WHATSAPP_NOT_ON_ROOT");
@@ -115,32 +120,32 @@ describe("la fila de WHATSAPP se alinea por nombre de cabecera", () => {
       fila({ landing: `/impl?test=1&smoke=1&${PARAM_MARCADOR_WHATSAPP}=viejo`, boton: "footer" }),
       fila({ landing: `/impl?test=1&smoke=1&${PARAM_MARCADOR_WHATSAPP}=${marcador}` }),
     ];
-    const resultado = buscaFilaWhatsApp(filas, { declaracion: DECLARACION, ruta: "/impl", marcador });
+    const resultado = buscaFilaWhatsApp(filas, { enviado: ENVIADO, ruta: "/impl", marcador });
     expect(resultado).toMatchObject({ estado: "encontrada", fila: 3, fallos: [] });
   });
 
-  it("si BOTON o SECCION no son los declarados, la fila existe pero es ROJA", () => {
+  it("si BOTON o SECCION no son los enviados, la fila existe pero es ROJA", () => {
     const marcador = "run-abc";
     const filas = [
       CABECERA,
       fila({ landing: `/impl?test=1&smoke=1&${PARAM_MARCADOR_WHATSAPP}=${marcador}`, boton: "footer", seccion: "otra" }),
     ];
-    const resultado = buscaFilaWhatsApp(filas, { declaracion: DECLARACION, ruta: "/impl", marcador });
+    const resultado = buscaFilaWhatsApp(filas, { enviado: ENVIADO, ruta: "/impl", marcador });
     expect(resultado.estado).toBe("encontrada");
     expect(resultado.fallos.join(" ")).toContain("BOTON");
     expect(resultado.fallos.join(" ")).toContain("SECCION");
 
     const evaluado = evaluarClicWhatsApp({
-      declaracion: DECLARACION,
       clic: { respuesta: { status: 200, cuerpo: { ok: true, recorded: true } } },
       fila: resultado,
+      enviado: ENVIADO,
     });
     expect(evaluado.causas.join(" ")).toContain("BOTON \"footer\"");
   });
 
   it("sin la fila nueva, el rojo dice qué marcador se buscó", () => {
     const resultado = buscaFilaWhatsApp([CABECERA, fila({ landing: "/impl?test=1&smoke=1" })], {
-      declaracion: DECLARACION,
+      enviado: ENVIADO,
       ruta: "/impl",
       marcador: "run-abc",
     });
@@ -154,7 +159,7 @@ describe("la fila de WHATSAPP se alinea por nombre de cabecera", () => {
     expect(faltan).toEqual([]);
     expect(columnas).toMatchObject({ seccion: 0, boton: 1, landing: 2, slug: 3, fecha: 4 });
     const filas = [otra, ["Ven a vernos en Ciudad Real", "contacto", "/impl?test=1", "impl", "16/12/2026 10:00"]];
-    expect(buscaFilaWhatsApp(filas, { declaracion: DECLARACION, ruta: "/impl" })).toMatchObject({
+    expect(buscaFilaWhatsApp(filas, { enviado: ENVIADO, ruta: "/impl" })).toMatchObject({
       estado: "encontrada",
       fila: 2,
       fallos: [],
@@ -162,7 +167,7 @@ describe("la fila de WHATSAPP se alinea por nombre de cabecera", () => {
   });
 
   it("una pestaña sin la columna LANDING se dice, no se adivina por posición", () => {
-    const resultado = buscaFilaWhatsApp([["FECHA", "SLUG", "BOTON"]], { declaracion: DECLARACION, ruta: "/impl" });
+    const resultado = buscaFilaWhatsApp([["FECHA", "SLUG", "BOTON"]], { enviado: ENVIADO, ruta: "/impl" });
     expect(resultado.estado).toBe("cabecera-invalida");
     expect(resultado.motivo).toContain("LANDING");
   });
@@ -171,9 +176,9 @@ describe("la fila de WHATSAPP se alinea por nombre de cabecera", () => {
 describe("la pestaña WHATSAPP que no existe es ROJO", () => {
   it("el veredicto nombra la pestaña ausente y la obligación del endpoint", () => {
     const evaluado = evaluarClicWhatsApp({
-      declaracion: DECLARACION,
       clic: { respuesta: { status: 200, cuerpo: { ok: true, recorded: true } } },
       fila: { estado: "ausente", motivo: "la pestaña «WHATSAPP» no existe: el endpoint debía crearla al registrar el clic" },
+      enviado: ENVIADO,
     });
     expect(evaluado.causas.join(" ")).toContain("el endpoint debía crearla");
   });
@@ -252,7 +257,7 @@ describe("la fila es la de ESTA landing, no la de otra de la misma hoja", () => 
       ["08/12/2026 23:00", "/av-asturias?test=1&smoke=1&smoke_run=ABC", "av-asturias", "", "", "", "", "", "flotante", "Ven a vernos en Tetuán", "WhatsApp"],
     ];
     const resultado = buscaFilaWhatsApp(filas, {
-      declaracion: { boton: "flotante", seccion: "Ven a vernos en Moratalaz" },
+      enviado: { slug: "moratalaz", boton: "flotante", seccion: "Ven a vernos en Moratalaz" },
       ruta: "/moratalaz",
       marcador: "ABC",
     });

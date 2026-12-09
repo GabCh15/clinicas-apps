@@ -98,19 +98,48 @@ function soloDigitos(valor) {
   return String(valor ?? "").replace(/\D/g, "");
 }
 
-/** Busca el rastro del alta en las filas ya leídas. */
-export function buscaFila(filas, { leadId, telefono, columnaId }) {
+/**
+ * Motivo por el que la fila no se puede verificar, o `null` si la entrada
+ * declara la columna del `ID`.
+ *
+ * Una landing que espera fila tiene que decir en qué columna vive su `ID`. Sin
+ * eso, buscar el id «en cualquier celda» convierte una fila corrida en verde
+ * (pasó en Lahera). La única salida es declarar la migración pendiente, y
+ * entonces se dice tal cual: no se finge una comprobación que no existe.
+ */
+export function motivoSinColumnaId(hoja) {
+  if (String(hoja?.columnaId ?? "").trim()) return null;
+  const migracion = String(hoja?.migracion ?? "").trim();
+  if (migracion) return `no verificable — ${migracion}`;
+  return "no verificable — la landing no declara columnaId: el ID no se puede comprobar en su columna";
+}
+
+/**
+ * Busca el rastro del alta en las filas ya leídas.
+ *
+ * El alta se identifica por su `ID` en SU columna, como el sistema entero. Si
+ * la entrada no declara `columnaId`, NO se cae a un atajo que busca el id en
+ * cualquier celda: se devuelve «no verificable» con el motivo. `permitirSinColumna`
+ * existe sólo para la comprobación de AUSENCIA (un honeypot que escribe el id en
+ * cualquier celda ya es rojo; ahí la búsqueda ancha es la correcta).
+ */
+export function buscaFila(filas, { leadId, telefono, columnaId, permitirSinColumna = false }) {
   const objetivoId = String(leadId ?? "").trim();
   const objetivoTel = soloDigitos(telefono).slice(-9);
-  // El alta se identifica por su `ID` en SU columna, como el sistema entero:
-  // buscarlo «en cualquier celda de la fila» hace que una fila corrida una
-  // columna también cuente como buena. Pasó en Lahera y en GOI. Si el id
-  // aparece en otra columna, la fila está corrida y se dice así.
-  const indiceId = columnaId
+  const columnaDeclarada = String(columnaId ?? "").trim();
+  const indiceId = columnaDeclarada
     ? (filas[0] ?? []).findIndex(
-        (nombre) => String(nombre ?? "").trim().toUpperCase() === String(columnaId).trim().toUpperCase(),
+        (nombre) => String(nombre ?? "").trim().toUpperCase() === columnaDeclarada.toUpperCase(),
       )
     : -1;
+
+  if (objetivoId && !columnaDeclarada && !permitirSinColumna) {
+    return {
+      estado: "no-verificable",
+      motivo: motivoSinColumnaId({ columnaId }),
+    };
+  }
+
   if (objetivoId && indiceId >= 0) {
     for (let indice = 0; indice < filas.length; indice += 1) {
       const fila = filas[indice] ?? [];
@@ -118,24 +147,42 @@ export function buscaFila(filas, { leadId, telefono, columnaId }) {
         return { estado: "encontrada", fila: indice + 1, por: "lead_id", valores: fila };
       }
     }
+  }
+
+  // El `ID` existe pero no está en su columna: la fila está corrida. También
+  // cuando la cabecera ni siquiera tiene la columna declarada.
+  if (objetivoId && columnaDeclarada) {
     for (let indice = 0; indice < filas.length; indice += 1) {
       const fila = filas[indice] ?? [];
       const columna = fila.findIndex((celda) => String(celda ?? "").trim() === objetivoId);
-      if (columna >= 0) {
-        const letra = String.fromCharCode(65 + columna);
+      if (columna < 0) continue;
+      if (indiceId < 0) {
         return {
           estado: "corrida",
           fila: indice + 1,
-          motivo: `el ID está en la columna ${letra} y su columna es «${columnaId}»: la fila está corrida`,
+          motivo: `la hoja no tiene la columna «${columnaDeclarada}»: el ID está fuera de su columna y la fila está corrida`,
           valores: fila,
         };
       }
+      const letra = String.fromCharCode(65 + columna);
+      return {
+        estado: "corrida",
+        fila: indice + 1,
+        motivo: `el ID está en la columna ${letra} y su columna es «${columnaId}»: la fila está corrida`,
+        valores: fila,
+      };
     }
   }
-  for (let indice = 0; indice < filas.length; indice += 1) {
-    const fila = filas[indice] ?? [];
-    if (objetivoId && fila.some((celda) => String(celda ?? "").trim() === objetivoId)) {
-      return { estado: "encontrada", fila: indice + 1, por: "lead_id", valores: fila };
+
+  // Sin columna declarada y con `permitirSinColumna` (ausencia): se conserva la
+  // búsqueda ancha. Es la única que puede ver un honeypot que escribe fuera de
+  // su sitio, y para una AUSENCIA eso ya es el rojo.
+  if (objetivoId && (permitirSinColumna || !columnaDeclarada)) {
+    for (let indice = 0; indice < filas.length; indice += 1) {
+      const fila = filas[indice] ?? [];
+      if (fila.some((celda) => String(celda ?? "").trim() === objetivoId)) {
+        return { estado: "encontrada", fila: indice + 1, por: "lead_id", valores: fila };
+      }
     }
   }
   if (!objetivoTel) return { estado: "ausente", motivo: "sin lead_id ni teléfono que buscar" };
@@ -425,6 +472,11 @@ export async function verificarFila({
   fetchFn = fetch,
 }) {
   const columnaId = hoja?.columnaId;
+  // Sin `columnaId` no se lee nada: la comprobación no puede decir «encontrada»
+  // si no sabe dónde tiene que estar el `ID`. La migración pendiente se dice
+  // con su motivo, no se convierte en un verde silencioso.
+  const sinColumna = motivoSinColumnaId(hoja);
+  if (sinColumna) return { estado: "no-verificable", motivo: sinColumna };
   if (!credenciales) {
     return { estado: "no-verificable", motivo: "sin GOOGLE_SA_JSON (ni en el entorno ni en .env)" };
   }
@@ -514,7 +566,7 @@ export async function verificarAusenciaFila({
       return { estado: "no-verificable", motivo: String(error?.message ?? error) };
     }
     // La presencia no se negocia: en cuanto aparece, es el rojo.
-    const resultado = buscaFila(filas, { leadId, telefono });
+    const resultado = buscaFila(filas, { leadId, telefono, permitirSinColumna: true });
     if (resultado.estado === "encontrada") return { ...resultado, lecturas: intento };
   }
   return { estado: "ausente", lecturas: total };

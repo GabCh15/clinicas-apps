@@ -150,9 +150,9 @@ export const LANDINGS = [
     clinica: "kp-dental",
     ruta: "/moratalaz",
     host: HOST_POR_CLINICA["kp-dental"],
-    // Botón de contacto de la landing. La sección es la que el componente
-    // deduce del DOM (el h2 de la sección de contacto), no una posición.
-    whatsapp: { selector: '[data-wa="contacto"]', boton: "contacto", seccion: "Ven a vernos en Moratalaz" },
+    // Botón de contacto de la landing. La sección que la fila tenga que llevar
+    // ya no se declara aquí: el criterio es el cuerpo REAL del beacon.
+    whatsapp: { selector: '[data-wa="contacto"]' },
     // El contacto se guarda en el paso 1; la financiación completa la misma
     // fila en el paso 2 (`/moratalaz-financiacion`) y ahí decide el servidor.
     formulario: "#kp-lead-moratalaz-hero-form",
@@ -241,7 +241,7 @@ export const LANDINGS = [
     clinica: "kp-dental",
     ruta: "/av-asturias",
     host: HOST_POR_CLINICA["kp-dental"],
-    whatsapp: { selector: '[data-wa="contacto"]', boton: "contacto", seccion: "Ven a vernos en Tetuán" },
+    whatsapp: { selector: '[data-wa="contacto"]' },
     formulario: "#kp-lead-av-asturias-hero-form",
     campos: [
       { sel: '#kp-lead-av-asturias-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
@@ -327,7 +327,7 @@ export const LANDINGS = [
     // El botón flotante de Lahera declara su sitio y tiene id propio: el
     // componente usa ese id como sección (no hay ancestro con id). La pestaña
     // WHATSAPP no existía en su libro: el primer clic del endpoint la crea.
-    whatsapp: { selector: '#lahera-whatsapp-float[data-wa="flotante"]', boton: "flotante", seccion: "lahera-whatsapp-float" },
+    whatsapp: { selector: '#lahera-whatsapp-float[data-wa="flotante"]' },
     // Un solo paso, pero no termina en /gracias: el id de la fila viaja al
     // cuestionario (`/preguntas?lead_id=…`), que completa ESA misma fila.
     formulario: "#kp-lead-lahera-impl-form",
@@ -543,8 +543,9 @@ export const LANDINGS = [
     ruta: "/navidad",
     host: HOST_POR_CLINICA.goi,
     // Burbuja flotante de la Navidad de GOI. Cuelga del contenedor de página, sin
-    // ancestro con id ni sección: el componente envía SECCION vacía.
-    whatsapp: { selector: '[data-wa="flotante"]', boton: "flotante", seccion: "" },
+    // ancestro con id ni sección: el componente envía SECCION vacía (el smoke la
+    // compara vacía y lo deja como diagnóstico, sin inventar una sección).
+    whatsapp: { selector: '[data-wa="flotante"]' },
     // `showEmail={false}` y `nameRequired={false}`: la campaña capta sólo
     // nombre y teléfono, así que no se rellena ni se exige email.
     formulario: "#kp-lead-goi-vecino-form",
@@ -591,7 +592,7 @@ export const LANDINGS = [
     clinica: "goi",
     ruta: "/imp",
     host: HOST_POR_CLINICA.goi,
-    whatsapp: { selector: '[data-wa="contacto"]', boton: "contacto", seccion: "Ven a vernos en Ciudad Real" },
+    whatsapp: { selector: '[data-wa="contacto"]' },
     formulario: "#kp-lead-goi-imp-hero-form",
     campos: [
       { sel: '#kp-lead-goi-imp-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
@@ -620,7 +621,7 @@ export const LANDINGS = [
     clinica: "doctor-touron",
     ruta: "/impl",
     host: HOST_POR_CLINICA["doctor-touron"],
-    whatsapp: { selector: '[data-wa="contacto"]', boton: "contacto", seccion: "Ven a vernos en Vilagarcía de Arousa" },
+    whatsapp: { selector: '[data-wa="contacto"]' },
     formulario: "#kp-lead-doctor-touron-hero-form",
     campos: [
       { sel: '#kp-lead-doctor-touron-hero-form input[name="nombre"]', valor: "SMOKE QA" },
@@ -634,7 +635,14 @@ export const LANDINGS = [
     // columnas: su pestaña es de la clínica (KP llama «MÓVIL» al teléfono) y no
     // se normaliza. El smoke comprueba la fila, no la columna.
     estandar: false,
-    hoja: { id: "1IRZj-LwTvS5AFjEdJKo92d1biE69gysuatbtMjmrutE", tab: "LEADS_IMPLANTES" },
+    // Su pestaña es de la clínica y todavía no sigue el estándar. Se declara
+    // la migración pendiente: la comprobación de fila se NIEGA a verificar
+    // (no puede saber dónde vive el `ID`) y lo dice con este motivo.
+    hoja: {
+      id: "1IRZj-LwTvS5AFjEdJKo92d1biE69gysuatbtMjmrutE",
+      tab: "LEADS_IMPLANTES",
+      migracion: "pendiente de migrar al estándar",
+    },
     variantes: [
       {
         nombre: "email-vacio",
@@ -685,7 +693,7 @@ export const LANDINGS = [
     host: HOST_POR_CLINICA["barbara-lizaur"],
     // Hay un botón de WhatsApp por sede; todos declaran el MISMO sitio
     // (`contacto`) y la misma sección, así que el primero es representativo.
-    whatsapp: { selector: '[data-wa="contacto"]', boton: "contacto", seccion: "Ven a vernos en Ciudad Lineal" },
+    whatsapp: { selector: '[data-wa="contacto"]' },
     formulario: "#kp-lead-barbara-lizaur-hero-form",
     campos: [
       { sel: '#kp-lead-barbara-lizaur-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
@@ -745,7 +753,7 @@ export const LANDINGS = [
     clinica: "barbara-lizaur",
     ruta: "/navidad",
     host: HOST_POR_CLINICA["barbara-lizaur"],
-    whatsapp: { selector: '[data-wa="contacto"]', boton: "contacto", seccion: "Ven a vernos en Ciudad Lineal" },
+    whatsapp: { selector: '[data-wa="contacto"]' },
     formulario: "#kp-lead-barbara-lizaur-hero-form",
     campos: CAMPOS_BARBARA_NAVIDAD,
     espera: "/gracias?lead_ok=1",

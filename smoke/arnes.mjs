@@ -1074,9 +1074,14 @@ export function crearArnes({
       resolver(resultado);
     };
     const alResponder = (respuesta) => {
-      if (!esClicWhatsAppDeRed(respuesta.request())) return;
+      const peticion = respuesta.request();
+      if (!esClicWhatsAppDeRed(peticion)) return;
       const status = respuesta.status();
-      const url = respuesta.request().url();
+      const url = peticion.url();
+      // El cuerpo ENVIADO es el criterio de la fila (SLUG, BOTON, SECCION). La
+      // respuesta ya se leía; ahora también se lee lo que salió del navegador.
+      const crudo = typeof peticion.postData === "function" ? peticion.postData() : null;
+      const enviado = crudo ? parsearCuerpo(crudo) : null;
       respuesta
         .text()
         .then((texto) => {
@@ -1086,9 +1091,9 @@ export function crearArnes({
           } catch {
             // Un cuerpo no JSON se conserva como texto para el rojo.
           }
-          terminar({ respuesta: { status, url, cuerpo } });
+          terminar({ respuesta: { status, url, cuerpo }, enviado });
         })
-        .catch(() => terminar({ respuesta: { status, url, cuerpo: null } }));
+        .catch(() => terminar({ respuesta: { status, url, cuerpo: null }, enviado }));
     };
     const alFallar = (peticion) => {
       if (!esClicWhatsAppDeRed(peticion)) return;
@@ -1159,7 +1164,7 @@ export function crearArnes({
       throw new Error(`no se pudo medir el clic de WhatsApp ${selector}: ${causa}`);
     }
     await acumularSinRomper();
-    return resultado.respuesta;
+    return { respuesta: resultado.respuesta, enviado: resultado.enviado ?? null };
   }
 
 
@@ -1386,6 +1391,29 @@ export function crearArnes({
     }
   }
 
+  /**
+   * Los `[data-wa]` que hay en la página al abrirla. La declaración de la
+   * entrada se contrasta con esto: un botón sin declarar no puede pasar
+   * inadvertido ni una declaración puede quedar sin botón.
+   */
+  async function botonesWhatsApp() {
+    try {
+      return await page.evaluate(() =>
+        [...document.querySelectorAll("[data-wa]")].map((elemento) => ({
+          sitio: elemento.getAttribute("data-wa") || "",
+          id: elemento.id || "",
+          texto: String(elemento.textContent || elemento.getAttribute("aria-label") || "")
+            .replace(/\s+/g, " ")
+            .trim()
+            .slice(0, 80),
+        })),
+      );
+    } catch {
+      // Sin medición no se inventa un veredicto: el campo no viaja.
+      return null;
+    }
+  }
+
   async function cerrar() {
     await cerrarSesion();
     await fuente.cerrar?.();
@@ -1400,6 +1428,7 @@ export function crearArnes({
     urlActual,
     enviar,
     pulsarWhatsApp,
+    botonesWhatsApp,
     segundoIntento,
     esperarRedirect,
     soltar,

@@ -569,6 +569,39 @@ function causasDeOcultado(hoja, notas) {
  * existe, así que comprobar solo la existencia deja pasar un alta que el
  * paciente no puede completar después (el caso de Lahera: 404 en el paso 2).
  */
+/**
+ * Un botón sin declarar no puede pasar inadvertido.
+ *
+ * El smoke sólo pulsa el botón que la entrada nombra; si la página tiene otros
+ * `[data-wa]` —o si la entrada dice que no hay ninguno y sí lo hay— el recorrido
+ * no lo ve. Se contrasta lo DECLARADO (una entrada o `null` con su razón) con
+ * lo que la página tiene de verdad.
+ */
+function causasDeBotonesWhatsApp(landing, botones) {
+  const causas = [];
+  const vistos = botones.map((boton) => {
+    const sitio = String(boton?.sitio ?? "").trim();
+    const id = String(boton?.id ?? "").trim();
+    return `[data-wa="${sitio}"]${id ? ` #${id}` : ""}`;
+  });
+  const donde = vistos.length > 0 ? vistos.join(", ") : "(ninguno)";
+  if (landing.whatsapp === null) {
+    if (botones.length > 0) {
+      const razon = String(landing.razonSinWhatsapp ?? "sin razón declarada").trim();
+      causas.push(
+        `la landing declara whatsapp: null (${razon}) y la página tiene ${botones.length} botón(es) [data-wa]: ${donde}`,
+      );
+    }
+    return causas;
+  }
+  if (botones.length === 0) {
+    causas.push(
+      `la landing declara el botón de WhatsApp ${landing.whatsapp?.selector ?? "(sin selector)"} y la página no tiene ningún [data-wa]`,
+    );
+  }
+  return causas;
+}
+
 function causasDeColumnas(landing, variante, hoja, telefono) {
   // Solo las landings del ESTÁNDAR (una `LEADS` de 34 columnas) declaran la
   // columna de cada campo. Las que aún tienen pestañas de la clínica y se van a
@@ -612,6 +645,13 @@ export function evaluarLanding(landing, observacion, { hoja, local = false, tele
   }
   for (const mensaje of observacion?.excepciones ?? []) {
     causas.push(`excepción en la página: ${mensaje}`);
+  }
+
+  // La declaración de WhatsApp se contrasta con los `[data-wa]` que hay de
+  // verdad en la página al abrirla. Sólo se juzga si el recorrido lo midió: una
+  // observación sintética no convierte una ausencia de medición en un rojo.
+  if (Object.prototype.hasOwnProperty.call(observacion ?? {}, "whatsappBotones")) {
+    causas.push(...causasDeBotonesWhatsApp(landing, observacion?.whatsappBotones ?? []));
   }
 
   const posts = postsDeAlta(observacion?.peticiones);
@@ -693,9 +733,9 @@ export function evaluarLanding(landing, observacion, { hoja, local = false, tele
   // una observación sintética sin ese campo no es un clic fallido.
   if (landing.whatsapp && Object.prototype.hasOwnProperty.call(observacion ?? {}, "whatsapp")) {
     const deWhatsApp = evaluarClicWhatsApp({
-      declaracion: landing.whatsapp,
       clic: observacion?.whatsapp,
       fila: whatsapp,
+      enviado: observacion?.whatsapp?.enviado,
     });
     causas.push(...deWhatsApp.causas);
     notas.push(...deWhatsApp.notas);

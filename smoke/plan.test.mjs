@@ -933,8 +933,12 @@ describe("la fila se identifica por su ID, no por estar en cualquier celda", () 
     expect(corrida.motivo).toContain("«ID»");
   });
 
-  it("sin columna de ID declarada se busca como siempre (landings fuera del estándar)", () => {
-    expect(buscaFila(FILAS, { leadId: "ld-2" })).toMatchObject({ estado: "encontrada", fila: 3 });
+  it("sin columna de ID declarada NO se busca en cualquier celda: es no verificable", () => {
+    // El atajo viejo convertía una fila corrida en verde. Ahora la ausencia de
+    // `columnaId` se dice y no se finge una comprobación que no existe.
+    const resultado = buscaFila(FILAS, { leadId: "ld-2" });
+    expect(resultado.estado).toBe("no-verificable");
+    expect(resultado.motivo).toContain("columnaId");
   });
 });
 

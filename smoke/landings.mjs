@@ -41,14 +41,18 @@ async function recorrer(landing, { base, url, variante, telefono }, arnes, avisa
   try {
     const carga = await arnes.abrirLanding(url);
     observacion.status = carga.status;
+    // Los `[data-wa]` de la página se miden UNA vez, al abrirla: es la foto que
+    // se contrasta con lo que la entrada declara (o con su `whatsapp: null`).
+    const botones = await arnes.botonesWhatsApp();
+    if (Array.isArray(botones)) observacion.whatsappBotones = botones;
 
     // El clic de WhatsApp se mide UNA vez por landing, antes del formulario:
     // la landing original es donde vive el botón, y el recorrido del alta
     // navega a otra página. Las variantes no repiten el clic.
     if (!variante && landing.whatsapp) {
       try {
-        const respuesta = await arnes.pulsarWhatsApp(landing.whatsapp);
-        observacion.whatsapp = { respuesta };
+        const { respuesta, enviado } = await arnes.pulsarWhatsApp(landing.whatsapp);
+        observacion.whatsapp = { respuesta, enviado };
         const cuerpo = respuesta?.cuerpo ?? {};
         avisar(`  whatsapp: HTTP ${respuesta?.status ?? "?"} · ok ${cuerpo.ok} · recorded ${cuerpo.recorded}`);
       } catch (error) {

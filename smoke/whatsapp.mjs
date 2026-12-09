@@ -135,6 +135,60 @@ function valorDeCelda(fila, indice) {
   return indice >= 0 ? String(fila?.[indice] ?? "").trim() : "";
 }
 
+/** Valor de relleno que el endpoint escribe cuando el cliente no declara botón. */
+export const VALOR_RELLENO_WHATSAPP = "sin-declarar";
+
+/**
+ * Lo que el beacon envió no sirve como criterio.
+ *
+ * La fila se compara con el cuerpo REAL del POST a `/api/whatsapp-click`. Si
+ * ese cuerpo no se capturó, o sus campos vienen vacíos (o con el relleno
+ * `sin-declarar`), comparar contra ellos sería comparar contra nada: la fila
+ * no se da por buena.
+ *
+ * `seccion` vacía es la excepción que el propio componente documenta: un botón
+ * flotante sin ancestro con id ni sección envía `""` a propósito. Se compara
+ * vacía y se deja como diagnóstico; inventar una sección sería peor.
+ */
+export function fallosDelBeacon(enviado) {
+  if (!enviado || typeof enviado !== "object" || Array.isArray(enviado)) {
+    return [
+      "no se capturó el cuerpo del beacon a /api/whatsapp-click: la fila no se puede comparar con lo enviado",
+    ];
+  }
+  const fallos = [];
+  const slug = String(enviado.slug ?? "").trim();
+  const boton = String(enviado.boton ?? "").trim();
+  if (!slug) fallos.push("el beacon a /api/whatsapp-click no envió SLUG (vacío)");
+  if (!boton) {
+    fallos.push("el beacon a /api/whatsapp-click no envió BOTON (vacío)");
+  } else if (boton === VALOR_RELLENO_WHATSAPP) {
+    fallos.push(
+      `el beacon a /api/whatsapp-click envió BOTON ${JSON.stringify(VALOR_RELLENO_WHATSAPP)}: es el relleno del endpoint, no un botón localizado`,
+    );
+  }
+  return fallos;
+}
+
+/** ¿La SECCION enviada viene vacía? (diagnóstico, no rojo: lo dice el contrato) */
+export function seccionVaciaEnBeacon(enviado) {
+  return Boolean(enviado) && !String(enviado.seccion ?? "").trim();
+}
+
+/**
+ * La fila recién escrita, buscada por el marcador único de la corrida. Sin
+ * marcador (pruebas de la lógica), la última fila de `WHATSAPP` con `test=1` y
+ * la ruta declarada: `:append` escribe al final, así que la última es la nueva.
+ *
+ * El criterio de SLUG, BOTON y SECCION es `enviado`, el cuerpo REAL del beacon
+ * a `/api/whatsapp-click`; los literales que antes se escribían a mano en
+ * `landings.config.mjs` ya no deciden nada.
+ *
+ * Devuelve `{ estado: "encontrada", fila, valores, fallos }` cuando la fila
+ * existe (con `fallos` si no coincide con el beacon), `{ estado: "ausente",
+ * motivo }` cuando no hay ninguna, o `{ estado: "cabecera-invalida", motivo }`
+ * cuando la pestaña no tiene las columnas por las que se alinea.
+ */
 function urlDeLanding(valor) {
   try {
     return new URL(String(valor ?? ""), "http://smoke.invalid");
@@ -171,12 +225,12 @@ export function slugDeRuta(ruta) {
  * la ruta declarada: `:append` escribe al final, así que la última es la nueva.
  *
  * Devuelve `{ estado: "encontrada", fila, valores, fallos }` cuando la fila
- * existe (con `fallos` si SLUG/BOTON/SECCION no son los declarados),
- * `{ estado: "ausente", motivo }` cuando no hay ninguna, o
- * `{ estado: "cabecera-invalida", motivo }` cuando la pestaña no tiene las
- * columnas por las que se alinea.
+ * existe (con `fallos` si no coincide con el cuerpo REAL del beacon a
+ * `/api/whatsapp-click`), `{ estado: "ausente", motivo }` cuando no hay
+ * ninguna, o `{ estado: "cabecera-invalida", motivo }` cuando la pestaña no
+ * tiene las columnas por las que se alinea.
  */
-export function buscaFilaWhatsApp(filas, { declaracion, ruta, marcador } = {}) {
+export function buscaFilaWhatsApp(filas, { enviado, ruta, marcador } = {}) {
   const cabecera = filas?.[0] ?? [];
   const { columnas, faltan } = columnasDeWhatsApp(cabecera);
   if (faltan.length > 0) {
@@ -220,20 +274,19 @@ export function buscaFilaWhatsApp(filas, { declaracion, ruta, marcador } = {}) {
 
   const numeroFila = elegida.numeroFila;
   const valores = elegida.valores;
-  const fallos = [];
-  const esperadoSlug = slugDeRuta(ruta);
+  const fallos = [...fallosDelBeacon(enviado)];
   const comparar = (campo, esperado, recibido) => {
     const espera = String(esperado ?? "").trim();
     const tiene = String(recibido ?? "").trim();
     if (espera !== tiene) {
       fallos.push(
-        `la fila ${numeroFila} de «${WHATSAPP_TAB}» tiene ${campo} ${JSON.stringify(tiene)} y se declaró ${JSON.stringify(espera)}`,
+        `la fila ${numeroFila} de «${WHATSAPP_TAB}» tiene ${campo} ${JSON.stringify(tiene)} y el beacon envió ${JSON.stringify(espera)}`,
       );
     }
   };
-  comparar("SLUG", esperadoSlug, valorDeCelda(valores, columnas.slug));
-  comparar("BOTON", declaracion?.boton, valorDeCelda(valores, columnas.boton));
-  comparar("SECCION", declaracion?.seccion, valorDeCelda(valores, columnas.seccion));
+  comparar("SLUG", enviado?.slug, valorDeCelda(valores, columnas.slug));
+  comparar("BOTON", enviado?.boton, valorDeCelda(valores, columnas.boton));
+  comparar("SECCION", enviado?.seccion, valorDeCelda(valores, columnas.seccion));
 
   return {
     estado: "encontrada",
@@ -267,7 +320,7 @@ function esperaDelIntento(intento, esperaMs) {
 export async function verificarFilaWhatsApp({
   credenciales,
   hoja,
-  declaracion,
+  enviado,
   ruta,
   marcador,
   intentos = INTENTOS_LECTURA,
@@ -305,7 +358,7 @@ export async function verificarFilaWhatsApp({
     } catch (error) {
       return { estado: "no-verificable", motivo: String(error?.message ?? error) };
     }
-    const resultado = buscaFilaWhatsApp(filas, { declaracion, ruta, marcador });
+    const resultado = buscaFilaWhatsApp(filas, { enviado, ruta, marcador });
     if (resultado.estado === "encontrada" || resultado.estado === "cabecera-invalida") {
       return { ...resultado, cabecera: filas[0] ?? [] };
     }
@@ -322,7 +375,7 @@ export async function verificarFilaWhatsApp({
  * ya nombra la causa (las cuatro de `recorded:false`, si es el caso). Con
  * `recorded:true` se exige además la fila y sus tres valores declarados.
  */
-export function evaluarClicWhatsApp({ declaracion, clic, fila } = {}) {
+export function evaluarClicWhatsApp({ clic, fila, enviado } = {}) {
   const causas = [];
   const notas = [];
   const deRespuesta = causasDeClicWhatsApp(clic);
@@ -340,8 +393,13 @@ export function evaluarClicWhatsApp({ declaracion, clic, fila } = {}) {
     if (fila.fallos.length > 0) causas.push(...fila.fallos);
     else {
       notas.push(
-        `clic de WhatsApp registrado en la fila ${fila.fila} de «${WHATSAPP_TAB}» · BOTON ${JSON.stringify(declaracion?.boton ?? "")} · SECCION ${JSON.stringify(declaracion?.seccion ?? "")}`,
+        `clic de WhatsApp registrado en la fila ${fila.fila} de «${WHATSAPP_TAB}» · SLUG ${JSON.stringify(String(enviado?.slug ?? "").trim())} · BOTON ${JSON.stringify(String(enviado?.boton ?? "").trim())} · SECCION ${JSON.stringify(String(enviado?.seccion ?? "").trim())}`,
       );
+      if (seccionVaciaEnBeacon(enviado)) {
+        notas.push(
+          "SECCION vacía en el beacon: el botón no está dentro de una sección identificable; se compara vacía, sin inventar una",
+        );
+      }
     }
   } else if (fila.estado === "no-verificable") {
     notas.push(`fila de WhatsApp no verificable: ${fila.motivo ?? "sin credenciales"}`);
