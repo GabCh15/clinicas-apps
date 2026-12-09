@@ -172,8 +172,8 @@ funcionaba y el endpoint de WhatsApp copió la que no tenía valor por defecto �
 **El formulario declara cuándo está listo.** El manejador de `submit` se engancha al
 propio formulario y el formulario lo marca (`data-bound`). Esperar una marca de página
 —cualquier listener de `submit` en documento y captura— no es una señal: se satisface
-por accidente y el arnés pulsa antes de tiempo. Delegar en `document` es una excepción
-que se declara con su razón, nunca un estilo. Motivo: tres incidentes, los tres con el
+por accidente y el arnés pulsa antes de tiempo. Hoy ninguna landing delega en `document`; si alguna vez hace falta, se declara con su
+razón y se asume que esa landing pierde la señal por formulario. Motivo: tres incidentes, los tres con el
 rojo diciendo «marca de vinculación: sí» y «el clic no llegó» a la vez.
 
 **Si un dato deja de venir del entorno, su camino viejo se borra en el mismo cambio.**
