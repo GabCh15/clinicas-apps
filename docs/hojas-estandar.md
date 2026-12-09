@@ -42,7 +42,7 @@ legibilidad; mandan los datos crudos.
 ## El estándar: una sola `LEADS` por clínica (decisión del 2/12/2026)
 
 Cada clínica tiene **una única pestaña de leads**, llamada `LEADS`, con las 34
-columnas del bloque estándar (las mismas que hoy tienen GOI, Sánchez, Fades,
+columnas del bloque estándar (las mismas que hoy tienen GOI, Sánchez,
 Trinidad, Dentalara, Bárbara y KP en su `LEADS_PRUEBA`). Las pestañas por
 campaña no se borran: se dejan congeladas como histórico y dejan de recibir
 filas.
@@ -163,7 +163,10 @@ creó el archivo.
 | KP Dental | `LEADS_IMPLANTES`, con este estándar | creada |
 | Goi | pendiente de estandarizar | creada |
 | Doctor Touron | `LEADS_IMPLANTES`, congelada como histórico | migrada (30 columnas; bloque técnico primero) |
-| Sánchez Arranz, Dentalara, Fades, Bárbara Lizaur | pendientes | pendientes |
+| Sánchez Arranz, Dentalara, Bárbara Lizaur | pendientes | pendientes |
+
+Fades salió del desarrollo activo y vive en `old/fades/` (su hoja no se tocó):
+cómo revivirla, en `old/README.md`.
 
 ## Estándar de columnas y tipos (una sola `LEADS`, 2026-12)
 

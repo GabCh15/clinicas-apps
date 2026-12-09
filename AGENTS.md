@@ -29,7 +29,7 @@ tab via `functions/api/adapters/<clinic>.ts`. No backend secrets ever ship to th
 
 ## Boot per clinic (CLINIC env var)
 
-- `npm run dev:goi` / `dev:fades` / `dev:sanchez` / `dev:dentalara` / `dev:template`
+- `npm run dev:goi` / `dev:sanchez` / `dev:dentalara` / `dev:template`
   (each sets `CLINIC=<name>` via cross-env). Default when unset: `goi`.
 - `src/pages/implantes.astro` is a thin router over `CLINIC`; per-clinic markup lives
   in `src/clinics/<clinic>/` partials so new landings never create public routes by accident.

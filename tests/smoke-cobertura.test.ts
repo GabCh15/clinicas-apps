@@ -61,10 +61,6 @@ export const SIN_SMOKE: Array<{ ruta: string; razon: string }> = [
       "Reutiliza la landing de estética de GOI con otro slug y no tiene campaña viva; el smoke sólo recorre las landings con campaña.",
   },
   {
-    ruta: "/carmona",
-    razon: "Landing de fades con preguntas de financiación; fades no tiene campaña viva en el smoke.",
-  },
-  {
     ruta: "/jornada-impl-octubre",
     razon: "Landing de una jornada puntual de octubre de doctor-touron, ya pasada; su lead no es el flujo continuo.",
   },

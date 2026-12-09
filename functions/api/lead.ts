@@ -1,7 +1,7 @@
 import { calificaParaMeta } from "./_lib/calificacion";
 import type { Env, LeadAdapter, LeadRow } from "./adapters/base";
 import { esSlugTrinidad } from "./adapters/trinidad-fonolla";
-import { isBarbaraNavidad, isFadesCarmonaTwoStep, validateLead, type LeadInput } from "./_lib/validate";
+import { isBarbaraNavidad, validateLead, type LeadInput } from "./_lib/validate";
 import {
   DEFAULT_NOTIFY_FROM,
   DEFAULT_NOTIFY_TO,
@@ -178,12 +178,10 @@ export async function handleLeadRequest(
   //   (`sheets_append_failed:403:PERMISSION_DENIED`) — el prefijo decide.
   // - misconfig del servidor (SHEET_ID_*, GOOGLE_SA_JSON) → 500 con el código
   const isSheetsUpstream = (code: string): boolean => code.startsWith("sheets_");
-  let mocked = false;
   let persistedId: string | null = null;
   try {
     const pres = await adapter.persistLead(row, env);
     if (typeof pres === "object" && pres !== null) {
-      mocked = pres.mocked === true;
       if (typeof pres.id === "string" && pres.id.length > 0) persistedId = pres.id;
     }
   } catch (err) {
@@ -215,18 +213,6 @@ export async function handleLeadRequest(
         );
     return { status: 200, json: { ok: true, redirect: destinoFallo } };
   }
-  // El formulario progresivo que sí queda (Fades Carmona) guarda primero el
-  // contacto y devuelve su ID estable; el segundo paso completa horario y
-  // situación sobre esa misma fila. Las landings de KP ya NO pasan por aquí:
-  // se guardan y se avisan en la misma petición (S20).
-  if (isFadesCarmonaTwoStep(body.clinic, row.slug ?? body.slug) && (row.step ?? 1) === 1) {
-    const leadId = persistedId ?? row.lead_id;
-    if (!leadId) return { status: 500, json: { ok: false, error: "missing_lead_id" } };
-    return { status: 200, json: mocked ? { ok: true, lead_id: leadId, mock: true } : { ok: true, lead_id: leadId } };
-  }
-  // `mock: true` solo aparece cuando el adapter resolvió en memoria (dev sin
-  // credenciales o SHEETS_MOCK=1): el form lo ignora, pero en DevTools deja
-  // claro que NADA llegó al Sheet real (diagnóstico del "200 sin fila").
   // Trinidad Fonollá, vuelta al cole: el cuestionario es un flujo de DOS pasos
   // que ahora se guarda de verdad.
   //

@@ -17,7 +17,7 @@ describe("píxel de trinidad-fonolla", () => {
 
   it("sólo la propia clínica sirve la página y el resto responde 404", () => {
     expect(isSlugAllowed("trinidad-fonolla", "gracias-trinidad-fonolla")).toBe(true);
-    for (const other of ["goi", "fades", "sanchez-arranz", "dentalara", "doctor-touron", "barbara-lizaur"]) {
+    for (const other of ["goi", "sanchez-arranz", "dentalara", "doctor-touron", "barbara-lizaur"]) {
       expect(isSlugAllowed(other, "gracias-trinidad-fonolla")).toBe(false);
     }
   });

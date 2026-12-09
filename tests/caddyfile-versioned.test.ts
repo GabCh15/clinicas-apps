@@ -12,8 +12,9 @@ import { parse as parseYaml } from "yaml";
  * tarea `caddy-sync` de `ops.yml` lo copia al servidor. Este test es puro (no
  * toca ningún servidor) y comprueba las invariantes que el despliegue depende:
  *
- *   - las 11 hosts de producción están declaradas (siete clínicas, panel, el SEO de
- *     Fades y laurachvs en apex + www) y cada una apunta a su puerto;
+ *   - las 10 hosts de producción están declaradas (seis clínicas, panel, el SEO de
+ *     Fades —otro despliegue, en `old/`— y laurachvs en apex + www) y cada una
+ *     apunta a su puerto;
  *   - ninguna clínica queda con prefijo `http://` (TLS real, no texto plano);
  *   - ningún bloque de producción comparte puerto con otro;
  *   - `clinicafades.es` conserva los 17 redirects legacy de WordPress;
@@ -44,7 +45,6 @@ interface SiteBlock {
 const CLINIC_UPSTREAMS: Record<string, string> = {
   "goi.publiparadentistas.com": "127.0.0.1:3001",
   "doctor-touron.publiparadentistas.com": "127.0.0.1:3004",
-  "fades.publiparadentistas.com": "127.0.0.1:3005",
   "barbara-lizaur.publiparadentistas.com": "127.0.0.1:3006",
   "trinidad-fonolla.publiparadentistas.com": "127.0.0.1:3007",
   "kp-dental.publiparadentistas.com": "127.0.0.1:3008",
@@ -148,12 +148,12 @@ const upstreamsOf = (block: SiteBlock): string[] =>
   [...block.body.matchAll(/^\s*reverse_proxy\s+(\S+)\s*$/gm)].map((m) => m[1]);
 
 describe("deploy/caddy/Caddyfile: las hosts de producción", () => {
-  it("declara los 11 hosts de producción una sola vez cada uno", () => {
+  it("declara los 10 hosts de producción una sola vez cada uno", () => {
     const declared = blocks.flatMap((block) => block.hosts);
     for (const host of PRODUCTION_HOSTS) {
       expect(declared.filter((h) => h === host), host).toHaveLength(1);
     }
-    expect(PRODUCTION_HOSTS).toHaveLength(11);
+    expect(PRODUCTION_HOSTS).toHaveLength(10);
   });
 
   it("ninguna clínica queda con prefijo http:// (sirven por HTTPS)", () => {
@@ -170,7 +170,7 @@ describe("deploy/caddy/Caddyfile: las hosts de producción", () => {
     }
   });
 
-  it("panel 3010, formulario de Fades 3011 y candidatura de laurachvs 3012", () => {
+  it("panel 3010, sitio SEO de Fades 3011 y candidatura de laurachvs 3012", () => {
     expect(upstreamsOf(blockFor("panel.publiparadentistas.com"))).toEqual(["127.0.0.1:3010"]);
     expect(upstreamsOf(blockFor("clinicafades.es"))).toEqual(["127.0.0.1:3011"]);
     expect(upstreamsOf(blockFor("publiparadentistas.com"))).toEqual(["127.0.0.1:3012"]);
@@ -182,7 +182,7 @@ describe("deploy/caddy/Caddyfile: las hosts de producción", () => {
     const ports = production.flatMap((block) => upstreamsOf(block));
     expect(new Set(ports).size).toBe(ports.length);
     // Un bloque por host de producción, salvo apex + www, que van juntos.
-    expect(production.filter((block) => block.hosts.some((h) => h in CLINIC_UPSTREAMS))).toHaveLength(7);
+    expect(production.filter((block) => block.hosts.some((h) => h in CLINIC_UPSTREAMS))).toHaveLength(6);
   });
 
   it("los dos estáticos sirven su raíz real del servidor", () => {

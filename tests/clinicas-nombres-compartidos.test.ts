@@ -34,7 +34,6 @@ const MARCAS = [
   "trinidad",
   "lahera",
   "touron",
-  "fades",
   "moratalaz",
   "asturias",
   "kp",

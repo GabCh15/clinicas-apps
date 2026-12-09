@@ -138,6 +138,6 @@ describe("Bárbara Lizaur /implantes", () => {
     expect(thanks).toContain("C. de los Hermanos García Noblejas, 194");
     expect(thanks).toContain("recepcion@clinicadentalbarbaralizaur.com");
     expect(thanks).toContain("de 10:00 a 14:00 y de 16:00 a 20:00");
-    expect(thanks).not.toContain('["fades", "doctor-touron", "barbara-lizaur"');
+    expect(thanks).not.toContain('"barbara-lizaur"].includes(clinic)');
   });
 });

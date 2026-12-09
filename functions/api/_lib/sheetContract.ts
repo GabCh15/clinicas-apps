@@ -341,17 +341,6 @@ export const CLINIC_SHEETS: readonly ClinicSheet[] = [
     ],
   },
   {
-    clinic: "fades",
-    sheetId: "1Esnd6HXGhjEfDfidVPio8-Or2Oe-wi62cvldmKyJThk",
-    ingestaTab: "LEADS",
-    queues: [
-      { tab: "LEADS_IMPLANTES", identity: { motivo: true } },
-      { tab: "LEADS_VUELTA AL COLE", identity: { nino: true } },
-      { tab: "LEADS SD KIDS", identity: { nino: true } },
-      { tab: "LEADS_CLASE GRATIS", identity: { motivo: true } },
-    ],
-  },
-  {
     clinic: "barbara-lizaur",
     sheetId: "1tRX9rQcv_PAuEDti8ulGhbRnqq0JSPW1qVld-7KXqF0",
     ingestaTab: "LEADS",

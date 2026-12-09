@@ -36,7 +36,6 @@ const FUENTE =
 const NOMBRES: Record<string, string> = {
   goi: "Clínica Dental Goi",
   "kp-dental": "Clínica Dental KP",
-  fades: "Clínica Dental Fades",
   "doctor-touron": "Clínica Dental Doctor Tourón",
   "barbara-lizaur": "Clínica Dental Bárbara Lizaur",
   "trinidad-fonolla": "Clínica Trinidad Fonollá",
@@ -46,7 +45,6 @@ const NOMBRES: Record<string, string> = {
 /** Emoji y código que ya usa el asunto (`🟤 BL · IMP`). */
 export const MARCAS_CLINICA: Record<string, { emoji: string; code: string }> = {
   goi: { emoji: "🟢", code: "GOI" },
-  fades: { emoji: "🟠", code: "FA" },
   "doctor-touron": { emoji: "🟣", code: "DT" },
   "trinidad-fonolla": { emoji: "🟡", code: "TF" },
   "barbara-lizaur": { emoji: "🟤", code: "BL" },

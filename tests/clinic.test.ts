@@ -15,10 +15,10 @@ describe("ClinicConfig", () => {
   });
 
   it("resolves a second clinic with its own Meta pixel id", () => {
-    expect(isAllowedClinic("fades")).toBe(true);
-    const cfg = getClinicConfig("fades");
-    expect(cfg.clinic).toBe("fades");
-    expect(cfg.pixelId).toBe("1527587988288882");
+    expect(isAllowedClinic("lahera-dental")).toBe(true);
+    const cfg = getClinicConfig("lahera-dental");
+    expect(cfg.clinic).toBe("lahera-dental");
+    expect(cfg.pixelId).toBe("2169345287310750");
     expect(cfg.noindex).toBe(true);
   });
 

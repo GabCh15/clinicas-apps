@@ -45,7 +45,7 @@ describe("GOI /estetica", () => {
     expect(goi).toContain('nombre: "Helena D."');
     expect(goi).not.toContain("https://share.google/");
     expect(isSlugAllowed("goi", "estetica")).toBe(true);
-    expect(isSlugAllowed("fades", "estetica")).toBe(false);
+    expect(isSlugAllowed("lahera-dental", "estetica")).toBe(false);
   });
 
   it("duplica la landing en /alineadores con atribución propia y acceso exclusivo de GOI", () => {
@@ -81,7 +81,7 @@ describe("GOI /estetica", () => {
     expect(new Set(landing.match(/\/img\/goi-estetica\/alineadores-antes-despues-[1-3]\.webp/g) ?? []).size).toBe(3);
     expect(isSlugAllowed("goi", "alineadores")).toBe(true);
     expect(isSlugAllowed("sanchez-arranz", "alineadores")).toBe(false);
-    expect(isSlugAllowed("fades", "alineadores")).toBe(false);
+    expect(isSlugAllowed("lahera-dental", "alineadores")).toBe(false);
   });
 
   it.each([

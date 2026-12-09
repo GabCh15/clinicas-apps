@@ -10,7 +10,6 @@ const read = (p: string) => readFileSync(join(root, p), "utf8");
 const CONTROLLER_CLINICS = [
   "barbara-lizaur",
   "doctor-touron",
-  "fades",
   "goi",
   "kp-dental",
   "lahera-dental",
@@ -40,16 +39,6 @@ describe("privacidad por clínica: solo datos verificados, nada inventado", () =
       email: "info@kpdental.es",
       phone: "913 86 37 35",
     });
-  });
-
-  it("carga el NAP verificado de Fades sin teléfono", () => {
-    expect(PRIVACY_CONTROLLERS.fades).toEqual({
-      name: "Clínica Dental Fades",
-      address: "C/ San Juan Grande 39, 41410 Carmona (Sevilla)",
-      email: "fades@clinicafades.com",
-    });
-    // Decisión explícita: esta clínica no publica teléfono en la política.
-    expect(PRIVACY_CONTROLLERS.fades.phone).toBeUndefined();
   });
 
   it("carga el NAP verificado de Doctor Tourón sin email", () => {
@@ -100,8 +89,6 @@ describe("privacidad por clínica: solo datos verificados, nada inventado", () =
     expect(src).not.toContain("Calle Posse 32 Bajo, 15009 A Coruña (España)</li>");
     expect(src).not.toContain("C/ Progreso, 10");
     expect(src).not.toContain("mailto:info@dentalara.com");
-    expect(src).not.toContain("fades@clinicafades.com");
-    expect(src).not.toContain("C/ San Juan Grande");
     // Fallback honesto para clínicas sin datos verificados (por ejemplo template).
     expect(src).toContain("La clínica dental titular de este sitio web");
   });

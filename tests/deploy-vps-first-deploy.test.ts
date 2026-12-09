@@ -404,15 +404,15 @@ describe("run_pool(): paralelo con techo, sin fail-fast", () => {
   it("un fallo no corta a las demás: todas se ejecutan y el run no se aborta", () => {
     const run = runPool({
       limite: 3,
-      clinicas: ["goi", "fades", "kp-dental", "lahera-dental", "sanchez-arranz"],
-      falla: "fades",
+      clinicas: ["goi", "trinidad-fonolla", "kp-dental", "lahera-dental", "sanchez-arranz"],
+      falla: "trinidad-fonolla",
     });
     expect(run.status).toBe(0);
-    // fades falla y las otras cuatro siguen: la lista es completa.
+    // trinidad-fonolla falla y las otras cuatro siguen: la lista es completa.
     expect([...run.ejecutadas].sort()).toEqual(
-      ["fades", "goi", "kp-dental", "lahera-dental", "sanchez-arranz"].sort(),
+      ["goi", "kp-dental", "lahera-dental", "sanchez-arranz", "trinidad-fonolla"].sort(),
     );
-    expect(run.codigos.fades).toBe("1");
+    expect(run.codigos["trinidad-fonolla"]).toBe("1");
     for (const slug of ["goi", "kp-dental", "lahera-dental", "sanchez-arranz"]) {
       expect(run.codigos[slug], `${slug} no debía fallar`).toBe("0");
     }
@@ -421,7 +421,7 @@ describe("run_pool(): paralelo con techo, sin fail-fast", () => {
   it("nunca corre más trabajos a la vez que el techo pedido", () => {
     const run = runPool({
       limite: 3,
-      clinicas: ["goi", "sanchez-arranz", "dentalara", "doctor-touron", "fades", "barbara-lizaur"],
+      clinicas: ["goi", "sanchez-arranz", "dentalara", "doctor-touron", "trinidad-fonolla", "barbara-lizaur"],
       dormir: 0.1,
     });
     expect(run.ejecutadas).toHaveLength(6);
@@ -430,7 +430,7 @@ describe("run_pool(): paralelo con techo, sin fail-fast", () => {
   });
 
   it("con techo 1 el orden es el de siempre (serie), como el despliegue de antes", () => {
-    const clinicas = ["goi", "fades", "kp-dental"];
+    const clinicas = ["goi", "trinidad-fonolla", "kp-dental"];
     const run = runPool({ limite: 1, clinicas, dormir: 0.05 });
     expect(run.ejecutadas).toEqual(clinicas);
     expect(run.maximo).toBe(1);

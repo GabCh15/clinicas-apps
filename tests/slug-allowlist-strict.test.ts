@@ -29,7 +29,7 @@ const INVENTED_SLUGS = [
 const CLINICS = Object.keys(SLUGS_BY_CLINIC);
 
 describe("isSlugAllowed rejects every slug the clinic does not publish", () => {
-  it.each(["goi", "kp-dental", "fades", "trinidad-fonolla"])(
+  it.each(["goi", "kp-dental", "barbara-lizaur", "trinidad-fonolla"])(
     "%s answers 404 for an invented slug",
     (clinic) => {
       for (const slug of INVENTED_SLUGS) {
@@ -68,7 +68,7 @@ describe("isSlugAllowed rejects every slug the clinic does not publish", () => {
       ["goi", "estetica"],
       ["kp-dental", "moratalaz"],
       ["kp-dental", "av-asturias"],
-      ["fades", "carmona"],
+      ["barbara-lizaur", "navidad-preguntas"],
       ["trinidad-fonolla", "gracias-trinidad-fonolla"],
       ["trinidad-fonolla", "gracias-cordoba"],
       ["trinidad-fonolla", "preguntas"],

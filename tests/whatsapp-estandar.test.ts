@@ -5,7 +5,7 @@
  * - S4 · Estándar: cada botón publicado declara DÓNDE está con `data-wa`
  *   (`flotante`, `hero`, `contacto`, `footer`, `gracias` o `dialogo`), que es lo
  *   que el componente `WhatsAppTracking` lee y envía a la hoja (S2). Las
- *   clínicas que no publican WhatsApp en su landing (Fades y Trinidad) no ganan
+ *   clínicas que no publican WhatsApp en su landing (Trinidad) no ganan
  *   un botón: no se inventa.
  * - S5 · Un número por clínica: el número de cada `wa.me` es el de la clínica en
  *   `WHATSAPP_NUMBERS` (src/config/clinic.ts) o una excepción declarada en el
@@ -187,9 +187,8 @@ describe("S4 · cada botón de WhatsApp declara su sitio", () => {
     for (const tag of sedes) expect(declaredSites(tag)).toEqual(["dialogo"]);
   });
 
-  it("Fades y Trinidad no ganan botón en su landing: no lo publican", () => {
+  it("Trinidad no gana botón en su landing: no lo publica", () => {
     for (const path of [
-      "src/clinics/fades/implantes.astro",
       "src/clinics/trinidad-fonolla/implantes.astro",
     ]) {
       const src = read(path);

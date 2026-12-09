@@ -23,7 +23,6 @@ const realTitles: Record<string, string[]> = {
     "Calc_Data",
   ],
   "doctor-touron": ["LEADS_IMPLANTES", "LEADS_VUELTA COLE", "LEADS_BODAS", "LEADS_ESTETICA DENTAL", "MÉTRICAS"],
-  fades: ["LEADS SD KIDS", "LEADS_IMPLANTES", "LEADS_VUELTA AL COLE", "LEADS_CLASE GRATIS", "MÉTRICAS"],
   "barbara-lizaur": ["LEADS_IMPLANTES", "Vuelta_Cole", "MÉTRICAS"],
   "trinidad-fonolla": [
     "LEADS_VUELTA AL COLE",

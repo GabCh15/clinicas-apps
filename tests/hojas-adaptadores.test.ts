@@ -2,7 +2,7 @@
  * Una sola puerta para la hoja de cada clínica, también en los adaptadores.
  *
  * Cada adaptador resolvía el id de su hoja a mano: con una `sheetIdFor` que leía
- * `SHEET_ID_<CLINICA>` (touron ni la llamaba, fades y el registro construían el
+ * `SHEET_ID_<CLINICA>` (touron ni la llamaba, el registro construía el
  * nombre sin cambiar los guiones, así que una clínica con guion nunca coincidía)
  * o leyendo el entorno directamente (template, el adaptador genérico). Ahora
  * todos resuelven por `hojaDeClinica` (`_lib/hojas.ts`), la única puerta.
@@ -10,7 +10,7 @@
  * Lo que este fichero DEMUESTRA, no afirma:
  *
  * 1. Equivalencia: sin `SHEET_ID_*` en el entorno —como está producción— cada
- *    una de las siete clínicas escribe en el MISMO id que resuelve
+ *    una de las seis clínicas escribe en el MISMO id que resuelve
  *    `hojaDeClinica`. No hay clínica escribiendo en una hoja distinta de la que
  *    cree.
  * 2. La variable de la clínica manda: se escribe en ESA hoja (con el nombre de
@@ -37,7 +37,6 @@ import {
   DOCTOR_TOURON_SHEET_HEADER,
   doctorTouronAdapter,
 } from "../functions/api/adapters/doctor-touron";
-import { FADES_SHEET_HEADER, FADES_SHEET_ID_DEFAULT, fadesAdapter } from "../functions/api/adapters/fades";
 import { GOI_LEADS_HEADER, GOI_SHEET_ID_DEFAULT, goiAdapter } from "../functions/api/adapters/goi";
 import { KP_DENTAL_SHEET_ID_DEFAULT, kpDentalAdapter } from "../functions/api/adapters/kp-dental";
 import {
@@ -52,10 +51,9 @@ import {
 } from "../functions/api/adapters/trinidad-fonolla";
 import { templateAdapter } from "../functions/api/adapters/template";
 
-/** Las siete clínicas con adaptador propio y hoja conocida. */
+/** Las seis clínicas con adaptador propio y hoja conocida. */
 const ADAPTADOR_POR_CLINICA: Record<string, LeadAdapter> = {
   goi: goiAdapter,
-  fades: fadesAdapter,
   "doctor-touron": doctorTouronAdapter,
   "barbara-lizaur": barbaraLizaurAdapter,
   "trinidad-fonolla": trinidadFonollaAdapter,
@@ -70,7 +68,6 @@ const ADAPTADOR_POR_CLINICA: Record<string, LeadAdapter> = {
  */
 const CABECERA_POR_CLINICA: Record<string, readonly string[]> = {
   goi: GOI_LEADS_HEADER,
-  fades: FADES_SHEET_HEADER,
   "doctor-touron": DOCTOR_TOURON_SHEET_HEADER,
   "barbara-lizaur": BARBARA_LIZAUR_LEADS_HEADER,
   "trinidad-fonolla": TRINIDAD_FONOLLA_LEADS_HEADER,
@@ -180,7 +177,7 @@ afterEach(() => {
 });
 
 describe("equivalencia · cada clínica escribe en la hoja que resuelve hojaDeClinica", () => {
-  it("sin SHEET_ID_* (como producción), las siete clínicas escriben en el mismo id que resuelve hojaDeClinica", async () => {
+  it("sin SHEET_ID_* (como producción), las seis clínicas escriben en el mismo id que resuelve hojaDeClinica", async () => {
     for (const [clinic, adapter] of Object.entries(ADAPTADOR_POR_CLINICA)) {
       const esperado = hojaDeClinica(clinic, {});
       expect(esperado, `${clinic}: hojaDeClinica no resuelve nada`).toBeTruthy();
@@ -196,7 +193,6 @@ describe("equivalencia · cada clínica escribe en la hoja que resuelve hojaDeCl
     // Ancla del contrato anterior: estos son los ids que producción usaba ya.
     expect(hojaDeClinica("barbara-lizaur", {})).toBe(BARBARA_LIZAUR_SHEET_ID_DEFAULT);
     expect(hojaDeClinica("doctor-touron", {})).toBe(DOCTOR_TOURON_SHEET_ID_DEFAULT);
-    expect(hojaDeClinica("fades", {})).toBe(FADES_SHEET_ID_DEFAULT);
     expect(hojaDeClinica("goi", {})).toBe(GOI_SHEET_ID_DEFAULT);
     expect(hojaDeClinica("kp-dental", {})).toBe(KP_DENTAL_SHEET_ID_DEFAULT);
     expect(hojaDeClinica("lahera-dental", {})).toBe(LAHERA_DENTAL_SHEET_ID);
@@ -308,18 +304,6 @@ describe("doctor-touron · la hoja sale de hojaDeClinica", () => {
       DOCTOR_TOURON_SHEET_HEADER,
     );
     expect(ids).toEqual(["hoja-touron-explicita"]);
-  });
-});
-
-describe("fades · la hoja sale de hojaDeClinica", () => {
-  it("con SHEET_ID_FADES escribe en ESA hoja (el nombre con guiones bajos)", async () => {
-    const ids = await idsDeHojaUsados(
-      fadesAdapter,
-      "fades",
-      { GOOGLE_SA_JSON: SA, SHEET_ID_FADES: "hoja-fades-explicita" },
-      FADES_SHEET_HEADER,
-    );
-    expect(ids).toEqual(["hoja-fades-explicita"]);
   });
 });
 

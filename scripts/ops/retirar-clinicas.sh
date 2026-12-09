@@ -14,10 +14,10 @@ set -euo pipefail
 
 # Lista cerrada a propósito: esta tarea existe para estas dos y para nadie más.
 RETIRADAS=(sanchez-arranz dentalara)
-# Las siete vivas: si alguna no está active, no se desactiva ni se borra nada.
-VIVAS=(goi doctor-touron fades barbara-lizaur trinidad-fonolla kp-dental lahera-dental)
+# Las seis vivas: si alguna no está active, no se desactiva ni se borra nada.
+VIVAS=(goi doctor-touron barbara-lizaur trinidad-fonolla kp-dental lahera-dental)
 
-echo "==> comprobando las siete vivas antes de tocar nada"
+echo "==> comprobando las seis vivas antes de tocar nada"
 caidas=()
 for s in "${VIVAS[@]}"; do
   estado=$(systemctl is-active "clinica-$s.service" 2>/dev/null || true)

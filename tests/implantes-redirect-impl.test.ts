@@ -18,7 +18,6 @@ const LEGACY_ROUTE = "src/pages/implantes.astro";
 /** Clínica -> componente que el router monta para ella. */
 const CLINIC_LANDINGS: Record<string, string> = {
   goi: "GoiImplantes",
-  fades: "FadesImplantes",
   "doctor-touron": "DoctorTouronImplantes",
   "barbara-lizaur": "BarbaraLizaurImplantes",
   "trinidad-fonolla": "TrinidadFonollaImplantes",

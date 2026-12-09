@@ -115,7 +115,7 @@ describe("lead notify (Brevo)", () => {
       { email: "gabch15@hotmail.com" },
       { email: "Seguimiento.leads@creativebrainly.com" },
     ]);
-    expect(payload.textContent).not.toContain("fades@clinicafades.com");
+    expect(payload.textContent).not.toContain("info@kpdental.es");
   });
 
   it("NO llama en spam (honeypot) ni en 400", async () => {
@@ -312,7 +312,6 @@ describe("resolveNotifyTo (destinatarios por clínica)", () => {
   it("cada clínica recibe en su propio buzón, además de la base interna", () => {
     const esperado: Record<string, string[]> = {
       goi: ["info@clinicadentalgoi.es"],
-      fades: ["fades@clinicafades.com"],
       "doctor-touron": ["clinicadoctortouron@gmail.com"],
       "trinidad-fonolla": ["info@clinicatrinidadfonolla.com"],
       "barbara-lizaur": ["recepcion@clinicadentalbarbaralizaur.com", "clinica.barbara.lizaur@gmail.com"],
@@ -471,7 +470,7 @@ describe("reclutamiento: aviso solo a buzones internos", () => {
     expect(isRecruitmentSlug("")).toBe(false);
     expect(isRecruitmentSlug("   ")).toBe(false);
     expect(isRecruitmentSlug("implantes")).toBe(false);
-    expect(isRecruitmentSlug("carmona")).toBe(false);
+    expect(isRecruitmentSlug("moratalaz")).toBe(false);
     expect(isRecruitmentSlug("jornada-impl-octubre")).toBe(false);
     expect(isRecruitmentSlug("otro-slug")).toBe(false);
     expect(isRecruitmentSlug("  Reclutamiento-Comercial ")).toBe(true);
@@ -492,10 +491,10 @@ describe("reclutamiento: aviso solo a buzones internos", () => {
 describe("asunto: cada clínica tiene su emoji y código", () => {
   const casos: Array<[string, string, string]> = [
     ["goi", "implantes", "🟢 GOI · IMP — Ana"],
-    ["fades", "implantes", "🟠 FA · IMP — Ana"],
     ["doctor-touron", "jornada-impl-octubre", "🟣 DT · JIO — Ana"],
     ["trinidad-fonolla", "implantes", "🟡 TF · IMP — Ana"],
     ["barbara-lizaur", "implantes", "🟤 BL · IMP — Ana"],
+    ["lahera-dental", "impl", "🔶 LH · IMP — Ana"],
   ];
 
   for (const [clinic, slug, esperado] of casos) {

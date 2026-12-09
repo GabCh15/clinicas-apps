@@ -14,7 +14,6 @@ import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { hojaDeClinica } from "../functions/api/_lib/hojas";
 import { GOI_SHEET_ID_DEFAULT } from "../functions/api/adapters/goi";
-import { FADES_SHEET_ID_DEFAULT } from "../functions/api/adapters/fades";
 import { DOCTOR_TOURON_SHEET_ID_DEFAULT } from "../functions/api/adapters/doctor-touron";
 import { BARBARA_LIZAUR_SHEET_ID_DEFAULT } from "../functions/api/adapters/barbara-lizaur";
 import { TRINIDAD_FONOLLA_SHEET_ID_DEFAULT } from "../functions/api/adapters/trinidad-fonolla";
@@ -24,7 +23,6 @@ import { LAHERA_DENTAL_SHEET_ID } from "../functions/api/adapters/lahera-dental"
 /** Clínica → id por defecto que usa SU adaptador de leads. */
 const DEFAULTS_POR_ADAPTADOR: Record<string, string> = {
   goi: GOI_SHEET_ID_DEFAULT,
-  fades: FADES_SHEET_ID_DEFAULT,
   "doctor-touron": DOCTOR_TOURON_SHEET_ID_DEFAULT,
   "barbara-lizaur": BARBARA_LIZAUR_SHEET_ID_DEFAULT,
   "trinidad-fonolla": TRINIDAD_FONOLLA_SHEET_ID_DEFAULT,

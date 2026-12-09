@@ -25,7 +25,6 @@ perfectamente.
 | `sanchez-arranz` | `clinica-sanchez-arranz` | 200 |
 | `dentalara` | `clinica-dentalara` | 200 |
 | `doctor-touron` | `clinica-doctor-touron` | 200 |
-| `fades` | `clinica-fades` | 200 |
 | `barbara-lizaur` | `clinica-barbara-lizaur` | 200 |
 | `trinidad-fonolla` | `clinica-trinidad-fonolla` | 200 |
 | `kp-dental` | `clinica-kp-dental` | 200 |

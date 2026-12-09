@@ -22,7 +22,6 @@ import type { Env } from "../adapters/base";
 // Un import por clínica, con su origen: si un adaptador renombra su constante,
 // esto deja de compilar en vez de quedarse con un id viejo.
 import { GOI_SHEET_ID_DEFAULT } from "../adapters/goi";
-import { FADES_SHEET_ID_DEFAULT } from "../adapters/fades";
 import { DOCTOR_TOURON_SHEET_ID_DEFAULT } from "../adapters/doctor-touron";
 import { BARBARA_LIZAUR_SHEET_ID_DEFAULT } from "../adapters/barbara-lizaur";
 import { TRINIDAD_FONOLLA_SHEET_ID_DEFAULT } from "../adapters/trinidad-fonolla";
@@ -49,8 +48,6 @@ export function hojasPorDefecto(): Readonly<Record<string, string>> {
   return (porDefecto ??= {
     // functions/api/adapters/goi.ts
     goi: GOI_SHEET_ID_DEFAULT,
-    // functions/api/adapters/fades.ts
-    fades: FADES_SHEET_ID_DEFAULT,
     // functions/api/adapters/doctor-touron.ts
     "doctor-touron": DOCTOR_TOURON_SHEET_ID_DEFAULT,
     // functions/api/adapters/barbara-lizaur.ts

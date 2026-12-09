@@ -40,7 +40,6 @@ const CLINICS = [
   "goi",
   "sanchez-arranz",
   "dentalara",
-  "fades",
   "doctor-touron",
   "trinidad-fonolla",
   "barbara-lizaur",

@@ -267,9 +267,9 @@ describe("lahera-dental · /impl no exige horario (S2)", () => {
     expect(alta.row.horario).toBe("tarde");
   });
 
-  it("PRESERVE: la exención es de esta clínica; fades sigue exigiendo horario", () => {
+  it("PRESERVE: la exención es de esta clínica; kp-dental sigue exigiendo horario", () => {
     const alta = validateLead({
-      clinic: "fades",
+      clinic: "kp-dental",
       nombre: "Ana Pérez",
       telefono: "+34600111222",
       consent: true,
@@ -689,7 +689,6 @@ describe("lahera-dental · despliegue cableado (T7, S4)", () => {
     expect(lista![1].split(/\s+/)).toEqual([
       "goi",
       "doctor-touron",
-      "fades",
       "barbara-lizaur",
       "trinidad-fonolla",
       "kp-dental",

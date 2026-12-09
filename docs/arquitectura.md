@@ -37,7 +37,10 @@ Puntos únicos que gobiernan todo (tocar con cuidado, afectan a las nueve):
 | `trinidad-fonolla` | `1gT3nl…fc5Y` · LEADS | `/sonrisa` | `/gracias?lead_ok=1`; niño sano → `/gracias-cordoba/` |
 | `sanchez-arranz` | `1ed8OE…VLxU` | sin campaña viva | `/gracias?lead_ok=1` |
 | `dentalara` | `1TaTVk…MxU` | sin campaña viva | `/gracias?lead_ok=1` |
-| `fades` | `1Esnd6…JThk` | sin campaña viva | — |
+
+Fades ya no está en desarrollo activo: su código vive en `old/fades/` y su hoja
+(`1Esnd6…JThk`) y su cuenta de Meta no se tocaron. Cómo revivirla, en
+`old/README.md`.
 
 Una hoja por clínica, una sola pestaña `LEADS` de 34 columnas (estándar en
 `docs/hojas-estandar.md`): `FECHA, NOMBRE, TELEFONO, EMAIL, ORIGEN, CAMPAÑA,

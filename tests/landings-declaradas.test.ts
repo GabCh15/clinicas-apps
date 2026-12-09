@@ -182,12 +182,6 @@ export const RUTAS_FUERA: Array<{ ruta: string; tipo: TipoDeRuta; razonExclusion
       "Landing de GOI que reutiliza el diseño de /estetica con otro slug; hoy no tiene campaña viva, así que no está en landings.config.mjs.",
   },
   {
-    ruta: "/carmona",
-    tipo: "landing-sin-smoke",
-    razonExclusion:
-      "Landing de fades con formulario y preguntas de financiación; fades no tiene campaña viva en el smoke, así que no está declarada.",
-  },
-  {
     ruta: "/jornada-impl-octubre",
     tipo: "landing-sin-smoke",
     razonExclusion:
@@ -227,11 +221,6 @@ export const PIEZAS_FUERA: Array<{ archivo: string; razonExclusion: string }> = 
     archivo: "src/clinics/doctor-touron/vuelta-cole.astro",
     razonExclusion:
       "Pieza de la campaña de vuelta al cole de doctor-touron: ninguna página la monta; la campaña viva de vuelta al cole es la de Trinidad (/sonrisa).",
-  },
-  {
-    archivo: "src/clinics/fades/vuelta-cole.astro",
-    razonExclusion:
-      "Pieza de la campaña de vuelta al cole de fades: ninguna página la monta; fades no tiene campaña de vuelta al cole viva hoy.",
   },
 ];
 

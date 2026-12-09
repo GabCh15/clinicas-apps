@@ -7,7 +7,6 @@
     "postinstall": "playwright install chromium",
     "dev": "astro dev",
     "dev:goi": "cross-env CLINIC=goi astro dev",
-    "dev:fades": "cross-env CLINIC=fades astro dev",
     "dev:template": "cross-env CLINIC=template astro dev",
     "dev:doctor-touron": "cross-env CLINIC=doctor-touron astro dev",
     "dev:barbara-lizaur": "cross-env CLINIC=barbara-lizaur astro dev",

@@ -11,7 +11,6 @@
 #   (DEPLOY_TARGET=node, started by `clinica-<slug>.service`, one port each):
 #     goi.publiparadentistas.com                127.0.0.1:3001
 #     doctor-touron.publiparadentistas.com      127.0.0.1:3004
-#     fades.publiparadentistas.com              127.0.0.1:3005
 #     barbara-lizaur.publiparadentistas.com     127.0.0.1:3006
 #     trinidad-fonolla.publiparadentistas.com   127.0.0.1:3007
 #     kp-dental.publiparadentistas.com          127.0.0.1:3008
@@ -21,12 +20,14 @@
 #   `/srv/otros/panel-publiparadentistas` (`panel-publiparadentistas.service`).
 #   It answers 302 to `/login` for private routes; that is its normal behaviour.
 #
-#   clinicafades.es — the static SEO site of Fades, root `/srv/otros/fades/dist`
-#   (build of `clinicas/fades/web`, `output: 'static'`). `/api/*` is the contact
-#   form endpoint on 127.0.0.1:3011 (`fades-form.service`, `/srv/otros/fades-form`).
-#   The 17 `redir` lines are the legacy WordPress rules, copied one by one from
-#   `clinicas/fades/web/public/_redirects`; the wildcard `/tratamientos/*` goes
-#   last, exactly as in that file.
+#   clinicafades.es — el sitio SEO estático de Fades, que NO es la app de este
+#   repo: se sirve de `/srv/otros/fades/dist` (build de `clinicas/fades/web`),
+#   sigue en producción y por eso se queda aunque la clínica saliera del
+#   desarrollo activo (ver `old/README.md`). `/api/*` es el endpoint del
+#   formulario de contacto en 127.0.0.1:3011 (`fades-form.service`,
+#   `/srv/otros/fades-form`). Las 17 líneas `redir` son las reglas legacy de
+#   WordPress, copiadas una a una de `clinicas/fades/web/public/_redirects`; el
+#   comodín `/tratamientos/*` va al final, exactamente como en ese fichero.
 #
 #   publiparadentistas.com and www.publiparadentistas.com — the laurachvs site
 #   built for the Node adapter (`npm run build:node`), which emits
@@ -59,11 +60,6 @@ doctor-touron.publiparadentistas.com {
 	reverse_proxy 127.0.0.1:3004
 }
 
-fades.publiparadentistas.com {
-	encode zstd gzip
-	reverse_proxy 127.0.0.1:3005
-}
-
 barbara-lizaur.publiparadentistas.com, barbara-lizaur-cd.publiparadentistas.com {
 	encode zstd gzip
 	reverse_proxy 127.0.0.1:3006
@@ -90,7 +86,8 @@ panel.publiparadentistas.com {
 }
 
 # Cuerpo del sitio SEO de Fades: lo importa clinicafades.es (y sólo él). El
-# snippet se queda porque son 17 reglas legacy documentadas una a una.
+# snippet se queda porque es otro despliegue, fuera de este repo y todavía en
+# producción; la app de Fades (`fades.publiparadentistas.com`) ya no se sirve.
 (fades_seo) {
 	encode zstd gzip
 	root * /srv/otros/fades/dist

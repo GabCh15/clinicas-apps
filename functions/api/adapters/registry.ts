@@ -3,7 +3,6 @@ import { hojaDeClinica } from "../_lib/hojas";
 import { isAllowedClinic } from "../../../src/config/clinic";
 import { goiAdapter } from "./goi";
 
-import { fadesAdapter } from "./fades";
 import { doctorTouronAdapter } from "./doctor-touron";
 import { barbaraLizaurAdapter } from "./barbara-lizaur";
 import { trinidadFonollaAdapter } from "./trinidad-fonolla";
@@ -42,7 +41,6 @@ export const genericSheetAdapter: LeadAdapter = {
 export const ADAPTERS: Record<string, LeadAdapter> = {
   goi: goiAdapter,
 
-  fades: fadesAdapter,
   "doctor-touron": doctorTouronAdapter,
   "barbara-lizaur": barbaraLizaurAdapter,
   "trinidad-fonolla": trinidadFonollaAdapter,

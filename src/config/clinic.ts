@@ -22,7 +22,7 @@ export interface ClinicConfig {
 }
 
 /** Única fuente de verdad de los slugs válidos: la usa también `assertClinicSlug`. */
-export const ALLOWED_CLINICS = ["goi", "fades", "template", "doctor-touron", "barbara-lizaur", "trinidad-fonolla", "kp-dental", "lahera-dental"] as const;
+export const ALLOWED_CLINICS = ["goi", "template", "doctor-touron", "barbara-lizaur", "trinidad-fonolla", "kp-dental", "lahera-dental"] as const;
 export type AllowedClinic = (typeof ALLOWED_CLINICS)[number];
 
 /** Rutas exclusivas del despliegue de Clínica Dental Goi. */
@@ -30,9 +30,6 @@ export const GOI_ONLY_SLUGS = ["alineadores", "imp"] as const;
 
 /** Rutas exclusivas del despliegue de KP Dental (una por sede). */
 export const KP_DENTAL_ONLY_SLUGS = ["moratalaz", "av-asturias"] as const;
-
-/** Slugs que solo deben responder en el despliegue de Fades. */
-export const FADES_ONLY_SLUGS = ["carmona"] as const;
 
 /**
  * Slugs que solo deben responder en el despliegue de trinidad-fonolla.
@@ -66,7 +63,6 @@ export const TRINIDAD_ONLY_SLUGS = ["gracias-trinidad-fonolla", "sonrisa", "grac
 export const SLUGS_BY_CLINIC: Record<AllowedClinic, readonly string[]> = {
   goi: ["estetica", ...GOI_ONLY_SLUGS, "navidad"],
   "kp-dental": [...KP_DENTAL_ONLY_SLUGS],
-  fades: [...FADES_ONLY_SLUGS],
   "trinidad-fonolla": [...TRINIDAD_ONLY_SLUGS],
   // Su landing de implantes es una página propia (`/impl`), no un slug comodín.
   "lahera-dental": [],
@@ -91,7 +87,6 @@ export function isSlugAllowed(clinic: string, slug: string | undefined): boolean
 
 const PIXEL_IDS: Record<AllowedClinic, string> = {
   goi: "1004549135289397",
-  fades: "1527587988288882",
   template: "PIXEL_TEMPLATE_PLACEHOLDER",
   "doctor-touron": "3725742400927534",
   "barbara-lizaur": "2142007579998227",

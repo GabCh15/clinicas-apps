@@ -16,8 +16,9 @@
  * Lahera, Bárbara Lizaur y Trinidad Fonollá ya degradaban con su propio
  * marcador: se fija aquí para que nadie lo revierta.
  *
- * Sánchez Arranz y Dentalara salieron de aquí con su retirada: sus adaptadores
- * y sus pruebas viven en `old/<clínica>/`.
+ * Sánchez Arranz, Dentalara y las demás clínicas retiradas (ver
+ * `old/README.md`) salieron de aquí con su retirada: sus adaptadores y sus
+ * pruebas viven en `old/<clínica>/`.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Env, LeadRow } from "../functions/api/adapters/base";
@@ -45,12 +46,6 @@ import {
   SHEET_TAB_DOCTOR_TOURON,
   doctorTouronAdapter,
 } from "../functions/api/adapters/doctor-touron";
-import {
-  FADES_LEADS_COLUMN_WARN_KEY,
-  FADES_SHEET_HEADER,
-  SHEET_TAB_FADES,
-  fadesAdapter,
-} from "../functions/api/adapters/fades";
 
 import {
   BARBARA_LIZAUR_INGESTA_LOG_KEY,
@@ -421,43 +416,6 @@ describe("goi degrada sin abortar el alta", () => {
 
     expect(warn).not.toHaveBeenCalled();
     expect(wroteName(leads)).toBe(true);
-  });
-});
-
-/* -------------------------------------------------------------------------- *
- * fades: pestaña de la clínica (posición declarada) + `LEADS` consolidada.
- * ------------------------------------------------------------------------ */
-
-describe("fades degrada sin abortar el alta", () => {
-  function tabs(header: readonly string[]) {
-    const clinica = sheet(header);
-    return {
-      clinica,
-      tabs: {
-        [SHEET_TAB_FADES]: clinica,
-        LEADS: sheet(requiredIngestaHeader()),
-      },
-    };
-  }
-
-  it("sin EMAIL en la pestaña de la clínica: escribe el resto y avisa", async () => {
-    const { clinica, tabs: fixture } = tabs(sinColumna(FADES_SHEET_HEADER, "EMAIL"));
-    setSheetsFetch(fakeSheets(fixture).fetchFn);
-
-    await fadesAdapter.persistLead(lead, env());
-
-    expect(avisoDe(FADES_LEADS_COLUMN_WARN_KEY)).toEqual(["EMAIL"]);
-    expect(wroteName(clinica)).toBe(true);
-  });
-
-  it("con la cabecera completa no avisa", async () => {
-    const { clinica, tabs: fixture } = tabs(FADES_SHEET_HEADER);
-    setSheetsFetch(fakeSheets(fixture).fetchFn);
-
-    await fadesAdapter.persistLead(lead, env());
-
-    expect(warn).not.toHaveBeenCalled();
-    expect(wroteName(clinica)).toBe(true);
   });
 });
 

@@ -16,7 +16,6 @@ const CUENTAS = {
   "kp-dental": "act_1731633664661123",
   "lahera-dental": "act_1666583078313270",
   "trinidad-fonolla": "act_2764933137201911",
-  fades: "act_874454464986719",
 };
 
 const token = process.env.META_ADS_TOKEN || process.env.META_TOKEN;

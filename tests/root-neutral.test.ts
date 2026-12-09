@@ -21,7 +21,6 @@ const SRC = join(__dirname, "../src");
 
 const ROOT_CLINICS = [
   "goi",
-  "fades",
   "doctor-touron",
   "barbara-lizaur",
   "trinidad-fonolla",
@@ -32,7 +31,6 @@ const ROOT_CLINICS = [
 /** Clinics whose contact data is verified in `PRIVACY_CONTROLLERS`. */
 const VERIFIED_CLINICS = [
   "goi",
-  "fades",
   "doctor-touron",
   "barbara-lizaur",
   "trinidad-fonolla",
@@ -206,17 +204,6 @@ describe("root contact block only shows verified data", () => {
 });
 
 describe("root contact lines match the verified NAP per clinic", () => {
-  it("fades: address and email, no phone", () => {
-    const lines = rootPageCopyFor("fades").contact;
-
-    expect(lines.map((line) => line.kind)).toEqual(["address", "email"]);
-    expect(lines.map((line) => line.value)).toEqual([
-      "C/ San Juan Grande 39, 41410 Carmona (Sevilla)",
-      "fades@clinicafades.com",
-    ]);
-    expect(lines.some((line) => line.kind === "phone" || line.kind === "whatsapp")).toBe(false);
-  });
-
   it("doctor-touron: address, phone and WhatsApp on a different line, no email", () => {
     const lines = rootPageCopyFor("doctor-touron").contact;
 

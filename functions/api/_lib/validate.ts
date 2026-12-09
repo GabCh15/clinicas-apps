@@ -31,11 +31,6 @@ export function isKpSede(clinic: string | undefined, slug: string | undefined): 
   return clinic === "kp-dental" && isKpSedeSlug(slug);
 }
 
-/** Formulario progresivo propio de la landing local de Fades. */
-export function isFadesCarmonaTwoStep(clinic: string | undefined, slug: string | undefined): boolean {
-  return clinic === "fades" && (slug ?? "").trim() === "carmona";
-}
-
 export function isBarbaraNavidad(clinic: string | undefined, slug: string | undefined): boolean {
   return clinic === "barbara-lizaur" && slug === "navidad";
 }
@@ -205,8 +200,6 @@ export function validateLead(input: LeadInput): ValidateResult {
   // compartido de un solo paso: nombre, teléfono y email opcional. No pregunta
   // horario, así que no se le puede exigir; su pestaña admite la columna vacía.
   const isLaheraImpl = input.clinic === "lahera-dental" && slugEarly === "impl";
-  const isFadesTwoStep = isFadesCarmonaTwoStep(input.clinic, slugEarly);
-  const isPatientTwoStep = isFadesTwoStep;
   const nombre = (input.nombre ?? "").trim();
   if (nombre.length === 0) {
     if (!isGoiPhoneOnlyCampaign && !isTrinidadQuestions) {
@@ -240,8 +233,7 @@ export function validateLead(input: LeadInput): ValidateResult {
     !isBarbaraLizaurImplantes &&
     !isNavidad &&
     !isTouronImplantes &&
-    !isLaheraImpl &&
-    !(isPatientTwoStep && step === 1)
+    !isLaheraImpl
   ) {
     return { ok: false, error: "invalid_horario" };
   }
@@ -260,13 +252,6 @@ export function validateLead(input: LeadInput): ValidateResult {
   if (consulta.length > 120) return { ok: false, error: "invalid_consulta" };
   const situacion = typeof input.situacion === "string" ? input.situacion.trim() : "";
   if (situacion.length > 300) return { ok: false, error: "invalid_situacion" };
-  if (isPatientTwoStep && step === 2 && situacion.length < 2) {
-    return { ok: false, error: "invalid_situacion" };
-  }
-  if (isPatientTwoStep && step === 2) {
-    const leadId = typeof input.lead_id === "string" ? input.lead_id.trim() : "";
-    if (!leadId) return { ok: false, error: "missing_lead_id" };
-  }
   if (isTrinidadQuestions) {
     // No cookie: the questionnaire is bound to the row by its opaque id, so
     // without it the answers have nowhere to go and the request is refused

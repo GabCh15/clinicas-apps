@@ -35,10 +35,9 @@ describe("nombre comercial por clínica", () => {
     expect(discrepancias).toEqual([]);
   });
 
-  it("cubre las siete clínicas vivas: ninguna cae al slug como nombre", () => {
+  it("cubre las seis clínicas vivas: ninguna cae al slug como nombre", () => {
     const clinicas = [
       "goi",
-      "fades",
       "doctor-touron",
       "trinidad-fonolla",
       "barbara-lizaur",
@@ -53,6 +52,6 @@ describe("nombre comercial por clínica", () => {
 
   it("la normalización ignora la forma jurídica pero no el nombre de marca", () => {
     expect(normalizarNombre("CLINICA DENTAL KP SL")).toBe(normalizarNombre("Clínica Dental KP"));
-    expect(normalizarNombre("Clínica Dental Goi")).not.toBe(normalizarNombre("Clínica Dental Fades"));
+    expect(normalizarNombre("Clínica Dental Goi")).not.toBe(normalizarNombre("Clínica Trinidad Fonollá"));
   });
 });

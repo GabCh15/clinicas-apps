@@ -476,8 +476,8 @@ describe("doctor touron · el destino es la `LEADS` del estándar", () => {
 
 /* -------------------------------------------------------------------------- *
  * Camino COMPARTIDO de escritura anclada (`ensureHeaderAndAppend` +
- * `findLastContentRow`), el que usan fades y el resto de pestañas de la
- * clínica. Doctor Tourón ya no pasa por aquí, pero el helper sigue vivo y estas
+ * `findLastContentRow`), el que usan las pestañas de clínica de los
+ * adaptadores. Doctor Tourón ya no pasa por aquí, pero el helper sigue vivo y estas
  * pruebas fijan su comportamiento con pestañas neutras.
  * ------------------------------------------------------------------------ */
 
@@ -540,7 +540,7 @@ function familyRow(cells: Record<number, string>): string[] {
   return row;
 }
 
-describe("escritura anclada compartida (la usan fades y las pestañas de clínica)", () => {
+describe("escritura anclada compartida (la usan las pestañas de clínica)", () => {
   it("placeAfterLastContentRow escribe con PUT en A justo debajo del último lead (sin POST append)", async () => {
     const live = ["FECHA", "HORARIO", "NOMBRE", "MÓVIL", "EMAIL", "CAMPAÑA"];
     const calls: { url: string; method: string; body?: string }[] = [];

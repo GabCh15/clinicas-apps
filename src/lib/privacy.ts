@@ -33,13 +33,6 @@ export const PRIVACY_CONTROLLERS: Record<string, PrivacyController> = {
     email: "info@kpdental.es",
     phone: "913 86 37 35",
   },
-  fades: {
-    // NAP publicado en el sitio de la clínica. Sin teléfono: la clínica no lo
-    // publica y no se rellena con el de otra.
-    name: "Clínica Dental Fades",
-    address: "C/ San Juan Grande 39, 41410 Carmona (Sevilla)",
-    email: "fades@clinicafades.com",
-  },
   "doctor-touron": {
     // NAP publicado en el sitio de la clínica. Sin email publicado: se omite.
     // El WhatsApp de src/config/clinic.ts es su móvil de contacto.

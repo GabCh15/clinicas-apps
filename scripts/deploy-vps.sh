@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 #
-# Despliegue de las nueve clínicas al VPS propio (Oracle, 130.61.140.170).
+# Despliegue de las seis clínicas al VPS propio (Oracle, 130.61.140.170).
 #
 # Lo lanza .github/workflows/deploy-vps.yml en cada push a `main` y a mano con
 # `workflow_dispatch`. Es independiente de `.github/workflows/ci.yml`: aquel
@@ -8,7 +8,7 @@
 #
 # El servidor ya estaba montado a mano (ver `.tmp/deploy-servidor.md`): cada
 # clínica vive en `/srv/clinicas/<slug>` con `dist/`, `node_modules/`,
-# `package.json` y el unit `clinica-<slug>.service` (puertos 3001 y 3004…3009,
+# `package.json` y el unit `clinica-<slug>.service` (puertos 3001, 3004 y 3006…3009,
 # usuario `clinica`, Caddy delante). Este script no monta nada: sólo reemplaza el build.
 #
 # Qué hace, en este orden:
@@ -143,7 +143,7 @@ VPS_HOST="${VPS_HOST:-}"
 VPS_SSH_KEY_FILE="${VPS_SSH_KEY_FILE:-}"
 VPS_ZONE="${VPS_ZONE:-}"
 
-# Las siete clínicas desplegadas, en el orden de sus puertos en el VPS. Es el
+# Las seis clínicas desplegadas, en el orden de sus puertos en el VPS. Es el
 # mismo conjunto que `ALLOWED_CLINICS` de src/config/clinic.ts sin `template`,
 # que es el molde sin proyecto (ni servicio) y por eso no se despliega. El orden
 # importa para leer el resumen y para agrupar el log; el despliegue va en
@@ -154,14 +154,14 @@ VPS_ZONE="${VPS_ZONE:-}"
 # puerto libre sin renumerar las demás.
 #
 # `scripts/clinicas-afectadas.mjs` lee esta misma lista: no se duplica allí.
-CLINICS=(goi doctor-touron fades barbara-lizaur trinidad-fonolla kp-dental lahera-dental)
+CLINICS=(goi doctor-touron barbara-lizaur trinidad-fonolla kp-dental lahera-dental)
 
 # Concurrencia. Builds: 4 (cada uno es un Vite con sus workers y el runner tiene
 # 2 núcleos; con más procesos no se gana tiempo, sólo contención). Despliegues:
 # 3 (cada uno es un rsync + un reinicio + una sonda, y el servidor es el mismo
-# para las nueve). Se pueden bajar por entorno sin tocar el script.
+# para las seis). Se pueden bajar por entorno sin tocar el script.
 # Los builds van EN SERIE por defecto: compilar es CPU y los runners son de 2
-# vCPU, así que paralelizar empeora el total. Medido en el mismo cambio, nueve
+# vCPU, así que paralelizar empeora el total. Medido en el mismo cambio, seis
 # clínicas: 57,9 s en serie, 74,2 s con dos a la vez, 81,8 s con cuatro. En una
 # máquina con más núcleos, BUILD_JOBS=N lo aprovecha. `BUILD_JOBS` sólo aplica a
 # `--per-clinic`: en modo compartido hay un único build, así que no hay nada que

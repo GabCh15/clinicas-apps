@@ -46,7 +46,7 @@ describe("clinicFromEnv: el runtime gana al build", () => {
 
   it("un CLINIC vacío o de sólo espacios cuenta como ausente y cae a la otra capa", () => {
     process.env.CLINIC = "   ";
-    expect(clinicFromEnv(undefined, { CLINIC: "fades" })).toBe("fades");
+    expect(clinicFromEnv(undefined, { CLINIC: "lahera-dental" })).toBe("lahera-dental");
   });
 
   it("normaliza espacios alrededor del slug", () => {
@@ -125,9 +125,10 @@ describe("no vuelve la lectura inline de CLINIC", () => {
 
   it("las páginas que necesitan la clínica usan el helper", () => {
     const users = astroFiles.filter((path) => read(path).includes("clinicFromEnv"));
-    // La landing de GOI /imp añade una página al inventario.
+    // La landing de GOI /imp añade una página al inventario; la de /carmona
+    // salió a `old/`, así que el inventario baja en uno.
     expect(users.some((file) => file.replace(/\\/g, "/").endsWith("/imp.astro"))).toBe(true);
-    expect(users).toHaveLength(28);
+    expect(users).toHaveLength(27);
   });
 });
 

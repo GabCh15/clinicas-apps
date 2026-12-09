@@ -8,7 +8,6 @@ import {
 } from "../functions/api/adapters/registry";
 import { adapterFor as routeAdapterFor } from "../src/pages/api/lead";
 import { goiAdapter } from "../functions/api/adapters/goi";
-import { fadesAdapter } from "../functions/api/adapters/fades";
 import { doctorTouronAdapter } from "../functions/api/adapters/doctor-touron";
 import { barbaraLizaurAdapter } from "../functions/api/adapters/barbara-lizaur";
 import { trinidadFonollaAdapter } from "../functions/api/adapters/trinidad-fonolla";
@@ -44,7 +43,6 @@ const NOT_ADAPTERS = new Set([
 
 const EXPECTED = {
   goi: goiAdapter,
-  fades: fadesAdapter,
   "doctor-touron": doctorTouronAdapter,
   "barbara-lizaur": barbaraLizaurAdapter,
   "trinidad-fonolla": trinidadFonollaAdapter,

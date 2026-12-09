@@ -85,6 +85,40 @@ antes de `getTabHeaderRow`, el segundo después de `prependIdColumnAndWriteHeade
 no importarlo desde el adaptador. `getTabHeaderRow` y `prependIdColumnAndWriteHeader`
 se quedaron en el cliente común: no llevan nombre de clínica.
 
+### `old/fades/`
+
+Fades era una clínica muerta: seguía en el despliegue y su host respondía 200,
+pero su hoja no tenía **ni un lead**. También tenía una pieza huérfana
+(`vuelta-cole.astro`, con un WhatsApp de plantilla `wa.me/34000000000?text=TODO`
+que ninguna página montaba) y estaba fuera del smoke.
+
+| Pieza | Ruta original |
+| --- | --- |
+| Landing de Carmona | `src/clinics/fades/carmona.astro` → montada por `src/pages/carmona.astro` |
+| Ficha de implantes | `src/clinics/fades/implantes.astro` |
+| Pieza huérfana de vuelta al cole | `src/clinics/fades/vuelta-cole.astro` |
+| Página de slug `/carmona` | `src/pages/carmona.astro` |
+| Formulario progresivo de Carmona | `src/components/FormLeadFadesCarmona.astro` |
+| Adaptador de hoja | `functions/api/adapters/fades.ts` |
+| Campaña (etiquetas Meta) | `campaigns/clinicas/fades.yaml` |
+| Pruebas | `tests/fades-carmona.test.ts`, `tests/fades-carmona-form-first.test.ts`, `tests/fades-sheet-map.test.ts` |
+
+**Esto puede volver.** Que Fades se reviviera y se migrara al estándar (una sola
+`LEADS` de 34 columnas, como el resto) es una posibilidad que se ha discutido,
+pero **hoy es una decisión abierta y no se sabe**: no hay fecha ni compromiso.
+Si se revive, se hace moviendo, no reescribiendo: ver «Cómo revivir una».
+
+Datos que **no se tocaron** (ni hace falta tocarlos para revivir):
+
+- hoja de cálculo: `1Esnd6HXGhjEfDfidVPio8-Or2Oe-wi62cvldmKyJThk`
+- cuenta de Meta: `act_874454464986719`
+
+**El sitio SEO `clinicafades.es` NO se movió ni se retiró.** Es otro despliegue
+(estático, desde `clinicas/fades/web`, fuera de este repo) y sigue en producción
+con su snippet `fades_seo` y su formulario en 127.0.0.1:3011
+(`fades-form.service`) en `deploy/caddy/Caddyfile`. Lo único que salió del
+Caddyfile es el vhost de la app (`fades.publiparadentistas.com` → 3005).
+
 ## Qué se queda donde estaba, y por qué
 
 Estas piezas **no** se movieron porque sirven a clínicas vivas:
@@ -93,8 +127,8 @@ Estas piezas **no** se movieron porque sirven a clínicas vivas:
 | --- | --- |
 | `src/components/FormLeadSanchez.astro` | es el motor de formulario de **GOI** (implantes y estética) y de otras landings |
 | `src/pages/estetica.astro` | hoy la sirve **solo GOI**: se quitó la rama de Sánchez |
-| `src/pages/impl.astro` | router de implantes de siete clínicas: se quitaron solo las dos ramas |
-| `src/pages/gracias.astro` | tarjeta compartida de todas las clínicas: se quitaron las dos ramas (Sánchez y Dentalara) |
+| `src/pages/impl.astro` | router de implantes de las clínicas vivas: se quitaron las ramas de las retiradas |
+| `src/pages/gracias.astro` | tarjeta compartida de todas las clínicas: se quitaron las ramas de las retiradas (Sánchez, Dentalara y la genérica de Fades) |
 | `src/pages/privacidad.astro` | página legal compartida |
 | `src/pages/api/iab-scroll-log.ts` | telemetría de diagnóstico de **todas** las landings |
 | `functions/api/adapters/sheets.ts` | cliente de Sheets común |
@@ -102,9 +136,9 @@ Estas piezas **no** se movieron porque sirven a clínicas vivas:
 
 ## Ramas compartidas que se quitaron (no están en `old/`)
 
-Las ramas de las dos clínicas dentro de piezas compartidas **no** se copiaron
-aquí: se eliminaron y viven en el historial de git (commit anterior a la
-retirada). Revivir una implica recuperar su rama de:
+Las ramas de las clínicas retiradas dentro de piezas compartidas **no** se
+copiaron aquí: se eliminaron y viven en el historial de git (commit anterior a
+la retirada). Revivir una implica recuperar su rama de:
 
 - `src/pages/impl.astro` (import + rama + `IMPLANTES_CLINICS`)
 - `src/pages/estetica.astro` (la rama entera de Sánchez: gate, JSX y estilos)
@@ -118,6 +152,29 @@ retirada). Revivir una implica recuperar su rama de:
 - `src/components/PixelManager.astro` + `src/lib/pixel-transitions.ts` (la ruta
   `/gracias-reclutamiento` y `SubmitApplication`)
 - `src/lib/privacy.ts` (responsables del tratamiento)
+
+De Fades se quitaron, además, estas ramas (todas recuperables del historial):
+
+- `src/config/clinic.ts` (`FADES_ONLY_SLUGS`, su entrada en `ALLOWED_CLINICS`,
+  en `SLUGS_BY_CLINIC` —el slug `carmona`— y en `PIXEL_IDS` → `1527587988288882`)
+- `src/pages/impl.astro` (import + rama + `IMPLANTES_CLINICS`)
+- `src/pages/gracias.astro` (estaba en la lista `isGeneric` de la tarjeta neutra)
+- `src/lib/privacy.ts` (NAP de Carmona: dirección y correo, sin teléfono)
+- `functions/api/lead.ts` (el paso 1 del formulario progresivo de Carmona y el
+  marcador `mock: true` que sólo ese flujo devolvía)
+- `functions/api/_lib/validate.ts` (`isFadesCarmonaTwoStep` y las exenciones de
+  `horario`/`situacion`/`lead_id` del flujo de dos pasos)
+- `functions/api/_lib/hojas.ts` (import de `FADES_SHEET_ID_DEFAULT` y su entrada)
+- `functions/api/_lib/leadEmail.ts` (nombre «Clínica Dental Fades» y marca `FA`)
+- `functions/api/_lib/notify.ts` (buzón `fades@clinicafades.com`)
+- `functions/api/_lib/sheetContract.ts` (entrada de `CLINIC_SHEETS`)
+- `functions/api/adapters/registry.ts` (import y entrada de `ADAPTERS`)
+
+La degradación de su adaptador (pestaña de clínica + `LEADS` consolidada) se
+probaba en `tests/adapters-degradar.test.ts`. Ese caso era exclusivo de Fades
+(ninguna clínica viva escribe en dos pestañas), así que se quitó de ahí y vive
+en el historial de git; las comprobaciones de las clínicas vivas siguen en el
+fichero.
 
 ## Decisiones de nombres
 
@@ -159,7 +216,7 @@ bloque de `sheets.ts` de vuelta en el cliente común.
 
 ### Pruebas que se ajustaron al retirarlas
 
-Las pruebas no se debilitaron: fijan la realidad de las siete clínicas vivas.
+Las pruebas no se debilitaron: fijan la realidad de las seis clínicas vivas.
 
 | Prueba | Qué decía | Qué dice |
 | --- | --- | --- |
@@ -171,10 +228,38 @@ Las pruebas no se debilitaron: fijan la realidad de las siete clínicas vivas.
 | `tests/deploy-vps-build-unico.test.ts` | el array `CLINICS` tenía 9 | tiene 7: los contadores y los títulos salen de la lista leída del script |
 | `tests/lahera-dental-leads.test.ts` | la lista esperada del VPS incluía las dos retiradas | espera las 7 reales, en su orden |
 
+La retirada de Fades ajustó, además, estas pruebas (todas siguen cubriendo a las
+clínicas vivas; donde un caso sólo probaba a Fades, su sujeto pasó a una viva):
+
+| Prueba | Qué decía | Qué dice |
+| --- | --- | --- |
+| `tests/clinicas-afectadas.test.ts` | `CLINICS` tiene 7 clínicas | tiene 6; los casos de `/carmona` pasan a slugs vivos |
+| `tests/caddyfile-versioned.test.ts` | 11 hosts, 7 bloques de clínica | 10 hosts, 6 bloques de clínica (3005 queda libre) |
+| `tests/clinic.test.ts` | resuelve `fades` con su píxel | resuelve `lahera-dental` con el suyo |
+| `tests/clinicas-nombres.test.ts` | cubre 7 clínicas | cubre las 6 vivas |
+| `tests/privacidad-clinicas.test.ts`, `tests/root-neutral.test.ts` | NAP de Fades | fuera: la clínica ya no está |
+| `tests/hojas-adaptadores.test.ts`, `tests/hojas-resolucion.test.ts` | id por defecto de Fades | fuera su import y sus casos |
+| `tests/adapters-degradar.test.ts` | degradación de la pestaña de Fades + `LEADS` | fuera: era el único adaptador con dos pestañas |
+| `tests/goi-implantes-404.test.ts`, `tests/implantes-redirect-impl.test.ts` | rama `FadesImplantes` del router | fuera su entrada del mapa |
+| `tests/whatsapp-estandar.test.ts` | Fades y Trinidad sin botón | sólo Trinidad |
+| `tests/slug-allowlist-strict.test.ts` | `carmona` como ruta viva | su sujeto pasa a una clínica viva |
+| `tests/smoke-cobertura.test.ts`, `tests/landings-declaradas.test.ts` | `/carmona` en las listas de exclusiones | fuera: ya no hay página |
+
 ## Qué falta
 
-Nada por retirar: las dos clínicas ya no aparecen en la configuración, el
-despliegue, el Caddyfile, los avisos por correo ni el cliente de Sheets.
+Nada más por mover: Fades salió de la configuración, del despliegue, del
+Caddyfile, de los avisos por correo, del cliente de Sheets y del registro de
+adaptadores. Lo que **sobrevive a propósito**:
+
+- el sitio SEO `clinicafades.es` y el snippet `fades_seo` del Caddyfile, con su
+  formulario en 3011 (`fades-form.service`) y las menciones a esa llave en
+  `scripts/ops/{estado,panel-key,otros-deploy-key}.sh`: es **otro despliegue**,
+  fuera de este repo, y sigue en producción;
+- `SHEET_ID_FADES` / `SHEET_TAB_FADES` / `PIXEL_ID_FADES` en `.env.example`: son
+  documentación de variables, no código, y retirarlas no cambia nada;
+- `/srv/clinicas/fades` en el servidor: el vhost ya no se sirve, pero borrar el
+  directorio no era parte de esta retirada (verlo antes de decidir).
+
 Quedan menciones **en comentarios** de código vivo que hablan del patrón que
 heredaron (`functions/api/adapters/goi.ts`,
 `functions/api/adapters/doctor-touron.ts`, `src/pages/api/lead.ts`,
@@ -200,6 +285,16 @@ No son código: no se sirven ni se despliegan.
    su puerto en `deploy/caddy/Caddyfile`, su opción en
    `.github/workflows/verificar-ingesta.yml`, su `dev:<clínica>` en
    `package.json` y su cuenta en `scripts/campanas-mapa.mjs` / su host en
-   `scripts/verificar-ingesta.mjs`. Los puertos 3002 y 3003 están libres.
+   `scripts/verificar-ingesta.mjs`. Los puertos 3002, 3003 y **3005** están
+   libres.
 6. Comprueba sus hojas de cálculo y su cuenta publicitaria: los datos nunca se
    tocaron.
+
+Para Fades en concreto, además: devuelve `campaigns/clinicas/fades.yaml` a
+`campaigns/clinicas/`, repón `/carmona: IMPLANTES` en la tabla de motivos de
+`campaigns/estandar.yaml` (y su etiqueta en `functions/api/_lib/campanas.ts` si
+revive la campaña) y **decide la migración al estándar antes de reactivar el
+formulario**: el suyo era de dos pasos y escribía en su pestaña por campaña, no
+en una única `LEADS` de 34 columnas. Su hoja
+(`1Esnd6HXGhjEfDfidVPio8-Or2Oe-wi62cvldmKyJThk`) y su cuenta de Meta
+(`act_874454464986719`) siguen intactas.

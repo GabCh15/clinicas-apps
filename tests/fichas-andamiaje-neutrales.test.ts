@@ -1,12 +1,11 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
-// Las dos fichas de clínica que siguen en andamiaje están publicadas en /impl y
-// no pueden aludir a ningún tratamiento: Meta lee esas páginas y una ficha dental
+// La ficha de clínica que sigue en andamiaje está publicada en /impl y
+// no puede aludir a ningún tratamiento: Meta lee esa página y una ficha dental
 // que anuncia implantes dispara la restricción de datos de salud. Se comprueba lo
 // que el rastreador ve, no los comentarios del archivo.
 const fichas = {
-  fades: readFileSync("src/clinics/fades/implantes.astro", "utf8"),
   "trinidad-fonolla": readFileSync("src/clinics/trinidad-fonolla/implantes.astro", "utf8"),
 };
 
