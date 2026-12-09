@@ -305,6 +305,13 @@ export async function ocultarFila({ token, hoja, fila, fetchFn = fetch, gids } =
  */
 const INTENTOS_LECTURA = 8;
 const ESPERA_LECTURA_MS = 1_200;
+/**
+ * Lecturas que tiene que aguantar una AUSENCIA de fila. Una sola lectura es una
+ * foto: si la hoja tarda en reflejar la escritura, la foto viene vacía y un
+ * honeypot roto pasaría por bueno. Con tres lecturas repartidas en la misma
+ * ventana de tiempo, la ausencia se sostiene.
+ */
+const LECTURAS_AUSENCIA = 3;
 /** Tope de una espera suelta; la ventana completa ronda la medio minuto. */
 const ESPERA_MAXIMA_MS = 6_000;
 
@@ -461,31 +468,54 @@ export async function verificarFila({
  * Comprueba que el alta NO escribió fila.
  *
  * Se usa para las variantes que deben quedarse fuera de la hoja (honeypot, un
- * envío rechazado). Espera un poco antes de leer: la hoja tarda un instante en
- * reflejar una escritura, y una ausencia leída demasiado pronto sería un falso
- * verde.
+ * envío rechazado). Es la comprobación más peligrosa del arnés: un falso verde
+ * aquí significa decir «no se escribió» sobre un honeypot roto que sí está
+ * metiendo leads de bots en la hoja de la clínica.
  *
- * Devuelve `{ estado: "ausente" }` si no hay rastro, `{ estado: "encontrada", fila }`
- * si lo hay (que es el rojo) y `{ estado: "no-verificable" }` sin credenciales.
+ * Por eso la comprobación es ASIMÉTRICA:
+ * - una fila encontrada es un rojo INMEDIATO, sin esperar nada más;
+ * - una ausencia tiene que SOSTENERSE en varias lecturas separadas (una sola
+ *   lectura de Sheets es una foto, y una hoja lenta la devuelve vacía).
+ *
+ * El coste en tiempo es el mismo que antes (`ESPERA_LECTURA_MS * (n - 1)`), pero
+ * con tres lecturas en vez de una.
+ *
+ * Devuelve `{ estado: "ausente", lecturas }` si no hay rastro, `{ estado:
+ * "encontrada", fila }` si lo hay (que es el rojo) y `{ estado:
+ * "no-verificable" }` sin credenciales.
  */
-export async function verificarAusenciaFila({ credenciales, hoja, leadId, telefono, esperaMs = 5_000 }) {
+export async function verificarAusenciaFila({
+  credenciales,
+  hoja,
+  leadId,
+  telefono,
+  lecturas = LECTURAS_AUSENCIA,
+  esperaMs = ESPERA_LECTURA_MS,
+  fetchFn = fetch,
+}) {
   if (!credenciales) {
     return { estado: "no-verificable", motivo: "sin GOOGLE_SA_JSON (ni en el entorno ni en .env)" };
   }
   let token;
   try {
-    token = await tokenDeAcceso(credenciales);
+    // El token va por el MISMO `fetchFn` que las lecturas: sin esto una prueba no
+    // puede doblar la red y acabaría llamando a Google de verdad.
+    token = await tokenDeAcceso(credenciales, credenciales?.alcance ?? ALCANCE_LECTURA, fetchFn);
   } catch (error) {
     return { estado: "no-verificable", motivo: String(error?.message ?? error) };
   }
-  if (esperaMs > 0) await new Promise((resolver) => setTimeout(resolver, esperaMs));
-  let filas;
-  try {
-    filas = await leerFilas({ token, hoja });
-  } catch (error) {
-    return { estado: "no-verificable", motivo: String(error?.message ?? error) };
+  const total = Math.max(1, lecturas);
+  for (let intento = 1; intento <= total; intento += 1) {
+    if (intento > 1) await esperaDelIntento(intento - 1, esperaMs);
+    let filas;
+    try {
+      filas = await leerFilas({ token, hoja, fetchFn });
+    } catch (error) {
+      return { estado: "no-verificable", motivo: String(error?.message ?? error) };
+    }
+    // La presencia no se negocia: en cuanto aparece, es el rojo.
+    const resultado = buscaFila(filas, { leadId, telefono });
+    if (resultado.estado === "encontrada") return { ...resultado, lecturas: intento };
   }
-  const resultado = buscaFila(filas, { leadId, telefono });
-  if (resultado.estado === "encontrada") return resultado;
-  return { estado: "ausente" };
+  return { estado: "ausente", lecturas: total };
 }
