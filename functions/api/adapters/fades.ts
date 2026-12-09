@@ -1,4 +1,5 @@
 import { appendIngesta } from "../_lib/ingestaCanonica";
+import { hojaDeClinica } from "../_lib/hojas";
 import type { Env, LeadAdapter, LeadRow } from "./base";
 import {
   a1Tab,
@@ -12,10 +13,6 @@ import {
   updateRangeValues,
   type FetchLike,
 } from "./sheets";
-
-function sheetIdFor(clinic: string, env: Env): string | undefined {
-  return env[`SHEET_ID_${clinic.toUpperCase()}`];
-}
 
 /** Max length for the CAMPAÑA column (utm_campaign, sanitized). */
 export const FADES_CAMPAIGN_MAX_LENGTH = 120;
@@ -170,7 +167,11 @@ export const fadesAdapter: LeadAdapter = {
     if (env.SHEETS_MOCK === "1") {
       return isCarmonaTwoStep && step === 1 ? { id: leadId, mocked: true } : undefined;
     }
-    const sheetId = FADES_SHEET_ID_DEFAULT;
+    // La hoja sale de la MISMA puerta que el resto (`hojaDeClinica`). El `??`
+    // solo satisface al tipo: esta clínica está en `hojasPorDefecto`, así que
+    // sin variable ya devuelve su constante (y la no-deriva la vigila
+    // `tests/hojas-resolucion.test.ts`).
+    const sheetId = hojaDeClinica("fades", env) ?? FADES_SHEET_ID_DEFAULT;
     const sa = serviceAccountFrom(env);
     const tab = SHEET_TAB_FADES;
     const fetchFn = resolveSheetsFetch();

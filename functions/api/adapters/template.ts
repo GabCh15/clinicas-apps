@@ -1,4 +1,5 @@
 import type { Env, LeadAdapter, LeadRow } from "./base";
+import { hojaDeClinica } from "../_lib/hojas";
 import {
   createServiceAccountJwt,
   ensureHeaderAndAppend,
@@ -8,10 +9,6 @@ import {
   setSheetsFetch,
   type FetchLike,
 } from "./sheets";
-
-function sheetIdFor(clinic: string, env: Env): string | undefined {
-  return env[`SHEET_ID_${clinic.toUpperCase()}`];
-}
 
 /** Max length for the CAMPAÑA column (utm_campaign, sanitized). */
 export const TEMPLATE_CAMPAIGN_MAX_LENGTH = 120;
@@ -81,7 +78,9 @@ export const templateAdapter: LeadAdapter = {
     // Explicit local/dev stub: SHEETS_MOCK=1 never touches Google.
     // Production Pages projects MUST NOT set this variable.
     if (env.SHEETS_MOCK === "1") return undefined;
-    const sheetId = sheetIdFor(row.clinic, env);
+    // La hoja sale de la MISMA puerta que el resto (`hojaDeClinica`), que sin
+    // `SHEET_ID_TEMPLATE` no inventa una: el molde no tiene hoja propia.
+    const sheetId = hojaDeClinica(row.clinic, env);
     if (!sheetId) throw new Error("missing SHEET_ID_TEMPLATE");
     const sa = serviceAccountFrom(env);
     const tab = SHEET_TAB_TEMPLATE;

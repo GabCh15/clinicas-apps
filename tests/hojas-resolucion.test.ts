@@ -9,6 +9,8 @@
  * mismo que exporta el adaptador de la clínica. Si mañana alguien cambia uno de
  * los dos lados (o vuelve a escribir un id a mano en la resolución), salta.
  */
+import { readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { hojaDeClinica } from "../functions/api/_lib/hojas";
 import { GOI_SHEET_ID_DEFAULT } from "../functions/api/adapters/goi";
@@ -63,5 +65,20 @@ describe("hojaDeClinica · una sola resolución del id de hoja", () => {
 
   it("una clínica que no existe tampoco inventa una hoja", () => {
     expect(hojaDeClinica("clinica-inventada", {})).toBeUndefined();
+  });
+});
+
+describe("una sola puerta · ningún adaptador resuelve la hoja por su cuenta", () => {
+  const ADAPTADORES = join(__dirname, "../functions/api/adapters");
+
+  it("los adaptadores no leen `SHEET_ID_<CLINICA>` del entorno: eso vive sólo en hojaDeClinica", () => {
+    const archivos = readdirSync(ADAPTADORES).filter((archivo) => archivo.endsWith(".ts"));
+    expect(archivos.length).toBeGreaterThan(0);
+    for (const archivo of archivos) {
+      const codigo = readFileSync(join(ADAPTADORES, archivo), "utf8");
+      // Los cinco caminos viejos (`sheetIdFor` de tres adaptadores, el del
+      // registro y el de template) construían el nombre y leían el entorno.
+      expect(codigo, `${archivo} resuelve la hoja por su cuenta`).not.toContain("env[`SHEET_ID_");
+    }
   });
 });

@@ -1,4 +1,5 @@
 import type { Env, LeadAdapter, LeadRow } from "./base";
+import { hojaDeClinica } from "../_lib/hojas";
 import {
   createServiceAccountJwt,
   ensureHeaderAndAppend,
@@ -8,10 +9,6 @@ import {
   setSheetsFetch,
   type FetchLike,
 } from "./sheets";
-
-function sheetIdFor(clinic: string, env: Env): string | undefined {
-  return env[`SHEET_ID_${clinic.toUpperCase().replace(/-/g, "_")}`];
-}
 
 /** Max length for the CAMPAÑA column (utm_campaign, sanitized). */
 export const DOCTOR_TOURON_CAMPAIGN_MAX_LENGTH = 120;
@@ -137,7 +134,11 @@ export const doctorTouronAdapter: LeadAdapter = {
     // Explicit local/dev stub: SHEETS_MOCK=1 never touches Google.
     // Production Pages projects MUST NOT set this variable.
     if (env.SHEETS_MOCK === "1") return undefined;
-    const sheetId = DOCTOR_TOURON_SHEET_ID_DEFAULT;
+    // La hoja sale de la MISMA puerta que el resto (`hojaDeClinica`). El `??`
+    // solo satisface al tipo: esta clínica está en `hojasPorDefecto`, así que
+    // sin variable ya devuelve su constante (y la no-deriva la vigila
+    // `tests/hojas-resolucion.test.ts`).
+    const sheetId = hojaDeClinica("doctor-touron", env) ?? DOCTOR_TOURON_SHEET_ID_DEFAULT;
     const sa = serviceAccountFrom(env);
     const tab = SHEET_TAB_DOCTOR_TOURON;
     const fetchFn = resolveSheetsFetch();

@@ -1,4 +1,5 @@
 import type { Env, LeadAdapter, LeadRow } from "./base";
+import { hojaDeClinica } from "../_lib/hojas";
 import { buildCreateTabRequest } from "../_lib/sheetAdmin";
 import { campaignLabel } from "../_lib/campanas";
 import { isBarbaraNavidad } from "../_lib/validate";
@@ -33,10 +34,6 @@ import {
  * La fila nueva lleva la identidad, el bloque técnico (`ID`, `SLUG`, `UTM_*`) y
  * `ESTADO = NUEVO`; el resto de columnas son de la clínica y no se escriben.
  */
-
-function sheetIdFor(clinic: string, env: Env): string | undefined {
-  return env[`SHEET_ID_${clinic.toUpperCase().replace(/-/g, "_")}`];
-}
 
 /** Max length for the UTM_CAMPAIGN column (utm_campaign, sanitized). */
 export const BARBARA_LIZAUR_CAMPAIGN_MAX_LENGTH = 120;
@@ -676,7 +673,11 @@ export const barbaraLizaurAdapter: LeadAdapter = {
     // Explicit local/dev stub: SHEETS_MOCK=1 never touches Google.
     // Production Pages projects MUST NOT set this variable.
     if (env.SHEETS_MOCK === "1") return navidad ? { id, mocked: true } : undefined;
-    const sheetId = BARBARA_LIZAUR_SHEET_ID_DEFAULT;
+    // La hoja sale de la MISMA puerta que el resto (`hojaDeClinica`). El `??`
+    // solo satisface al tipo: esta clínica está en `hojasPorDefecto`, así que
+    // sin variable ya devuelve su constante (y la no-deriva la vigila
+    // `tests/hojas-resolucion.test.ts`).
+    const sheetId = hojaDeClinica("barbara-lizaur", env) ?? BARBARA_LIZAUR_SHEET_ID_DEFAULT;
     const sa = serviceAccountFrom(env);
     const fetchFn = resolveSheetsFetch();
     const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);

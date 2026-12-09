@@ -1,4 +1,5 @@
 import type { Env, LeadAdapter, LeadRow } from "./base";
+import { hojaDeClinica } from "../_lib/hojas";
 import { isAllowedClinic } from "../../../src/config/clinic";
 import { goiAdapter } from "./goi";
 
@@ -25,11 +26,14 @@ import { laheraDentalAdapter } from "./lahera-dental";
 
 /**
  * Generic sheet adapter for allowed clinics without a custom adapter yet.
- * Same contract as goi: resolves `SHEET_ID_<CLINIC>` from server env only.
+ * Resuelve la hoja por la MISMA puerta que el resto (`hojaDeClinica`):
+ * `SHEET_ID_<CLINICA>` (con los guiones cambiados a guiones bajos) y, si falta,
+ * el id por defecto de la clínica si lo tiene. Una clínica sin destino sigue
+ * fallando con el mensaje explícito de siempre (`missing SHEET_ID_<CLINIC>`).
  */
 export const genericSheetAdapter: LeadAdapter = {
   async persistLead(row: LeadRow, env: Env): Promise<void> {
-    const sheetId = env[`SHEET_ID_${row.clinic.toUpperCase()}`];
+    const sheetId = hojaDeClinica(row.clinic, env);
     if (!sheetId) throw new Error(`missing SHEET_ID_${row.clinic.toUpperCase()}`);
     return undefined;
   },
