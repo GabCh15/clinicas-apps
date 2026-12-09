@@ -40,6 +40,7 @@
  */
 import { campaignLabel } from "../_lib/campanas";
 import { ingestaId } from "../_lib/ingestaCanonica";
+import { hojaDeClinica } from "../_lib/hojas";
 import type { Env, LeadAdapter, LeadRow, PersistResult } from "./base";
 import { formatKpCampaignDate } from "./kp-dental";
 import { goiLeadDetail, goiPhoneCell, resolveGoiCampaign } from "./goi";
@@ -171,11 +172,13 @@ export function laheraDentalServiceLabel(slug: string | undefined): string {
 }
 
 /**
- * ID de la hoja, o error explícito. El mensaje nombra lo que falta porque lo va
- * a leer quien tenga que entregar la hoja, no un desarrollador. El parámetro
- * existe para poder probar la negativa sin vaciar la constante de la clínica.
+ * ID de la hoja, o error explícito. El mensaje nombra lo que falta porque lo
+ * va a leer quien tenga que entregar la hoja, no un desarrollador. El parámetro
+ * existe para poder probar la negativa sin vaciar la constante de la clínica; un
+ * `undefined` (lo que devuelve `hojaDeClinica` cuando no hay id) cae a la
+ * constante, igual que una llamada sin argumentos.
  */
-export function laheraDentalSheetId(raw: string = LAHERA_DENTAL_SHEET_ID): string {
+export function laheraDentalSheetId(raw: string | undefined = LAHERA_DENTAL_SHEET_ID): string {
   const id = String(raw ?? "").trim();
   if (!id) {
     throw new Error(
@@ -379,9 +382,15 @@ export async function persistLaheraDentalLead(
 
 export const laheraDentalAdapter: LeadAdapter = {
   async persistLead(row: LeadRow, env: Env): Promise<void | PersistResult> {
-    // Sin hoja configurada no hay destino: se lanza antes de tocar nada para que
-    // el lead no se pierda en silencio.
-    const sheetId = laheraDentalSheetId();
+    // La hoja sale de la MISMA puerta que el resto (`hojaDeClinica`).
+    //
+    // La guarda se conserva porque es la que lanza ANTES de tocar nada con el
+    // mensaje que lee quien tiene que entregar la hoja
+    // (`missing LAHERA_DENTAL_SHEET_ID: …`), no un desarrollador. Con la puerta
+    // única ese mensaje ya sólo puede salir si el id resuelto llega vacío —el
+    // caso de una constante vaciada por error—, y entonces es el único aviso
+    // posible: sin hoja no hay destino para el lead.
+    const sheetId = laheraDentalSheetId(hojaDeClinica("lahera-dental", env));
     return persistLaheraDentalLead(row, env, sheetId);
   },
 };

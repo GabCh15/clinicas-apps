@@ -19,6 +19,7 @@
  */
 import { buildCreateTabRequest } from "../_lib/sheetAdmin";
 import { campaignLabel } from "../_lib/campanas";
+import { hojaDeClinica } from "../_lib/hojas";
 import { decodeTrinidadAnswers, trinidadAnswersDetalle } from "../../../src/lib/trinidad-questionnaire";
 import type { Env, LeadAdapter, LeadRow, PersistResult } from "./base";
 import { formatKpCampaignDate } from "./kp-dental";
@@ -124,8 +125,15 @@ export const TRINIDAD_FONOLLA_LEADS_LOG_KEY = "trinidad_fonolla_leads";
  * Entry date of the row: `dd/mm/aaaa hh:mm` in Madrid time, the SAME formatter
  * the campaign tabs of KP and the `LEADS` tab of Bárbara Lizaur use (one
  * reading rule for every clinic).
+ *
+ * Envoltorio y no alias (`= formatKpCampaignDate`): este módulo importa
+ * `hojaDeClinica`, que cierra un ciclo con `hojas.ts` → `kp-dental`, y capturar
+ * el VALOR de una función a través de un ciclo la deja `undefined` cuando el
+ * módulo de entrada es `kp-dental`. Con el envoltorio el valor se lee al
+ * llamar, cuando ya está inicializado. Lo fija
+ * `tests/hojas-entrada-kp-dental.test.ts`.
  */
-export const formatTrinidadFonollaDate = formatKpCampaignDate;
+export const formatTrinidadFonollaDate = (instant: string | Date) => formatKpCampaignDate(instant);
 
 /** Row values in TRINIDAD_FONOLLA_SHEET_HEADER order. */
 export function leadRowToAppendValues(row: LeadRow, fechaISO = new Date().toISOString()): string[] {
@@ -588,7 +596,11 @@ export const trinidadFonollaAdapter: LeadAdapter = {
     // Explicit local/dev stub: SHEETS_MOCK=1 never touches Google.
     // Production Pages projects MUST NOT set this variable.
     if (env.SHEETS_MOCK === "1") return { id };
-    const sheetId = TRINIDAD_FONOLLA_SHEET_ID_DEFAULT;
+    // La hoja sale de la MISMA puerta que el resto (`hojaDeClinica`). El `??`
+    // solo satisface al tipo: esta clínica está en `hojasPorDefecto`, así que
+    // sin variable ya devuelve su constante (y la no-deriva la vigila
+    // `tests/hojas-resolucion.test.ts`).
+    const sheetId = hojaDeClinica("trinidad-fonolla", env) ?? TRINIDAD_FONOLLA_SHEET_ID_DEFAULT;
     const sa = serviceAccountFrom(env);
     const fetchFn = resolveSheetsFetch();
     const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);

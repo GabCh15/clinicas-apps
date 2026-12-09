@@ -38,14 +38,16 @@ import {
   doctorTouronAdapter,
 } from "../functions/api/adapters/doctor-touron";
 import { FADES_SHEET_HEADER, FADES_SHEET_ID_DEFAULT, fadesAdapter } from "../functions/api/adapters/fades";
-import { GOI_LEADS_HEADER, goiAdapter } from "../functions/api/adapters/goi";
-import { kpDentalAdapter } from "../functions/api/adapters/kp-dental";
+import { GOI_LEADS_HEADER, GOI_SHEET_ID_DEFAULT, goiAdapter } from "../functions/api/adapters/goi";
+import { KP_DENTAL_SHEET_ID_DEFAULT, kpDentalAdapter } from "../functions/api/adapters/kp-dental";
 import {
   LAHERA_DENTAL_SHEET_HEADER,
+  LAHERA_DENTAL_SHEET_ID,
   laheraDentalAdapter,
 } from "../functions/api/adapters/lahera-dental";
 import {
   TRINIDAD_FONOLLA_LEADS_HEADER,
+  TRINIDAD_FONOLLA_SHEET_ID_DEFAULT,
   trinidadFonollaAdapter,
 } from "../functions/api/adapters/trinidad-fonolla";
 import { templateAdapter } from "../functions/api/adapters/template";
@@ -195,6 +197,93 @@ describe("equivalencia · cada clínica escribe en la hoja que resuelve hojaDeCl
     expect(hojaDeClinica("barbara-lizaur", {})).toBe(BARBARA_LIZAUR_SHEET_ID_DEFAULT);
     expect(hojaDeClinica("doctor-touron", {})).toBe(DOCTOR_TOURON_SHEET_ID_DEFAULT);
     expect(hojaDeClinica("fades", {})).toBe(FADES_SHEET_ID_DEFAULT);
+    expect(hojaDeClinica("goi", {})).toBe(GOI_SHEET_ID_DEFAULT);
+    expect(hojaDeClinica("kp-dental", {})).toBe(KP_DENTAL_SHEET_ID_DEFAULT);
+    expect(hojaDeClinica("lahera-dental", {})).toBe(LAHERA_DENTAL_SHEET_ID);
+    expect(hojaDeClinica("trinidad-fonolla", {})).toBe(TRINIDAD_FONOLLA_SHEET_ID_DEFAULT);
+  });
+});
+
+describe("goi · la hoja sale de hojaDeClinica", () => {
+  it("sin SHEET_ID_GOI escribe en GOI_SHEET_ID_DEFAULT", async () => {
+    const ids = await idsDeHojaUsados(goiAdapter, "goi", { GOOGLE_SA_JSON: SA }, GOI_LEADS_HEADER);
+    expect(ids).toEqual([GOI_SHEET_ID_DEFAULT]);
+  });
+
+  it("con SHEET_ID_GOI escribe en ESA hoja, no en la de por defecto", async () => {
+    const ids = await idsDeHojaUsados(
+      goiAdapter,
+      "goi",
+      { GOOGLE_SA_JSON: SA, SHEET_ID_GOI: "hoja-goi-explicita" },
+      GOI_LEADS_HEADER,
+    );
+    expect(ids).toEqual(["hoja-goi-explicita"]);
+  });
+});
+
+describe("kp-dental · la hoja sale de hojaDeClinica", () => {
+  it("sin SHEET_ID_KP_DENTAL escribe en KP_DENTAL_SHEET_ID_DEFAULT", async () => {
+    const ids = await idsDeHojaUsados(
+      kpDentalAdapter,
+      "kp-dental",
+      { GOOGLE_SA_JSON: SA },
+      requiredIngestaHeader(),
+    );
+    expect(ids).toEqual([KP_DENTAL_SHEET_ID_DEFAULT]);
+  });
+
+  it("con SHEET_ID_KP_DENTAL escribe en ESA hoja (el nombre con guiones bajos)", async () => {
+    const ids = await idsDeHojaUsados(
+      kpDentalAdapter,
+      "kp-dental",
+      { GOOGLE_SA_JSON: SA, SHEET_ID_KP_DENTAL: "hoja-kp-explicita" },
+      requiredIngestaHeader(),
+    );
+    expect(ids).toEqual(["hoja-kp-explicita"]);
+  });
+});
+
+describe("lahera-dental · la hoja sale de hojaDeClinica", () => {
+  it("sin SHEET_ID_LAHERA_DENTAL escribe en LAHERA_DENTAL_SHEET_ID", async () => {
+    const ids = await idsDeHojaUsados(
+      laheraDentalAdapter,
+      "lahera-dental",
+      { GOOGLE_SA_JSON: SA },
+      LAHERA_DENTAL_SHEET_HEADER,
+    );
+    expect(ids).toEqual([LAHERA_DENTAL_SHEET_ID]);
+  });
+
+  it("con SHEET_ID_LAHERA_DENTAL escribe en ESA hoja y no pierde la guarda", async () => {
+    const ids = await idsDeHojaUsados(
+      laheraDentalAdapter,
+      "lahera-dental",
+      { GOOGLE_SA_JSON: SA, SHEET_ID_LAHERA_DENTAL: "hoja-lahera-explicita" },
+      LAHERA_DENTAL_SHEET_HEADER,
+    );
+    expect(ids).toEqual(["hoja-lahera-explicita"]);
+  });
+});
+
+describe("trinidad-fonolla · la hoja sale de hojaDeClinica", () => {
+  it("sin SHEET_ID_TRINIDAD_FONOLLA escribe en TRINIDAD_FONOLLA_SHEET_ID_DEFAULT", async () => {
+    const ids = await idsDeHojaUsados(
+      trinidadFonollaAdapter,
+      "trinidad-fonolla",
+      { GOOGLE_SA_JSON: SA },
+      TRINIDAD_FONOLLA_LEADS_HEADER,
+    );
+    expect(ids).toEqual([TRINIDAD_FONOLLA_SHEET_ID_DEFAULT]);
+  });
+
+  it("con SHEET_ID_TRINIDAD_FONOLLA escribe en ESA hoja", async () => {
+    const ids = await idsDeHojaUsados(
+      trinidadFonollaAdapter,
+      "trinidad-fonolla",
+      { GOOGLE_SA_JSON: SA, SHEET_ID_TRINIDAD_FONOLLA: "hoja-trinidad-explicita" },
+      TRINIDAD_FONOLLA_LEADS_HEADER,
+    );
+    expect(ids).toEqual(["hoja-trinidad-explicita"]);
   });
 });
 

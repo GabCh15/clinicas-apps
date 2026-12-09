@@ -123,8 +123,15 @@ export const BARBARA_LIZAUR_LEADS_REQUIRED = [
  * Fecha de entrada de la pestaña de campaña: `dd/mm/aaaa hh:mm` en hora de
  * Madrid, el MISMO formateador que usan las pestañas de campaña de KP (una sola
  * regla de lectura para todas las clínicas).
+ *
+ * Envoltorio y no alias (`= formatKpCampaignDate`): este adaptador y `kp-dental`
+ * entran en el ciclo `adaptador → _lib/hojas.ts → adaptador`, y capturar el
+ * VALOR de una función a través de un ciclo la deja `undefined` cuando
+ * `kp-dental` es el módulo de entrada. Con el envoltorio el valor se lee al
+ * llamar, cuando ya está inicializado. Lo fija
+ * `tests/hojas-entrada-kp-dental.test.ts`.
  */
-export const formatBarbaraLizaurDate = formatKpCampaignDate;
+export const formatBarbaraLizaurDate = (instant: string | Date) => formatKpCampaignDate(instant);
 
 /** Row values in BARBARA_LIZAUR_SHEET_HEADER order. */
 export function leadRowToAppendValues(row: LeadRow, fechaISO = new Date().toISOString()): string[] {

@@ -1,5 +1,6 @@
 import type { Env, LeadAdapter, LeadRow, PersistResult } from "./base";
 import { campaignLabel } from "../_lib/campanas";
+import { hojaDeClinica } from "../_lib/hojas";
 import { formatKpCampaignDate } from "./kp-dental";
 import {
   columnNameKey,
@@ -487,7 +488,11 @@ export const goiAdapter: LeadAdapter = {
     // En mock no se escribe fila: sin fila no hay id que devolver (regla del
     // dueño: un id inventado es peor que ninguno).
     if (env.SHEETS_MOCK === "1") return undefined;
-    const sheetId = GOI_SHEET_ID_DEFAULT;
+    // La hoja sale de la MISMA puerta que el resto (`hojaDeClinica`). El `??`
+    // solo satisface al tipo: esta clínica está en `hojasPorDefecto`, así que
+    // sin variable ya devuelve su constante (y la no-deriva la vigila
+    // `tests/hojas-resolucion.test.ts`).
+    const sheetId = hojaDeClinica("goi", env) ?? GOI_SHEET_ID_DEFAULT;
     const sa = serviceAccountFrom(env);
     const fetchFn = resolveSheetsFetch();
     const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);

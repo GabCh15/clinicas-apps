@@ -241,7 +241,12 @@ describe("sheets append (RED→GREEN)", () => {
       "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Ajwt-bearer",
     );
     const escritura = anchoredCall(calls);
-    expect(escritura.url).toContain(GOI_SHEET_ID_DEFAULT);
+    // La variable MANDA: si `SHEET_ID_GOI` está, la fila va a ESA hoja. Sin la
+    // variable la escritura iría a la constante (ese caso se prueba justo
+    // arriba). Antes esta prueba exigía lo contrario —que la constante mandara
+    // aunque la variable estuviera—, que era el fallo silencioso: definir
+    // `SHEET_ID_GOI` no cambiaba la hoja de GOI y sí la de otras clínicas.
+    expect(escritura.url).toContain("sheet-123");
     // Anclada en A y acotada al ancho vivo: la fila no puede arrancar fuera de A.
     expect(urlRange(escritura)).toBe("'LEADS'!A2:AH2");
     // USER_ENTERED: la FECHA se guarda como fecha de verdad.
