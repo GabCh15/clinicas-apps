@@ -221,3 +221,22 @@ escribe la clínica no se toca jamás.
 5. Una corrección posterior toca **una columna y una celda a la vez**. Nunca se
    reescribe el bloque entero desde un respaldo: eso borra lo que la clínica
    haya editado a mano.
+
+## El ancla del alta va por `NOMBRE`, y no se cambia
+
+Cuando la app da de alta un lead, busca la última fila con `NOMBRE` y escribe
+debajo. Esa elección NO se cambia por «última fila con contenido»: los
+desplegables de las columnas cerradas existen hasta la fila 1000 y **cuentan como
+contenido**, así que el alta se iría a la fila 1001. Ya pasó.
+
+Consecuencia que hay que respetar: **`NOMBRE` es obligatorio en toda fila de lead**.
+Si una fila con datos no tiene nombre y queda la última, el siguiente alta escribe
+encima. Por eso los adaptadores escriben `NOMBRE` siempre, y las filas migradas
+también lo llevan.
+
+## Una sola corrida de smoke a la vez
+
+El ritmo de la limpieza (~50 peticiones/minuto) protege a una corrida de sí misma,
+no de la suma con otra: dos smokes a la vez pasan del techo de Sheets y llegan los
+429. La regla es una corrida a la vez, y la sostiene la persona que los lanza: no
+hay cerrojo en el código, por decisión explícita (lo lleva el dueño).
