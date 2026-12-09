@@ -162,6 +162,24 @@ No se versionan: son copias upstream y envejecerían como cualquier documento co
 Nuestras reglas mandan cuando choquen (el smoke es un ejecutor propio con efectos
 reales, así que «usa `test()` y fixtures» no aplica).
 
+**Una hoja por clínica, una sola resolución.** El id de la hoja se resuelve en un
+único sitio (`functions/api/_lib/hojas.ts`, `hojaDeClinica`): manda la variable de
+entorno y, si falta, el id por defecto que ya usa el adaptador de esa clínica. Ningún
+adaptador vuelve a leerlo por su cuenta. Motivo: convivieron cinco resoluciones, una
+funcionaba y el endpoint de WhatsApp copió la que no tenía valor por defecto — respondió
+`{ok:true, recorded:false}` durante semanas sin que nadie lo notara.
+
+**El formulario declara cuándo está listo.** El manejador de `submit` se engancha al
+propio formulario y el formulario lo marca (`data-bound`). Esperar una marca de página
+—cualquier listener de `submit` en documento y captura— no es una señal: se satisface
+por accidente y el arnés pulsa antes de tiempo. Delegar en `document` es una excepción
+que se declara con su razón, nunca un estilo. Motivo: tres incidentes, los tres con el
+rojo diciendo «marca de vinculación: sí» y «el clic no llegó» a la vez.
+
+**Si un dato deja de venir del entorno, su camino viejo se borra en el mismo cambio.**
+Dejar las dos vías «por si acaso» es lo que convierte un dato en cinco maneras de
+resolverlo, y la que sobrevive sin valor por defecto falla en silencio.
+
 **Formularios: un componente, varias instancias.** Una landing monta el mismo
 componente de formulario en varios sitios (hero, bloques, cajón de móvil) cambiando
 solo `instanceId`, que decide el prefijo de los `id` y el diseño:
