@@ -85,7 +85,23 @@ antes de `getTabHeaderRow`, el segundo después de `prependIdColumnAndWriteHeade
 no importarlo desde el adaptador. `getTabHeaderRow` y `prependIdColumnAndWriteHeader`
 se quedaron en el cliente común: no llevan nombre de clínica.
 
-### `old/fades/`
+### `
+### Estado en el servidor (decisión del 09-12: se deja así)
+
+Fades salió del despliegue (`CLINICS` 7→6) y su vhost ya no está en
+`deploy/caddy/Caddyfile`, pero **en el servidor sigue sirviendo**
+`fades.publiparadentistas.com`: `caddy-sync` se niega a quitar hosts que el repo ya
+no declara y `caddy-sync-force` sólo borra los `prueba-*`. Es a propósito: nadie
+tumba un sitio por accidente.
+
+Por eso, además, siguen en el VPS `/srv/clinicas/fades` y `clinica-fades.service`,
+y `clinicafades.es` (el sitio SEO estático) se conserva porque es otro despliegue,
+fuera de este repo.
+
+Si algún día se retira de verdad: hay que decidir el mecanismo (una lista declarada
+de hosts retirados, versionada) o quitarlo a mano en el servidor y recargar Caddy.
+
+old/fades/`
 
 Fades era una clínica muerta: seguía en el despliegue y su host respondía 200,
 pero su hoja no tenía **ni un lead**. También tenía una pieza huérfana
