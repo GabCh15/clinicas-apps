@@ -1,8 +1,47 @@
-import type { Env, LeadAdapter, LeadRow } from "./base";
+/**
+ * Adaptador de leads de Doctor Tourón (Vilagarcía de Arousa).
+ *
+ * La hoja de la clínica tiene UNA sola pestaña de trabajo, `LEADS`, y su fila 1
+ * está medida en vivo (2026-12-08): 30 columnas con el BLOQUE TÉCNICO primero
+ * (`ID`, `SLUG`, `UTM_*`) y después la identidad y la cola de la clínica. Cada
+ * alta escribe UNA fila con lo que la app sabe del lead:
+ *
+ *  - identidad y contacto (`FECHA`, `NOMBRE`, `TELEFONO`, `EMAIL`), el servicio
+ *    legible (`ORIGEN`), la campaña (`CAMPAÑA`) y el detalle de lo que no tiene
+ *    columna propia (`DETALLE`);
+ *  - la atribución (`ID`, `SLUG` y los cinco `UTM_*`).
+ *
+ * El resto de columnas (envío de WhatsApp, motivo de consulta, intentos, cita,
+ * recordatorios, resultados, forma de pago, importes, observaciones) son de la
+ * clínica: la app las deja vacías y nunca las lee.
+ *
+ * `LEADS_IMPLANTES` queda CONGELADA como histórico: no se le escribe ni se le
+ * lee. Ese es el cambio que fija `tests/doctor-touron-jornada.test.ts`, que
+ * falla si el adaptador vuelve a apuntar allí.
+ *
+ * Regla de la casa: NADA por posición. Se lee la fila 1 viva (una sola lectura,
+ * una fila) y cada valor se coloca bajo su NOMBRE, así que el orden real de la
+ * pestaña —que no es el de la tabla del estándar— no puede desparramar la fila.
+ * Si la fila 1 no declara una columna que la app aporta, se escribe el resto y
+ * queda el aviso con la lista: perder un dato es malo, perder el paciente es
+ * peor. El único caso que sí corta es una fila 1 vacía, donde no hay ninguna
+ * columna bajo la cual alinear.
+ *
+ * `DETALLE` es el sitio del estándar para lo que no tiene columna propia: aquí
+ * aterriza el horario de llamada, que antes vivía en `HORARIO PARA LLAMAR /
+ * MOTIVO DE CONSULTA` (columna de la clínica, y la app no escribe ahí). La
+ * escritura va por el único camino que deja la celda Y su nota:
+ * `escribirFilaAnclada`.
+ */
+import { campaignLabel } from "../_lib/campanas";
 import { hojaDeClinica } from "../_lib/hojas";
+import type { Env, LeadAdapter, LeadRow, PersistResult } from "./base";
+import { goiLeadDetail, goiPhoneTextCell, goiOrigenDeLanding } from "./goi";
 import {
+  columnNameKey,
   createServiceAccountJwt,
-  ensureHeaderAndAppend,
+  escribirFilaAnclada,
+  readTabGrid,
   requestAccessToken,
   resolveSheetsFetch,
   resetSheetsFetch,
@@ -15,7 +54,9 @@ export const DOCTOR_TOURON_CAMPAIGN_MAX_LENGTH = 120;
 
 /**
  * Resolves the CAMPAÑA cell from a lead row. Pure: never throws, never
- * blocks the lead — absent/invalid utm_campaign resolves to "".
+ * blocks the lead — absent/invalid utm_campaign resolves to "". En esta clínica,
+ * sin UTM se usa el slug: una jornada se identifica por su landing para no
+ * mezclar orígenes.
  */
 export function resolveDoctorTouronCampaign(row: LeadRow): string {
   const raw = row.utms?.["utm_campaign"];
@@ -28,19 +69,93 @@ export function resolveDoctorTouronCampaign(row: LeadRow): string {
   return slug.slice(0, DOCTOR_TOURON_CAMPAIGN_MAX_LENGTH);
 }
 
-/** Exact column order of the LEADS_IMPLANTES sheet tab (user-owned header). */
-export const DOCTOR_TOURON_SHEET_HEADER = [
-  "FECHA ENTRADA",
-  "HORARIO PARA LLAMAR / MOTIVO DE CONSULTA",
-  "NOMBRE",
-  "MÓVIL",
-  "EMAIL",
-  "CAMPAÑA",
-];
-
 export const DOCTOR_TOURON_SHEET_ID_DEFAULT = "1IRZj-LwTvS5AFjEdJKo92d1biE69gysuatbtMjmrutE";
 
-export const SHEET_TAB_DOCTOR_TOURON = "LEADS_IMPLANTES";
+/** La ÚNICA pestaña de leads que recibe filas. */
+export const SHEET_TAB_DOCTOR_TOURON = "LEADS";
+
+/**
+ * Pestaña de campaña de la clínica, CONGELADA como histórico (`LEADS_IMPLANTES`
+ * y sus 268 filas). No se le escribe, no se le lee y no se borra; existe como
+ * constante para que la prueba del destino pueda demostrar que ninguna petición
+ * la toca.
+ */
+export const DOCTOR_TOURON_FROZEN_TAB = "LEADS_IMPLANTES";
+
+/**
+ * Última columna que se lee: `AH`, un margen sobre el ancho vivo conocido
+ * (`AD`). El orden de la fila 1 es libre —el dueño puso el bloque técnico
+ * delante—, así que la lectura no depende de qué nombre haya en cada letra.
+ */
+const DOCTOR_TOURON_GRID_LAST_COLUMN = "AH";
+
+/**
+ * Fila 1 EXACTA de `LEADS` (medida en vivo el 2026-12-08: 30 columnas, A..AD).
+ *
+ * Texto y orden literales del Sheet: no se renombra ni se reordena ninguna
+ * columna viva. La escritura NO usa estas posiciones —todo se resuelve por
+ * NOMBRE contra la fila 1 viva—; se declara para documentar la pestaña y para
+ * que las pruebas la fijen contra la hoja medida. Faltan, respecto de las 34
+ * columnas del estándar, cuatro columnas de la CLÍNICA (`FACTURACIÓN (€)`,
+ * `ESTADO`, `ANOTACIONES` y la vacía reservada): la app no las escribe ni las
+ * espera.
+ */
+export const DOCTOR_TOURON_SHEET_HEADER = [
+  "ID",
+  "SLUG",
+  "UTM_SOURCE",
+  "UTM_MEDIUM",
+  "UTM_CAMPAIGN",
+  "UTM_CONTENT",
+  "UTM_TERM",
+  "FECHA",
+  "NOMBRE",
+  "TELEFONO",
+  "EMAIL",
+  "ORIGEN",
+  "CAMPAÑA",
+  "DETALLE",
+  "ENVIO WHATSAPP",
+  "MOTIVO DE CONSULTA",
+  "INTENTO DE CONTACTO #1",
+  "INTENTO DE CONTACTO #2",
+  "INTENTO DE CONTACTO #3",
+  "INTENTO DE CONTACTO #4",
+  "FECHA CITA",
+  "¿AGENDADO?",
+  "RECORDATORIO 24H",
+  "¿ACUDIÓ?",
+  "¿COMPRÓ?",
+  "¿COMPRÓ MÁS?",
+  "FORMA DE PAGO",
+  "OBSERVACIONES",
+  "PRESUPUESTO (€)",
+  "ACEPTADO (€)",
+];
+
+/**
+ * Columnas que la app aporta, por NOMBRE. Las demás son de la clínica y la fila
+ * nueva las deja vacías.
+ *
+ * Es la lista que se busca en la fila 1 viva: si falta una, se escribe el resto
+ * y se avisa. Renombrar una columna de la clínica no rompe el alta.
+ */
+export const DOCTOR_TOURON_LEADS_OWNED_COLUMNS = [
+  "FECHA",
+  "NOMBRE",
+  "TELEFONO",
+  "EMAIL",
+  "ORIGEN",
+  "CAMPAÑA",
+  "DETALLE",
+  "ID",
+  "SLUG",
+  "UTM_SOURCE",
+  "UTM_MEDIUM",
+  "UTM_CAMPAIGN",
+  "UTM_CONTENT",
+  "UTM_TERM",
+];
 
 /**
  * Marcador estable de columnas ausentes: la fila 1 viva manda y lo que no
@@ -49,16 +164,66 @@ export const SHEET_TAB_DOCTOR_TOURON = "LEADS_IMPLANTES";
  */
 export const DOCTOR_TOURON_LEADS_COLUMN_WARN_KEY = "doctor_touron_leads_columnas_faltantes";
 
-/** Row values in DOCTOR_TOURON_SHEET_HEADER order. Campaign never blocks: "" when absent. */
-export function leadRowToAppendValues(row: LeadRow, fechaISO = new Date().toISOString()): string[] {
-  return [
-    fechaISO,
-    row.horario ?? "",
-    row.nombre,
-    row.telefono,
-    row.email ?? "",
-    resolveDoctorTouronCampaign(row),
-  ];
+/**
+ * Valores de la fila nueva de `LEADS`, indexados por NOMBRE de columna (nunca
+ * por posición).
+ *
+ * `FECHA` viaja con el instante ISO de entrada, igual que antes de la
+ * migración: la hoja la guarda como fecha real (el rango se escribe en
+ * `USER_ENTERED`) y así el dato no cambia de forma. `TELEFONO` va como texto
+ * para no perder el `+` ni los ceros. `CAMPAÑA` es el nombre legible de la
+ * campaña que resuelve `resolveDoctorTouronCampaign` —con el slug como respaldo
+ * cuando no hay UTM—, mientras `UTM_CAMPAIGN` conserva el id crudo. `DETALLE`
+ * reúne lo que no tiene columna propia (el horario, entre otras respuestas).
+ * Las columnas de la clínica no aparecen aquí: no escribirlas es lo que las
+ * deja intactas.
+ */
+export function doctorTouronCells(
+  row: LeadRow,
+  fechaISO = new Date().toISOString(),
+): Record<string, string> {
+  const utms = row.utms ?? {};
+  return {
+    ID: (row.lead_id ?? "").trim(),
+    SLUG: row.slug ?? "",
+    UTM_SOURCE: utms["utm_source"] ?? "",
+    UTM_MEDIUM: utms["utm_medium"] ?? "",
+    UTM_CAMPAIGN: utms["utm_campaign"] ?? "",
+    UTM_CONTENT: utms["utm_content"] ?? "",
+    UTM_TERM: utms["utm_term"] ?? "",
+    FECHA: fechaISO,
+    NOMBRE: row.nombre ?? "",
+    TELEFONO: goiPhoneTextCell(row.telefono),
+    EMAIL: row.email ?? "",
+    // Un slug fuera del catálogo se escribe tal cual (nunca un servicio
+    // inventado): el ORIGEN siempre dice algo verdadero.
+    ORIGEN: goiOrigenDeLanding(row.slug).origen,
+    CAMPAÑA: campaignLabel(resolveDoctorTouronCampaign(row)),
+    DETALLE: goiLeadDetail(row),
+  };
+}
+
+/** Índice de la fila 1 viva: nombre normalizado → primera columna (izquierda). */
+function doctorTouronColumnIndex(live: string[]): Map<string, number> {
+  const index = new Map<string, number>();
+  live.forEach((name, i) => {
+    const key = columnNameKey(name);
+    // Manda la primera aparición del nombre: un bloque de cabecera duplicado a la
+    // derecha no puede escribir la fila dos veces.
+    if (key.length > 0 && !index.has(key)) index.set(key, i);
+  });
+  return index;
+}
+
+/** Fila del ancho vivo, con cada valor bajo el nombre de su columna. */
+function alignDoctorTouronRow(live: string[], cells: Record<string, string>): string[] {
+  const index = doctorTouronColumnIndex(live);
+  const outRow = live.map(() => "");
+  for (const [name, value] of Object.entries(cells)) {
+    const column = index.get(columnNameKey(name));
+    if (column !== undefined) outRow[column] = value;
+  }
+  return outRow;
 }
 
 // Fetch seam for tests: inject a mock so unit tests never hit real network.
@@ -91,46 +256,8 @@ function serviceAccountFrom(env: Env): { clientEmail: string; privateKey: string
   return { clientEmail: parsed.client_email, privateKey: parsed.private_key.replace(/\\n/g, "\n") };
 }
 
-/** Pestaña de ingesta bruta (atribución: UTMs + slug por lead). */
-export const DOCTOR_TOURON_RAW_TAB = "LEADS";
-
-/** Columnas de la ingesta: ID primero (igual que el resto de clínicas). */
-export const DOCTOR_TOURON_RAW_HEADER = [
-  "ID",
-  "FECHA ENTRADA",
-  "NOMBRE",
-  "MÓVIL",
-  "EMAIL",
-  "SLUG",
-  "UTM_SOURCE",
-  "UTM_MEDIUM",
-  "UTM_CAMPAIGN",
-  "UTM_CONTENT",
-  "UTM_TERM",
-];
-
-/** Fila en orden DOCTOR_TOURON_RAW_HEADER. Requiere lead_id (se genera en persistLead). */
-export function leadRowToTouronRawValues(row: LeadRow, fechaISO = new Date().toISOString()): string[] {
-  const leadId = (row.lead_id ?? "").trim();
-  if (!leadId) throw new Error("missing_lead_id");
-  const utms = row.utms ?? {};
-  return [
-    leadId,
-    fechaISO,
-    row.nombre,
-    row.telefono,
-    row.email ?? "",
-    row.slug ?? "",
-    utms["utm_source"] ?? "",
-    utms["utm_medium"] ?? "",
-    utms["utm_campaign"] ?? "",
-    utms["utm_content"] ?? "",
-    utms["utm_term"] ?? "",
-  ];
-}
-
 export const doctorTouronAdapter: LeadAdapter = {
-  async persistLead(row: LeadRow, env: Env): Promise<void> {
+  async persistLead(row: LeadRow, env: Env): Promise<void | PersistResult> {
     // Explicit local/dev stub: SHEETS_MOCK=1 never touches Google.
     // Production Pages projects MUST NOT set this variable.
     if (env.SHEETS_MOCK === "1") return undefined;
@@ -145,42 +272,48 @@ export const doctorTouronAdapter: LeadAdapter = {
     const jwt = await createServiceAccountJwt(sa.clientEmail, sa.privateKey);
     const accessToken = await requestAccessToken(fetchFn, jwt);
     const fechaISO = new Date().toISOString();
-    // ID estable de la fila bruta (igual patrón que dentalara implantes).
+    // ID estable de la fila (igual patrón que el resto de las clínicas).
     row.lead_id = crypto.randomUUID();
-    await ensureHeaderAndAppend({
+
+    // UNA lectura: la fila 1 viva y las filas de datos, para calcular dónde va
+    // el alta y alinear cada valor bajo su columna.
+    const { header: live, rows } = await readTabGrid({
       fetchFn,
       accessToken,
       sheetId,
       tab,
-      header: [...DOCTOR_TOURON_SHEET_HEADER],
-      row: leadRowToAppendValues(row, fechaISO),
-      // La hoja vive con 1100 filas formateadas: el append por tab entero
-      // coloca la fila en columnas arbitrarias. Se escribe con PUT justo
-      // debajo de la última fila con contenido, sin tocar el formato.
-      placeAfterLastContentRow: true,
-      // Ancla en NOMBRE (C): la pestaña familia arrastra filas de totales y
-      // datos heredados de la plantilla (32 columnas A..AF), así que "cualquier
-      // celda con contenido" no es un ancla fiable y empujaba el lead al fondo.
-      // NOMBRE es obligatorio en todo lead, así que siempre queda por encima.
-      anchorColumn: 3,
-      // Columna ausente = aviso, nunca alta perdida.
-      missingColumnsLogKey: DOCTOR_TOURON_LEADS_COLUMN_WARN_KEY,
+      lastColumn: DOCTOR_TOURON_GRID_LAST_COLUMN,
     });
-    // Dual-write a la ingesta bruta (atribución UTM + slug).
-    // Sin `anchorColumn`: LEADS la escribe solo la app (sin filas de totales) y
-    // el escaneo acotado al ancho declarado ya la protege de notas en columnas
-    // lejanas. Fijar el ancla en A (ID) escondería filas antiguas sin ID y
-    // podría escribirles encima, así que se deja el comportamiento actual.
-    await ensureHeaderAndAppend({
+    // Sin ninguna columna no hay dónde alinear: seguir escribiría el lead a
+    // ciegas por columnas ajenas. Es el único caso que corta el alta.
+    if (live.every((name) => name.trim() === "")) {
+      throw new Error(`sheets_header_mismatch:${tab} empty header`);
+    }
+    const index = doctorTouronColumnIndex(live);
+    const missing = DOCTOR_TOURON_LEADS_OWNED_COLUMNS.filter(
+      (name) => !index.has(columnNameKey(name)),
+    );
+    if (missing.length > 0) {
+      // Regla de la casa: perder atribución es malo, perder el paciente es peor.
+      console.warn(DOCTOR_TOURON_LEADS_COLUMN_WARN_KEY, missing);
+    }
+
+    // UNA escritura, anclada en la primera fila libre bajo el último `NOMBRE`:
+    // las filas de totales de la clínica no empujan el alta al fondo. El helper
+    // escribe también la nota de `DETALLE`.
+    await escribirFilaAnclada({
       fetchFn,
       accessToken,
       sheetId,
-      tab: DOCTOR_TOURON_RAW_TAB,
-      header: [...DOCTOR_TOURON_RAW_HEADER],
-      row: leadRowToTouronRawValues(row, fechaISO),
-      placeAfterLastContentRow: true,
-      missingColumnsLogKey: DOCTOR_TOURON_LEADS_COLUMN_WARN_KEY,
+      tab,
+      header: live,
+      rows,
+      valores: alignDoctorTouronRow(live, doctorTouronCells(row, fechaISO)),
+      warningKey: "doctor_touron_leads_append_respaldo",
     });
-    return undefined;
+    // El ID escrito viaja en la respuesta (`lead_id`): es el mismo valor de la
+    // columna `ID`, así que el smoke encuentra la fila por su `ID` y no por el
+    // teléfono. Misma fila, mismo id: no se inventa ninguno.
+    return { id: row.lead_id };
   },
 };

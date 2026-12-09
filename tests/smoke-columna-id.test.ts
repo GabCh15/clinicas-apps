@@ -5,8 +5,10 @@
  * buscaba el id en CUALQUIER celda de la fila y la daba por buena. Una fila
  * corrida una columna (el rojo de Lahera) volvía a pasar en verde. La regla
  * nueva: toda landing que espere fila declara `columnaId`; si no lo hace, la
- * comprobación es «no verificable» con su motivo, nunca «encontrada». La única
- * excepción es `doctor-touron-impl`, que declara su migración pendiente.
+ * comprobación es «no verificable» con su motivo, nunca «encontrada». Ya no hay
+ * excepciones: la lista de entradas sin `columnaId` tiene que estar vacía, y una
+ * `migracion` pendiente no sustituye a la columna (Doctor Tourón, la última que
+ * la usaba, vive hoy en su `LEADS` del estándar).
  *
  * Doble de red: aquí no se llama a Google.
  */
@@ -124,18 +126,19 @@ describe("la ausencia de fila conserva la búsqueda ancha", () => {
 });
 
 describe("la configuración no puede olvidar el columnaId", () => {
-  it("toda landing con hoja declara columnaId o su migración pendiente", () => {
-    for (const landing of LANDINGS) {
-      if (!landing.hoja) continue;
-      const declaraColumna = typeof landing.hoja.columnaId === "string" && landing.hoja.columnaId.trim();
-      const declaraMigracion = typeof landing.hoja.migracion === "string" && landing.hoja.migracion.trim();
-      expect(Boolean(declaraColumna) || Boolean(declaraMigracion), landing.clave).toBe(true);
-    }
+  it("toda landing que declare hoja declara `columnaId`: la lista de excepciones es vacía", () => {
+    const sinColumna = LANDINGS.filter((landing) => {
+      if (!landing.hoja) return false;
+      return !(typeof landing.hoja.columnaId === "string" && landing.hoja.columnaId.trim());
+    });
+    // Un objetivo, no una casualidad: no queda ninguna entrada «no verificable».
+    expect(sinColumna.map((landing) => landing.clave)).toEqual([]);
   });
 
-  it("doctor-touron-impl es la única fuera, y su estado de migración es explícito", () => {
-    const fuera = LANDINGS.filter((landing) => landing.hoja && !landing.hoja.columnaId);
-    expect(fuera.map((landing) => landing.clave)).toEqual(["doctor-touron-impl"]);
-    expect(fuera[0].hoja.migracion).toBe("pendiente de migrar al estándar");
+  it("`migracion` ya no se usa como sustituto de la columna", () => {
+    const conMigracion = LANDINGS.filter((landing) =>
+      Boolean(landing.hoja && typeof landing.hoja.migracion === "string" && landing.hoja.migracion.trim()),
+    );
+    expect(conMigracion.map((landing) => landing.clave)).toEqual([]);
   });
 });

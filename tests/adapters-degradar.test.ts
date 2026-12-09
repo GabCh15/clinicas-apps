@@ -41,8 +41,6 @@ import {
 } from "../functions/api/adapters/goi";
 import {
   DOCTOR_TOURON_LEADS_COLUMN_WARN_KEY,
-  DOCTOR_TOURON_RAW_HEADER,
-  DOCTOR_TOURON_RAW_TAB,
   DOCTOR_TOURON_SHEET_HEADER,
   SHEET_TAB_DOCTOR_TOURON,
   doctorTouronAdapter,
@@ -464,39 +462,33 @@ describe("fades degrada sin abortar el alta", () => {
 });
 
 /* -------------------------------------------------------------------------- *
- * doctor-touron: pestaña de la clínica + ingesta bruta `LEADS`.
+ * doctor-touron: UNA sola `LEADS` del estándar (LEADS_IMPLANTES, congelada).
  * ------------------------------------------------------------------------ */
 
 describe("doctor-touron degrada sin abortar el alta", () => {
   function tabs(header: readonly string[]) {
-    const clinica = sheet(header);
-    return {
-      clinica,
-      tabs: {
-        [SHEET_TAB_DOCTOR_TOURON]: clinica,
-        [DOCTOR_TOURON_RAW_TAB]: sheet(DOCTOR_TOURON_RAW_HEADER),
-      },
-    };
+    const leads = sheet(header);
+    return { leads, tabs: { [SHEET_TAB_DOCTOR_TOURON]: leads } };
   }
 
-  it("sin EMAIL en la pestaña de la clínica: escribe el resto y avisa", async () => {
-    const { clinica, tabs: fixture } = tabs(sinColumna(DOCTOR_TOURON_SHEET_HEADER, "EMAIL"));
+  it("sin EMAIL en `LEADS`: escribe el resto y avisa", async () => {
+    const { leads, tabs: fixture } = tabs(sinColumna(DOCTOR_TOURON_SHEET_HEADER, "EMAIL"));
     setSheetsFetch(fakeSheets(fixture).fetchFn);
 
     await doctorTouronAdapter.persistLead(lead, env());
 
     expect(avisoDe(DOCTOR_TOURON_LEADS_COLUMN_WARN_KEY)).toEqual(["EMAIL"]);
-    expect(wroteName(clinica)).toBe(true);
+    expect(wroteName(leads)).toBe(true);
   });
 
-  it("con las cabeceras completas no avisa", async () => {
-    const { clinica, tabs: fixture } = tabs(DOCTOR_TOURON_SHEET_HEADER);
+  it("con la cabecera completa no avisa", async () => {
+    const { leads, tabs: fixture } = tabs(DOCTOR_TOURON_SHEET_HEADER);
     setSheetsFetch(fakeSheets(fixture).fetchFn);
 
     await doctorTouronAdapter.persistLead(lead, env());
 
     expect(warn).not.toHaveBeenCalled();
-    expect(wroteName(clinica)).toBe(true);
+    expect(wroteName(leads)).toBe(true);
   });
 });
 

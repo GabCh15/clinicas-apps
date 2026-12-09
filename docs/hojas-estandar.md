@@ -67,11 +67,18 @@ Estado de la migración:
 | --- | --- |
 | Bárbara Lizaur | migrada (`LEADS` de 34 columnas, campaña congelada) |
 | Lahera | migrada de origen |
+| Doctor Touron | migrada: escribe en `LEADS` y `LEADS_IMPLANTES` queda congelada como histórico |
 | GOI | a medias: conviven `LEADS` técnica y `LEADS_PRUEBA` |
 | resto | pendiente, con su `LEADS` canónica de 12 columnas |
 
 Nadie migra de golpe: cada clínica pasa cuando su campaña arranca con el
-estándar.
+estándar. La pestaña de campaña de una clínica migrada **no se borra**: se deja
+como histórico, deja de recibir filas y el código no la escribe ni la lee.
+
+La cabecera viva manda sobre la tabla: en Doctor Touron la `LEADS` real tiene 30
+columnas (faltan cuatro de la clínica) y el dueño puso el bloque técnico delante
+(`ID`, `SLUG`, `UTM_*`). Por eso todo se alinea por NOMBRE contra la fila 1 y
+nadie escribe por posición.
 
 ## Qué escribe el código en una pestaña de campaña
 
@@ -149,7 +156,8 @@ creó el archivo.
 | --- | --- | --- |
 | KP Dental | `LEADS_IMPLANTES`, con este estándar | creada |
 | Goi | pendiente de estandarizar | creada |
-| Sánchez Arranz, Dentalara, Fades, Doctor Touron, Bárbara Lizaur | pendientes | pendientes |
+| Doctor Touron | `LEADS_IMPLANTES`, congelada como histórico | migrada (30 columnas; bloque técnico primero) |
+| Sánchez Arranz, Dentalara, Fades, Bárbara Lizaur | pendientes | pendientes |
 
 ## Estándar de columnas y tipos (una sola `LEADS`, 2026-12)
 

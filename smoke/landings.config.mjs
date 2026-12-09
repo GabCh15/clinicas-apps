@@ -624,31 +624,30 @@ export const LANDINGS = [
     whatsapp: { selector: '[data-wa="contacto"]' },
     formulario: "#kp-lead-doctor-touron-hero-form",
     campos: [
-      { sel: '#kp-lead-doctor-touron-hero-form input[name="nombre"]', valor: "SMOKE QA" },
-      { sel: '#kp-lead-doctor-touron-hero-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
-      { sel: '#kp-lead-doctor-touron-hero-form input[name="email"]', valor: EMAIL_SMOKE },
+      { sel: '#kp-lead-doctor-touron-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+      { sel: '#kp-lead-doctor-touron-hero-form input[name="telefono"]', columna: "TELEFONO", valor: MARCADOR_TELEFONO },
+      { sel: '#kp-lead-doctor-touron-hero-form input[name="email"]', columna: "EMAIL", valor: EMAIL_SMOKE },
     ],
     espera: "/gracias?lead_ok=1",
     envio: { ariaBusy: true, etiqueta: "Enviando…" },
-    // functions/api/adapters/doctor-touron.ts (DOCTOR_TOURON_SHEET_ID_DEFAULT / SHEET_TAB_DOCTOR_TOURON)
-    // Fuera del ESTÁNDAR hasta su migración a una sola `LEADS` de 34
-    // columnas: su pestaña es de la clínica (KP llama «MÓVIL» al teléfono) y no
-    // se normaliza. El smoke comprueba la fila, no la columna.
-    estandar: false,
-    // Su pestaña es de la clínica y todavía no sigue el estándar. Se declara
-    // la migración pendiente: la comprobación de fila se NIEGA a verificar
-    // (no puede saber dónde vive el `ID`) y lo dice con este motivo.
+    // Estándar de la casa: UNA `LEADS` para la clínica, con `ID` en su columna.
+    // Aquí sí se comprueba que cada campo caiga en la suya: el adaptador alinea
+    // por NOMBRE contra la fila 1 viva
+    // (functions/api/adapters/doctor-touron.ts · SHEET_TAB_DOCTOR_TOURON).
+    estandar: true,
+    // `LEADS_IMPLANTES` queda congelada como histórico: la fila de prueba se
+    // busca en `LEADS` por su `ID`, no «en cualquier celda».
     hoja: {
       id: "1IRZj-LwTvS5AFjEdJKo92d1biE69gysuatbtMjmrutE",
-      tab: "LEADS_IMPLANTES",
-      migracion: "pendiente de migrar al estándar",
+      tab: "LEADS",
+      columnaId: "ID",
     },
     variantes: [
       {
         nombre: "email-vacio",
         campos: [
-          { sel: '#kp-lead-doctor-touron-hero-form input[name="nombre"]', valor: "SMOKE QA" },
-          { sel: '#kp-lead-doctor-touron-hero-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
+          { sel: '#kp-lead-doctor-touron-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+          { sel: '#kp-lead-doctor-touron-hero-form input[name="telefono"]', columna: "TELEFONO", valor: MARCADOR_TELEFONO },
         ],
         espera: "/gracias?lead_ok=1",
         hoja: "si",
@@ -657,9 +656,9 @@ export const LANDINGS = [
       {
         nombre: "honeypot",
         campos: [
-          { sel: '#kp-lead-doctor-touron-hero-form input[name="nombre"]', valor: "SMOKE QA" },
-          { sel: '#kp-lead-doctor-touron-hero-form input[name="telefono"]', valor: MARCADOR_TELEFONO },
-          { sel: '#kp-lead-doctor-touron-hero-form input[name="email"]', valor: EMAIL_SMOKE },
+          { sel: '#kp-lead-doctor-touron-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+          { sel: '#kp-lead-doctor-touron-hero-form input[name="telefono"]', columna: "TELEFONO", valor: MARCADOR_TELEFONO },
+          { sel: '#kp-lead-doctor-touron-hero-form input[name="email"]', columna: "EMAIL", valor: EMAIL_SMOKE },
           { sel: HP("#kp-lead-doctor-touron-hero-form"), valor: "spam", accion: "fijar" },
         ],
         espera: null,
@@ -669,9 +668,9 @@ export const LANDINGS = [
       {
         nombre: "telefono-invalido",
         campos: [
-          { sel: '#kp-lead-doctor-touron-hero-form input[name="nombre"]', valor: "SMOKE QA" },
-          { sel: '#kp-lead-doctor-touron-hero-form input[name="telefono"]', valor: "12345" },
-          { sel: '#kp-lead-doctor-touron-hero-form input[name="email"]', valor: EMAIL_SMOKE },
+          { sel: '#kp-lead-doctor-touron-hero-form input[name="nombre"]', columna: "NOMBRE", valor: "SMOKE QA" },
+          { sel: '#kp-lead-doctor-touron-hero-form input[name="telefono"]', columna: "TELEFONO", valor: "12345" },
+          { sel: '#kp-lead-doctor-touron-hero-form input[name="email"]', columna: "EMAIL", valor: EMAIL_SMOKE },
         ],
         rechazo: { selector: ERROR_KP("#kp-lead-doctor-touron-hero-form"), texto: "teléfono" },
         espera: null,
