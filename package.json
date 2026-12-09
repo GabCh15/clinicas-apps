@@ -27,7 +27,8 @@
     "smoke:limpiar": "node smoke/limpiar.mjs",
     "desplegar": "node smoke/desplegar.mjs",
     "hooks": "node scripts/instalar-hooks.mjs",
-    "campanas:mapa": "node scripts/campanas-mapa.mjs"
+    "campanas:mapa": "node scripts/campanas-mapa.mjs",
+    "test:paso": "vitest run --config vitest.paso.config.mjs"
   },
   "dependencies": {
     "@astrojs/cloudflare": "^11.0.0",

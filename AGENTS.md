@@ -176,6 +176,14 @@ por accidente y el arnés pulsa antes de tiempo. Hoy ninguna landing delega en `
 razón y se asume que esa landing pierde la señal por formulario. Motivo: tres incidentes, los tres con el
 rojo diciendo «marca de vinculación: sí» y «el clic no llegó» a la vez.
 
+**`tests/` es la suite del repo; lo experimental va aparte.** Todo lo que está en
+`tests/` está en git y corre en CI. Una prueba escrita para mirar un fallo una vez
+vive en `.tmp/pruebas/` (ignorado por git) y se lanza con `npm run test:paso`. Si se
+vuelve permanente, se mueve a `tests/` y se añade a git en el mismo commit. Motivo:
+un fichero de pruebas creado a mano puede quedarse fuera de git sin que nadie lo
+note, porque en local sale verde — pasó con 291 líneas que probaban justo la
+comprobación de filas (local 1160 pruebas, CI 1148).
+
 **Si un dato deja de venir del entorno, su camino viejo se borra en el mismo cambio.**
 Dejar las dos vías «por si acaso» es lo que convierte un dato en cinco maneras de
 resolverlo, y la que sobrevive sin valor por defecto falla en silencio.
