@@ -86,3 +86,24 @@ sobra el campo name "X"            la landing tiene un campo que la entrada no d
 
 Antes de llamarlo falso rojo: mira el POST y la hoja. Un rojo con destino distinto
 no es falso por defecto.
+
+## El píxel de Meta no se puede observar desde el smoke
+
+Probado el 2026-12-08: con el Chromium headless del proyecto, Meta **bloquea** la
+petición del píxel como tráfico de bot (`Bot traffic detected and blocked`,
+`net::ERR_BLOCKED_BY_ORB`). El script se carga
+(`connect.facebook.net/signals/config/<pixel>`), pero no sale ninguna petición a
+`facebook.com/tr`.
+
+Con un Chrome normal sí se observa, y esa es la forma exacta por si algún día hace
+falta desde otro sitio:
+
+```
+GET https://www.facebook.com/tr/?id=<pixel>&ev=PageView&...      (ec=0)
+GET https://www.facebook.com/tr/?id=<pixel>&ev=user_lead&...     (ec=1, trackCustom)
+```
+
+Por eso el veredicto del píxel **sigue leyendo la marca de la app**
+(`window.__pixelEventos`, que pone `PixelManager`): en headless es el único testigo
+fiable. Si esa marca cambia de nombre, el smoke se queda sin veredicto — y ese es el
+motivo de que la marca no se renombre sin tocar el arnés a la vez.
