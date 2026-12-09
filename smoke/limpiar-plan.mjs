@@ -16,21 +16,128 @@
 export const PREFIJO_PRUEBA = "SMOKE";
 
 /**
+ * Ritmo por defecto entre peticiones a Sheets.
+ *
+ * Google impone 60 lecturas por minuto y usuario. La limpieza corre JUSTO
+ * después del smoke completo (que ya se ha comido buena parte de la cuota), así
+ * que su propia ráfaga era la que cruzaba el límite y dejaba el run en rojo por
+ * infraestructura. ~50 por minuto deja aire sin volver eterno el paso.
+ */
+export const RITMO_MS = 1200;
+/** Tope de una espera suelta: más allá, insistir no arregla la cuota. */
+export const ESPERA_MAXIMA_MS = 30_000;
+
+/**
+ * «Se acabó la cuota» (HTTP 429): infraestructura, no un fallo del despliegue.
+ *
+ * La limpieza no puede decir que todo está limpio cuando no lo está, pero
+ * tampoco puede tumbar un despliegue correcto porque Google no diera turno. La
+ * distinción viaja en el TIPO del error para que nadie tenga que mirar el texto.
+ */
+export class CuotaAgotadaError extends Error {
+  constructor(mensaje) {
+    super(mensaje);
+    this.name = "CuotaAgotadaError";
+    this.cuota = true;
+  }
+}
+
+/** ¿Este error es «se acabó la cuota» y no un fallo de verdad? */
+export function esCuotaAgotada(error) {
+  return error instanceof CuotaAgotadaError || error?.cuota === true;
+}
+
+function dormirDeVerdad(ms) {
+  return new Promise((resolver) => setTimeout(resolver, ms));
+}
+
+/** El ritmo configurado en el entorno del proceso, o el de por defecto. */
+function ritmoDelEntorno() {
+  const crudo = process.env.SMOKE_LIMPIAR_RITMO_MS;
+  if (crudo === undefined || String(crudo).trim() === "") return RITMO_MS;
+  const ms = Number(crudo);
+  return Number.isFinite(ms) && ms >= 0 ? ms : RITMO_MS;
+}
+
+/**
+ * Ritmo entre peticiones a Sheets, con backoff exponencial acotado.
+ *
+ * Es ritmo, no reintento: la espera va ANTES de cada petición, así que las
+ * lecturas y los borrados nunca salen en ráfaga contra el límite por minuto.
+ * Cuando Sheets contesta 429 (`castigar`) el intervalo se dobla hasta un techo;
+ * cuando la petición sale bien (`aliviar`) vuelve poco a poco al mínimo. Nada de
+ * esperas fijas grandes: el que espera es el que se topó con el límite.
+ *
+ * `ahora` y `dormir` se inyectan para poder probarlo sin reloj ni pausas.
+ */
+export function crearRitmo({
+  intervaloMs = ritmoDelEntorno(),
+  maxMs = 15_000,
+  ahora = () => Date.now(),
+  dormir = dormirDeVerdad,
+} = {}) {
+  const minimo = Math.max(0, intervaloMs);
+  const techo = Math.max(minimo, maxMs);
+  let intervalo = minimo;
+  let ultima = null;
+  let bloqueos = 0;
+  return {
+    intervalo: () => intervalo,
+    bloqueos: () => bloqueos,
+    async antesDePedir() {
+      if (ultima !== null && intervalo > 0) {
+        const falta = intervalo - (ahora() - ultima);
+        if (falta > 0) await dormir(falta);
+      }
+      ultima = ahora();
+    },
+    castigar() {
+      bloqueos += 1;
+      intervalo = Math.min(Math.max(intervalo, 1) * 2, techo);
+    },
+    aliviar() {
+      intervalo = Math.max(minimo, Math.floor(intervalo * 0.8));
+    },
+  };
+}
+
+/**
  * Petición a Sheets con reintento para lo que NO es un fallo: Google limita la
  * frecuencia (429) y a veces devuelve un 5xx pasajero. Una corrida hace cientos
  * de peticiones, y el borrado va una por fila: sin reintento, un 429 en la
  * relectura deja el despliegue en ROJO con la hoja ya limpia (pasó el 2026-12-06
  * con la fila 89 de Trinidad). Solo se reintenta lo reintentable: un 403 o un
  * 404 se devuelven tal cual para que el error se vea.
+ *
+ * La espera entre intentos CRECE y está ACOTADA (`esperaMaxMs`): un 429 no se
+ * agota en dos segundos, y una cuota caída no deja el paso esperando media hora.
+ * Con `ritmo`, además, cada intento respeta el turno y un 429 lo espacia más.
  */
-export async function pedirConEspera(url, init, { fetchFn = fetch, intentos = 6, esperaMs = 1500 } = {}) {
+export async function pedirConEspera(
+  url,
+  init,
+  {
+    fetchFn = fetch,
+    intentos = 6,
+    esperaMs = 2000,
+    esperaMaxMs = ESPERA_MAXIMA_MS,
+    ritmo,
+    dormir = dormirDeVerdad,
+  } = {},
+) {
   let respuesta;
   let ultimoError;
   for (let intento = 1; intento <= intentos; intento += 1) {
+    if (ritmo) await ritmo.antesDePedir();
     try {
       respuesta = await fetchFn(url, init);
       const reintentable = respuesta.status === 429 || respuesta.status >= 500;
-      if (!reintentable || intento === intentos) return respuesta;
+      if (!reintentable) {
+        ritmo?.aliviar();
+        return respuesta;
+      }
+      if (respuesta.status === 429) ritmo?.castigar();
+      if (intento === intentos) return respuesta;
     } catch (error) {
       // `fetch failed`: la red se cayó a mitad de la corrida. Es justo lo que
       // pasó el 2026-12-06 y dejó dos hojas «con error» sin que nada estuviera
@@ -38,7 +145,8 @@ export async function pedirConEspera(url, init, { fetchFn = fetch, intentos = 6,
       ultimoError = error;
       if (intento === intentos) throw error;
     }
-    if (esperaMs > 0) await new Promise((resolver) => setTimeout(resolver, esperaMs * 2 ** (intento - 1)));
+    const espera = Math.min(esperaMs * 2 ** (intento - 1), esperaMaxMs);
+    if (espera > 0) await dormir(espera);
   }
   if (ultimoError) throw ultimoError;
   return respuesta;
@@ -218,8 +326,13 @@ export function comprobarFilaSigueIgual(celdas, { columnas, telefonoEsperado = "
  * que borrarlas no puede llevarse por delante a ningún paciente. Con un
  * teléfono pedido, en cambio, sólo se borra esa fila: una huérfana se informa
  * y se deja.
+ *
+ * `filaInicial` es el número de hoja de `filas[0]`. Se lee la pestaña en una
+ * VENTANA acotada (las últimas filas con contenido), así que la primera fila
+ * leída rara vez es la 1: sin este desfase el plan borraría las filas
+ * equivocadas. Por defecto 1, que es la pestaña leída entera desde arriba.
  */
-export function filasDePrueba(filas, { columnas, telefono = "" } = {}) {
+export function filasDePrueba(filas, { columnas, telefono = "", filaInicial = 1 } = {}) {
   const filtro = soloDigitos(telefono);
   const objetivo = filtro ? filtro.slice(-9) : "";
   const borrar = [];
@@ -227,6 +340,7 @@ export function filasDePrueba(filas, { columnas, telefono = "" } = {}) {
 
   for (let indice = 1; indice < (filas?.length ?? 0); indice += 1) {
     const fila = filas[indice] ?? [];
+    const numeroFila = filaInicial + indice;
     const nombre = valorDeCelda(fila, columnas.nombre);
     const telefonoFila = valorDeCelda(fila, columnas.telefono);
     const fecha = valorDeCelda(fila, columnas.fecha);
@@ -235,7 +349,7 @@ export function filasDePrueba(filas, { columnas, telefono = "" } = {}) {
       { objetivo },
     );
     if (empiezaPorSmoke && coincideTelefono) {
-      borrar.push({ numeroFila: indice + 1, nombre, telefono: telefonoFila, fecha });
+      borrar.push({ numeroFila, nombre, telefono: telefonoFila, fecha });
       continue;
     }
     if (!empiezaPorSmoke || !coincideTelefono) {
@@ -244,7 +358,7 @@ export function filasDePrueba(filas, { columnas, telefono = "" } = {}) {
       const corrida = empiezaPorSmoke ? null : firmaCorrida(fila, { objetivo });
       if (corrida) {
         borrar.push({
-          numeroFila: indice + 1,
+          numeroFila,
           nombre: corrida.nombre,
           telefono: corrida.telefono,
           fecha: corrida.fecha,
@@ -255,21 +369,21 @@ export function filasDePrueba(filas, { columnas, telefono = "" } = {}) {
     }
     if (empiezaPorSmoke && objetivo) {
       ignoradas.push({
-        numeroFila: indice + 1,
+        numeroFila,
         nombre,
         telefono: telefonoFila,
         motivo: `el teléfono ${telefonoFila || "(vacío)"} no es el pedido (${telefono})`,
       });
     } else if (empiezaPorSmoke) {
       ignoradas.push({
-        numeroFila: indice + 1,
+        numeroFila,
         nombre,
         telefono: telefonoFila,
         motivo: "el teléfono de la fila no identifica un alta (menos de 6 dígitos)",
       });
     } else if (objetivo && coincideTelefono) {
       ignoradas.push({
-        numeroFila: indice + 1,
+        numeroFila,
         nombre: nombre || "(sin nombre)",
         telefono: telefonoFila,
         motivo: `el nombre no empieza por ${PREFIJO_PRUEBA}`,
@@ -318,6 +432,11 @@ export function rangosDescendentes(filas) {
  * `leerFila(numeroFila)` devuelve las celdas releídas o `null` si la fila ya no
  * está; `borrarRango(numeroFila)` borra esa fila. Se inyectan para poder probar
  * el orden y las comprobaciones sin red ni Google.
+ *
+ * Si aparece un 429 (`esCuotaAgotada`), NO es un fallo de la fila ni del
+ * producto: se para el recorrido y se devuelve `{ cuota: true, pendientes }`
+ * con las filas que quedaron sin borrar, para que quien llama lo diga con esas
+ * palabras. Cualquier otro error sigue contando como fallo.
  */
 export async function borrarFilasVerificadas({
   filas,
@@ -332,11 +451,17 @@ export async function borrarFilasVerificadas({
   let saltadas = 0;
   let fallos = 0;
 
-  for (const fila of ordenadas) {
+  for (let posicion = 0; posicion < ordenadas.length; posicion += 1) {
+    const fila = ordenadas[posicion];
     let celdas;
     try {
       celdas = await leerFila(fila.numeroFila);
     } catch (error) {
+      // Un 429 no es un fallo de la fila: es que Google no da turno. Se para
+      // aquí y se devuelven las que quedaron sin borrar, para informarlo.
+      if (esCuotaAgotada(error)) {
+        return { borradas, saltadas, fallos, cuota: true, pendientes: ordenadas.length - posicion };
+      }
       fallos += 1;
       log(`fila ${fila.numeroFila}: no se pudo comprobar (${error?.message ?? error}), no se borra`);
       continue;
@@ -358,6 +483,9 @@ export async function borrarFilasVerificadas({
       const detalle = comprobacion.descripcion ?? [comprobacion.nombre, comprobacion.telefono].filter(Boolean).join(" · ");
       log(`fila ${fila.numeroFila}: verificada y borrada${detalle ? ` · ${detalle}` : ""}`);
     } catch (error) {
+      if (esCuotaAgotada(error)) {
+        return { borradas, saltadas, fallos, cuota: true, pendientes: ordenadas.length - posicion };
+      }
       fallos += 1;
       log(`fila ${fila.numeroFila}: error al borrar (${error?.message ?? error})`);
     }
@@ -412,7 +540,7 @@ export function esLandingDePruebaWhatsApp(valor) {
  * Devuelve `{ borrar }`, con la fila y sus valores para poder verificar antes
  * de cada `deleteDimension`. `fecha` es informativa; no decide nada.
  */
-export function filasDePruebaWhatsApp(filas, { columnas } = {}) {
+export function filasDePruebaWhatsApp(filas, { columnas, filaInicial = 1 } = {}) {
   const borrar = [];
   if (!columnas) return { borrar };
   for (let indice = 1; indice < (filas?.length ?? 0); indice += 1) {
@@ -420,7 +548,7 @@ export function filasDePruebaWhatsApp(filas, { columnas } = {}) {
     const landing = valorDeCelda(fila, columnas.landing);
     if (!esLandingDePruebaWhatsApp(landing)) continue;
     borrar.push({
-      numeroFila: indice + 1,
+      numeroFila: filaInicial + indice,
       landing,
       slug: valorDeCelda(fila, columnas.slug),
       boton: valorDeCelda(fila, columnas.boton),

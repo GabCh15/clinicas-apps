@@ -1,22 +1,26 @@
 /**
  * ¿La fila llegó a la hoja?
  *
- * Se lee la pestaña entera (A:AD) con la cuenta de servicio y se busca el
- * `lead_id` del alta o, si la hoja no lo guarda, el teléfono de prueba. NUNCA
- * se escribe ni se borra un valor desde aquí: el smoke reporta la fila y
- * `smoke:limpiar` la borra (sólo si cumple sus dos condiciones). Lo único que sí
- * cambia es la VISIBILIDAD de la fila: el smoke la oculta en cuanto comprueba
- * que está escrita, para no dejar una fila de prueba a la vista de la clínica
- * (`ocultarFila`). Ocultar no toca el dato, es reversible y no altera lo que el
- * smoke verifica.
+ * Se lee la pestaña acotada: cabecera (una fila) y, en la MISMA petición
+ * (`values:batchGet`), la ventana de filas que interesa. La cuota de Sheets se
+ * cuenta en PETICIONES por minuto y usuario, no en celdas: por eso lo que ahorra
+ * cuota es juntar rangos en una petición, no leer menos celdas.
  *
  * Credenciales: `GOOGLE_SA_JSON` del entorno y, si no está, el `.env` del repo
  * (el mismo camino que `scripts/verificar-ingesta.mjs`). Sin credenciales la
  * fila se declara «no verificable» y la landing puede quedar verde con las
  * otras cuatro condiciones (decisión del dueño, Q2B).
+ *
+ * NUNCA se escribe ni se borra un valor desde aquí: el smoke reporta la fila y
+ * `smoke:limpiar` la borra (sólo si cumple sus dos condiciones). Lo único que sí
+ * cambia es la VISIBILIDAD de la fila: el smoke la oculta en cuanto comprueba
+ * que está escrita, para no dejar una fila de prueba a la vista de la clínica
+ * (`ocultarFila`). Ocultar no toca el dato, es reversible y no altera lo que el
+ * smoke verifica.
  */
 import { createSign } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { CuotaAgotadaError, pedirConEspera } from "./limpiar-plan.mjs";
 
 const ARCHIVO_ENV = new URL("../.env", import.meta.url);
 export const ALCANCE_LECTURA = "https://www.googleapis.com/auth/spreadsheets.readonly";
@@ -352,6 +356,92 @@ export async function ocultarFila({ token, hoja, fila, fetchFn = fetch, gids } =
  */
 const INTENTOS_LECTURA = 8;
 const ESPERA_LECTURA_MS = 1_200;
+
+/**
+ * Los metadatos del libro: pestaña, `sheetId` real y tamaño de la rejilla. */
+export async function metadatosDePestanas({ token, id, red = {} } = {}) {
+  const campos = encodeURIComponent("sheets.properties(sheetId,title,gridProperties(rowCount,columnCount))");
+  const url = `https://sheets.googleapis.com/v4/spreadsheets/${id}?fields=${campos}`;
+  const respuesta = await pedirConEspera(url, { headers: { authorization: `Bearer ${token}` } }, red);
+  if (!respuesta.ok) throw errorDeRespuesta(respuesta, "al leer las pestañas");
+  const datos = await respuesta.json();
+  const mapa = new Map();
+  for (const hoja of datos.sheets ?? []) {
+    const propiedades = hoja.properties ?? {};
+    if (typeof propiedades.title !== "string") continue;
+    const alto = Number(propiedades.gridProperties?.rowCount);
+    const ancho = Number(propiedades.gridProperties?.columnCount);
+    mapa.set(propiedades.title, {
+      sheetId: propiedades.sheetId,
+      alto: Number.isFinite(alto) && alto > 0 ? alto : null,
+      ancho: Number.isFinite(ancho) && ancho > 0 ? ancho : null,
+    });
+  }
+  return mapa;
+}
+
+/** Error de una respuesta de Sheets: un 429 es cuota, no un fallo de verdad. */
+export function errorDeRespuesta(respuesta, contexto) {
+  const mensaje = `Sheets respondió HTTP ${respuesta.status} ${contexto}`;
+  return respuesta.status === 429 ? new CuotaAgotadaError(mensaje) : new Error(mensaje);
+}
+
+/**
+ * Varios rangos en UNA petición (`values:batchGet`).
+ *
+ * Es la forma de gastar UNA lectura donde antes se gastaban varias: la cuota
+ * son peticiones por minuto, no celdas. Devuelve un array alineado con
+ * `rangos` (`[]` cuando el rango no trae valores).
+ */
+export async function leerRangosEnBloque({ token, id, rangos, red = {} } = {}) {
+  const lista = (rangos ?? []).filter((rango) => typeof rango === "string" && rango !== "");
+  if (lista.length === 0) return [];
+  const consulta = lista.map((rango) => `ranges=${encodeURIComponent(rango)}`).join("&");
+  const url = `https://sheets.googleapis.com/v4/spreadsheets/${id}/values:batchGet?${consulta}&majorDimension=ROWS`;
+  const respuesta = await pedirConEspera(url, { headers: { authorization: `Bearer ${token}` } }, red);
+  if (!respuesta.ok) throw errorDeRespuesta(respuesta, "al leer la hoja");
+  const datos = await respuesta.json();
+  const bloques = Array.isArray(datos.valueRanges) ? datos.valueRanges : [];
+  return lista.map((_, indice) => {
+    const valores = bloques[indice]?.values;
+    return Array.isArray(valores) ? valores : [];
+  });
+}
+
+/**
+ * Relee en BLOQUE todas las filas que se van a borrar de un libro.
+ *
+ * Antes se releía una por una (una lectura por fila). Ahora van todas en un
+ * `batchGet` —y pueden ser de VARIAS pestañas del mismo libro, porque los rangos
+ * de un `batchGet` cruzan pestañas—: se verifican todas y sólo entonces se
+ * borra. El borrado sigue siendo una escritura por fila (`deleteDimension`),
+ * que no gasta cuota de lectura.
+ *
+ * `peticiones` es `[{ tab, filas, ancho }]`. Devuelve un `Map` con clave
+ * `«tab»:numero` → celdas releídas, o `null` si la fila ya no existe.
+ */
+export async function leerFilasEnBloque({ token, id, peticiones, red = {} } = {}) {
+  const claves = [];
+  for (const peticion of peticiones ?? []) {
+    const numeros = [...new Set((peticion.filas ?? []).map(Number).filter((numero) => numero >= 2))].sort(
+      (a, b) => a - b,
+    );
+    const ultima = peticion.ancho ? letraDeColumna(peticion.ancho - 1) : "AZ";
+    for (const numero of numeros) claves.push({ tab: peticion.tab, numero, ultima });
+  }
+  const releidas = new Map();
+  if (claves.length === 0) return releidas;
+  for (let inicio = 0; inicio < claves.length; inicio += 20) {
+    const trozo = claves.slice(inicio, inicio + 20);
+    const rangos = trozo.map(({ tab, numero, ultima }) => `'${tab}'!A${numero}:${ultima}${numero}`);
+    const bloques = await leerRangosEnBloque({ token, id, rangos, red });
+    trozo.forEach(({ tab, numero }, indice) => {
+      const fila = bloques[indice]?.[0];
+      releidas.set(`${tab}:${numero}`, Array.isArray(fila) && fila.length > 0 ? fila : null);
+    });
+  }
+  return releidas;
+}
 /**
  * Lecturas que tiene que aguantar una AUSENCIA de fila. Una sola lectura es una
  * foto: si la hoja tarda en reflejar la escritura, la foto viene vacía y un
@@ -378,7 +468,7 @@ async function leerRango({ token, hoja, rango, fetchFn = fetch }) {
   const url = `https://sheets.googleapis.com/v4/spreadsheets/${hoja.id}/values/${encodeURIComponent(rango)}?majorDimension=ROWS`;
   const respuesta = await fetchFn(url, { headers: { authorization: `Bearer ${token}` } });
   if (!respuesta.ok) {
-    throw new Error(`Sheets respondió HTTP ${respuesta.status} al leer «${hoja.tab}»`);
+    throw errorDeRespuesta(respuesta, `al leer «${hoja.tab}»`);
   }
   const datos = await respuesta.json();
   return Array.isArray(datos.values) ? datos.values : [];
