@@ -396,7 +396,13 @@ describe("doctor touron · el destino es la `LEADS` del estándar", () => {
     // `CAMPAÑA` es el nombre legible de esa campaña, no el id.
     expect(nueva[colIndex("CAMPAÑA")]).toBe(CAMPANA_LABEL);
     // `FECHA` sigue siendo el instante de entrada (intacto); la hoja lo formatea.
-    expect(nueva[colIndex("FECHA")]).toBe(FECHA);
+    // La hoja escribe con USER_ENTERED y locale es_ES: un ISO 8601 NO se
+    // interpreta como fecha y se queda como texto. La celda va en el formato de
+    // la casa, con hora de dos cifras (09-12: Touron escribió el ISO en crudo).
+    const fechaCelda = String(nueva[colIndex("FECHA")]);
+    expect(fechaCelda).toBe("08/12/2026 22:40");
+    expect(fechaCelda).toMatch(/^\d{2}\/\d{2}\/\d{4} \d{2}:\d{2}$/);
+    expect(fechaCelda).not.toContain("T");
     expect(nueva[colIndex("NOMBRE")]).toBe(LEAD.nombre);
     // El apóstrofo es la marca de texto de `USER_ENTERED`: el `+` no se pierde.
     expect(nueva[colIndex("TELEFONO")]).toBe(`'${LEAD.telefono}`);

@@ -35,6 +35,7 @@
  */
 import { campaignLabel } from "../_lib/campanas";
 import { hojaDeClinica } from "../_lib/hojas";
+import { formatKpCampaignDate } from "./kp-dental";
 import type { Env, LeadAdapter, LeadRow, PersistResult } from "./base";
 import { goiLeadDetail, goiPhoneTextCell, goiOrigenDeLanding } from "./goi";
 import {
@@ -191,7 +192,10 @@ export function doctorTouronCells(
     UTM_CAMPAIGN: utms["utm_campaign"] ?? "",
     UTM_CONTENT: utms["utm_content"] ?? "",
     UTM_TERM: utms["utm_term"] ?? "",
-    FECHA: fechaISO,
+    // `FECHA` va como fecha legible («dd/mm/yyyy HH:mm», hora de Madrid), no como
+    // ISO: la escritura es USER_ENTERED y con locale es_ES un ISO 8601 NO se
+    // interpreta como fecha, se queda como texto (visto en Touron el 09-12).
+    FECHA: formatKpCampaignDate(fechaISO).replace(/ (\d):/, " 0$1:"),
     NOMBRE: row.nombre ?? "",
     TELEFONO: goiPhoneTextCell(row.telefono),
     EMAIL: row.email ?? "",
