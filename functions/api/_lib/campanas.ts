@@ -36,10 +36,6 @@ export const CAMPAIGN_LABELS: Record<string, string> = {
   "120252526503390104": "KP | MORATALAZ | ABO 25 | IMPLANTES",
   "120252711511700104": "KP | MORATALAZ | CBO 50 | IMPLANTES",
   "120252736906820104": "KP | PROFESIONES MORATALAZ | CBO 20 | IMPL",
-  "120257355720360196": "SA | EST | CP - Landing Page | ESTÉTICA | OCT2026 | ABO",
-  "120257026230230196": "SA | OP | CP - Landing Page | VUELTA-COLE | SEP2026 | ABO",
-  "120257074149620196": "SA | OP | CP - Landing Page | VUELTA-COLE 2 | SEP2026 | ABO",
-  "120257026753460196": "SA | OP | CP - Landing Page | VUELTA-COLE RMK 10e | SEP2026 | ABO",
   // Verificadas contra la API el 2026-12-05 (`node scripts/campanas-mapa.mjs`).
   // Son las que estaban ACTIVAS sin etiqueta: sin esto, sus leads llegaban con
   // el id crudo en CAMPAÑA.
