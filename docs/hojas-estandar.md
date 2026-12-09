@@ -75,6 +75,12 @@ Nadie migra de golpe: cada clínica pasa cuando su campaña arranca con el
 estándar. La pestaña de campaña de una clínica migrada **no se borra**: se deja
 como histórico, deja de recibir filas y el código no la escribe ni la lee.
 
+**Doctor Touron, cerrada (09-12).** La web de WordPress de la clínica **deja de
+usarse**: no queda ninguna otra fuente de leads, así que todo cae en su `LEADS`.
+El dueño ocultó `LEADS_OLD` y `LEADS_IMPLANTES`; la única pestaña viva es `LEADS`,
+con las 260 filas migradas. No hay dual-write que mantener ni pestaña paralela que
+sincronizar.
+
 La cabecera viva manda sobre la tabla: en Doctor Touron la `LEADS` real tiene 30
 columnas (faltan cuatro de la clínica) y el dueño puso el bloque técnico delante
 (`ID`, `SLUG`, `UTM_*`). Por eso todo se alinea por NOMBRE contra la fila 1 y
