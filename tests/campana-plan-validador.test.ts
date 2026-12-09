@@ -798,3 +798,153 @@ describe("validador del plan · pines sueltos y provincias excluidas", () => {
     expect(codigos.filter((c: string) => c === "GEOLOCALIZACION_INVALIDA").length).toBeGreaterThanOrEqual(2);
   });
 });
+
+describe("validador del plan · geografía mixta, ciudades y pines a la vez (S10)", () => {
+  /**
+   * La campaña de Navidad de GOI (120250747244200097) no es un círculo ni una
+   * ciudad suelta: incluye la ciudad de Ciudad Real con 19 millas Y dos pines de
+   * 10 millas, y excluye Valencia, dos comunidades y nueve pines de 50 millas.
+   * Antes el plan sólo sabía declarar una de las dos formas por conjunto, así
+   * que la geografía se recortaba en silencio.
+   */
+  const PUNTOS_INCLUIDOS = [
+    { lat: 38.811748, lon: -3.467011, radio_millas: 10 },
+    { lat: 39.06384, lon: -3.637299, radio_millas: 10 },
+  ];
+  const PUNTOS_EXCLUIDOS = [
+    { lat: 39.134037, lon: -5.485474, radio_millas: 50 },
+    { lat: 39.431668, lon: -2.365357, radio_millas: 50 },
+    { lat: 39.955789, lon: -4.013306, radio_millas: 50 },
+    { lat: 41.077695, lon: -2.431275, radio_millas: 50 },
+    { lat: 41.537092, lon: 2.193969, radio_millas: 50 },
+    { lat: 41.790974, lon: -0.336183, radio_millas: 50 },
+    { lat: 42.707198, lon: -1.958863, radio_millas: 50 },
+    { lat: 43.356606, lon: -5.859009, radio_millas: 50 },
+    { lat: 43.373112, lon: -3.848511, radio_millas: 50 },
+  ];
+  const geoDeNavidad = () => ({
+    tipo: "mixta",
+    ciudades: [{ clave: "680130", nombre: "Ciudad Real", pais: "ES", radio_millas: 19 }],
+    puntos: PUNTOS_INCLUIDOS,
+    tipos_ubicacion: ["frequently_in", "home", "recent"],
+    excluir: [{ clave: "699854", nombre: "Valencia", pais: "ES" }],
+    excluir_regiones: [
+      { clave: "1024", nombre: "Andalucía", pais: "ES" },
+      { clave: "1031", nombre: "Galicia", pais: "ES" },
+    ],
+    excluir_puntos: PUNTOS_EXCLUIDOS,
+  });
+  const planGoi = (geo: any) => {
+    const plan = planValido();
+    plan.clinica = "goi";
+    plan.sede = "ciudad-real";
+    plan.conjuntos[0].anuncios[0].texto_principal = `Implantes a medida. ${DIRECCION_CIUDAD_REAL}`;
+    plan.conjuntos[0].geolocalizacion = geo;
+    return plan;
+  };
+  const codigosDe = (geo: any) => validar(planGoi(geo), CONTRATO_GOI).map((e: any) => e.codigo);
+
+  it("acepta la geografía completa de Navidad: 3 inclusiones y 12 exclusiones", () => {
+    expect(validar(planGoi(geoDeNavidad()), CONTRATO_GOI)).toEqual([]);
+  });
+
+  it("acepta pines en kilómetros cuando el plan los declara así", () => {
+    const geo = geoDeNavidad();
+    geo.puntos = [{ lat: 38.811748, lon: -3.467011, radio_km: 16.09 }];
+    expect(validar(planGoi(geo), CONTRATO_GOI)).toEqual([]);
+  });
+
+  it("rechaza una mixta sin ciudades ni pines", () => {
+    const geo = geoDeNavidad();
+    delete geo.ciudades;
+    delete geo.puntos;
+    expect(codigosDe(geo)).toContain("GEOLOCALIZACION_INVALIDA");
+  });
+
+  it("rechaza un pin sin unidad de radio o con las dos a la vez", () => {
+    const sinRadio = geoDeNavidad();
+    sinRadio.puntos = [{ lat: 38.811748, lon: -3.467011 }];
+    expect(codigosDe(sinRadio)).toContain("GEOLOCALIZACION_INVALIDA");
+
+    const dobleRadio = geoDeNavidad();
+    dobleRadio.puntos = [{ lat: 38.811748, lon: -3.467011, radio_km: 10, radio_millas: 10 }];
+    expect(codigosDe(dobleRadio)).toContain("GEOLOCALIZACION_INVALIDA");
+  });
+
+  it("rechaza coordenadas fuera de rango y claves de pin desconocidas", () => {
+    const fueraDeRango = geoDeNavidad();
+    fueraDeRango.puntos = [{ lat: 120, lon: -3.467011, radio_millas: 10 }];
+    expect(codigosDe(fueraDeRango)).toContain("GEOLOCALIZACION_INVALIDA");
+
+    const claveRara = geoDeNavidad();
+    claveRara.puntos = [{ lat: 38.8, lon: -3.4, radio_millas: 10, radius: 10 }];
+    expect(codigosDe(claveRara)).toContain("CAMPO_DESCONOCIDO");
+  });
+
+  it("rechaza un tipo de ubicación que Meta no devuelve en estas campañas", () => {
+    const geo = geoDeNavidad();
+    geo.tipos_ubicacion = ["home", "de_paso"];
+    expect(codigosDe(geo)).toContain("GEOLOCALIZACION_INVALIDA");
+  });
+
+  it("rechaza una lista de pines de exclusión vacía", () => {
+    const geo = geoDeNavidad();
+    geo.excluir_puntos = [];
+    expect(codigosDe(geo)).toContain("GEOLOCALIZACION_INVALIDA");
+  });
+
+  it("rechaza una ciudad de la lista con el radio de un pin", () => {
+    const geo = geoDeNavidad();
+    geo.ciudades = [{ clave: "680130", nombre: "Ciudad Real", pais: "ES", radio_km: 30 }];
+    expect(codigosDe(geo)).toContain("CAMPO_DESCONOCIDO");
+  });
+});
+
+describe("validador del plan · la landing es de la campaña (S17)", () => {
+  // GOI tiene UNA sede con cuatro landings (/imp, /alineadores, /estetica,
+  // /peques). El plan es el que dice cuál usa su campaña; sin `landing` manda
+  // la de la sede en el contrato.
+  const planGoi = () => {
+    const plan = planValido();
+    plan.clinica = "goi";
+    plan.sede = "ciudad-real";
+    // GOI no tiene coordenadas de sede en el contrato: su geografía va por
+    // ciudad de Meta, no por radio desde la sede.
+    plan.conjuntos[0].geolocalizacion = {
+      tipo: "ciudad",
+      clave: "680130",
+      nombre: "Ciudad Real",
+      pais: "ES",
+      radio_millas: 19,
+    };
+    plan.conjuntos[0].anuncios[0].texto_principal = `Implantes a medida. ${DIRECCION_CIUDAD_REAL}`;
+    return plan;
+  };
+
+  it("acepta una landing propia que está en el diccionario de motivos", () => {
+    const plan = planGoi();
+    plan.landing = "/imp";
+    expect(validar(plan, CONTRATO_GOI)).toEqual([]);
+  });
+
+  it("acepta la landing de la sede cuando el plan no declara ninguna", () => {
+    // El contrato de GOI deja /imp como landing de la sede.
+    expect(validar(planGoi(), CONTRATO_GOI)).toEqual([]);
+  });
+
+  it("rechaza una landing que no está en el diccionario de motivos", () => {
+    const plan = planGoi();
+    plan.landing = "/implantes";
+    const errores = validar(plan, CONTRATO_GOI);
+    expect(errores.map((e: any) => e.codigo)).toContain("MOTIVO_DESCONOCIDO");
+    expect(errores.find((e: any) => e.codigo === "MOTIVO_DESCONOCIDO")!.ruta).toBe("landing");
+  });
+
+  it("rechaza una landing sin barra inicial o con espacios", () => {
+    for (const landing of ["imp", "/im p", ""]) {
+      const plan = planGoi();
+      plan.landing = landing;
+      expect(validar(plan, CONTRATO_GOI).map((e: any) => e.codigo)).toContain("LANDING_INVALIDA");
+    }
+  });
+});

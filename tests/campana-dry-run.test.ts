@@ -822,3 +822,175 @@ describe("payload en seco · varios municipios", () => {
     expect(cities[1]).toEqual({ key: "689612", name: "Masalavés", country: "ES", radius: 10, distance_unit: "mile" });
   });
 });
+
+describe("payload en seco · geografía mixta, ciudades y pines (S10)", () => {
+  /**
+   * La campaña de Navidad de GOI incluye ciudad + pines y excluye ciudad +
+   * comunidades + pines. El payload tiene que llevar las tres formas de
+   * inclusión y las tres de exclusión, con la unidad que declara el plan.
+   */
+  const PUNTOS_INCLUIDOS = [
+    { lat: 38.811748, lon: -3.467011, radio_millas: 10 },
+    { lat: 39.06384, lon: -3.637299, radio_millas: 10 },
+  ];
+  const PUNTOS_EXCLUIDOS = [
+    { lat: 39.134037, lon: -5.485474, radio_millas: 50 },
+    { lat: 39.431668, lon: -2.365357, radio_millas: 50 },
+    { lat: 39.955789, lon: -4.013306, radio_millas: 50 },
+    { lat: 41.077695, lon: -2.431275, radio_millas: 50 },
+    { lat: 41.537092, lon: 2.193969, radio_millas: 50 },
+    { lat: 41.790974, lon: -0.336183, radio_millas: 50 },
+    { lat: 42.707198, lon: -1.958863, radio_millas: 50 },
+    { lat: 43.356606, lon: -5.859009, radio_millas: 50 },
+    { lat: 43.373112, lon: -3.848511, radio_millas: 50 },
+  ];
+  const planGoiImplantes = () => ({
+    version: 1,
+    clinica: "goi",
+    sede: "ciudad-real",
+    estructura: "CBO",
+    presupuesto_campana: { tipo: "diario", importe: 100, moneda: "EUR" },
+    conjuntos: [
+      {
+        geolocalizacion: {
+          tipo: "mixta",
+          ciudades: [{ clave: "680130", nombre: "Ciudad Real", pais: "ES", radio_millas: 19 }],
+          puntos: PUNTOS_INCLUIDOS,
+          tipos_ubicacion: ["frequently_in", "home", "recent"],
+          excluir: [{ clave: "699854", nombre: "Valencia", pais: "ES" }],
+          excluir_regiones: [
+            { clave: "1024", nombre: "Andalucía", pais: "ES" },
+            { clave: "1031", nombre: "Galicia", pais: "ES" },
+          ],
+          excluir_puntos: PUNTOS_EXCLUIDOS,
+        },
+        anuncios: [
+          {
+            video: "implantes-01",
+            angulo: "precio-implantes",
+            titulo: "Implantes dentales en Ciudad Real",
+            texto_principal: `Implantes a medida para tu caso. ${DIRECCION_CIUDAD_REAL}`,
+          },
+        ],
+      },
+    ],
+  });
+  const payloadGoi = (cambios: (plan: any) => void = () => {}) => {
+    const plan = planGoiImplantes();
+    cambios(plan);
+    return construirPayload({ plan, estandar: ESTANDAR, contrato: CONTRATO_GOI, fecha: NOVIEMBRE_2026 });
+  };
+
+  it("incluye ciudad, los dos pines con su radio en millas y los tipos de ubicación", () => {
+    const geo = payloadGoi().conjuntos[0].targeting.geo_locations;
+    expect(geo).toEqual({
+      cities: [{ key: "680130", name: "Ciudad Real", country: "ES", radius: 19, distance_unit: "mile" }],
+      custom_locations: [
+        { latitude: 38.811748, longitude: -3.467011, radius: 10, distance_unit: "mile" },
+        { latitude: 39.06384, longitude: -3.637299, radius: 10, distance_unit: "mile" },
+      ],
+      location_types: ["frequently_in", "home", "recent"],
+    });
+  });
+
+  it("excluye la ciudad, las dos comunidades y los nueve pines", () => {
+    const excluidas = payloadGoi().conjuntos[0].targeting.excluded_geo_locations;
+    expect(excluidas).toEqual({
+      cities: [{ key: "699854", name: "Valencia", country: "ES" }],
+      regions: [
+        { key: "1024", name: "Andalucía", country: "ES" },
+        { key: "1031", name: "Galicia", country: "ES" },
+      ],
+      custom_locations: PUNTOS_EXCLUIDOS.map((punto) => ({
+        latitude: punto.lat,
+        longitude: punto.lon,
+        radius: 50,
+        distance_unit: "mile",
+      })),
+    });
+    expect(excluidas!.custom_locations).toHaveLength(9);
+  });
+
+  it("traduce el radio de los pines a kilómetros cuando el plan lo declara en km", () => {
+    const geo = payloadGoi((plan) => {
+      plan.conjuntos[0].geolocalizacion.puntos = [{ lat: 38.811748, lon: -3.467011, radio_km: 16.09 }];
+      plan.conjuntos[0].geolocalizacion.excluir_puntos = [{ lat: 39.134037, lon: -5.485474, radio_km: 80.47 }];
+    }).conjuntos[0].targeting;
+    expect(geo.geo_locations.custom_locations[0]).toEqual({
+      latitude: 38.811748,
+      longitude: -3.467011,
+      radius: 16.09,
+      distance_unit: "kilometer",
+    });
+    expect(geo.excluded_geo_locations!.custom_locations![0].distance_unit).toBe("kilometer");
+  });
+
+  it("la geografía de una sola forma no gana campos que no pidió", () => {
+    const plan = planGoiImplantes();
+    plan.conjuntos[0].geolocalizacion = { tipo: "ciudad", clave: "680130", nombre: "Ciudad Real", pais: "ES", radio_millas: 19 };
+    const geo = construirPayload({ plan, estandar: ESTANDAR, contrato: CONTRATO_GOI, fecha: NOVIEMBRE_2026 })
+      .conjuntos[0].targeting;
+    expect(geo.geo_locations).toEqual({
+      cities: [{ key: "680130", name: "Ciudad Real", country: "ES", radius: 19, distance_unit: "mile" }],
+    });
+    expect(geo).not.toHaveProperty("excluded_geo_locations");
+  });
+});
+
+describe("payload en seco · la landing es de la campaña (S17)", () => {
+  /**
+   * GOI tiene una sola sede y cuatro landings. El nombre (MOTIVO) y el link del
+   * creativo salen de la MISMA landing: la del plan si la declara, si no la de
+   * la sede. Nunca un nombre que diga una cosa y un creativo que apunte a otra.
+   */
+  const planGoi = (landing?: string) => {
+    const plan = planCbo();
+    plan.clinica = "goi";
+    plan.sede = "ciudad-real";
+    // GOI no tiene coordenadas de sede en el contrato: su geografía va por
+    // ciudad de Meta, no por radio desde la sede.
+    plan.conjuntos[0].geolocalizacion = {
+      tipo: "ciudad",
+      clave: "680130",
+      nombre: "Ciudad Real",
+      pais: "ES",
+      radio_millas: 19,
+    };
+    plan.conjuntos[0].anuncios[0].texto_principal = `Implantes a medida. ${DIRECCION_CIUDAD_REAL}`;
+    if (landing !== undefined) plan.landing = landing;
+    return plan;
+  };
+  const payloadGoi = (landing?: string) =>
+    construirPayload({
+      plan: planGoi(landing),
+      estandar: ESTANDAR,
+      contrato: CONTRATO_GOI,
+      fecha: NOVIEMBRE_2026,
+    });
+  const links = (payload: any) =>
+    payload.conjuntos.flatMap((c: any) => c.anuncios.map((a: any) => a.creative.link));
+
+  it("con landing propia cambia el nombre y cambia el link, juntos", () => {
+    const payload = payloadGoi("/imp");
+    expect(payload.campana.nombre).toBe("GOI | IMPLANTES | CBO 40 | LANDING | NOV2026");
+    expect(payload.conjuntos[0].nombre).toBe("GOI | IMPLANTES | 01");
+    for (const link of links(payload)) expect(link).toBe("https://goi.publiparadentistas.com/imp");
+  });
+
+  it("sin landing propia toma la de la sede y todo sigue a esa landing", () => {
+    const payload = payloadGoi();
+    expect(payload.campana.nombre).toBe("GOI | IMPLANTES | CBO 40 | LANDING | NOV2026");
+    for (const link of links(payload)) expect(link).toBe("https://goi.publiparadentistas.com/imp");
+  });
+
+  it("el plan de alineadores declara su landing y conserva su nombre y su link", () => {
+    const payload = construirPayload({
+      plan: PLAN_GOI,
+      estandar: ESTANDAR,
+      contrato: CONTRATO_GOI,
+      fecha: NOVIEMBRE_2026,
+    });
+    expect(payload.campana.nombre).toBe(NOMBRE_GOI);
+    for (const link of links(payload)) expect(link).toBe("https://goi.publiparadentistas.com/alineadores");
+  });
+});

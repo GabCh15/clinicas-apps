@@ -12,6 +12,9 @@
 # la estructura y el presupuesto, el canal y el periodo del reloj. Para esta
 # campaña resulta «GOI | ALINEADORES | ABO 15 | LANDING | NOV2026» en noviembre.
 #
+# La landing va en el plan porque una sede sirve varias: el contrato deja /imp
+# como landing por defecto (la más reciente) y esta campaña declara la suya.
+#
 # La sede es de la campaña (S15): manda para todo el plan. El título y el texto
 # principal los escribe el modelo desde la transcripción del vídeo y la sede
 # (S7/S8), pero viajan acá (S16) y el texto cierra con la dirección de la sede.
@@ -26,6 +29,7 @@
 version: 1
 clinica: goi
 sede: ciudad-real # S15 · la única sede de GOI
+landing: /alineadores # S17 · la landing de ESTA campaña; la sede tiene /imp por defecto
 canal: LANDING # S17 · el CANAL del nombre derivado
 
 # S1 · ABO: el presupuesto va en cada conjunto, no en la campaña.

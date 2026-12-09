@@ -341,6 +341,7 @@ describe("vídeos: la subida entra en la atomicidad (S12)", () => {
       version: 1,
       clinica: "goi",
       sede: "ciudad-real",
+      landing: "/alineadores",
       estructura: "ABO",
       presupuesto_conjunto: { tipo: "diario", importe: 15, moneda: "EUR" },
       conjuntos: [
@@ -663,6 +664,7 @@ describe("CLI · --execute contra una API simulada", () => {
       version: 1,
       clinica: "goi",
       sede: "ciudad-real",
+      landing: "/alineadores",
       estructura: "ABO",
       presupuesto_conjunto: { tipo: "diario", importe: 15, moneda: "EUR" },
       conjuntos: [
@@ -743,6 +745,7 @@ describe("CLI · --execute contra una API simulada", () => {
       version: 1,
       clinica: "goi",
       sede: "ciudad-real",
+      landing: "/alineadores",
       estructura: "ABO",
       presupuesto_conjunto: { tipo: "diario", importe: 15, moneda: "EUR" },
       conjuntos: [

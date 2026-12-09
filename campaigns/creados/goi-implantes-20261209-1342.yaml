@@ -1,0 +1,42 @@
+version: 1
+fecha: 2026-12-09T18:42:35.046Z
+plan: campaigns/planes/goi-implantes.yaml
+cuenta: act_895761574683975
+clinica: goi
+campana:
+  nombre: GOI | IMPLANTES | CBO 100 | LANDING | DIC2026
+  id: "120250966319410097"
+conjuntos:
+  - nombre: GOI | IMPLANTES | 01
+    id: "120250966319590097"
+    anuncios:
+      - nombre: GOI | IMPLANTES | 01 · precio-implantes
+        angulo: precio-implantes
+        video: 1Ia9WKzj3g__sAeyiy0LWgM00uxehbdBy
+        video_id: "3300005806851177"
+        creativo: "2281518979072625"
+        anuncio: "120250966320770097"
+      - nombre: GOI | IMPLANTES | 01 · diente-perdido
+        angulo: diente-perdido
+        video: 19i0NcyvkXulBcB-EbLAmz5ZKQWtWYFnC
+        video_id: "3548101152017060"
+        creativo: "1499071315666313"
+        anuncio: "120250966320820097"
+      - nombre: GOI | IMPLANTES | 01 · miedo-al-dentista
+        angulo: miedo-al-dentista
+        video: 1uzP2IZ7rv5ddBMM6nt0Ywkuz1qGLCdsV
+        video_id: "2202697953689696"
+        creativo: "2234011754169768"
+        anuncio: "120250966320980097"
+      - nombre: GOI | IMPLANTES | 01 · hueso-insuficiente
+        angulo: hueso-insuficiente
+        video: 1jHdzfqg7y8yS40KdTBkhfZrQdzdyVgQG
+        video_id: "1471479331840286"
+        creativo: "1117655151319580"
+        anuncio: "120250966321060097"
+      - nombre: GOI | IMPLANTES | 01 · primera-visita
+        angulo: primera-visita
+        video: 1O-vhRnJbWoH2DdTRM3MEnpeXKIb4-iLa
+        video_id: "1700036145161390"
+        creativo: "1465671129062775"
+        anuncio: "120250966321620097"

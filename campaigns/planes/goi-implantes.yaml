@@ -1,0 +1,146 @@
+# Plan de campaña · GOI · Implantes (landing nueva /imp)
+#
+# La geografía es la de la campaña de Navidad (120250747244200097), copiada de la
+# API el 2026-12-09 sin recortes: `tipo: mixta` lleva la ciudad y los dos pines de
+# inclusión en el mismo conjunto, y las exclusiones (ciudad, comunidades y pines)
+# viajan en `excluir`, `excluir_regiones` y `excluir_puntos`.
+#
+# PENDIENTE · nada: la landing /imp la resuelve el plan (`landing`) y el motivo
+# IMPLANTES sale del diccionario campaigns/estandar.yaml → nombre.motivos.
+#
+#   node scripts/campana.mjs campaigns/planes/goi-implantes.yaml --dry-run
+
+version: 1
+clinica: goi
+sede: ciudad-real # S15 · la única sede de GOI: geo, landing y cierre del texto
+landing: /imp # S17 · la landing de esta campaña (la sede tiene /imp por defecto)
+canal: LANDING # S17 · el CANAL del nombre derivado
+
+# S1 · CBO: el presupuesto va en la campaña, no en el conjunto.
+estructura: CBO
+presupuesto_campana:
+  tipo: diario
+  importe: 100 # €/día (Meta: daily_budget 10000)
+  moneda: EUR
+
+conjuntos:
+  - # S17 · nombre derivado: GOI | IMPLANTES | CBO 100 | LANDING | <PERIODO>
+    # S10 · geografía copiada de la campaña de Navidad
+    # (120250747244200097, leída de la API el 2026-12-09). Las unidades son las
+    # que devuelve Meta: `distance_unit: mile` en las tres partes (ciudad 19,
+    # pines de inclusión 10, pines de exclusión 50).
+    geolocalizacion:
+      tipo: mixta
+      ciudades: # inclusión · 1
+        - clave: "680130"
+          nombre: Ciudad Real
+          pais: ES
+          radio_millas: 19
+      puntos: # inclusión · 2 pines
+        - lat: 38.811748
+          lon: -3.467011
+          radio_millas: 10
+        - lat: 39.06384
+          lon: -3.637299
+          radio_millas: 10
+      tipos_ubicacion: # `location_types` de la campaña viva
+        - frequently_in
+        - home
+        - recent
+      excluir: # exclusión · 1 ciudad
+        - clave: "699854"
+          nombre: Valencia
+          pais: ES
+      excluir_regiones: # exclusión · 2 comunidades
+        - clave: "1024"
+          nombre: Andalucía
+          pais: ES
+        - clave: "1031"
+          nombre: Galicia
+          pais: ES
+      excluir_puntos: # exclusión · 9 pines (radio 50 millas)
+        - lat: 39.134037
+          lon: -5.485474
+          radio_millas: 50
+        - lat: 39.431668
+          lon: -2.365357
+          radio_millas: 50
+        - lat: 39.955789
+          lon: -4.013306
+          radio_millas: 50
+        - lat: 41.077695
+          lon: -2.431275
+          radio_millas: 50
+        - lat: 41.537092
+          lon: 2.193969
+          radio_millas: 50
+        - lat: 41.790974
+          lon: -0.336183
+          radio_millas: 50
+        - lat: 42.707198
+          lon: -1.958863
+          radio_millas: 50
+        - lat: 43.356606
+          lon: -5.859009
+          radio_millas: 50
+        - lat: 43.373112
+          lon: -3.848511
+          radio_millas: 50
+
+    # S13 · un solo conjunto, cinco anuncios dentro (el ejecutor no reparte:
+    # cada anuncio se crea en el conjunto que lo declara).
+    anuncios:
+      - video: 1Ia9WKzj3g__sAeyiy0LWgM00uxehbdBy
+        video_id: "3300005806851177" # subido a act_895761574683975 el 2026-12-09
+        angulo: precio-implantes
+        titulo: Qué cuesta un implante en Ciudad Real
+        texto_principal: |-
+          Antes de decidir, quieres saber por dónde va el precio.
+
+          En Clínica Dental Goi valoramos el estado de tu boca y te explicamos qué opciones encajan en tu caso y qué supone cada una, con tiempo para preguntar todo lo que necesites.
+
+          Calle Alamillo Alto 4, local 2, Ciudad Real (España)
+
+      - video: 19i0NcyvkXulBcB-EbLAmz5ZKQWtWYFnC
+        video_id: "3548101152017060"
+        angulo: diente-perdido
+        titulo: Vuelve a comer con comodidad
+        texto_principal: |-
+          Cuando falta un diente, comer y hablar dejan de ser lo de siempre, y se nota en el día a día.
+
+          En Goi miramos cómo está tu boca y te contamos qué alternativas existen para tu caso, para que recuperes la comodidad sin dar palos de ciego.
+
+          Calle Alamillo Alto 4, local 2, Ciudad Real (España)
+
+      - video: 1uzP2IZ7rv5ddBMM6nt0Ywkuz1qGLCdsV
+        video_id: "2202697953689696"
+        angulo: miedo-al-dentista
+        titulo: Implantes sin miedo en Ciudad Real
+        texto_principal: |-
+          Si llevas tiempo sin sentarte en el dentista, el primer paso no tiene por qué ser una intervención.
+
+          Te escuchamos, hacemos unas pruebas iniciales para ver cómo está todo y el equipo te lo explica con calma, sin prisa y en el orden que necesites.
+
+          Calle Alamillo Alto 4, local 2, Ciudad Real (España)
+
+      - video: 1jHdzfqg7y8yS40KdTBkhfZrQdzdyVgQG
+        video_id: "1471479331840286"
+        angulo: hueso-insuficiente
+        titulo: ¿Te han dicho que no puedes llevar implantes?
+        texto_principal: |-
+          Que en otro sitio te hayan dicho que no tienes hueso suficiente no cierra la puerta del todo.
+
+          En Clínica Dental Goi valoramos tu caso con pruebas y te explicamos qué opciones hay para tu situación, para que decidas con información y no con una frase a medias.
+
+          Calle Alamillo Alto 4, local 2, Ciudad Real (España)
+
+      - video: 1O-vhRnJbWoH2DdTRM3MEnpeXKIb4-iLa
+        video_id: "1700036145161390"
+        angulo: primera-visita
+        titulo: Así es la primera visita en Goi
+        texto_principal: |-
+          ¿Qué pasa exactamente cuando pides cita? Nos cuentas qué te preocupa, hacemos unas pruebas iniciales para conocer el estado de tu boca y después revisamos contigo las opciones que encajan en tu caso.
+
+          Nosotros te orientamos y tú decides, sin compromiso.
+
+          Calle Alamillo Alto 4, local 2, Ciudad Real (España)

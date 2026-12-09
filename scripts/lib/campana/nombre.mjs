@@ -10,7 +10,8 @@
  * - CLÍNICA: `nombre_corto` del contrato, en mayúsculas (GOI, KP).
  * - SEDE: sólo cuando el contrato tiene más de una sede; si no, no aparece.
  * - MOTIVO: diccionario cerrado `nombre.motivos` del estándar, por landing de la
- *   sede. Si la landing no está, es error: el motivo no se inventa.
+ *   campaña (`plan.landing`) o, si el plan no la declara, por landing de la sede
+ *   en el contrato. Si la landing no está, es error: el motivo no se inventa.
  * - PRESUPUESTO: el importe del plan (campaña en CBO, conjunto en ABO).
  * - CANAL: campo `canal` del plan (`nombre.canal_por_defecto` si falta).
  * - PERIODO: `MESAAAA` del reloj — tres letras en español, mayúsculas, sin
@@ -47,6 +48,23 @@ export function motivoDeLanding(estandar, landing) {
     if (normalizarLanding(clave) === buscada && noVacio(motivo)) return String(motivo).trim();
   }
   return undefined;
+}
+
+/**
+ * S17 · la landing de la campaña: la que declara el plan y, si no declara
+ * ninguna, la de la sede en el contrato.
+ *
+ * Una sede puede servir varias landings (GOI tiene /imp, /alineadores,
+ * /estetica y /peques en Ciudad Real), así que la landing es un dato de la
+ * campaña, no de la sede. El nombre derivado (MOTIVO) y el link del creativo
+ * salen de ESTA misma función: nunca un nombre que diga una landing y un
+ * creativo que apunte a otra.
+ */
+export function landingDePlan(plan, contrato, sede = plan?.sede) {
+  if (noVacio(plan?.landing)) return String(plan.landing).trim();
+  const sedes = esObjeto(contrato?.sedes) ? contrato.sedes : {};
+  const datosDeSede = esObjeto(sedes[sede]) ? sedes[sede] : {};
+  return noVacio(datosDeSede.landing) ? String(datosDeSede.landing).trim() : undefined;
 }
 
 /** CANAL del plan, o el del estándar, siempre en mayúsculas y de una palabra. */
@@ -99,11 +117,11 @@ export function derivarNombres({ plan, estandar, contrato, fecha = new Date() } 
       ? String(datosDeSede.nombre).replace(/\s+/g, " ").trim().toUpperCase()
       : null;
 
-  const landing = esObjeto(datosDeSede) ? datosDeSede.landing : undefined;
+  const landing = landingDePlan(plan, contrato, plan?.sede);
   const motivo = motivoDeLanding(estandar, landing);
   if (motivo === undefined) {
     throw new Error(
-      `la landing "${landing ?? "(sin landing)"}" de la sede "${plan?.sede}" no está en el diccionario nombre.motivos del estándar (S17)`,
+      `la landing "${landing ?? "(sin landing)"}" de la campaña (sede "${plan?.sede}") no está en el diccionario nombre.motivos del estándar (S17)`,
     );
   }
 

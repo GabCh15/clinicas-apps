@@ -12,13 +12,14 @@
  */
 
 import { esObjeto, noVacio } from "./util.mjs";
-import { motivoDeLanding } from "./nombre.mjs";
+import { landingDePlan, motivoDeLanding } from "./nombre.mjs";
 
 /** Claves que el plan sí puede declarar (todo lo demás es un error). */
 const CLAVES_PLAN = [
   "version",
   "clinica",
   "sede",
+  "landing",
   "canal",
   "estructura",
   "presupuesto_campana",
@@ -37,10 +38,20 @@ const CLAVES_GEO = [
   "ciudades",
   "excluir",
   "excluir_regiones",
+  "excluir_puntos",
   "puntos",
+  "tipos_ubicacion",
 ];
 /** Una entrada de `ciudades`: la misma forma que una ciudad suelta. */
 const CLAVES_CIUDAD = ["clave", "nombre", "pais", "radio_millas"];
+/**
+ * Un pin: coordenadas y radio, en UNA unidad (S10). El plan declara la unidad
+ * porque Meta distingue `distance_unit` y la campaña viva mezcla millas (radio
+ * de ciudad y pines de exclusión) con kilómetros (radios de KP o Lahera).
+ */
+const CLAVES_PUNTO = ["lat", "lon", "radio_km", "radio_millas"];
+/** Tipos de ubicación que devuelve la API; la campaña de Navidad usa los tres. */
+const TIPOS_UBICACION = ["frequently_in", "home", "recent"];
 const CLAVES_ANUNCIO = [
   "video",
   "video_id",
@@ -112,7 +123,7 @@ const NOMBRE_EN_CONJUNTO =
   "el nombre del conjunto se deriva (S17): sacá \"nombre\" del conjunto, se compone con la clínica, la sede, el motivo y el número del conjunto";
 
 /** Tipos de geolocalización con traducción definida a la API. */
-const TIPOS_GEO = ["radio", "ciudad", "ciudades", "radios"];
+const TIPOS_GEO = ["radio", "ciudad", "ciudades", "radios", "mixta"];
 
 /**
  * Campos propios de cada tipo de geografía: los de un tipo no aplican al otro
@@ -127,6 +138,9 @@ const CAMPOS_GEO = {
   ciudades: ["ciudades"],
   // Varios pines con su radio: es cómo se dibuja un área con la interfaz.
   radios: ["puntos", "excluir", "excluir_regiones"],
+  // Ciudad y pines en el mismo conjunto: así dibuja la campaña de Navidad de GOI
+  // su área (Ciudad Real con 19 millas más dos pines de 10).
+  mixta: ["ciudades", "puntos", "tipos_ubicacion"],
 };
 
 function revisarClaves(objeto, ruta, permitidas, error, mensajeDeNombre) {
@@ -174,20 +188,40 @@ const normalizar = (valor) => String(valor).replace(/\s+/g, " ").trim().toLowerC
  */
 function validarNombreDerivado(plan, estandar, contrato, sedeDeCampana, error) {
   const delEstandar = esObjeto(estandar.nombre) ? estandar.nombre : undefined;
+  // S17 · la landing es de la campaña: la que declara el plan o, si no declara
+  // ninguna, la de la sede. Se valida la que manda en el nombre y en el link.
+  if (plan.landing !== undefined) {
+    const landing = plan.landing;
+    if (!noVacio(landing) || !/^\/[^\s]*$/.test(String(landing).trim())) {
+      error(
+        "LANDING_INVALIDA",
+        "landing",
+        `landing "${landing}": tiene que ser una ruta de la sede, con barra inicial y sin espacios (/imp) — la landing de la sede es "${sedeDeCampana?.landing ?? "(sin landing)"}"`,
+      );
+    }
+  }
+  const landingDeLaCampana = landingDePlan(plan, contrato, plan.sede);
+  // De dónde sale la landing que manda: el plan o la sede (el dato que el dueño
+  // tiene que tocar si la queja es el MOTIVO).
+  const rutaLanding = plan.landing !== undefined ? "landing" : "sede";
   if (!esObjeto(delEstandar) || !esObjeto(delEstandar.motivos)) {
     error(
       "ESTANDAR_SIN_MOTIVOS",
       "estandar.nombre",
       "el estándar no trae el diccionario nombre.motivos (landing → MOTIVO): sin él no se puede derivar el nombre (S17)",
     );
-  } else if (esObjeto(sedeDeCampana) && noVacio(sedeDeCampana.landing)) {
-    if (motivoDeLanding(estandar, sedeDeCampana.landing) === undefined) {
-      error(
-        "MOTIVO_DESCONOCIDO",
-        "sede",
-        `la landing "${sedeDeCampana.landing}" de la sede "${plan.sede}" no está en el diccionario nombre.motivos del estándar: el MOTIVO del nombre no se inventa (S17)`,
-      );
-    }
+  } else if (!noVacio(landingDeLaCampana)) {
+    error(
+      "MOTIVO_DESCONOCIDO",
+      rutaLanding,
+      `la campaña no tiene landing: ni el plan ni la sede "${plan.sede}" la declaran, y el MOTIVO del nombre no se inventa (S17)`,
+    );
+  } else if (motivoDeLanding(estandar, landingDeLaCampana) === undefined) {
+    error(
+      "MOTIVO_DESCONOCIDO",
+      rutaLanding,
+      `la landing "${landingDeLaCampana}" de la campaña (sede "${plan.sede}") no está en el diccionario nombre.motivos del estándar: el MOTIVO del nombre no se inventa (S17)`,
+    );
   }
 
   if (esObjeto(contrato) && !noVacio(contrato.nombre_corto)) {
@@ -292,11 +326,17 @@ function validarGeolocalizacion(geo, ruta, sedeDeCampana, error) {
     return;
   }
   const tipo = geo.tipo;
-  // Los campos del otro tipo no se ignoran: se rechazan (S14).
-  const COMPARTIDAS = ["excluir", "excluir_regiones"];
+  // Los campos del otro tipo no se ignoran: se rechazan (S14). Las exclusiones
+  // son la excepción: una ciudad, una comunidad o un pin se excluyen igual en
+  // cualquier forma de inclusión.
+  const COMPARTIDAS = ["excluir", "excluir_regiones", "excluir_puntos"];
+  const PROPIAS_DEL_TIPO = CAMPOS_GEO[tipo];
   for (const otro of TIPOS_GEO.filter((t) => t !== tipo)) {
     for (const clave of CAMPOS_GEO[otro]) {
       if (COMPARTIDAS.includes(clave)) continue;
+      // Un campo que también es de este tipo no es del otro: `ciudades` es la
+      // lista de municipios y, en la mixta, también una de sus inclusiones.
+      if (PROPIAS_DEL_TIPO.includes(clave)) continue;
       if (geo[clave] !== undefined) {
         error(
           "GEOLOCALIZACION_INVALIDA",
@@ -321,6 +361,14 @@ function validarGeolocalizacion(geo, ruta, sedeDeCampana, error) {
       `la sede de la campaña no tiene coordenadas en el contrato: la geolocalización no se inventa`,
     );
   }
+  // Las exclusiones valen para cualquier forma de inclusión: se validan una vez.
+  if (geo.excluir !== undefined) validarListaCiudades(geo.excluir, ruta, "excluir", error);
+  if (geo.excluir_regiones !== undefined) {
+    validarListaCiudades(geo.excluir_regiones, ruta, "excluir_regiones", error);
+  }
+  if (geo.excluir_puntos !== undefined) validarPuntos(geo.excluir_puntos, ruta, "excluir_puntos", error);
+  if (geo.tipos_ubicacion !== undefined) validarTiposUbicacion(geo.tipos_ubicacion, ruta, error);
+
   if (tipo === "radio") {
     if (typeof geo.radio_km !== "number" || !Number.isFinite(geo.radio_km) || geo.radio_km <= 0) {
       error(
@@ -329,45 +377,29 @@ function validarGeolocalizacion(geo, ruta, sedeDeCampana, error) {
         `radio_km ${geo.radio_km}: tiene que ser un número mayor que 0`,
       );
     }
-    if (geo.excluir !== undefined) validarListaCiudades(geo.excluir, ruta, "excluir", error);
-    if (geo.excluir_regiones !== undefined) {
-      validarListaCiudades(geo.excluir_regiones, ruta, "excluir_regiones", error);
-    }
     return;
   }
   if (tipo === "radios") {
-    if (!Array.isArray(geo.puntos) || geo.puntos.length === 0) {
+    validarPuntos(geo.puntos, ruta, "puntos", error);
+    return;
+  }
+  if (tipo === "mixta") {
+    const tieneCiudades = geo.ciudades !== undefined;
+    const tienePuntos = geo.puntos !== undefined;
+    if (!tieneCiudades && !tienePuntos) {
       error(
         "GEOLOCALIZACION_INVALIDA",
-        `${ruta}.puntos`,
-        "la geografía por pines necesita al menos un punto",
+        ruta,
+        "la geografía mixta necesita al menos una ciudad o un pin de inclusión",
       );
-    } else {
-      geo.puntos.forEach((punto, i) => {
-        const sub = `${ruta}.puntos[${i}]`;
-        const okLat = typeof punto?.lat === "number" && punto.lat >= -90 && punto.lat <= 90;
-        const okLon = typeof punto?.lon === "number" && punto.lon >= -180 && punto.lon <= 180;
-        const okRadio = typeof punto?.radio_km === "number" && Number.isFinite(punto.radio_km) && punto.radio_km > 0;
-        if (!okLat || !okLon) {
-          error("GEOLOCALIZACION_INVALIDA", sub, "cada punto necesita lat y lon numéricos");
-        }
-        if (!okRadio) {
-          error("GEOLOCALIZACION_INVALIDA", `${sub}.radio_km`, "cada punto necesita su radio en km");
-        }
-      });
+      return;
     }
-    if (geo.excluir !== undefined) validarListaCiudades(geo.excluir, ruta, "excluir", error);
-    if (geo.excluir_regiones !== undefined) {
-      validarListaCiudades(geo.excluir_regiones, ruta, "excluir_regiones", error);
-    }
+    if (tieneCiudades) validarListaCiudades(geo.ciudades, ruta, "ciudades", error);
+    if (tienePuntos) validarPuntos(geo.puntos, ruta, "puntos", error);
     return;
   }
   if (tipo === "ciudades") {
     validarListaCiudades(geo.ciudades, ruta, "ciudades", error);
-    if (geo.excluir !== undefined) validarListaCiudades(geo.excluir, ruta, "excluir", error);
-    if (geo.excluir_regiones !== undefined) {
-      validarListaCiudades(geo.excluir_regiones, ruta, "excluir_regiones", error);
-    }
     return;
   }
   // tipo ciudad · Meta segmenta por clave de ciudad con su propio radio.
@@ -453,6 +485,65 @@ function validarListaCiudades(lista, ruta, campo, error) {
       );
     }
   });
+}
+
+/**
+ * S10 · un pin es coordenadas + radio en una sola unidad. Sin esto, copiar la
+ * geografía de una campaña viva en millas obligaba a inventar kilómetros.
+ */
+function validarPuntos(puntos, ruta, campo, error) {
+  if (!Array.isArray(puntos) || puntos.length === 0) {
+    error("GEOLOCALIZACION_INVALIDA", `${ruta}.${campo}`, `"${campo}" necesita al menos un punto`);
+    return;
+  }
+  puntos.forEach((punto, i) => {
+    const sub = `${ruta}.${campo}[${i}]`;
+    if (!esObjeto(punto)) {
+      error("GEOLOCALIZACION_INVALIDA", sub, "cada punto es un objeto");
+      return;
+    }
+    revisarClaves(punto, sub, CLAVES_PUNTO, error);
+    const okLat = typeof punto.lat === "number" && punto.lat >= -90 && punto.lat <= 90;
+    const okLon = typeof punto.lon === "number" && punto.lon >= -180 && punto.lon <= 180;
+    if (!okLat || !okLon) {
+      error("GEOLOCALIZACION_INVALIDA", sub, "cada punto necesita lat y lon numéricos");
+    }
+    const unidades = ["radio_km", "radio_millas"].filter((clave) => punto[clave] !== undefined);
+    if (unidades.length !== 1) {
+      error(
+        "GEOLOCALIZACION_INVALIDA",
+        sub,
+        "cada punto necesita su radio en UNA unidad: radio_km o radio_millas",
+      );
+      return;
+    }
+    const valor = punto[unidades[0]];
+    if (typeof valor !== "number" || !Number.isFinite(valor) || valor <= 0) {
+      error(
+        "GEOLOCALIZACION_INVALIDA",
+        `${sub}.${unidades[0]}`,
+        `${unidades[0]} ${valor}: tiene que ser un número mayor que 0`,
+      );
+    }
+  });
+}
+
+/** S10 · `location_types` es un diccionario cerrado: la API devuelve estos tres. */
+function validarTiposUbicacion(tipos, ruta, error) {
+  const sub = `${ruta}.tipos_ubicacion`;
+  if (!Array.isArray(tipos) || tipos.length === 0) {
+    error("GEOLOCALIZACION_INVALIDA", sub, "tipos_ubicacion necesita al menos un tipo");
+    return;
+  }
+  for (const tipo of tipos) {
+    if (!TIPOS_UBICACION.includes(tipo)) {
+      error(
+        "GEOLOCALIZACION_INVALIDA",
+        sub,
+        `tipo de ubicación "${tipo}": sólo ${TIPOS_UBICACION.join("/")}`,
+      );
+    }
+  }
 }
 
 function validarPresupuesto(presupuesto, ruta, error) {

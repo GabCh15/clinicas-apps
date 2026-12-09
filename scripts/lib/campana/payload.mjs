@@ -10,7 +10,7 @@
  */
 
 import { aTexto, aUnidadesMenores, esObjeto, noVacio } from "./util.mjs";
-import { derivarNombres, nombreDeAnuncio } from "./nombre.mjs";
+import { derivarNombres, landingDePlan, nombreDeAnuncio } from "./nombre.mjs";
 
 /**
  * S2 · "Ubicación de la conversión: Sitio Web · Pixel · Evento user_lead".
@@ -61,7 +61,40 @@ function ciudadesDeApi(lista) {
   });
 }
 
+/**
+ * S10 · un pin lleva su radio en la unidad que declara el plan. Copiar la
+ * geografía de una campaña viva no puede obligar a convertir millas a
+ * kilómetros: `distance_unit` viaja tal cual.
+ */
+function puntosDeApi(puntos) {
+  return puntos.map((punto) =>
+    punto.radio_millas !== undefined
+      ? {
+          latitude: punto.lat,
+          longitude: punto.lon,
+          radius: punto.radio_millas,
+          distance_unit: "mile",
+        }
+      : {
+          latitude: punto.lat,
+          longitude: punto.lon,
+          radius: punto.radio_km,
+          distance_unit: "kilometer",
+        },
+  );
+}
+
 function geoDeApi(geo, contrato, sedeDeCampana) {
+  const geoLoc = geoPorTipo(geo, contrato, sedeDeCampana);
+  // S10 · `location_types` (home/recent/frequently_in) lo devuelve la campaña
+  // viva y sin él la audiencia no es la misma. Si el plan lo declara, viaja.
+  if (Array.isArray(geo.tipos_ubicacion) && geo.tipos_ubicacion.length > 0) {
+    geoLoc.location_types = [...geo.tipos_ubicacion];
+  }
+  return geoLoc;
+}
+
+function geoPorTipo(geo, contrato, sedeDeCampana) {
   // S10 · ciudad de Meta: la clave y el radio en millas los declara el plan; acá
   // sólo se traducen al shape de la API (es lo que devuelve la campaña viva).
   if (geo.tipo === "ciudad") {
@@ -80,14 +113,18 @@ function geoDeApi(geo, contrato, sedeDeCampana) {
   // Varios municipios: una entrada por ciudad. Sin radio_millas no se manda
   // radio, y Meta usa el término municipal de cada una.
   if (geo.tipo === "radios") {
-    return {
-      custom_locations: geo.puntos.map((punto) => ({
-        latitude: punto.lat,
-        longitude: punto.lon,
-        radius: punto.radio_km,
-        distance_unit: "kilometer",
-      })),
-    };
+    return { custom_locations: puntosDeApi(geo.puntos) };
+  }
+  // Ciudad y pines en el mismo conjunto: las dos inclusiones viajan juntas.
+  if (geo.tipo === "mixta") {
+    const geoLoc = {};
+    if (Array.isArray(geo.ciudades) && geo.ciudades.length > 0) {
+      geoLoc.cities = ciudadesDeApi(geo.ciudades);
+    }
+    if (Array.isArray(geo.puntos) && geo.puntos.length > 0) {
+      geoLoc.custom_locations = puntosDeApi(geo.puntos);
+    }
+    return geoLoc;
   }
   if (geo.tipo === "ciudades") {
     return { cities: ciudadesDeApi(geo.ciudades) };
@@ -110,11 +147,10 @@ function geoDeApi(geo, contrato, sedeDeCampana) {
   };
 }
 
-/** El creativo apunta a la landing de la sede, sobre el dominio del contrato. */
-function enlaceDeSede(contrato, sede) {
-  const landing = esObjeto(contrato.sedes) ? contrato.sedes[sede]?.landing : undefined;
+/** El creativo apunta a la landing de la campaña, sobre el dominio del contrato. */
+function enlaceDeLanding(contrato, landing) {
   if (!noVacio(landing) || !noVacio(contrato.meta?.dominio)) {
-    throw new Error(`la sede "${sede}" no tiene landing/dominio en el contrato`);
+    throw new Error(`la campaña no tiene landing (${landing ?? "sin landing"}) o el contrato no tiene dominio`);
   }
   return new URL(landing, `https://${contrato.meta.dominio}`).toString();
 }
@@ -138,6 +174,10 @@ export function construirPayload({ plan, estandar, contrato, fecha = new Date() 
   const anuncioEstandar = estandar.anuncio;
   // S15 · una sola sede manda para todo el plan: geografía, landing y texto.
   const sede = plan.sede;
+  // S17 · la landing es de la campaña: la del plan o, si no la declara, la de la
+  // sede. El nombre y el link del creativo salen de la misma, así que no pueden
+  // desalinearse.
+  const landing = landingDePlan(plan, contrato, sede);
   // S17 · el nombre de la campaña y el de cada conjunto se derivan del plan y
   // del contrato; el plan no los escribe.
   const nombres = derivarNombres({ plan, estandar, contrato, fecha });
@@ -184,7 +224,8 @@ export function construirPayload({ plan, estandar, contrato, fecha = new Date() 
     // linde aunque el área dibujada lo dejara fuera.
     const excluir = conjunto.geolocalizacion.excluir;
     const excluirRegiones = conjunto.geolocalizacion.excluir_regiones;
-    if (Array.isArray(excluir) || Array.isArray(excluirRegiones)) {
+    const excluirPuntos = conjunto.geolocalizacion.excluir_puntos;
+    if (Array.isArray(excluir) || Array.isArray(excluirRegiones) || Array.isArray(excluirPuntos)) {
       adset.targeting.excluded_geo_locations = {};
       if (Array.isArray(excluir) && excluir.length > 0) {
         adset.targeting.excluded_geo_locations.cities = ciudadesDeApi(excluir);
@@ -197,6 +238,11 @@ export function construirPayload({ plan, estandar, contrato, fecha = new Date() 
           name: region.nombre,
           country: region.pais,
         }));
+      }
+      // Pines excluidos: es como el dueño cierra las zonas donde ya no quiere
+      // gastar. Van en la misma forma que los de inclusión, con su unidad.
+      if (Array.isArray(excluirPuntos) && excluirPuntos.length > 0) {
+        adset.targeting.excluded_geo_locations.custom_locations = puntosDeApi(excluirPuntos);
       }
     }
     // S2 · el evento va dentro de promoted_object, no como string suelto. El
@@ -242,7 +288,7 @@ export function construirPayload({ plan, estandar, contrato, fecha = new Date() 
           page_id: aTexto(contrato.meta.pagina),
           destination_type: anuncioEstandar.destino,
           call_to_action_type: anuncioEstandar.cta,
-          link: enlaceDeSede(contrato, sede),
+          link: enlaceDeLanding(contrato, landing),
           url_tags: anuncioEstandar.url_tags,
           // S5 · ambos explícitos en off: T4 no manda formulario ni complementos.
           instant_form: anuncioEstandar.formulario_instantaneo,

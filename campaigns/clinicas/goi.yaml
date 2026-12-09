@@ -16,7 +16,7 @@ meta:
   cuenta: act_895761574683975 # CP Clínica Dental GOI Oct.2024 · EUR · Europe/Madrid
   pagina: "225598981314319" # Clínica Dental Goi
   pixel: "1004549135289397" # IMPL_GOI Pixel New
-  dominio: goi.publiparadentistas.com # landings verificadas: /estetica, /alineadores, /peques
+  dominio: goi.publiparadentistas.com # landings verificadas: /imp, /estetica, /alineadores, /peques
 
 # GOI tiene UNA sola sede: Ciudad Real. "C/ Progreso, 10 · Burgos" es la
 # dirección de Clínica Sánchez Arranz (src/content/sanchez-implantes.ts) y se
@@ -28,4 +28,8 @@ sedes:
     direccion: "Calle Alamillo Alto 4, local 2, Ciudad Real (España)"
     telefono: "+34 687 559 836"
     whatsapp: null # motivo: no publicado en la política ni en la landing
-    landing: /alineadores # la campaña de alineadores; la clínica tiene además /estetica y /peques    coordenadas: null # motivo: no verificadas; la campaña viva segmenta por ciudad (680130), no por radio
+    # La landing por defecto de la sede: la más reciente (implantes). Una sede
+    # sirve varias landings, así que cada campaña declara la suya en su plan
+    # (goi-alineadores.yaml → /alineadores) y sin `landing` en el plan manda esta.
+    landing: /imp
+    coordenadas: null # motivo: no verificadas; la campaña viva segmenta por ciudad (680130) y por pines, no por radio desde la sede

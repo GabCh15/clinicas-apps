@@ -24,6 +24,9 @@ export const CAMPAIGN_LABELS: Record<string, string> = {
   "52564107031594": "DT | JORNADA IMPLANTES | CP - Landing | OCT2026 | CBO 20",
   "120250693191630097": "GOI | ALINEADORES | CBO 30 | Landing | NOV2026",
   "120250747244200097": "GOI | NAVIDAD | CBO 70 | Landing | NOV2026",
+  // GOI · campaña de implantes sobre la landing /imp, creada por
+  // scripts/campana.mjs y verificada en la API el 2026-12-09 (PAUSADA).
+  "120250966319410097": "GOI | IMPLANTES | CBO 100 | LANDING | DIC2026",
   // Lahera · la primera campaña de Carlet (nombre copiado de la API).
   "120254222712320486": "LAHERA | IMPLANTES | CBO 60 | LANDING | DIC2026",
   "120254323707460486": "LAHERA | IMPLANTES V1 | CBO 60 | LANDING | DIC2026",
