@@ -46,7 +46,7 @@
  */
 import { chromium } from "playwright";
 import { coincideAccion, coincideEspera, compruebaCampos, esEnvioNativo, explicarFalloDeDestino } from "./plan.mjs";
-import { camposDeLaEntrada, integradosDeFormulario, manejoDeFormulario } from "./landings.config.mjs";
+import { camposDeLaEntrada, integradosDeFormulario } from "./landings.config.mjs";
 import { esClicWhatsAppDeRed } from "./whatsapp.mjs";
 
 /**
@@ -113,11 +113,7 @@ function señalesQueFaltan(senales) {
   const faltan = [];
   if (!senales) return faltan;
   if (senales.isla && !senales.isla.hidratada) faltan.push("isla sin hidratar (astro-island[ssr])");
-  // Con el enganche declarado en documento no hay manejador propio que exigir:
-  // la marca de página lo explica, pero no es una señal del formulario.
-  if (senales.manejo !== "documento" && senales.manejadorPropio === false) {
-    faltan.push("sin manejador propio del formulario (data-bound)");
-  }
+  if (senales.manejadorPropio === false) faltan.push("sin manejador propio del formulario (data-bound)");
   return faltan;
 }
 
@@ -136,10 +132,6 @@ function describirSenales(senales) {
   );
   if (senales.manejadorPropio === null) {
     partes.push("manejador propio: no se puede leer (el selector no apunta al formulario)");
-  } else if (senales.manejo === "documento") {
-    partes.push(
-      `manejador de submit: declarado en DOCUMENTO para esta landing (el formulario no lleva data-bound propio: ${senales.manejadorPropio ? "sí" : "no"})`,
-    );
   } else {
     partes.push(`manejador propio del formulario (data-bound): ${senales.manejadorPropio ? "sí" : "NO"}`);
   }
@@ -582,12 +574,7 @@ export function crearArnes({
             : null,
           marcaPagina: document.documentElement.dataset.formBound === "true",
         };
-      }, formulario).then((senales) =>
-        // El sitio del enganche lo declara la entrada (`manejoDeFormulario`), no
-        // se adivina en la página: con "documento" el formulario no lleva
-        // `data-bound` propio y la marca de página es sólo diagnóstico.
-        senales ? { ...senales, manejo: manejoDeFormulario(formulario) } : senales,
-      );
+      }, formulario);
     } catch {
       return null;
     }
@@ -609,10 +596,9 @@ export function crearArnes({
    *    el listener de cualquier formulario de la landing, así que se satisface
    *    por accidente y daba por listo un formulario que no lo estaba.
    *
-   * La condición 2 se exige cuando el enganche es del formulario, que es lo que
-   * declara la entrada (`manejoSubmit`, por defecto `"propio"`). Si la landing
-   * declara `"documento"` (Trinidad: listener de documento en captura) esa señal
-   * no existe en el formulario y la marca de página se queda en diagnóstico.
+   * Las dos señales son del formulario y se exigen SIEMPRE: ninguna landing
+   * declara una excepción, porque delegar en `document` es justo lo que dejaba
+   * pasar un formulario sin señal propia.
    *
    * Las dos esperan con el MISMO tope (no uno por espera) y cada una falla con
    * su causa nombrada; nunca se sigue a ciegas ni se espera un tiempo fijo.
@@ -654,13 +640,9 @@ export function crearArnes({
     try {
       // Condición 2: el manejador del FORMULARIO. El tope es el que queda del
       // paso, no otro completo: las dos señales comparten el mismo límite.
-      // Con el enganche declarado en documento no hay señal en el formulario
-      // que esperar: la marca de página se lee sólo para explicar el rojo.
-      if (manejoDeFormulario(formulario) === "propio") {
-        await page.waitForFunction(formularioConManejadorPropio, formulario, {
-          timeout: Math.max(1, limite - Date.now()),
-        });
-      }
+      await page.waitForFunction(formularioConManejadorPropio, formulario, {
+        timeout: Math.max(1, limite - Date.now()),
+      });
     } catch (error) {
       const senales = await leerSenales(formulario);
       const faltan = señalesQueFaltan(senales);

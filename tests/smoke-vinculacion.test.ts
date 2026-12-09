@@ -23,6 +23,8 @@ import { describe, expect, it } from "vitest";
 import { crearArnes } from "../smoke/arnes.mjs";
 
 const FORMULARIO = "#formulario-de-prueba";
+/** El formulario real de Trinidad (`smoke/landings.config.mjs`), que antes declaraba la excepción. */
+const FORMULARIO_TRINIDAD = "form[data-tf-lead]:has(#tf-1-nombre)";
 const URL_LANDING = "http://localhost:4321/prueba";
 const URL_ALTA = "http://localhost:4321/api/lead";
 
@@ -38,6 +40,12 @@ type Mundo = {
   manejadorPropio: boolean;
   marcaPagina: boolean;
   postea?: boolean;
+  /**
+   * `false` = el formulario no vive en ninguna `astro-island` (HTML estático
+   * con su script propio, el caso de Trinidad). Es la forma que NO tiene isla
+   * que esperar: la única señal que le queda es la del formulario.
+   */
+  islaEnPagina?: boolean;
 };
 
 /** Pestaña mínima: la puerta se resuelve con lo que el mundo declara. */
@@ -105,7 +113,7 @@ function pestanaFalsa(mundo: Mundo) {
         return {
           existe: true,
           esFormulario: true,
-          isla: { hidratada: mundo.islaHidratada },
+          isla: mundo.islaEnPagina === false ? null : { hidratada: mundo.islaHidratada },
           manejadorPropio: mundo.manejadorPropio,
           marcaPagina: mundo.marcaPagina,
         };
@@ -215,18 +223,51 @@ describe("la puerta de «formulario listo» es del formulario, no de la página"
     expect(mensaje).not.toContain("marca de vinculación del formulario: sí");
   });
 
-  it("una landing que declara el enganche en documento no exige data-bound en el formulario", async () => {
-    // Trinidad: `VueltaColeForm.astro` escucha el submit en DOCUMENTO y captura,
-    // así que su formulario nunca lleva `data-bound`. La entrada lo declara
-    // (`manejoSubmit: "documento"`) y la marca de página queda en diagnóstico.
+  it("(d) el formulario de Trinidad, sin data-bound, NO se pulsa aunque la marca de página esté puesta", async () => {
+    // El formulario real de Trinidad: HTML estático (sin isla) con su propio
+    // manejador por formulario. Si sigue sin marcar su señal, el arnés no
+    // rellena ni pulsa: ninguna landing tiene ya una excepción que la deje
+    // pasar sin `data-bound`.
     const { mensaje, pulsaciones, peticiones } = await enviarCon(
       { marcaPagina: true, islaHidratada: true, manejadorPropio: false, postea: true },
       30_000,
-      'form[data-tf-lead]:has(#tf-1-nombre)',
+      FORMULARIO_TRINIDAD,
+    );
+
+    expect(pulsaciones.boton).toBe(0);
+    expect(pulsaciones.raton).toBe(0);
+    expect(peticiones).toHaveLength(0);
+    expect(mensaje).toContain("no registró su propio manejador de submit");
+    expect(mensaje).toContain("sin manejador propio");
+  });
+
+  it("(e) un formulario fuera de toda isla pasa con su data-bound: la isla no es la única señal", async () => {
+    // Trinidad no monta islas: su formulario es HTML estático que declara su
+    // propia señal (`data-bound`). Sin isla, esa señal es la única puerta y
+    // tiene que bastar.
+    const { mensaje, pulsaciones, peticiones } = await enviarCon(
+      { marcaPagina: false, islaHidratada: true, islaEnPagina: false, manejadorPropio: true, postea: true },
+      30_000,
+      FORMULARIO_TRINIDAD,
     );
 
     expect(mensaje).toBe("");
     expect(pulsaciones.boton + pulsaciones.raton).toBeGreaterThan(0);
     expect(peticiones).toHaveLength(1);
+  });
+
+  it("el formulario de Trinidad, fuera de toda isla y sin data-bound, tampoco se pulsa", async () => {
+    const { mensaje, pulsaciones, peticiones } = await enviarCon(
+      { marcaPagina: true, islaHidratada: true, islaEnPagina: false, manejadorPropio: false, postea: true },
+      30_000,
+      FORMULARIO_TRINIDAD,
+    );
+
+    expect(pulsaciones.boton).toBe(0);
+    expect(pulsaciones.raton).toBe(0);
+    expect(peticiones).toHaveLength(0);
+    expect(mensaje).toContain("sin manejador propio");
+    // Describe la forma real: no hay isla que esperar, sólo el formulario.
+    expect(mensaje).toContain("no vive en ninguna astro-island");
   });
 });

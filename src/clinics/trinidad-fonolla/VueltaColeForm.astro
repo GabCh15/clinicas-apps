@@ -48,14 +48,15 @@ const fields = [
 <script>
   import { buildLeadPayload, leadErrorMessage } from "../../lib/lead";
 
-  // Fase de CAPTURA: corre antes que cualquier otro listener y no se puede
-  // saltar con stopPropagation. En burbuja, un tercero (analítica, otra copia
-  // del formulario) podía quedarse el evento y el navegador enviaba de verdad.
-  document.addEventListener("submit", async (event) => {
-    const form = event.target;
-    if (!(form instanceof HTMLFormElement) || !form.matches("[data-tf-lead]")) return;
-    event.preventDefault();
-
+  /**
+   * El formulario declara cuándo está listo: engancha SU manejador de `submit`
+   * y deja su señal (`data-bound`). Regla del repo: el arnés espera esa señal
+   * DEL FORMULARIO, no una marca de página que enciende el listener de
+   * cualquier formulario. Esta landing monta el mismo formulario varias veces
+   * (hero, bloques y cajón), así que el enganche es por formulario y nunca por
+   * delegación en `document`.
+   */
+  async function enviarLead(form: HTMLFormElement) {
     const submit = form.querySelector<HTMLInputElement>('input[type="submit"]');
     const error = form.querySelector<HTMLElement>("[data-tf-error]");
     if (!submit || !error || submit.disabled) return;
@@ -97,7 +98,31 @@ const fields = [
     }
     error.hidden = false;
     submit.disabled = false;
-  }, true);
+  }
+
+  function enganchar(form: HTMLFormElement) {
+    // `data-bound` es la señal de listo y a la vez el guardia contra enganchar
+    // el mismo formulario dos veces (`astro:page-load` puede dispararse más de
+    // una vez sobre la misma página).
+    if (form.dataset.bound === "true") return;
+    form.dataset.bound = "true";
+    // Fase de CAPTURA: corre antes que cualquier otro listener y no se puede
+    // saltar. En burbuja, un tercero (analítica) podía quedarse el evento y el
+    // navegador enviaba de verdad.
+    form.addEventListener("submit", (event) => {
+      event.preventDefault();
+      void enviarLead(form);
+    }, true);
+  }
+
+  function engancharFormularios() {
+    document.querySelectorAll<HTMLFormElement>("[data-tf-lead]").forEach(enganchar);
+  }
+
+  engancharFormularios();
+  // Con ViewTransitions la navegación sustituye el contenido de la página: los
+  // formularios nuevos hay que engancharlos otra vez.
+  document.addEventListener("astro:page-load", engancharFormularios);
 </script>
 
 <style>
