@@ -91,18 +91,22 @@ mirar qué hay escrito y decidir caso por caso:
 
 ## Límites conocidos
 
-- **Hay celdas que ignoran la escritura de validación.** En KP son 17 filas
-  (`2, 7, 8, 11, 17, 19, 20, 35, 36, 39, 41, 46, 55, 62, 71, 72, 74`) y en GOI
-  33. La API responde `200` y la regla no cambia; tampoco cambia copiando la
-  pestaña de la plantilla, ni con la fila visible, ni con una opción inventada
-  de prueba. Descartado que sea por celdas combinadas (no hay), por protección
-  (solo cubren `A`..`N`), por fórmulas (son textos) o por la caché de lectura.
-  Se cierran a mano: seleccionar esas filas en `V:Z` y pegar solo validación
-  desde `Y`. En GOI las 33 conservan `SÍ`/`NO`, que significa lo mismo; en KP
-  las 17 siguen ofreciendo la opción vieja `Llamar despues`.
+- **Las filas que oculta un filtro no aceptan cambios de validación por API.**
+  La escritura devuelve `200` y la regla no cambia; tampoco cambia copiando la
+  pestaña de la plantilla, ni con la fila visible, ni con una opción inventada de
+  prueba. Descartado antes que fuera por celdas combinadas (no hay), por
+  protección (solo cubren `A`..`N`), por fórmulas (son textos) o por caché de
+  lectura. La causa es el **filtro básico**: en estas hojas filtra `V`
+  (`¿AGENDADO?`) ocultando los `No`, y esas filas quedan fuera del alcance de la
+  escritura. Por eso `aplicar` **quita el filtro, escribe y lo repone** con sus
+  mismos criterios. Si algún día se ve una columna a medias, mirar si esa hoja
+  tiene filtro.
 - **`includeGridData` comprime el array `values`** cuando una fila tiene celdas
   vacías, así que indexar por posición dentro de una fila da resultados falsos.
   Por eso todo se lee y se verifica **columna a columna**.
+- **Sheets devuelve `429` con facilidad** cuando se encadenan muchas lecturas:
+  el script reintenta con espera creciente y, si aun así falla, lo dice por libro
+  en vez de dar la hoja por rota.
 - **La API de Drive está deshabilitada** en el proyecto de la cuenta de
   servicio: no se pueden listar revisiones ni restaurar versiones por API. Eso
   se hace en la interfaz.

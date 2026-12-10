@@ -78,13 +78,29 @@ async function token() {
 
 const cabeceras = (t) => ({ authorization: `Bearer ${t}`, "content-type": "application/json" });
 
-/** Pestaña LEADS de un libro: `{ sheetId, filas }`, o `null`. */
+/**
+ * Lectura con reintentos: Sheets devuelve 429 y fallos sueltos con cierta
+ * frecuencia, y una lectura perdida no debe parecer una hoja rota.
+ */
+async function leer(url, h, intentos = 4) {
+  let ultimo;
+  for (let i = 1; i <= intentos; i += 1) {
+    const respuesta = await fetch(url, { headers: h });
+    if (respuesta.ok) return respuesta.json();
+    ultimo = respuesta;
+    if (respuesta.status !== 429 && respuesta.status < 500) return respuesta.json();
+    await new Promise((listo) => setTimeout(listo, 600 * 2 ** (i - 1)));
+  }
+  throw new Error(`Sheets respondió HTTP ${ultimo?.status} al leer`);
+}
+
+/** Pestaña LEADS de un libro: `{ sheetId, filas, filtro }`, o `null`. */
 async function pestañaLeads(id, h) {
-  const url = `https://sheets.googleapis.com/v4/spreadsheets/${id}?fields=${encodeURIComponent("sheets.properties(title,sheetId,gridProperties(rowCount))")}`;
-  const datos = await (await fetch(url, { headers: h })).json();
+  const campos = encodeURIComponent("sheets.properties(title,sheetId,gridProperties(rowCount)),sheets.basicFilter");
+  const datos = await leer(`https://sheets.googleapis.com/v4/spreadsheets/${id}?fields=${campos}`, h);
   const hoja = (datos.sheets ?? []).find((s) => s.properties.title === "LEADS");
   if (!hoja) return null;
-  return { sheetId: hoja.properties.sheetId, filas: hoja.properties.gridProperties?.rowCount ?? 1000 };
+  return { sheetId: hoja.properties.sheetId, filas: hoja.properties.gridProperties?.rowCount ?? 1000, filtro: hoja.basicFilter };
 }
 
 /**
@@ -96,7 +112,7 @@ async function pestañaLeads(id, h) {
 async function reglasDeColumna(id, letra, h, filas) {
   const rango = encodeURIComponent(`LEADS!${letra}2:${letra}${filas}`);
   const campos = encodeURIComponent("sheets(properties(title),data(rowData(values(dataValidation))))");
-  const datos = await (await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}?includeGridData=true&ranges=${rango}&fields=${campos}`, { headers: h })).json();
+  const datos = await leer(`https://sheets.googleapis.com/v4/spreadsheets/${id}?includeGridData=true&ranges=${rango}&fields=${campos}`, h);
   const bloque = (datos.sheets ?? []).find((s) => s.properties?.title === "LEADS") ?? datos.sheets?.[0];
   const cuenta = {};
   for (const fila of bloque?.data?.[0]?.rowData ?? []) {
@@ -110,6 +126,7 @@ async function reglasDeColumna(id, letra, h, filas) {
 async function verificar(h) {
   let desviadas = 0;
   for (const [slug, id] of Object.entries(LIBROS)) {
+    try {
     const hoja = await pestañaLeads(id, h);
     if (!hoja) { console.log(`${slug.padEnd(18)} sin pestaña LEADS`); continue; }
     const salida = [];
@@ -122,6 +139,10 @@ async function verificar(h) {
       salida.push(`${letra}:${detalle}`);
     }
     console.log(`${slug.padEnd(18)} ${salida.join("  ")}`);
+    } catch (error) {
+      desviadas += 1;
+      console.log(`${slug.padEnd(18)} no se pudo leer: ${String(error?.message ?? error).slice(0, 90)}`);
+    }
   }
   console.log(desviadas === 0 ? "\ntodas las columnas con una sola regla y la correcta" : `\n${desviadas} columnas desviadas`);
   return desviadas;
@@ -151,8 +172,20 @@ async function aplicar(h, objetivos) {
     } }));
     peticiones.push({ deleteSheet: { sheetId: copia.sheetId } });
 
+    // Las filas que oculta un filtro NO aceptan cambios de validación por API:
+    // la escritura devuelve 200 y la regla no cambia. Hay que quitar el filtro,
+    // escribir y reponerlo con sus mismos criterios.
+    if (hoja.filtro) {
+      await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}:batchUpdate`, { method: "POST", headers: h, body: JSON.stringify({ requests: [{ clearBasicFilter: { sheetId: hoja.sheetId } }] }) });
+    }
     const respuesta = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}:batchUpdate`, { method: "POST", headers: h, body: JSON.stringify({ requests: peticiones }) });
-    console.log(`${slug.padEnd(18)} ${respuesta.ok ? "validación copiada de la plantilla" : `HTTP ${respuesta.status} ${(await respuesta.text()).slice(0, 120)}`}`);
+    let repuesto = true;
+    if (hoja.filtro) {
+      const vuelta = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}:batchUpdate`, { method: "POST", headers: h, body: JSON.stringify({ requests: [{ setBasicFilter: { filter: hoja.filtro } }] }) });
+      repuesto = vuelta.ok;
+    }
+    const filtro = hoja.filtro ? (repuesto ? " · filtro repuesto" : " · OJO: el filtro no se pudo reponer") : "";
+    console.log(`${slug.padEnd(18)} ${respuesta.ok ? `validación copiada de la plantilla${filtro}` : `HTTP ${respuesta.status} ${(await respuesta.text()).slice(0, 120)}`}`);
   }
 }
 
