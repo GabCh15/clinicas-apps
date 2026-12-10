@@ -74,6 +74,11 @@ type TipoDeRuta =
  */
 export const RUTAS_FUERA: Array<{ ruta: string; tipo: TipoDeRuta; razonExclusion: string }> = [
   {
+    ruta: "/estructura",
+    tipo: "panel",
+    razonExclusion: "Mapa informativo de Jane Doe, sin formulario de lead ni campaña que apunte aquí.",
+  },
+  {
     ruta: "/",
     tipo: "raiz",
     razonExclusion:
