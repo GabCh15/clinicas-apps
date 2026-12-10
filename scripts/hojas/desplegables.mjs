@@ -4,6 +4,7 @@
  *
  *   node scripts/hojas/desplegables.mjs verificar
  *   node scripts/hojas/desplegables.mjs aplicar [slug...]
+ *   node scripts/hojas/desplegables.mjs fecha-cita [slug...]
  *
  * Estándar (ver docs/hojas-desplegables.md):
  *   V ¿AGENDADO?       Sí|No
@@ -12,6 +13,7 @@
  *   Y ¿COMPRÓ?         Sí|No
  *   Z ¿COMPRÓ MÁS?     Sí|No
  *   AA FORMA DE PAGO   Prontopago|Financia|Por tto realizado|Otro
+ *   U  FECHA CITA      calendario (DATE_IS_VALID), con `fecha-cita`
  *
  * `aplicar` copia la validación CON COLOR desde la fila 2 de la plantilla
  * INICIALES: se trae su pestaña LEADS como pestaña temporal (sheets.copyTo viaja
@@ -36,7 +38,7 @@ const LIBROS = {
   INICIALES: PLANTILLA,
 };
 
-const COLUMNAS = { V: 21, W: 22, X: 23, Y: 24, Z: 25, AA: 26 };
+const COLUMNAS = { U: 20, V: 21, W: 22, X: 23, Y: 24, Z: 25, AA: 26 };
 const ESPERADO = {
   V: "Sí|No",
   W: "Sí|No",
@@ -123,6 +125,37 @@ async function reglasDeColumna(id, letra, h, filas) {
   return cuenta;
 }
 
+/**
+ * Calendario en `FECHA CITA` (columna `U`), en toda la columna.
+ *
+ * No corrige valores: lo que no sea una fecha se queda marcado, que es como la
+ * clínica ve que escribió algo que no encaja.
+ */
+async function fechaCita(h, objetivos) {
+  const regla = { condition: { type: "DATE_IS_VALID" }, showCustomUi: true };
+  for (const slug of objetivos) {
+    const id = LIBROS[slug];
+    if (!id) { console.log(`${slug}: no existe`); continue; }
+    const hoja = await pestañaLeads(id, h);
+    if (!hoja) { console.log(`${slug}: sin LEADS`); continue; }
+    if (hoja.filtro) {
+      await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}:batchUpdate`, { method: "POST", headers: h, body: JSON.stringify({ requests: [{ clearBasicFilter: { sheetId: hoja.sheetId } }] }) });
+    }
+    const respuesta = await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}:batchUpdate`, {
+      method: "POST", headers: h, body: JSON.stringify({ requests: [{ setDataValidation: {
+        range: { sheetId: hoja.sheetId, startRowIndex: 1, endRowIndex: hoja.filas, startColumnIndex: COLUMNAS.U, endColumnIndex: COLUMNAS.U + 1 },
+        rule: regla,
+      } }] }),
+    });
+    let repuesto = true;
+    if (hoja.filtro) {
+      repuesto = (await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${id}:batchUpdate`, { method: "POST", headers: h, body: JSON.stringify({ requests: [{ setBasicFilter: { filter: hoja.filtro } }] }) })).ok;
+    }
+    const nota = hoja.filtro ? (repuesto ? " · filtro repuesto" : " · OJO: el filtro no se pudo reponer") : "";
+    console.log(`${slug.padEnd(18)} ${respuesta.ok ? `calendario en U2:U${hoja.filas}${nota}` : `HTTP ${respuesta.status}`}`);
+  }
+}
+
 async function verificar(h) {
   let desviadas = 0;
   for (const [slug, id] of Object.entries(LIBROS)) {
@@ -148,8 +181,7 @@ async function verificar(h) {
   return desviadas;
 }
 
-async function aplicar(h, objetivos) {
-  const metaPlantilla = await (await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${PLANTILLA}?fields=${encodeURIComponent("sheets.properties(title,sheetId)")}`, { headers: h })).json();
+async function aplicar(h, objetivos) {  const metaPlantilla = await (await fetch(`https://sheets.googleapis.com/v4/spreadsheets/${PLANTILLA}?fields=${encodeURIComponent("sheets.properties(title,sheetId)")}`, { headers: h })).json();
   const gidPlantilla = (metaPlantilla.sheets ?? []).find((s) => s.properties.title === "LEADS").properties.sheetId;
 
   for (const slug of objetivos) {
@@ -194,6 +226,8 @@ const [orden, ...resto] = process.argv.slice(2);
 if (orden === "aplicar") {
   await aplicar(h, resto.length ? resto : Object.keys(LIBROS));
   await verificar(h);
+} else if (orden === "fecha-cita") {
+  await fechaCita(h, resto.length ? resto : Object.keys(LIBROS));
 } else {
   await verificar(h);
 }

@@ -12,6 +12,17 @@ estándar, y es igual en las siete hojas (las seis clínicas y la plantilla):
 | `Z` | ¿COMPRÓ MÁS? | `Sí` · `No` |
 | `AA` | FORMA DE PAGO | `Prontopago` · `Financia` · `Por tto realizado` · `Otro` |
 
+Y en `U` **FECHA CITA** va un **calendario** (`DATE_IS_VALID`) en toda la columna,
+también en la plantilla:
+
+```bash
+node scripts/hojas/desplegables.mjs fecha-cita
+```
+
+No corrige nada: lo que la clínica escriba y no sea una fecha se queda marcado en
+rojo, que es justo lo que se quiere ver. La fecha de alta (`FECHA`) no lleva
+calendario: la escribe la app en formato `dd/mm/yyyy hh:mm`.
+
 Solo `¿ACUDIÓ?` lleva la lista larga: es la única columna donde tiene sentido
 distinguir entre no avisar, reagendar y cancelar. Las demás son `Sí`/`No`.
 
