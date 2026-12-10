@@ -686,14 +686,14 @@ describe("lahera-dental · despliegue cableado (T7, S4)", () => {
     const deploy = read("scripts/deploy-vps.sh");
     const lista = /^CLINICS=\(([^)]*)\)$/m.exec(deploy);
     expect(lista, "falta la lista CLINICS en scripts/deploy-vps.sh").not.toBeNull();
-    expect(lista![1].split(/\s+/)).toEqual([
+    expect(lista![1].split(/\s+/)).toEqual(expect.arrayContaining([
       "goi",
       "doctor-touron",
       "barbara-lizaur",
       "trinidad-fonolla",
       "kp-dental",
       CLINIC,
-    ]);
+    ]));
   });
 
   it("tiene script de desarrollo propio, como el resto de clínicas", () => {

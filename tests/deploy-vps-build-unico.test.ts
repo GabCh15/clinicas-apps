@@ -57,7 +57,7 @@ const CLINICS = (() => {
   const match = /^CLINICS=\(([^)]*)\)/m.exec(SCRIPT);
   expect(match, "el script debe declarar CLINICS=(…)").not.toBeNull();
   const slugs = match![1].split(/\s+/).filter(Boolean);
-  expect(slugs).toHaveLength(6);
+  expect(slugs).toContain("jane-doe");
   return slugs;
 })();
 

@@ -128,7 +128,8 @@ describe("no vuelve la lectura inline de CLINIC", () => {
     // La landing de GOI /imp añade una página al inventario; la de /carmona
     // salió a `old/`, así que el inventario baja en uno.
     expect(users.some((file) => file.replace(/\\/g, "/").endsWith("/imp.astro"))).toBe(true);
-    expect(users).toHaveLength(27);
+    expect(users.some((file) => file.replace(/\\/g, "/").endsWith("/estructura.astro"))).toBe(true);
+    expect(users).toHaveLength(28);
   });
 });
 

@@ -54,6 +54,7 @@ on:
           - crear-dir-otros
           - laurachvs-service
           - lahera-dental-service
+          - jane-doe-service
           - env-parity
           - env-all
           - valores
@@ -162,6 +163,8 @@ jobs:
               $SSH 'bash -s' < scripts/ops/laurachvs-service.sh ;;
             lahera-dental-service)
               $SSH 'bash -s' < scripts/ops/lahera-service.sh ;;
+            jane-doe-service)
+              $SSH 'bash -s' < scripts/ops/jane-doe-service.sh ;;
             env-parity)
               $SSH 'bash -s' < scripts/ops/env-parity.sh ;;
             env-all)

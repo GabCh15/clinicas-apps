@@ -24,7 +24,10 @@ const privacyHref = "/privacidad";
   pixelId={config.pixelId}
 >
   <h1 class="text-3xl font-bold">{root.h1}</h1>
-  <p class="mt-2 text-slate-600">{root.intro}</p>
+  {root.intro && <p class="mt-2 text-slate-600">{root.intro}</p>}
+  {clinic === "jane-doe" && (
+    <p class="mt-4"><a class="underline" href="/estructura">Ver estructura</a></p>
+  )}
   {root.contact.length > 0 && (
     <dl class="mt-6 space-y-3 text-slate-700">
       {root.contact.map((line) => (

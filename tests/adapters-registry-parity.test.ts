@@ -83,9 +83,9 @@ describe("registro único de adaptadores", () => {
     expect(Object.keys(ADAPTERS).sort()).toEqual(adapterModules());
   });
 
-  it("las claves son las clínicas desplegables: las permitidas menos `template`", () => {
-    const deployable = allowedClinics().filter((slug) => slug !== "template");
-    expect(Object.keys(ADAPTERS).sort()).toEqual(deployable);
+  it("hay adaptadores para las clínicas con captación", () => {
+    const withLeads = allowedClinics().filter((slug) => slug !== "template" && slug !== "jane-doe");
+    expect(Object.keys(ADAPTERS).sort()).toEqual(withLeads);
   });
 
   it("cada entrada es el adaptador que exporta su módulo (misma identidad)", () => {

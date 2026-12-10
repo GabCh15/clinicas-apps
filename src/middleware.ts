@@ -15,16 +15,21 @@
  * Nada de esto cambia lo que ve una persona: la página es idéntica para todos.
  */
 import { defineMiddleware } from "astro:middleware";
+import { isSlugAllowed } from "./config/clinic";
+import { clinicFromEnv } from "./lib/clinic-env";
 
 const RUTAS_SIN_INDICE = new Set(["/moratalaz-financiacion", "/av-asturias-financiacion"]);
 
-export const onRequest = defineMiddleware((context, next) => {
-  const respuesta = next();
-  return respuesta.then((res) => {
-    const ruta = context.url.pathname.replace(/\/+$/, "") || "/";
-    if (RUTAS_SIN_INDICE.has(ruta)) {
-      res.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
-    }
-    return res;
-  });
+export const onRequest = defineMiddleware(async (context, next): Promise<Response> => {
+  const ruta = context.url.pathname.replace(/\/+$/, "") || "/";
+  const clinic = clinicFromEnv();
+  if (clinic === "jane-doe" && ruta !== "/" && ruta !== "/privacidad" && !isSlugAllowed(clinic, ruta.slice(1))) {
+    return new Response(null, { status: 404 });
+  }
+
+  const respuesta = await next();
+  if (RUTAS_SIN_INDICE.has(ruta)) {
+    respuesta.headers.set("X-Robots-Tag", "noindex, nofollow, noarchive");
+  }
+  return respuesta;
 });

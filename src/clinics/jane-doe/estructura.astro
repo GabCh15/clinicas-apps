@@ -1,0 +1,156 @@
+---
+const sections = [
+  {
+    id: "informacion",
+    title: "Información base",
+    color: "blue",
+    description: "La identidad de la clínica y el material de partida.",
+    items: ["Ficha de la clínica", "Accesos y permisos", "Audiencias", "Fotos de clínica y equipo", "Avatares y marca"],
+  },
+  {
+    id: "campanas",
+    title: "Campañas",
+    color: "amber",
+    description: "Del guion y los recursos de producción al seguimiento de resultados.",
+    items: ["Guiones y presupuestos", "Recursos digitales · imagen y vídeo", "Seguimiento de leads"],
+  },
+  {
+    id: "instagram",
+    title: "Instagram",
+    color: "violet",
+    description: "Material y piezas para el canal orgánico.",
+    items: ["Vídeo", "Material original", "Stories"],
+  },
+  {
+    id: "facturacion",
+    title: "Facturación",
+    color: "green",
+    description: "La documentación de gastos e inversión.",
+    items: ["Meta", "Factura mensual", "Herramientas"],
+  },
+];
+
+const video = [
+  { title: "Crudos", text: "Material original, agrupado por grabación." },
+  { title: "Ordenados", text: "Clips clasificados y listos para edición." },
+  { title: "Definitivos", text: "Piezas finales y versiones pendientes de aprobación." },
+];
+---
+
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="description" content="Mapa de la estructura de Jane Doe: información base, campañas, Instagram y facturación." />
+    <title>Estructura | Jane Doe</title>
+  </head>
+  <body>
+    <header class="bar wrap">
+      <a class="brand" href="/">Jane Doe</a>
+      <a class="back" href="/">Volver a la ficha <span aria-hidden="true">↗</span></a>
+    </header>
+    <main class="wrap">
+      <section class="intro" aria-labelledby="titulo">
+        <h1 id="titulo">Estructura<br />de la clínica<span>.</span></h1>
+        <p>Un mapa de trabajo para localizar la información de la clínica, los recursos de campaña y la documentación de cada área.</p>
+      </section>
+
+      <nav aria-label="Áreas de la estructura" class="index">
+        {sections.map(({ id, title, color }) => (
+          <a class={color} href={`#${id}`}><i aria-hidden="true"></i>{title}<span aria-hidden="true">↓</span></a>
+        ))}
+      </nav>
+
+      <div class="areas">
+        {sections.map(({ id, title, description, color, items }) => (
+          <section class:list={["area", color]} id={id} aria-labelledby={`${id}-titulo`}>
+            <header>
+              <h2 id={`${id}-titulo`}>{title}</h2>
+              <p>{description}</p>
+            </header>
+            <ul class="branches">
+              {items.map((item) => <li>{item}</li>)}
+            </ul>
+            {id === "campanas" && (
+              <div class="video">
+                <h3>Flujo de vídeo</h3>
+                <ol>
+                  {video.map(({ title, text }) => <li><strong>{title}</strong><span>{text}</span></li>)}
+                </ol>
+              </div>
+            )}
+          </section>
+        ))}
+      </div>
+    </main>
+    <footer class="wrap"><a href="/privacidad">Privacidad</a></footer>
+  </body>
+</html>
+
+<style>
+  :global(*) { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: #f4f3ee;
+    color: #252821;
+    font: 1rem/1.5 system-ui, sans-serif;
+  }
+  a { color: inherit; }
+  a:focus-visible { outline: 2px solid currentColor; outline-offset: 4px; }
+  .wrap { width: min(100% - 2rem, 76rem); margin-inline: auto; }
+  .bar, footer { padding-block: 1.15rem; display: flex; justify-content: space-between; gap: 1rem; }
+  .bar { border-bottom: 1px solid #d5d7cb; }
+  .brand { font-weight: 750; text-decoration: none; }
+  .back, footer { font-size: .9rem; }
+  .intro {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(14rem, 24rem);
+    gap: 1.5rem;
+    align-items: end;
+    padding-block: clamp(2.5rem, 7vw, 6rem) clamp(2rem, 4vw, 3.5rem);
+  }
+  h1, h2, h3, p { margin: 0; }
+  h1 { font-size: clamp(2.8rem, 7.5vw, 6.6rem); font-weight: 720; line-height: .96; letter-spacing: -.075em; }
+  h1 span { color: #587049; }
+  .intro p { color: #474d41; max-width: 34ch; font-size: clamp(1rem, 1.6vw, 1.25rem); }
+  .blue { --ink: #315e87; --wash: #e8f0f7; }
+  .amber { --ink: #78531a; --wash: #f7edd6; }
+  .violet { --ink: #694181; --wash: #f0e9f4; }
+  .green { --ink: #386343; --wash: #e8f0e7; }
+  .index, .areas { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .75rem; }
+  .index { padding-block: .85rem; border-block: 1px solid #d5d7cb; }
+  .index a {
+    display: flex; align-items: center; gap: .55rem; padding: .65rem .5rem;
+    color: var(--ink); font-size: .9rem; font-weight: 700; text-decoration: none;
+  }
+  .index a:hover { background: var(--wash); }
+  .index i { flex: 0 0 .58rem; aspect-ratio: 1; border-radius: 50%; background: currentColor; }
+  .index span { margin-inline-start: auto; }
+  .areas { align-items: start; padding-block: 1.35rem 2rem; }
+  .area {
+    min-width: 0; padding: 1rem; border-radius: .65rem; border-top: 3px solid var(--ink);
+    background: var(--wash); scroll-margin-top: 1rem;
+  }
+  .area:target { outline: 2px solid var(--ink); outline-offset: 3px; }
+  h2 { font-size: 1.35rem; letter-spacing: -.045em; color: var(--ink); }
+  .area p { margin-top: .35rem; color: #41443d; font-size: .88rem; }
+  .branches, .video ol { margin: 1rem 0 0 .45rem; padding: 0 0 0 .8rem; list-style: none; border-left: 1px solid var(--ink); }
+  .branches li, .video li { position: relative; padding: .5rem; border-radius: .35rem; background: #fffaf3; font-size: .85rem; }
+  .branches li + li, .video li + li { margin-top: .4rem; }
+  .branches li::before, .video li::before {
+    content: ""; position: absolute; inset: .95rem auto auto -.8rem; width: .8rem; border-top: 1px solid var(--ink);
+  }
+  .video { margin-top: 1.2rem; }
+  .video h3 { font-size: .95rem; color: var(--ink); }
+  .video ol { margin-top: .55rem; }
+  .video li span { display: block; color: #41443d; }
+  footer { border-top: 1px solid #d5d7cb; }
+  @media (max-width: 61rem) {
+    .index, .areas { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  @media (max-width: 38rem) {
+    .intro, .areas { grid-template-columns: 1fr; }
+  }
+</style>

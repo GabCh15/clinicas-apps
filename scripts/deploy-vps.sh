@@ -154,7 +154,7 @@ VPS_ZONE="${VPS_ZONE:-}"
 # puerto libre sin renumerar las demás.
 #
 # `scripts/clinicas-afectadas.mjs` lee esta misma lista: no se duplica allí.
-CLINICS=(goi doctor-touron barbara-lizaur trinidad-fonolla kp-dental lahera-dental)
+CLINICS=(goi doctor-touron barbara-lizaur trinidad-fonolla kp-dental lahera-dental jane-doe)
 
 # Concurrencia. Builds: 4 (cada uno es un Vite con sus workers y el runner tiene
 # 2 núcleos; con más procesos no se gana tiempo, sólo contención). Despliegues:

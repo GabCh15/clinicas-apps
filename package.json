@@ -12,6 +12,7 @@
     "dev:barbara-lizaur": "cross-env CLINIC=barbara-lizaur astro dev",
     "dev:trinidad-fonolla": "cross-env CLINIC=trinidad-fonolla astro dev",
     "dev:lahera-dental": "cross-env CLINIC=lahera-dental astro dev",
+    "dev:jane-doe": "cross-env CLINIC=jane-doe astro dev",
     "build": "astro build",
     "build:node": "cross-env DEPLOY_TARGET=node astro build",
     "clinicas-afectadas": "node scripts/clinicas-afectadas.mjs",

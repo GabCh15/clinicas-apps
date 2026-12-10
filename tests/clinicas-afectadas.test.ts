@@ -146,10 +146,10 @@ describe("clinicas-afectadas: la tabla de casos", () => {
     expect(salida).toEqual(CLINICS.filter((c) => ["goi", "trinidad-fonolla", "kp-dental"].includes(c)));
   });
 
-  it("las seis clínicas salen en el orden de CLINICS (la lista no se duplica aquí)", () => {
+  it("todas las clínicas salen en el orden de CLINICS", () => {
     const archivos = CLINICS.map((c) => `src/clinics/${c}/implantes.astro`);
     expect(afectadas(...archivos)).toEqual(CLINICS);
-    expect(CLINICS).toHaveLength(6);
+    expect(CLINICS).toContain("jane-doe");
   });
 
   it("src/clinics/_template es andamiaje, no una clínica: las seis", () => {

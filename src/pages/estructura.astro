@@ -1,0 +1,13 @@
+---
+export const prerender = false;
+
+import Estructura from "../clinics/jane-doe/estructura.astro";
+import { isSlugAllowed } from "../config/clinic";
+import { clinicFromEnv } from "../lib/clinic-env";
+
+if (!isSlugAllowed(clinicFromEnv(), "estructura")) {
+  return new Response("Not found", { status: 404 });
+}
+---
+
+<Estructura />

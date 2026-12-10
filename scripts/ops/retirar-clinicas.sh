@@ -15,7 +15,7 @@ set -euo pipefail
 # Lista cerrada a propósito: esta tarea existe para estas dos y para nadie más.
 RETIRADAS=(sanchez-arranz dentalara)
 # Las seis vivas: si alguna no está active, no se desactiva ni se borra nada.
-VIVAS=(goi doctor-touron barbara-lizaur trinidad-fonolla kp-dental lahera-dental)
+VIVAS=(goi doctor-touron barbara-lizaur trinidad-fonolla kp-dental lahera-dental jane-doe)
 
 echo "==> comprobando las seis vivas antes de tocar nada"
 caidas=()

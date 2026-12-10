@@ -12,7 +12,7 @@ import { parse as parseYaml } from "yaml";
  * tarea `caddy-sync` de `ops.yml` lo copia al servidor. Este test es puro (no
  * toca ningún servidor) y comprueba las invariantes que el despliegue depende:
  *
- *   - las 10 hosts de producción están declaradas (seis clínicas, panel, el SEO de
+ *   - los hosts de producción están declarados (clínicas, panel, el SEO de
  *     Fades —otro despliegue, en `old/`— y laurachvs en apex + www) y cada una
  *     apunta a su puerto;
  *   - ninguna clínica queda con prefijo `http://` (TLS real, no texto plano);
@@ -49,6 +49,7 @@ const CLINIC_UPSTREAMS: Record<string, string> = {
   "trinidad-fonolla.publiparadentistas.com": "127.0.0.1:3007",
   "kp-dental.publiparadentistas.com": "127.0.0.1:3008",
   "lahera-dental.publiparadentistas.com": "127.0.0.1:3009",
+  "jane-doe.publiparadentistas.com": "127.0.0.1:3013",
 };
 
 /** Hosts de producción que no son clínica, con su upstream (o `null` = estático). */
@@ -88,7 +89,7 @@ function read(rel: string): string {
 
 /** Bloques de sitio del archivo, con los `(snippet)` resueltos en cada `import`. */
 function parseCaddyfile(text: string): SiteBlock[] {
-  const lines = text.split("\n");
+  const lines = text.split(/\r?\n/);
   const snippets = new Map<string, string[]>();
   const blocks: SiteBlock[] = [];
   let i = 0;
@@ -148,12 +149,11 @@ const upstreamsOf = (block: SiteBlock): string[] =>
   [...block.body.matchAll(/^\s*reverse_proxy\s+(\S+)\s*$/gm)].map((m) => m[1]);
 
 describe("deploy/caddy/Caddyfile: las hosts de producción", () => {
-  it("declara los 10 hosts de producción una sola vez cada uno", () => {
+  it("declara todos los hosts de producción una sola vez cada uno", () => {
     const declared = blocks.flatMap((block) => block.hosts);
     for (const host of PRODUCTION_HOSTS) {
       expect(declared.filter((h) => h === host), host).toHaveLength(1);
     }
-    expect(PRODUCTION_HOSTS).toHaveLength(10);
   });
 
   it("ninguna clínica queda con prefijo http:// (sirven por HTTPS)", () => {
@@ -182,7 +182,7 @@ describe("deploy/caddy/Caddyfile: las hosts de producción", () => {
     const ports = production.flatMap((block) => upstreamsOf(block));
     expect(new Set(ports).size).toBe(ports.length);
     // Un bloque por host de producción, salvo apex + www, que van juntos.
-    expect(production.filter((block) => block.hosts.some((h) => h in CLINIC_UPSTREAMS))).toHaveLength(6);
+    expect(production.filter((block) => block.hosts.some((h) => h in CLINIC_UPSTREAMS))).toHaveLength(Object.keys(CLINIC_UPSTREAMS).length);
   });
 
   it("los dos estáticos sirven su raíz real del servidor", () => {

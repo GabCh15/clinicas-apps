@@ -50,6 +50,6 @@ export const ADAPTERS: Record<string, LeadAdapter> = {
 
 /** Adapter for a clinic slug; `undefined` if the clinic is not allowed at all. */
 export function adapterFor(clinic: string): LeadAdapter | undefined {
-  if (!isAllowedClinic(clinic)) return undefined;
+  if (!isAllowedClinic(clinic) || clinic === "jane-doe") return undefined;
   return ADAPTERS[clinic] ?? genericSheetAdapter;
 }

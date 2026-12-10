@@ -16,6 +16,13 @@ const config = getClinicConfig(clinic);
 const controller = PRIVACY_CONTROLLERS[clinic];
 const controllerName = controller?.name ?? "La clínica dental titular de este sitio web";
 ---
+{clinic === "jane-doe" ? (
+  <LandingLayout title="Privacidad | Jane Doe" description="Información de privacidad de la ficha de Jane Doe." clinic={clinic} pixelId={config.pixelId}>
+    <h1 class="text-3xl font-bold">Privacidad</h1>
+    <p class="mt-2 text-slate-600">La ficha de Jane Doe no incluye formularios de contacto ni seguimiento publicitario.</p>
+    <a class="mt-6 inline-block underline" href="/">Volver a la ficha</a>
+  </LandingLayout>
+) : (
 <LandingLayout
   title={`Política de privacidad — ${controllerName}`}
   description={`Política de privacidad de ${controllerName}: qué datos recogemos en los formularios de contacto de pacientes, con qué finalidad y cómo ejercer tus derechos RGPD.`}
@@ -167,3 +174,4 @@ const controllerName = controller?.name ?? "La clínica dental titular de este s
     </p>
   </div>
 </LandingLayout>
+)}
