@@ -22,3 +22,6 @@ campaigns/trabajo/
 # Skills de agentes: copias upstream regenerables (npx playwright init-skills)
 .agents/skills/
 .claude/skills/
+
+# Registro de skills del CLI (regenerable, como .agents/skills)
+skills-lock.json
