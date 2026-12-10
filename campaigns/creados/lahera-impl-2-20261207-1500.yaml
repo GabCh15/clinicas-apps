@@ -1,0 +1,31 @@
+version: 1
+fecha: 2026-12-07T20:00:53.692Z
+plan: campaigns/planes/lahera-impl-2.yaml
+cuenta: act_1666583078313270
+clinica: lahera-dental
+campana:
+  nombre: LAHERA | IMPLANTES | CBO 60 | LANDING | DIC2026
+  id: "120254323707460486"
+conjuntos:
+  - nombre: LAHERA | IMPLANTES | 01
+    id: "120254323707630486"
+    anuncios:
+      - nombre: LAHERA | IMPLANTES | 01 · diente-perdido
+        angulo: diente-perdido
+        video: V1
+        video_id: "1669092304712222"
+        creativo: "1482477606549928"
+        anuncio: "120254323708080486"
+      - nombre: LAHERA | IMPLANTES | 01 · proceso-sencillo
+        angulo: proceso-sencillo
+        video: V3
+        video_id: "4558751774435904"
+        creativo: "1690546635781119"
+        anuncio: "120254323708110486"
+      - nombre: LAHERA | IMPLANTES | 01 · mirar-que-hay-debajo
+        angulo: mirar-que-hay-debajo
+        video: V7
+        video_id: "1718203479691513"
+        video_archivo: campaigns/trabajo/lahera-impl-V7.mp4
+        creativo: "1521546623205137"
+        anuncio: "120254323708120486"

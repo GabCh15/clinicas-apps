@@ -35,7 +35,7 @@ copiar() {
     echo "   $1 ya estaba"
     return 0
   fi
-  valor="$(sudo sed -n "s/^$1=//p" /etc/clinicas/goi.env 2>/dev/null | head -n 1)"
+  valor="$(sudo sed -n "s/^$1=//p" /etc/clinicas/goi.env 2>/dev/null | sed -n '1p')"
   if [ -z "$valor" ]; then
     echo "   falta $1 en /etc/clinicas/goi.env: el entorno queda incompleto" >&2
     return 1

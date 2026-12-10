@@ -42,9 +42,14 @@ BORRADOS="$(comm -13 <(printf '%s\n' "$NUEVOS") <(printf '%s\n' "$ACTUAL") || tr
 if [ -n "$BORRADOS" ]; then
   echo "estos hosts se van a ELIMINAR del servidor:"
   printf '  %s\n' $BORRADOS
-  INTOCABLES="$(printf '%s\n' $BORRADOS | grep -Ev '^prueba-' || true)"
+  # Lista cerrada: los hosts `prueba-*` de la migración y las clínicas que
+  # salieron del desarrollo activo (ver scripts/ops/retirar-clinicas.sh).
+  # `fades` es la app; el sitio SEO `clinicafades.es` sigue vigente porque es otro
+  # despliegue (`/srv/otros/fades`) y no está en esta lista.
+  RETIRADOS='^(sanchez-arranz|dentalara|fades)\.publiparadentistas\.com$'
+  INTOCABLES="$(printf '%s\n' $BORRADOS | grep -Ev '^prueba-' | grep -Ev "$RETIRADOS" || true)"
   if [ -n "$INTOCABLES" ]; then
-    echo "aborta: sólo se borran hosts prueba-*, y estos no lo son:"
+    echo "aborta: sólo se borran hosts prueba-* y las clínicas retiradas, y estos no son ninguna de las dos cosas:"
     printf '  %s\n' $INTOCABLES
     echo "agrégalos a deploy/caddy/Caddyfile (o quítalos del servidor a mano) y vuelve a lanzar; no se tocó nada"
     exit 1

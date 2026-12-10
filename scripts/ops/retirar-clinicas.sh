@@ -13,7 +13,7 @@
 set -euo pipefail
 
 # Lista cerrada a propósito: esta tarea existe para estas dos y para nadie más.
-RETIRADAS=(sanchez-arranz dentalara)
+RETIRADAS=(sanchez-arranz dentalara fades)
 # Las seis vivas: si alguna no está active, no se desactiva ni se borra nada.
 VIVAS=(goi doctor-touron barbara-lizaur trinidad-fonolla kp-dental lahera-dental jane-doe)
 
@@ -55,7 +55,9 @@ done
 if [ "${#presentes[@]}" -gt 0 ]; then
   sudo tar czf "$respaldo" -C /srv/clinicas "${presentes[@]}"
   echo "  contenido (primeras 8 entradas):"
-  sudo tar tzf "$respaldo" | head -8 | sed 's/^/    /'
+  # `sed -n 1,8p` y no `head`: con `set -o pipefail`, head cierra la tubería y tar
+  # muere con SIGPIPE (141), que aborta el script justo después de respaldar.
+  sudo tar tzf "$respaldo" | sed -n '1,8p' | sed 's/^/    /'
   echo "  archivo: $respaldo"
   echo "  tamaño: $(sudo du -h "$respaldo" | cut -f1)"
 else
