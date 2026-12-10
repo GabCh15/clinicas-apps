@@ -64,7 +64,7 @@ for (const r of Array.isArray(leido.result) ? leido.result : []) {
 ')"; then
     exit 1
   fi
-  total_paginas="$(printf '%s\n' "$salida" | head -n 1 | cut -d' ' -f2)"
+  total_paginas="$(printf '%s\n' "$salida" | sed -n '1p' | cut -d' ' -f2)"
   printf '%s\n' "$salida" | tail -n +2 >> "$FILAS"
   echo "pagina ${pagina}/${total_paginas} leida" >&2
   pagina=$((pagina + 1))

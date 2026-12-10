@@ -48,7 +48,7 @@ agregar HOST 127.0.0.1
 if sudo grep -q "^BREVO_API_KEY=." "$ENVFILE"; then
   echo "   BREVO_API_KEY ya estaba"
 else
-  BREVO="$(sudo sed -n "s/^BREVO_API_KEY=//p" /etc/clinicas/goi.env 2>/dev/null | head -n 1 || true)"
+  BREVO="$(sudo sed -n "s/^BREVO_API_KEY=//p" /etc/clinicas/goi.env 2>/dev/null | sed -n '1p' || true)"
   if [ -z "$BREVO" ]; then
     echo "   no hay BREVO_API_KEY en /etc/clinicas/goi.env: el entorno queda incompleto y /api/candidatura respondería 500" >&2
     exit 1
