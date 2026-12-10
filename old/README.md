@@ -85,21 +85,23 @@ antes de `getTabHeaderRow`, el segundo después de `prependIdColumnAndWriteHeade
 no importarlo desde el adaptador. `getTabHeaderRow` y `prependIdColumnAndWriteHeader`
 se quedaron en el cliente común: no llevan nombre de clínica.
 
-### `
-### Estado en el servidor (decisión del 09-12: se deja así)
+### Estado en el servidor (retirada pedida por el dueño el 10-12)
 
 Fades salió del despliegue (`CLINICS` 7→6) y su vhost ya no está en
-`deploy/caddy/Caddyfile`, pero **en el servidor sigue sirviendo**
-`fades.publiparadentistas.com`: `caddy-sync` se niega a quitar hosts que el repo ya
-no declara y `caddy-sync-force` sólo borra los `prueba-*`. Es a propósito: nadie
-tumba un sitio por accidente.
+`deploy/caddy/Caddyfile`. Entre el 09-12 y el 10-12 el servidor siguió sirviendo
+`fades.publiparadentistas.com` a propósito, porque `caddy-sync` se niega a quitar
+hosts que el repo no declara y `caddy-sync-force` sólo borraba los `prueba-*`.
 
-Por eso, además, siguen en el VPS `/srv/clinicas/fades` y `clinica-fades.service`,
-y `clinicafades.es` (el sitio SEO estático) se conserva porque es otro despliegue,
-fuera de este repo.
+Se resolvió con el mecanismo que faltaba: una **lista declarada de hosts
+retirados**, versionada. `scripts/ops/caddy-sync-force.sh` acepta ahora borrar los
+hosts de `RETIRADOS` (Sánchez Arranz, Dentalara y Fades), y cualquier otro host
+sigue frenando la tarea. `scripts/ops/retirar-clinicas.sh` hace lo propio con las
+unidades y los directorios.
 
-Si algún día se retira de verdad: hay que decidir el mecanismo (una lista declarada
-de hosts retirados, versionada) o quitarlo a mano en el servidor y recargar Caddy.
+**Lo que NO se toca en esta retirada**, porque es otro despliegue fuera de este
+repo y sigue vigente: `clinicafades.es` y `www.clinicafades.es`
+(`/srv/otros/fades/dist`, build de `clinicas/fades/web`) y su formulario
+(`fades-form.service`, 127.0.0.1:3011).
 
 old/fades/`
 
