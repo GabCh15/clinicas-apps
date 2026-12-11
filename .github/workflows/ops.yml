@@ -118,6 +118,9 @@ jobs:
           case "$TAREA" in
             estado)
               $SSH 'bash -s' < scripts/ops/estado.sh ;;
+            journal)
+              # Volcado sin filtro, para diagnosticar sin adivinar el patrón.
+              $SSH "sudo journalctl -u $SERVICIO --since '36 hours ago' --no-pager | tail -250" ;;
             logs)
               $SSH "sudo journalctl -u $SERVICIO --since '24 hours ago' --no-pager | grep -iE 'lead_notify|lead_sin_guardar|whatsapp_click|error|fail|brevo' | tail -80" ;;
             env)
