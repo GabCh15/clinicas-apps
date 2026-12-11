@@ -119,7 +119,7 @@ jobs:
             estado)
               $SSH 'bash -s' < scripts/ops/estado.sh ;;
             logs)
-              $SSH "sudo journalctl -u $SERVICIO --since '24 hours ago' --no-pager | grep -iE 'lead_notify|whatsapp_click|error|fail|brevo' | tail -40" ;;
+              $SSH "sudo journalctl -u $SERVICIO --since '24 hours ago' --no-pager | grep -iE 'lead_notify|lead_sin_guardar|whatsapp_click|error|fail|brevo' | tail -80" ;;
             env)
               $SSH "sudo grep -oE '^[A-Z_]+=' /etc/clinicas/kp-dental.env | sort; echo '--- brevo presente:'; sudo grep -c '^BREVO_API_KEY=' /etc/clinicas/kp-dental.env" ;;
             caddy)
