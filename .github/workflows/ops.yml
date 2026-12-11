@@ -64,6 +64,7 @@ on:
           - reiniciar
           - dns-list
           - dns-set
+          - journal
       servicio:
         description: "Servicio (logs, reiniciar) o nombre del host sin dominio (dns-set), por ejemplo barbara-lizaur"
         required: false
