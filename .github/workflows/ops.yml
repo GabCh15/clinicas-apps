@@ -65,6 +65,7 @@ on:
           - dns-list
           - dns-set
           - journal
+          - hoja
       servicio:
         description: "Servicio (logs, reiniciar) o nombre del host sin dominio (dns-set), por ejemplo barbara-lizaur"
         required: false
@@ -119,6 +120,9 @@ jobs:
           case "$TAREA" in
             estado)
               $SSH 'bash -s' < scripts/ops/estado.sh ;;
+            hoja)
+              # Sólo dice si la hoja configurada es la del repo; nunca imprime el valor.
+              $SSH "sudo grep -c '^SHEET_GOI=13UH-myAJHopT89n3OiAMpcLqub9jFEOmvrCvoqciB5Q$' /etc/clinicas/goi.env; sudo grep -oE '^SHEET_[A-Z_]*=' /etc/clinicas/goi.env | sort -u" ;;
             journal)
               # Volcado sin filtro, para diagnosticar sin adivinar el patrón.
               $SSH "sudo journalctl -u $SERVICIO --since '36 hours ago' --no-pager | tail -250" ;;
