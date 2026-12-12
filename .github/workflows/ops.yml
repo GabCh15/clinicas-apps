@@ -68,6 +68,7 @@ on:
           - hoja
           - acceso
           - entorno
+          - build
       servicio:
         description: "Servicio (logs, reiniciar) o nombre del host sin dominio (dns-set), por ejemplo barbara-lizaur"
         required: false
@@ -122,6 +123,9 @@ jobs:
           case "$TAREA" in
             estado)
               $SSH 'bash -s' < scripts/ops/estado.sh ;;
+            build)
+              # Que build tiene el servidor y desde cuando corre el proceso.
+              SLUG=${SERVICIO#clinica-}; $SSH "sudo stat -c '%y %n' /srv/clinicas/$SLUG/dist/server/entry.mjs 2>/dev/null; echo '--- lleva el rechazo del nombre?:'; sudo grep -rl invalid_nombre /srv/clinicas/$SLUG/dist/server/ 2>/dev/null | head -2; echo '--- proceso:'; systemctl show $SERVICIO -p MainPID -p ExecMainStartTimestamp" ;;
             entorno)
               # De donde saca el servicio su entorno y que hoja tiene puesta (sin revelar el id entero).
               $SSH "systemctl cat $SERVICIO | grep -iE 'EnvironmentFile|Environment=|ExecStart'; echo '--- ficheros:'; sudo ls -la /etc/clinicas/ 2>/dev/null; echo '--- variables de hoja en goi.env:'; sudo grep -oE '^SHEET_[A-Z_]+=' /etc/clinicas/goi.env 2>/dev/null; sudo grep -E '^SHEET_GOI=' /etc/clinicas/goi.env 2>/dev/null | sed -E 's/=(.{6}).*/=\1…/'; echo '--- y en el unit:'; sudo grep -oE 'SHEET_[A-Z_]+' /etc/systemd/system/$SERVICIO.service 2>/dev/null" ;;
