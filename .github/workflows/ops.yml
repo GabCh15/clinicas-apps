@@ -66,6 +66,7 @@ on:
           - dns-set
           - journal
           - hoja
+          - acceso
       servicio:
         description: "Servicio (logs, reiniciar) o nombre del host sin dominio (dns-set), por ejemplo barbara-lizaur"
         required: false
@@ -120,6 +121,9 @@ jobs:
           case "$TAREA" in
             estado)
               $SSH 'bash -s' < scripts/ops/estado.sh ;;
+            acceso)
+              # Peticiones a /api/lead en las ultimas 36 h, con su codigo de respuesta.
+              $SSH "sudo ls /var/log/caddy 2>/dev/null; sudo journalctl -u caddy --since '36 hours ago' --no-pager 2>/dev/null | grep -i '/api/lead' | tail -20; echo '--- configurado el log?:'; sudo grep -c 'log' /etc/caddy/Caddyfile 2>/dev/null" ;;
             hoja)
               # Sólo dice si la hoja configurada es la del repo; nunca imprime el valor.
               $SSH "sudo grep -c '^SHEET_GOI=13UH-myAJHopT89n3OiAMpcLqub9jFEOmvrCvoqciB5Q$' /etc/clinicas/goi.env; sudo grep -oE '^SHEET_[A-Z_]*=' /etc/clinicas/goi.env | sort -u" ;;
