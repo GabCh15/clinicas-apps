@@ -70,6 +70,7 @@ on:
           - entorno
           - build
           - altas
+          - copia
       servicio:
         description: "Servicio (logs, reiniciar) o nombre del host sin dominio (dns-set), por ejemplo barbara-lizaur"
         required: false
@@ -124,6 +125,9 @@ jobs:
           case "$TAREA" in
             estado)
               $SSH 'bash -s' < scripts/ops/estado.sh ;;
+            copia)
+              # La copia de respaldo de las altas de hoy (nombre y movil, sin motivo).
+              SLUG=${SERVICIO#clinica-}; $SSH "sudo sh -c 'ls -la /srv/clinicas/$SLUG/altas/ 2>/dev/null; echo --- hoy:; tail -3 /srv/clinicas/$SLUG/altas/altas-'\$(date -u +%F)'.jsonl 2>/dev/null'" ;;
             altas)
               # Altas correctas de las ultimas 36 h: quien entro, con que id y en que hoja quedo.
               $SSH "sudo journalctl -u $SERVICIO --since '36 hours ago' --no-pager | grep 'lead_ok:' | tail -20" ;;
