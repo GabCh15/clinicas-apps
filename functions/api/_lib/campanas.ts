@@ -30,6 +30,8 @@ export const CAMPAIGN_LABELS: Record<string, string> = {
   // Lahera · la primera campaña de Carlet (nombre copiado de la API).
   "120254222712320486": "LAHERA | IMPLANTES | CBO 60 | LANDING | DIC2026",
   "120254323707460486": "LAHERA | IMPLANTES V1 | CBO 60 | LANDING | DIC2026",
+  // Alta 11/12/2026 con el plan lahera-impl-v2 (cuatro anuncios). ACTIVA.
+  "120254392331270486": "LAHERA | IMPLANTES V2 | CBO 60 | LANDING | DIC2026",
   // KP · escalamiento vertical de la sede de Tetuán (nombre copiado de la API).
   "120252942905570104": "KP | AV. DE ASTURIAS | IMPLANTES | ABO 150 | LANDING | DIC2026",
   // id: campaigns/planes/goi-alineadores.yaml · name: tests/campana-dry-run.test.ts (leída de la API)
@@ -47,6 +49,8 @@ export const CAMPAIGN_LABELS: Record<string, string> = {
   "6997522506790": "Jornada Preventiva | CP | ADV+ | ABO | 04.06",
   "120249663427880097": "24 /09/2026 - TOF - Implantes - GOI",
   "120256050708790166": "TRINIDAD | ORTODONCIA | CBO 40 | LANDING | DIC2026",
+  // Alta 11/12/2026 con el plan trinidad-ortodoncia (ganchos de edad). ACTIVA.
+  "120256205322280166": "TRINIDAD | ORTODONCIA V1 | CBO 40 | LANDING | DIC2026",
 };
 
 /**
