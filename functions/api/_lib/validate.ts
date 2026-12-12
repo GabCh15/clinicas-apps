@@ -202,7 +202,11 @@ export function validateLead(input: LeadInput): ValidateResult {
   const isLaheraImpl = input.clinic === "lahera-dental" && slugEarly === "impl";
   const nombre = (input.nombre ?? "").trim();
   if (nombre.length === 0) {
-    if (!isGoiPhoneOnlyCampaign && !isTrinidadQuestions) {
+    // El nombre no se puede saltar: una fila sin NOMBRE es invisible para el
+    // ancla del alta (`filaAnclada`), así que el siguiente lead la sobrescribe
+    // y el primero se pierde sin que nadie lo note. Solo el paso 2 de Trinidad
+    // no lo pide, porque la fila ya existe desde el paso 1.
+    if (!isTrinidadQuestions) {
       return { ok: false, error: "invalid_nombre" };
     }
   } else if (nombre.length < 2 || nombre.length > 120) {
