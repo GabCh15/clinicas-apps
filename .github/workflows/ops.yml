@@ -67,6 +67,7 @@ on:
           - journal
           - hoja
           - acceso
+          - entorno
       servicio:
         description: "Servicio (logs, reiniciar) o nombre del host sin dominio (dns-set), por ejemplo barbara-lizaur"
         required: false
@@ -121,6 +122,9 @@ jobs:
           case "$TAREA" in
             estado)
               $SSH 'bash -s' < scripts/ops/estado.sh ;;
+            entorno)
+              # De donde saca el servicio su entorno y que hoja tiene puesta (sin revelar el id entero).
+              $SSH "systemctl cat $SERVICIO | grep -iE 'EnvironmentFile|Environment=|ExecStart'; echo '--- ficheros:'; sudo ls -la /etc/clinicas/ 2>/dev/null; echo '--- variables de hoja en goi.env:'; sudo grep -oE '^SHEET_[A-Z_]+=' /etc/clinicas/goi.env 2>/dev/null; sudo grep -E '^SHEET_GOI=' /etc/clinicas/goi.env 2>/dev/null | sed -E 's/=(.{6}).*/=\1…/'; echo '--- y en el unit:'; sudo grep -oE 'SHEET_[A-Z_]+' /etc/systemd/system/$SERVICIO.service 2>/dev/null" ;;
             acceso)
               # Peticiones a /api/lead en las ultimas 36 h, con su codigo de respuesta.
               $SSH "sudo ls /var/log/caddy 2>/dev/null; sudo journalctl -u caddy --since '36 hours ago' --no-pager 2>/dev/null | grep -i '/api/lead' | tail -20; echo '--- configurado el log?:'; sudo grep -c 'log' /etc/caddy/Caddyfile 2>/dev/null" ;;
