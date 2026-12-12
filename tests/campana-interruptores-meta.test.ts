@@ -14,8 +14,10 @@ describe("Estándar · los dos interruptores de Meta que no se pueden dejar al a
   });
 
   it("el estándar avisa de que el campo es de solo escritura", () => {
-    // El aviso va en el comentario de encima, no debajo.
-    const desde = Math.max(0, estandar.indexOf("anuncios_multianunciante") - 400);
+    // El aviso va en el comentario de encima, no debajo. La ventana es amplia a
+    // propósito: el comentario crece cuando se documenta lo que se comprueba en
+    // Meta, y una ventana corta convierte eso en un rojo falso.
+    const desde = Math.max(0, estandar.indexOf("anuncios_multianunciante") - 1500);
     const bloque = estandar.slice(desde, estandar.indexOf("multimedia_relacionada"));
     expect(bloque).toMatch(/SOLO ESCRITURA/i);
   });
