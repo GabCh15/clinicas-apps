@@ -1,4 +1,5 @@
 import { calificaParaMeta } from "./_lib/calificacion";
+import { anotarAlta } from "./_lib/altas";
 import type { Env, LeadAdapter, LeadRow } from "./adapters/base";
 import { esSlugTrinidad } from "./adapters/trinidad-fonolla";
 import { isBarbaraNavidad, validateLead, type LeadInput } from "./_lib/validate";
@@ -130,6 +131,19 @@ export function redirectFor(clinic: string, edad?: string, slug?: string, hijo?:
   return "/gracias?lead_ok=1";
 }
 
+/**
+ * Dónde van las copias de las altas (`altas/altas-<día>.jsonl`). Sin carpeta no
+ * se escribe nada: en pruebas y con `ALTAS_COPIA=off` queda apagado, porque el
+ * fichero es un respaldo del servidor, no un efecto de cada corrida.
+ */
+function carpetaDeAltas(): string | undefined {
+  if (process.env.ALTAS_COPIA === "off") return undefined;
+  if (process.env.NODE_ENV === "test") return undefined;
+  return process.env.ALTAS_DIR ?? `${process.cwd()}/altas`;
+}
+
+let ultimaPurgaDeAltas: Date | undefined;
+
 export async function handleLeadRequest(
   body: LeadInput,
   env: Env,
@@ -191,6 +205,24 @@ export async function handleLeadRequest(
     console.log(
       `lead_ok:${body.clinic}:${persistedId ?? row.lead_id ?? "sin-id"}${smoke ? ":smoke" : row.test === true ? ":test" : ""}`,
     );
+    // Copia de respaldo del alta: nombre y móvil, nunca el motivo (dato de
+    // salud). Sin ella, una fila pisada en la hoja no se puede reconstruir.
+    // En smoke no se copia: esas filas son de mentira y se borran.
+    if (!smoke) {
+      const copia = await anotarAlta({
+        dir: carpetaDeAltas(),
+        ultimaPurga: ultimaPurgaDeAltas,
+        alta: {
+          clinic: body.clinic,
+          id: persistedId ?? row.lead_id ?? "",
+          nombre: row.nombre ?? "",
+          telefono: row.telefono ?? "",
+          slug: row.slug,
+          test: row.test === true,
+        },
+      });
+      if (copia.purgadoEn) ultimaPurgaDeAltas = copia.purgadoEn;
+    }
   } catch (err) {
     const code = err instanceof Error ? err.message : "";
     // El lead NO puede desaparecer cuando la hoja falla: antes de responder se
