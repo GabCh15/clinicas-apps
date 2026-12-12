@@ -149,3 +149,31 @@ describe("validateLead doctor-touron (/impl, formulario de un paso)", () => {
   });
 });
 
+
+describe("el nombre no se puede saltar", () => {
+  // Una fila sin NOMBRE es invisible para el ancla del alta (`filaAnclada`), así
+  // que el siguiente lead la sobrescribe y el primero se pierde. Por eso, aunque
+  // el formulario de estas landings pida solo el teléfono, la API exige nombre.
+  for (const slug of ["alineadores", "navidad"]) {
+    it(`rechaza un alta sin nombre en goi/${slug}`, () => {
+      const r = validateLead({ ...base, slug, nombre: "" });
+      expect(r.ok).toBe(false);
+      if (!r.ok) expect(r.error).toBe("invalid_nombre");
+    });
+  }
+
+  it("sigue aceptando el paso 2 de Trinidad, que no pide contacto", () => {
+    const r = validateLead({
+      ...base,
+      clinic: "trinidad-fonolla",
+      slug: "vuelta-cole",
+      step: 2,
+      lead_id: "tf-123",
+      nombre: "",
+      telefono: "",
+    });
+    // No se afirma que sea válido del todo (depende del paso 2), solo que NO cae
+    // por el nombre vacío.
+    expect(r.ok === false ? r.error : "ok").not.toBe("invalid_nombre");
+  });
+});
