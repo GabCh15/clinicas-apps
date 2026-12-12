@@ -44,14 +44,26 @@ export const habitOptions = [
 ] as const;
 
 export const signalOptions = [
-  { value: "torcidos", label: "Los dientes definitivos salen torcidos", image: { file: "1.png", width: 1493, height: 1054 } },
-  { value: "amontonados", label: "Los dientes se amontonan", image: { file: "6.jpg", width: 1188, height: 800 } },
-  { value: "mordida", label: "Los dientes no encajan al morder", image: { file: "3.png", width: 342, height: 205 } },
-  { value: "respiracion", label: "Respira por la boca", image: { file: "4.png", width: 416, height: 357 } },
-  { value: "espacio", label: "Parece que falta espacio para los dientes", image: { file: "5.jpg", width: 294, height: 171 } },
-  { value: "sonrisa", label: "Evita sonreír o enseñar los dientes", image: { file: "2.jpg", width: 1200, height: 590 } },
+  { value: "perfil", label: "Mandíbula adelantada", image: { file: "perfil.png", width: 356, height: 219 } },
+  { value: "colmillos-montados", label: "Colmillos montados", image: { file: "dientes-amontonados.png", width: 380, height: 218 } },
+  { value: "dientes-hundidos", label: "Dientes hundidos", image: { file: "bordes-de-los-dientes.png", width: 340, height: 222 } },
+  { value: "dientes-amontonados", label: "Dientes amontonados", image: { file: "dientes-inferiores-torcidos.png", width: 330, height: 190 } },
+  { value: "adelantados", label: "Dientes de arriba sobresalen", image: { file: "dientes-superiores-adelantados.png", width: 210, height: 221 } },
+  { value: "separacion-frontal", label: "Los dientes parecen estar en diagonal", image: { file: "separacion-frontal.png", width: 266, height: 174 } },
+  { value: "hueco-lateral", label: "Huecos entre los dientes de arriba y abajo", image: { file: "hueco-lateral.png", width: 800, height: 480 } },
   { value: "otra", label: "He notado otra cosa", image: null },
   { value: "nada", label: "No he notado nada", image: null },
+] as const;
+
+// Acepta las opciones de la versión anterior si alguien dejó el formulario abierto.
+const acceptedSignalOptions = [
+  ...signalOptions,
+  { value: "torcidos", label: "Los dientes definitivos salen torcidos" },
+  { value: "amontonados", label: "Los dientes se amontonan" },
+  { value: "mordida", label: "Los dientes no encajan al morder" },
+  { value: "respiracion", label: "Respira por la boca" },
+  { value: "espacio", label: "Parece que falta espacio para los dientes" },
+  { value: "sonrisa", label: "Evita sonreír o enseñar los dientes" },
 ] as const;
 
 /** Closed answers of the questionnaire. Empty means "not answered". */
@@ -136,7 +148,7 @@ export function decodeTrinidadAnswers(raw: string | undefined): TrinidadAnswers 
       continue;
     }
     if (key === ENCODED_KEYS.habits || key === ENCODED_KEYS.signals) {
-      const many = valuesOf(values, key === ENCODED_KEYS.habits ? habitOptions : signalOptions);
+      const many = valuesOf(values, key === ENCODED_KEYS.habits ? habitOptions : acceptedSignalOptions);
       if (many === undefined) return undefined;
       if (key === ENCODED_KEYS.habits) answers.habits = many;
       else answers.signals = many;
@@ -182,7 +194,7 @@ export function trinidadAnswersDetalle(answers: TrinidadAnswers): string[] {
     lines.push(`Hábitos: ${answers.habits.map((value) => labelFor(habitOptions, value)).join(", ")}`);
   }
   if (answers.signals.length) {
-    lines.push(`Señales: ${answers.signals.map((value) => labelFor(signalOptions, value)).join(", ")}`);
+    lines.push(`Señales: ${answers.signals.map((value) => labelFor(acceptedSignalOptions, value)).join(", ")}`);
   }
   return lines;
 }

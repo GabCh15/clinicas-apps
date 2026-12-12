@@ -903,7 +903,7 @@ export const LANDINGS = [
           {
             // Último paso: al mostrarse, el submit ya está visible.
             formulario: 'fieldset:has(input[name="senales"])',
-            campos: [{ sel: 'input[name="senales"][value="torcidos"]', accion: "marcar" }],
+            campos: [{ sel: 'input[name="senales"][value="dientes-amontonados"]', accion: "marcar" }],
             enviar: true,
             boton: 'form[action="/api/lead"] button[type="submit"]',
           },
@@ -944,7 +944,7 @@ export const LANDINGS = [
           },
           {
             formulario: 'fieldset:has(input[name="senales"])',
-            campos: [{ sel: 'input[name="senales"][value="torcidos"]', accion: "marcar" }],
+            campos: [{ sel: 'input[name="senales"][value="dientes-amontonados"]', accion: "marcar" }],
             enviar: true,
             boton: 'form[action="/api/lead"] button[type="submit"]',
           },
