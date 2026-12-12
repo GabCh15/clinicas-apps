@@ -184,6 +184,13 @@ export async function handleLeadRequest(
     if (typeof pres === "object" && pres !== null) {
       if (typeof pres.id === "string" && pres.id.length > 0) persistedId = pres.id;
     }
+    // Una alta correcta tiene que dejar rastro. Sin esta línea, un éxito es
+    // indistinguible de una petición que nunca llegó: los avisos dicen lo que
+    // opinaba Brevo y la hoja dice lo que quedó, pero nadie dice qué se intentó.
+    // El formato es estable para poder filtrarlo: lead_ok:<clínica>:<id>[:smoke].
+    console.log(
+      `lead_ok:${body.clinic}:${persistedId ?? row.lead_id ?? "sin-id"}${smoke ? ":smoke" : row.test === true ? ":test" : ""}`,
+    );
   } catch (err) {
     const code = err instanceof Error ? err.message : "";
     // El lead NO puede desaparecer cuando la hoja falla: antes de responder se

@@ -69,6 +69,7 @@ on:
           - acceso
           - entorno
           - build
+          - altas
       servicio:
         description: "Servicio (logs, reiniciar) o nombre del host sin dominio (dns-set), por ejemplo barbara-lizaur"
         required: false
@@ -123,6 +124,9 @@ jobs:
           case "$TAREA" in
             estado)
               $SSH 'bash -s' < scripts/ops/estado.sh ;;
+            altas)
+              # Altas correctas de las ultimas 36 h: quien entro, con que id y en que hoja quedo.
+              $SSH "sudo journalctl -u $SERVICIO --since '36 hours ago' --no-pager | grep 'lead_ok:' | tail -20" ;;
             build)
               # Que build tiene el servidor y desde cuando corre el proceso.
               SLUG=${SERVICIO#clinica-}; $SSH "sudo stat -c '%y %n' /srv/clinicas/$SLUG/dist/server/entry.mjs 2>/dev/null; echo '--- lleva el rechazo del nombre?:'; sudo grep -rl invalid_nombre /srv/clinicas/$SLUG/dist/server/ 2>/dev/null | head -2; echo '--- proceso:'; systemctl show $SERVICIO -p MainPID -p ExecMainStartTimestamp" ;;
