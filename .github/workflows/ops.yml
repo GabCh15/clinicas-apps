@@ -71,6 +71,7 @@ on:
           - build
           - altas
           - copia
+          - carpetaaltas
       servicio:
         description: "Servicio (logs, reiniciar) o nombre del host sin dominio (dns-set), por ejemplo barbara-lizaur"
         required: false
@@ -125,6 +126,9 @@ jobs:
           case "$TAREA" in
             estado)
               $SSH 'bash -s' < scripts/ops/estado.sh ;;
+            carpetaaltas)
+              # Crea la carpeta de copias con el dueno del servicio (una vez por clinica).
+              SLUG=${SERVICIO#clinica-}; $SSH "systemctl show $SERVICIO -p User -p Group -p WorkingDirectory; U=\$(systemctl show $SERVICIO -p User --value); U=\${U:-root}; sudo mkdir -p /srv/clinicas/$SLUG/altas && sudo chown \"\$U\":\"\$U\" /srv/clinicas/$SLUG/altas && sudo chmod 700 /srv/clinicas/$SLUG/altas && sudo ls -ld /srv/clinicas/$SLUG/altas" ;;
             copia)
               # La copia de respaldo de las altas de hoy (nombre y movil, sin motivo).
               SLUG=${SERVICIO#clinica-}; $SSH "sudo sh -c 'ls -la /srv/clinicas/$SLUG/altas/ 2>/dev/null; echo --- hoy:; tail -3 /srv/clinicas/$SLUG/altas/altas-'\$(date -u +%F)'.jsonl 2>/dev/null'" ;;
