@@ -101,11 +101,25 @@ describe("GOI /navidad", () => {
     expect(goiOrigenDeLanding(undefined)).toEqual({ origen: "", deducido: false });
   });
 
-  it("acepta solo teléfono y mantiene la atribución propia de /navidad", () => {
-    const result = validateLead({
+  it("exige nombre y mantiene la atribución propia de /navidad", () => {
+    // Una fila con NOMBRE vacío es invisible para el ancla: el alta siguiente
+    // escribe en la misma fila y la pisa. Por eso el nombre no se salta.
+    const sinNombre = validateLead({
       clinic: "goi",
       slug: "navidad",
       nombre: "",
+      telefono: "600123123",
+      email: "",
+      consent: true,
+      utms: {},
+    });
+    expect(sinNombre.ok).toBe(false);
+    if (!sinNombre.ok) expect(sinNombre.error).toBe("invalid_nombre");
+
+    const result = validateLead({
+      clinic: "goi",
+      slug: "navidad",
+      nombre: "Ana",
       telefono: "600123123",
       email: "",
       consent: true,
@@ -115,7 +129,7 @@ describe("GOI /navidad", () => {
     expect(result.ok).toBe(true);
     if (result.ok) {
       expect(result.row.slug).toBe("navidad");
-      expect(result.row.nombre).toBe("");
+      expect(result.row.nombre).toBe("Ana");
       expect(result.row.horario).toBeUndefined();
     }
   });
@@ -124,7 +138,7 @@ describe("GOI /navidad", () => {
     const result = validateLead({
       clinic: "goi",
       slug: "alineadores",
-      nombre: "",
+      nombre: "Ana",
       telefono: "600123123",
       email: "",
       consent: true,

@@ -162,8 +162,8 @@ describe("GOI /estetica", () => {
     }
   });
 
-  it("alineadores acepta nombre y horario vacíos, pero sigue exigiendo teléfono", () => {
-    const valid = validateLead({
+  it("alineadores exige nombre y horario vacíos, pero sigue exigiendo teléfono", () => {
+    const sinNombre = validateLead({
       clinic: "goi",
       slug: "alineadores",
       nombre: "",
@@ -172,16 +172,28 @@ describe("GOI /estetica", () => {
       consent: true,
       utms: {},
     });
+    expect(sinNombre.ok).toBe(false);
+    if (!sinNombre.ok) expect(sinNombre.error).toBe("invalid_nombre");
+
+    const valid = validateLead({
+      clinic: "goi",
+      slug: "alineadores",
+      nombre: "Ana",
+      telefono: "600123123",
+      email: "",
+      consent: true,
+      utms: {},
+    });
     expect(valid.ok).toBe(true);
     if (valid.ok) {
-      expect(valid.row.nombre).toBe("");
+      expect(valid.row.nombre).toBe("Ana");
       expect(valid.row.horario).toBeUndefined();
     }
 
     const invalid = validateLead({
       clinic: "goi",
       slug: "alineadores",
-      nombre: "",
+      nombre: "Ana",
       telefono: "",
       email: "",
       consent: true,
