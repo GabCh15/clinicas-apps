@@ -129,7 +129,7 @@ jobs:
               $SSH 'bash -s' < scripts/ops/estado.sh ;;
             buzones)
               # Que buzones de cliente lleva el build desplegado (solo los de Lahera).
-              SLUG=${SERVICIO#clinica-}; $SSH "sudo grep -roh 'laheradental[a-z]*@[a-z.]*' /srv/clinicas/$SLUG/dist/server/ 2>/dev/null | sort -u" ;;
+              SLUG=${SERVICIO#clinica-}; $SSH "sudo grep -roh '[a-z.@]*laheradental[a-z.]*' /srv/clinicas/$SLUG/dist/server/ 2>/dev/null | sort -u" ;;
             carpetaaltas)
               # Crea la carpeta de copias con el dueno del servicio (una vez por clinica).
               SLUG=${SERVICIO#clinica-}; $SSH "systemctl show $SERVICIO -p User -p Group -p WorkingDirectory; U=\$(systemctl show $SERVICIO -p User --value); U=\${U:-root}; sudo mkdir -p /srv/clinicas/$SLUG/altas && sudo chown \"\$U\":\"\$U\" /srv/clinicas/$SLUG/altas && sudo chmod 700 /srv/clinicas/$SLUG/altas && sudo ls -ld /srv/clinicas/$SLUG/altas" ;;
