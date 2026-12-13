@@ -14,7 +14,11 @@ export const DEFAULT_NOTIFY_FROM = "lead@publiparadentistas.com";
  * `NOTIFY_TO` es una variable GLOBAL (la misma para todas las clínicas): por eso
  * los buzones de cliente se declaran acá y NUNCA se agregan al env, que mandaría
  * los leads de todas las clínicas a los buzones de todas. Una clínica sin
- * declarar mantiene el comportamiento intacto (env, o el default del código).
+ * declarar mantiene el comportamiento intacto (el default del código).
+ *
+ * Decisión del dueño (12/2026): los destinatarios se resuelven SOLO con lo que
+ * está escrito en este fichero. No queda ninguna variable de entorno en este
+ * camino: si un buzón tiene que cambiar, se cambia aquí y se despliega.
  *
  * Regla vigente: lo declarado acá (más `DEFAULT_NOTIFY_TO`) SIEMPRE recibe.
  */
@@ -49,11 +53,9 @@ function splitRecipients(raw: string): string[] {
 }
 
 /**
- * Lista final de destinatarios. Orden estable: buzón de la clínica, después la
- * base del código (`DEFAULT_NOTIFY_TO`) y al final lo extra del env. El env
- * SOLO agrega: nunca quita ni reemplaza lo declarado en el código (si viene
- * incompleto, el resto de la base sigue recibiéndolo). Sin duplicados, con la
- * comparación ignorando mayúsculas y espacios.
+ * Lista final de destinatarios. Orden estable: buzón de la clínica y después la
+ * base del código (`DEFAULT_NOTIFY_TO`), sin duplicados y comparando sin
+ * mayúsculas ni espacios. No lee entorno: son dos constantes y nada más.
  */
 export function resolveNotifyTo(clinic: string): string {
   const declared = CLINIC_NOTIFY_TO[clinic.trim().toLowerCase()] ?? [];

@@ -439,7 +439,8 @@ async function notifyLead(
     const apiKey = env.BREVO_API_KEY;
     if (apiKey) {
       const from = DEFAULT_NOTIFY_FROM;
-      // Destinatarios: lo declarado por la clínica + el env global (ver notify.ts).
+      // Destinatarios: lo declarado por la clínica + la base del código, las dos
+      // constantes de `notify.ts`. Este camino no lee ningún entorno.
       // Los leads de PRUEBA (test_in_prod) van SOLO a los buzones internos:
       // un test nunca debe llegarle al cliente.
       // Recruitment leads are hiring leads: the clinic mailbox is the patient
