@@ -26,6 +26,13 @@ export const CLINIC_NOTIFY_TO: Record<string, string[]> = {
   // Buzón publicado por la clínica en su política de privacidad (mismo dato
   // que PRIVACY_CONTROLLERS, sin una segunda copia inventada).
   "kp-dental": ["info@kpdental.es"],
+  // Los tres que dio la clínica (12/12/2026): recepción, marketing y el buzón
+  // personal del doctor. Los tres reciben cada aviso.
+  "lahera-dental": [
+    "info@laheradental.com",
+    "laheradentalmarketing@gmail.com",
+    "laheradental@gmail.com",
+  ],
 };
 
 /** True when the trimmed, lowercased slug belongs to a recruitment landing. */
