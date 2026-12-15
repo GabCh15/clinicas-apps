@@ -7,6 +7,7 @@ import LandingLayout from "../../layouts/LandingLayout.astro";
 
 const clinic = "doctor-touron";
 const slug = "impl";
+const isYearEndCampaign = Astro.url.searchParams.get("campana") === "antes-del-2027";
 const config = getClinicConfig(clinic);
 const whatsapp = `https://wa.me/${config.whatsapp}?text=${encodeURIComponent("Hola, me gustaría pedir información para visitar Dr. Tourón")}`;
 const maps = "https://www.google.es/maps/place/Clinica+Dental+Dr.+Touron/@42.5973635,-8.7639778,1132m/data=!3m2!1e3!4b1!4m6!3m5!1s0xd2f153d685d706f:0xb710bc8c1ec4faa9!8m2!3d42.5973635!4d-8.7639778!16s%2Fg%2F11tk085bm6";
@@ -36,10 +37,26 @@ const benefits = [
   fontsHref="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700;800&display=swap"
 >
   <div class="touron-implantes min-h-screen overflow-hidden bg-[#f3f6f5] text-[#142321]">
+    {isYearEndCampaign && (
+      <section aria-label="Campaña de fin de año" class="bg-[#C4192A] px-5 py-5 text-center text-white sm:px-8 sm:py-7">
+        <p class="mx-auto max-w-[760px] text-xl font-bold leading-tight sm:text-3xl">
+          Antes del 2027 lo hacemos posible
+        </p>
+      </section>
+    )}
     <aside id="contacto" class="touron-form-card touron-hero-form border-y border-[#262626] bg-[#262626] px-5 py-7 sm:px-8 sm:py-10">
       <div class="mx-auto max-w-[760px]">
         <div class="mb-5 text-center text-white">
-          <p class="mx-auto max-w-[580px] text-sm leading-relaxed text-white/80 sm:text-base">Déjanos tus datos y te llamaremos para escuchar tu caso y buscar una cita que te venga bien.</p>
+          <p class:list={[
+            "mx-auto max-w-[580px] text-white/80",
+            isYearEndCampaign ? "text-base leading-tight" : "text-sm leading-relaxed sm:text-base",
+          ]}>
+            {isYearEndCampaign ? (
+              <><strong class="text-lg font-bold leading-tight">Deja tus datos antes del 31 de diciembre</strong>{" "}para aprovechar un descuento personalizado para recuperar tu boca</>
+            ) : (
+              "Déjanos tus datos y te llamaremos para escuchar tu caso y buscar una cita que te venga bien."
+            )}
+          </p>
         </div>
         <LeadForm {...formProps} instanceId="doctor-touron-hero" emptySubmitWhatsapp={whatsapp} />
       </div>
@@ -49,7 +66,21 @@ const benefits = [
       <section class="px-5 py-5 sm:px-8 sm:py-24">
         <div class="mx-auto max-w-[1120px]">
           <aside class="mx-auto mb-10 max-w-[820px] rounded-[24px] border border-[#e4e0d8] bg-white px-6 py-6 shadow-[0_16px_45px_rgba(48,48,60,0.06)] sm:mb-14 sm:px-9 sm:py-8">
-            <h2 class="mt-[15px] mb-[32px] text-center text-[1.75rem] font-semibold leading-[1.24] tracking-[-0.035em] text-black sm:text-[2.2rem]">Si vives en Vilagarcía o puedes acercarte, estamos hablándote a ti</h2>
+            {isYearEndCampaign && (
+              <div id="touron-countdown" role="timer" aria-label="Tiempo restante de la campaña" data-deadline="2027-01-01T00:00:00+01:00" class="mx-auto grid max-w-[25rem] grid-cols-4 gap-1 text-center text-[#C4192A] sm:gap-4">
+                {["Días", "Horas", "Minutos", "Segundos"].map((label) => (
+                  <div class="min-w-0">
+                    <span data-countdown-value class="block text-2xl font-bold leading-none tabular-nums sm:text-4xl">--</span>
+                    <span class="mt-1 block text-xs sm:text-sm">{label}</span>
+                  </div>
+                ))}
+              </div>
+            )}
+            <h2 class:list={[
+              "mt-[15px] text-center text-[1.75rem] font-semibold leading-[1.24] tracking-[-0.035em] text-black sm:text-[2.2rem]",
+              isYearEndCampaign ? "mb-2" : "mb-[32px]",
+            ]}>Si vives en Vilagarcía o puedes acercarte, estamos hablándote a ti</h2>
+            {isYearEndCampaign && <p class="mb-8 text-center text-base font-bold text-[#C4192A]">Solo hasta el 31 de diciembre</p>}
             <div class="mt-6 border-t border-[#ebe8e2] pt-6 text-left">
               <p class="text-xs font-bold uppercase tracking-[0.2em] text-black">En Vilagarcía</p>
               <address class="mt-3 not-italic">
@@ -66,6 +97,11 @@ const benefits = [
           <div class="mx-auto max-w-[900px] text-center">
             <p class="text-[0.7rem] font-bold uppercase tracking-[0.24em] text-black">Tu salud vuelve a ser protagonista</p>
             <h1 class="mx-auto mt-4 max-w-[850px] text-[2.55rem] font-semibold leading-[0.98] tracking-[-0.055em] text-[#222226] sm:text-[clamp(3.5rem,7vw,5.8rem)]">
+              {isYearEndCampaign && (
+                <span class="mb-3 block text-[1.375rem] font-bold leading-tight tracking-[-0.025em] text-[#C4192A] sm:text-3xl">
+                  La pregunta es cómo podemos hacerlo posible
+                </span>
+              )}
               No queremos que sigas sufriendo por tu boca
             </h1>
             <p class="mx-auto mt-7 max-w-[680px] text-lg leading-relaxed text-[#5c5b63] sm:text-xl">La pérdida dental puede condicionar tu día a día, pero no tiene por qué condicionar tu futuro.</p>
@@ -208,6 +244,30 @@ const benefits = [
 </LandingLayout>
 
 <script is:inline>
+  (() => {
+    const timer = document.getElementById("touron-countdown");
+    if (!timer) return;
+
+    const deadline = Date.parse(timer.dataset.deadline);
+    const values = timer.querySelectorAll("[data-countdown-value]");
+
+    function updateCountdown() {
+      const secondsLeft = Math.max(0, Math.ceil((deadline - Date.now()) / 1000));
+      const parts = [
+        Math.floor(secondsLeft / 86400),
+        Math.floor(secondsLeft / 3600) % 24,
+        Math.floor(secondsLeft / 60) % 60,
+        secondsLeft % 60,
+      ];
+      values.forEach((value, index) => {
+        value.textContent = String(parts[index]).padStart(2, "0");
+      });
+      if (secondsLeft > 0) window.setTimeout(updateCountdown, 1000);
+    }
+
+    updateCountdown();
+  })();
+
   (() => {
     const sticky = document.getElementById("touron-sticky-cta");
     const open = document.getElementById("touron-sticky-button");
