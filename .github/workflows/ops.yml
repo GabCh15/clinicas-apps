@@ -53,6 +53,7 @@ on:
           - otros-deploy-key
           - crear-dir-otros
           - laurachvs-service
+          - laurachvs-env
           - lahera-dental-service
           - jane-doe-service
           - env-parity
@@ -112,6 +113,8 @@ jobs:
       - name: Ejecutar
         env:
           TAREA: ${{ inputs.tarea }}
+          LAURACHVS_BREVO_API_KEY: ${{ secrets.LAURACHVS_BREVO_API_KEY }}
+          LAURACHVS_GOOGLE_JSON: ${{ secrets.LAURACHVS_GOOGLE_JSON }}
           SERVICIO: ${{ inputs.servicio }}
           SERVICE_ROLE: ${{ secrets.PANEL_SERVICE_ROLE_KEY }}
           # Para las tareas de DNS: el token va en el entorno, no en la línea de
@@ -197,6 +200,10 @@ jobs:
               $SSH "D=/srv/otros/$SERVICIO; sudo install -d -m 0755 -o \$(id -un) -g \$(id -gn) \"\$D\" && sudo chown -R \$(id -un):\$(id -gn) \"\$D\" && sudo stat -c '%U:%G %a %n' \"\$D\"" ;;
             laurachvs-service)
               $SSH 'bash -s' < scripts/ops/laurachvs-service.sh ;;
+            laurachvs-env)
+              # Valores desde secretos del repo, al entorno del servicio en el VPS.
+              # Corre en el runner: las claves no pasan por la línea de comando.
+              bash scripts/ops/laurachvs-env.sh ;;
             lahera-dental-service)
               $SSH 'bash -s' < scripts/ops/lahera-service.sh ;;
             jane-doe-service)
