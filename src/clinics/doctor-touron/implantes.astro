@@ -7,7 +7,11 @@ import LandingLayout from "../../layouts/LandingLayout.astro";
 
 const clinic = "doctor-touron";
 const slug = "impl";
-const isYearEndCampaign = Astro.url.searchParams.get("campana") === "antes-del-2027";
+interface Props {
+  isYearEndCampaign?: boolean;
+}
+
+const { isYearEndCampaign = false } = Astro.props;
 const config = getClinicConfig(clinic);
 const whatsapp = `https://wa.me/${config.whatsapp}?text=${encodeURIComponent("Hola, me gustaría pedir información para visitar Dr. Tourón")}`;
 const maps = "https://www.google.es/maps/place/Clinica+Dental+Dr.+Touron/@42.5973635,-8.7639778,1132m/data=!3m2!1e3!4b1!4m6!3m5!1s0xd2f153d685d706f:0xb710bc8c1ec4faa9!8m2!3d42.5973635!4d-8.7639778!16s%2Fg%2F11tk085bm6";
