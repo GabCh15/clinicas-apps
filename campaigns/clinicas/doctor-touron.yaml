@@ -1,0 +1,36 @@
+# Contrato de la clínica: lo que el ejecutor nunca debe adivinar.
+#
+# Cada valor está verificado contra la API de Meta o contra la ficha pública de
+# la clínica. Si falta uno, se deja como null con su motivo; nunca se rellena a
+# ojo.
+
+version: 1
+slug: doctor-touron
+nombre: Clínica Dental Doctor Tourón
+# S17 · CLÍNICA del nombre derivado de la campaña (las campañas vivas de la
+# cuenta llevan DT).
+nombre_corto: DT
+nif: null # motivo: no verificado contra el registro; no se inventa
+
+meta:
+  cuenta: act_979967101184867 # cuenta de Doctor Tourón, activa (account_status 1)
+  pagina: "703940016125989" # página de la clínica, del creativo de la campaña viva
+  # Instagram de la página, verificado en la API: 17841455549532546. No se
+  # guarda como campo propio: no hay código que lo lea del contrato.
+  pixel: "3725742400927534" # el de sus campañas vivas (evento user_lead)
+  dominio: doctor-touron.publiparadentistas.com
+
+sedes:
+  vilagarcia:
+    nombre: Vilagarcía
+    # NAP publicado por la clínica, el mismo que figura en src/lib/privacy.ts.
+    # Cierra el texto principal de cada anuncio.
+    direccion: "Avenida Juan Carlos I 27, 36600 Vilagarcía de Arousa (Pontevedra)"
+    telefono: "886 29 33 60"
+    # El móvil de contacto de src/config/clinic.ts (WHATSAPP_NUMBERS).
+    whatsapp: "+34 672 56 26 38"
+    landing: /impl-antes-del-2027
+    # Centro de la avenida donde está la clínica, del geocodificador de
+    # OpenStreetMap. La campaña segmenta por ciudad (Meta resuelve el radio), así
+    # que estas coordenadas sólo existen para que el contrato esté completo.
+    coordenadas: { lat: 42.5946469, lon: -8.7624348 }

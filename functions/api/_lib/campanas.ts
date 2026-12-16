@@ -45,6 +45,8 @@ export const CAMPAIGN_LABELS: Record<string, string> = {
   // Son las que estaban ACTIVAS sin etiqueta: sin esto, sus leads llegaban con
   // el id crudo en CAMPAÑA.
   "52572566572594": "DT | JORNADA DENTAL | CBO 35 | DIC2026",
+  // Campaña de fin de año: landing propia (/impl-antes-del-2027), 30 €/día CBO.
+  "52575654927194": "DT | IMPLANTES | CBO 30 | LANDING | DIC2026",
   "52528877105394": "Visitas Perfil | Prevención e Implantes| CBO | Adv+",
   "6997522506790": "Jornada Preventiva | CP | ADV+ | ABO | 04.06",
   "120249663427880097": "24 /09/2026 - TOF - Implantes - GOI",

@@ -1,0 +1,26 @@
+version: 1
+fecha: 2026-12-16T03:17:20.274Z
+plan: campaigns/planes/touron-antes-del-2027.yaml
+cuenta: act_979967101184867
+clinica: doctor-touron
+campana:
+  nombre: DT | IMPLANTES | CBO 30 | LANDING | DIC2026
+  id: "52575654927194"
+conjuntos:
+  - nombre: DT | IMPLANTES | 01
+    id: "52575654935194"
+    anuncios:
+      - nombre: DT | IMPLANTES | 01 · como-hacerlo-posible
+        angulo: como-hacerlo-posible
+        video: V1
+        video_id: "2207366323989685"
+        video_archivo: C:/Users/GabCh/Work/GentleAI/.tmp/touron-fin/V2476.mp4
+        creativo: "1453191246995452"
+        anuncio: "52575654941194"
+      - nombre: DT | IMPLANTES | 01 · bienvenida
+        angulo: bienvenida
+        video: V2
+        video_id: "1428922359048629"
+        video_archivo: C:/Users/GabCh/Work/GentleAI/.tmp/touron-fin/V2477.mp4
+        creativo: "1699915391710145"
+        anuncio: "52575654944994"
