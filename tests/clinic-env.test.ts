@@ -127,9 +127,11 @@ describe("no vuelve la lectura inline de CLINIC", () => {
     const users = astroFiles.filter((path) => read(path).includes("clinicFromEnv"));
     // La landing de GOI /imp añade una página al inventario; la de /carmona
     // salió a `old/`, así que el inventario baja en uno.
+    // La campaña de fin de año de Doctor Tourón (/impl-antes-del-2027) suma otra.
     expect(users.some((file) => file.replace(/\\/g, "/").endsWith("/imp.astro"))).toBe(true);
     expect(users.some((file) => file.replace(/\\/g, "/").endsWith("/estructura.astro"))).toBe(true);
-    expect(users).toHaveLength(28);
+    expect(users.some((file) => file.replace(/\\/g, "/").endsWith("/impl-antes-del-2027.astro"))).toBe(true);
+    expect(users).toHaveLength(29);
   });
 });
 
