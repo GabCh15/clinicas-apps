@@ -1,0 +1,12 @@
+---
+export const prerender = false;
+
+import DoctorTouronImplantes from "../clinics/doctor-touron/implantes.astro";
+import { clinicFromEnv } from "../lib/clinic-env";
+
+if (clinicFromEnv() !== "doctor-touron") {
+  return new Response("Not found", { status: 404 });
+}
+---
+
+<DoctorTouronImplantes isYearEndCampaign />

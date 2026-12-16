@@ -84,6 +84,7 @@ export const PIXEL_POR_CLAVE = {
   "goi-navidad": { espera: ["user_lead"], prohibe: [] },
   "goi-imp": { espera: ["user_lead"], prohibe: [] },
   "doctor-touron-impl": { espera: ["user_lead"], prohibe: [] },
+  "doctor-touron-impl-antes-del-2027": { espera: ["user_lead"], prohibe: [] },
   "barbara-lizaur-impl": { espera: ["user_lead"], prohibe: [] },
   "barbara-lizaur-navidad": { espera: ["user_lead"], prohibe: [] },
   "lahera-impl": { espera: [], prohibe: [] },
@@ -971,6 +972,12 @@ export const LANDINGS = [
     ],
   },
 ];
+
+LANDINGS.push({
+  ...LANDINGS.find((landing) => landing.clave === "doctor-touron-impl"),
+  clave: "doctor-touron-impl-antes-del-2027",
+  ruta: "/impl-antes-del-2027",
+});
 
 /** Busca una landing por su clave. */
 export function landingPorClave(clave) {
