@@ -41,6 +41,7 @@ conjuntos:
     anuncios:
       - video: V1
         video_archivo: "C:/Users/GabCh/Work/GentleAI/.tmp/touron-fin/V2476.mp4"
+        video_id: "2207366323989685" # ya subido (12/2026)
         angulo: como-hacerlo-posible
         titulo: ¿Y si el problema no fuera cuánto cuesta?
         texto_principal: |-
@@ -52,6 +53,7 @@ conjuntos:
           Avenida Juan Carlos I 27, 36600 Vilagarcía de Arousa (Pontevedra)
       - video: V2
         video_archivo: "C:/Users/GabCh/Work/GentleAI/.tmp/touron-fin/V2477.mp4"
+        video_id: "1428922359048629" # ya subido (12/2026)
         angulo: bienvenida
         titulo: Bienvenidos a esta clínica
         texto_principal: |-
@@ -61,3 +63,14 @@ conjuntos:
 
           Estamos en Vilagarcía de Arousa:
           Avenida Juan Carlos I 27, 36600 Vilagarcía de Arousa (Pontevedra)
+      - imagen_hash: "887a2540f71040f6b29e9e99be6b1e35" # subida a la cuenta (12/2026)
+        angulo: salud-bucodental
+        titulo: Tu salud bucodental no debería quedarse en un deseo
+        texto_principal: |-
+          Tu salud bucodental no debería quedarse en un deseo, sino en una realidad. Apuntándote hasta el 31 de diciembre, condiciones especiales.
+
+          Deja tus datos antes del 31 de diciembre y te llamamos para conocer tu caso.
+
+          Estamos en Villagarcía de Arousa:
+          Avenida Juan Carlos I 27, 36600 Vilagarcía de Arousa (Pontevedra)
+

@@ -56,6 +56,8 @@ const CLAVES_ANUNCIO = [
   "video",
   "video_id",
   "video_archivo",
+  "imagen_archivo",
+  "imagen_hash",
   "angulo",
   "titulo",
   "texto_principal",
@@ -745,6 +747,47 @@ export function validarPlan(
         preparar ? [...CLAVES_ANUNCIO, ...CLAVES_ANUNCIO_PREPARAR] : CLAVES_ANUNCIO,
         error,
       );
+      // Una pieza es imagen o vídeo, nunca las dos: el anuncio de imagen usa
+      // `link_data` con la imagen y no lleva `video` ni ninguna de sus fuentes.
+      const esImagen = anuncio.imagen_archivo !== undefined || anuncio.imagen_hash !== undefined;
+      if (esImagen) {
+        const deVideo = ["video", "video_id", "video_archivo", "video_url"].filter(
+          (clave) => anuncio[clave] !== undefined,
+        );
+        if (deVideo.length > 0) {
+          error(
+            "ANUNCIO_IMAGEN_CON_VIDEO",
+            `${rutaAnuncio}.imagen_hash`,
+            `el anuncio declara imagen y ${deVideo.join(", ")}: es imagen o vídeo, no las dos cosas`,
+          );
+        } else if (anuncio.imagen_hash !== undefined && anuncio.imagen_archivo !== undefined) {
+          error(
+            "IMAGEN_AMBIGUA",
+            `${rutaAnuncio}.imagen_archivo`,
+            "el anuncio declara imagen_hash e imagen_archivo: o una ya subida o una local, no las dos",
+          );
+        } else if (anuncio.imagen_hash !== undefined) {
+          if (!/^[0-9a-f]{32}$/i.test(String(anuncio.imagen_hash))) {
+            error(
+              "IMAGEN_HASH_INVALIDO",
+              `${rutaAnuncio}.imagen_hash`,
+              `imagen_hash "${anuncio.imagen_hash}": son los 32 caracteres hex que devuelve adimages`,
+            );
+          }
+        } else if (typeof anuncio.imagen_archivo !== "string" || anuncio.imagen_archivo.trim() === "") {
+          error(
+            "IMAGEN_ARCHIVO_INVALIDO",
+            `${rutaAnuncio}.imagen_archivo`,
+            "imagen_archivo: la ruta local de la imagen (por ejemplo creativos/salud.png)",
+          );
+        } else if (ejecutar && typeof existeArchivo === "function" && !existeArchivo(anuncio.imagen_archivo)) {
+          error(
+            "IMAGEN_ARCHIVO_INEXISTENTE",
+            `${rutaAnuncio}.imagen_archivo`,
+            `no existe la imagen ${anuncio.imagen_archivo}: sin archivo no hay nada que subir`,
+          );
+        }
+      } else {
       // En preparación el nombre del vídeo se deduce del archivo o del enlace:
       // pedirlo a mano es justo el trabajo que este modo viene a quitar.
       const tieneFuente = noVacio(anuncio.video_archivo) || noVacio(anuncio.video_url);
@@ -815,6 +858,7 @@ export function validarPlan(
           `${rutaAnuncio}.video_id`,
           "sin video_id ni video_archivo no hay vídeo que Meta pueda usar (agregá uno antes de --execute)",
         );
+      }
       }
       // S7 · un ángulo por anuncio. En un pedido de preparación todavía no está:
       // lo propone `--preparar` a partir del nombre del vídeo.

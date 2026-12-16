@@ -95,11 +95,17 @@ export function formatearTexto(payload, { plan, derivado } = {}) {
       const { creative } = anuncio;
       lineas.push(`    ${j + 1} «${anuncio.nombre}»`);
       lineas.push(`       ángulo: ${anuncio.angulo} · sede: ${anuncio.sede}`);
-      lineas.push(
-        anuncio.video_id !== undefined
-          ? `       vídeo: ${anuncio.video} · video_id ${anuncio.video_id} (ya subido en la cuenta)`
-          : `       vídeo: ${anuncio.video} · archivo ${anuncio.video_archivo} (pendiente de subir con --execute)`,
-      );
+      if (anuncio.imagen_hash !== undefined) {
+        lineas.push(`       imagen: hash ${anuncio.imagen_hash} (ya subida en la cuenta)`);
+      } else if (anuncio.imagen_archivo !== undefined) {
+        lineas.push(`       imagen: archivo ${anuncio.imagen_archivo} (pendiente de subir con --execute)`);
+      } else {
+        lineas.push(
+          anuncio.video_id !== undefined
+            ? `       vídeo: ${anuncio.video} · video_id ${anuncio.video_id} (ya subido en la cuenta)`
+            : `       vídeo: ${anuncio.video} · archivo ${anuncio.video_archivo} (pendiente de subir con --execute)`,
+        );
+      }
       lineas.push(
         `       creative: ${creative.destination_type} · ${creative.call_to_action_type} · página ${creative.page_id}`,
       );

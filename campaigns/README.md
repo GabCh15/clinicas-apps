@@ -116,6 +116,28 @@ Con `video_archivo` el ejecutor sube el archivo a la cuenta (`POST
 seco no se toca la red: se muestra la ruta y queda «pendiente de subir». Un
 `video_archivo` que no existe es error de validación al ejecutar, no un aviso.
 
+La pieza también puede ser una **imagen** (un creativo estático). No se mezcla con
+vídeo: o imagen o vídeo, nunca las dos en el mismo anuncio.
+
+```yaml
+      - imagen_hash: "887a2540f71040f6b29e9e99be6b1e35" # ya en la biblioteca de la cuenta
+        angulo: salud-bucodental
+        titulo: Tu salud bucodental no debería quedarse en un deseo
+        texto_principal: >-
+          Tu salud bucodental no debería quedarse en un deseo.
+          Calle Alamillo Alto 4, local 2, Ciudad Real (España)
+
+      - imagen_archivo: creativos/salud.png # ruta local; se sube al ejecutar
+        angulo: salud-bucodental
+        titulo: …
+        texto_principal: …
+```
+
+Con `imagen_archivo` el ejecutor la sube (`POST /act_<id>/adimages`) y usa el
+`hash` que devuelve. El creativo va en `link_data` (enlace, imagen, título y texto,
+mismo CTA de siempre); con vídeo va en `video_data`. Un anuncio de imagen no
+lleva `video` ni `video_id` ni `video_archivo` ni `video_url`.
+
 La geografía admite dos tipos, con los campos de su tipo y no los del otro
 (mezclarlos es `GEOLOCALIZACION_INVALIDA`). La sede no va acá: es la de la
 campaña (S15).

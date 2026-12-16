@@ -278,6 +278,10 @@ export function construirPayload({ plan, estandar, contrato, fecha = new Date() 
         // sólo se muestra, pendiente de subir).
         ...(anuncio.video_id !== undefined ? { video_id: aTexto(anuncio.video_id) } : {}),
         ...(anuncio.video_archivo !== undefined ? { video_archivo: anuncio.video_archivo } : {}),
+        // La imagen viaja igual que el vídeo: `imagen_hash` si ya está en la
+        // cuenta, `imagen_archivo` si hay que subirla al ejecutar.
+        ...(anuncio.imagen_hash !== undefined ? { imagen_hash: aTexto(anuncio.imagen_hash) } : {}),
+        ...(anuncio.imagen_archivo !== undefined ? { imagen_archivo: anuncio.imagen_archivo } : {}),
         // S16 · el texto viaja en el plan y termina en el creativo
         // (video_data.title y video_data.message).
         titulo: anuncio.titulo,

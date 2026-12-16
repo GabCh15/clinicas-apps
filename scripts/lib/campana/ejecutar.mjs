@@ -15,7 +15,14 @@
  */
 
 /** Tipos de objeto creado: el orden de la lista es el orden de creación. */
-const TIPOS = { VIDEO: "vídeo", CAMPANA: "campaña", CONJUNTO: "conjunto", CREATIVO: "creativo", ANUNCIO: "anuncio" };
+const TIPOS = {
+  VIDEO: "vídeo",
+  IMAGEN: "imagen",
+  CAMPANA: "campaña",
+  CONJUNTO: "conjunto",
+  CREATIVO: "creativo",
+  ANUNCIO: "anuncio",
+};
 
 /**
  * @param {{
@@ -58,9 +65,25 @@ export async function ejecutarPlan({ payload, cliente, resolverArchivo = (ruta) 
   }
 
   try {
-    // Los vídeos van primero: si no se pueden subir, no se crea ni la campaña.
+    // La pieza de cada anuncio va primero: si no se puede subir, no se crea ni
+    // la campaña. Un anuncio lleva vídeo o imagen, nunca los dos (validador).
     for (const [i, conjunto] of payload.conjuntos.entries()) {
       for (const [j, anuncio] of conjunto.anuncios.entries()) {
+        if (anuncio.imagen_hash !== undefined) {
+          // La imagen ya está en la biblioteca de la cuenta: se usa su hash.
+          ids.conjuntos[i].videos[j] = String(anuncio.imagen_hash);
+          continue;
+        }
+        if (anuncio.imagen_archivo !== undefined) {
+          ids.conjuntos[i].videos[j] = await crear(TIPOS.IMAGEN, anuncio.imagen_archivo, () =>
+            cliente.subirImagen({
+              cuenta: payload.cuenta,
+              archivo: resolverArchivo(anuncio.imagen_archivo),
+              nombre: anuncio.imagen_archivo,
+            }),
+          );
+          continue;
+        }
         if (anuncio.video_id !== undefined) {
           // Ya está en la biblioteca de la cuenta: se usa tal cual.
           ids.conjuntos[i].videos[j] = String(anuncio.video_id);
@@ -94,11 +117,19 @@ export async function ejecutarPlan({ payload, cliente, resolverArchivo = (ruta) 
     for (const [i, conjunto] of payload.conjuntos.entries()) {
       for (const [j, anuncio] of conjunto.anuncios.entries()) {
         ids.conjuntos[i].creativos[j] = await crear(TIPOS.CREATIVO, anuncio.nombre, async () => {
-          const videoId = ids.conjuntos[i].videos[j];
-          const imageUrl = await cliente.miniaturaDeVideo(videoId);
+          const pieza = ids.conjuntos[i].videos[j];
+          // La imagen no tiene miniatura que pedirle a Meta: el creativo de
+          // imagen lleva su hash en `link_data`.
+          if (anuncio.imagen_hash !== undefined || anuncio.imagen_archivo !== undefined) {
+            return cliente.crearCreativo({
+              cuenta: payload.cuenta,
+              anuncio: { ...anuncio, imagen_hash: pieza },
+            });
+          }
+          const imageUrl = await cliente.miniaturaDeVideo(pieza);
           return cliente.crearCreativo({
             cuenta: payload.cuenta,
-            anuncio: { ...anuncio, video_id: videoId, image_url: imageUrl },
+            anuncio: { ...anuncio, video_id: pieza, image_url: imageUrl },
           });
         });
       }
