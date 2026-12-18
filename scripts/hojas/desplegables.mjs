@@ -43,7 +43,7 @@ const ESPERADO = {
   V: "Sí|No",
   W: "Sí|No",
   X: "Sí|No|No, no avisa|No, reagenda|No, cancela",
-  Y: "Sí|No",
+  Y: "Sí|No|Pendiente de Responder",
   Z: "Sí|No",
 };
 

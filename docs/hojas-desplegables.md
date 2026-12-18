@@ -8,7 +8,7 @@ estándar, y es igual en las siete hojas (las seis clínicas y la plantilla):
 | `V` | ¿AGENDADO? | `Sí` · `No` |
 | `W` | RECORDATORIO 24H | `Sí` · `No` |
 | `X` | ¿ACUDIÓ? | `Sí` · `No` · `No, no avisa` · `No, reagenda` · `No, cancela` |
-| `Y` | ¿COMPRÓ? | `Sí` · `No` |
+| `Y` | ¿COMPRÓ? | `Sí` · `No` · `Pendiente de Responder` |
 | `Z` | ¿COMPRÓ MÁS? | `Sí` · `No` |
 | `AA` | FORMA DE PAGO | `Prontopago` · `Financia` · `Por tto realizado` · `Otro` |
 
@@ -24,7 +24,9 @@ rojo, que es justo lo que se quiere ver. La fecha de alta (`FECHA`) no lleva
 calendario: la escribe la app en formato `dd/mm/yyyy hh:mm`.
 
 Solo `¿ACUDIÓ?` lleva la lista larga: es la única columna donde tiene sentido
-distinguir entre no avisar, reagendar y cancelar. Las demás son `Sí`/`No`.
+distinguir entre no avisar, reagendar y cancelar. Las demás son `Sí`/`No`, salvo
+`¿COMPRÓ?` (`Y`), que además tiene `Pendiente de Responder` (fondo `#ffe5a0`, para
+el paciente que se lo está pensando).
 
 Cada opción lleva su color. Ese color no es decoración: la clínica lee la hoja
 de un vistazo y el verde o el rojo le dicen el estado sin leer el texto.
