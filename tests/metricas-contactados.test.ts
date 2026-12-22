@@ -372,6 +372,103 @@ describe("metricas/contactados · adaptador OpenAI-compatible", () => {
   });
 });
 
+describe("metricas/contactados · reintentos del clasificador IA", () => {
+  const lote = [{ id: "F1", intentos: ["Habla con la paciente"], observaciones: null }];
+  const cuerpoOk = {
+    choices: [
+      {
+        message: {
+          content: JSON.stringify({
+            resultados: [
+              { id: "F1", contactado: true, evidencia: "Habla con la paciente" },
+            ],
+          }),
+        },
+      },
+    ],
+  };
+  const respuestaHttp = (status: number, cuerpo: unknown = {}, headers: Record<string, string> = {}) => ({
+    ok: status >= 200 && status < 300,
+    status,
+    headers: {
+      get: (nombre: string) => headers[String(nombre).toLowerCase()] ?? null,
+    },
+    async json() {
+      return cuerpo;
+    },
+  });
+  const preparar = (respuestas: unknown[]) => {
+    const llamadas: unknown[] = [];
+    const esperas: number[] = [];
+    const clasificar = clasificarIAFetch({
+      url: "https://llm.example.test/v1/chat/completions",
+      apiKey: "clave-sintetica",
+      modelo: "modelo-sintetico",
+      aleatorio: () => 0,
+      dormir: async (ms: number) => {
+        esperas.push(ms);
+      },
+      fetch: async (url: string, opciones: unknown) => {
+        llamadas.push({ url, opciones });
+        const siguiente = respuestas[llamadas.length - 1];
+        if (!siguiente) throw new Error("fetch inesperado");
+        return siguiente;
+      },
+    });
+    return { clasificar, llamadas, esperas };
+  };
+
+  it("reintenta 429 dos veces con esperas 1s/2s y devuelve el resultado al tercer intento", async () => {
+    const { clasificar, llamadas, esperas } = preparar([
+      respuestaHttp(429, { error: { code: 429 } }),
+      respuestaHttp(429, { error: { code: 429 } }),
+      respuestaHttp(200, cuerpoOk),
+    ]);
+
+    const salida = await clasificar(lote);
+
+    expect(llamadas).toHaveLength(3);
+    expect(esperas).toEqual([1000, 2000]);
+    expect(salida.resultados[0]).toMatchObject({ id: "F1", contactado: true });
+  });
+
+  it("respeta Retry-After en segundos en lugar del backoff", async () => {
+    const { clasificar, llamadas, esperas } = preparar([
+      respuestaHttp(429, { error: { code: 429 } }, { "retry-after": "7" }),
+      respuestaHttp(200, cuerpoOk),
+    ]);
+
+    await clasificar(lote);
+
+    expect(llamadas).toHaveLength(2);
+    expect(esperas).toEqual([7000]);
+  });
+
+  it("reintenta errores 5xx", async () => {
+    const { clasificar, llamadas, esperas } = preparar([
+      respuestaHttp(500, { error: "fallo temporal" }),
+      respuestaHttp(200, cuerpoOk),
+    ]);
+
+    await clasificar(lote);
+
+    expect(llamadas).toHaveLength(2);
+    expect(esperas).toEqual([1000]);
+  });
+
+  it("no reintenta 4xx distintos de 429", async () => {
+    for (const status of [400, 401, 403]) {
+      const { clasificar, llamadas, esperas } = preparar([
+        respuestaHttp(status, { error: "no autorizado" }),
+      ]);
+
+      await expect(clasificar(lote)).rejects.toThrow(`respondió ${status}`);
+      expect(llamadas).toHaveLength(1);
+      expect(esperas).toEqual([]);
+    }
+  });
+});
+
 describe("metricas/contactados · hash de texto", () => {
   it("ignora acentos, mayúsculas y espacios repetidos, pero cambia con el contenido", () => {
     const a = {

@@ -529,6 +529,10 @@ function construirResultado(entradas) {
  * Adaptador mínimo para proveedores OpenAI-compatibles (DeepSeek/OpenRouter).
  * Devuelve una función `clasificarIA(lote)` que hace POST y parsea
  * `choices[0].message.content` limpiando fences ```json.
+ *
+ * Reintenta hasta 3 veces con backoff exponencial (1s/2s/4s + jitter) ante
+ * HTTP 429 y 5xx, respetando `Retry-After` si viene en los headers. Los demás
+ * 4xx fallan sin reintentar.
  */
 export function clasificarIAFetch({
   url,
@@ -536,6 +540,8 @@ export function clasificarIAFetch({
   modelo,
   temperature = 0,
   fetch: buscar = globalThis.fetch,
+  dormir = (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  aleatorio = Math.random,
 } = {}) {
   if (typeof url !== "string" || url.trim() === "") {
     throw new Error("clasificarIAFetch: falta url");
@@ -549,10 +555,16 @@ export function clasificarIAFetch({
   if (typeof buscar !== "function") {
     throw new Error("clasificarIAFetch: falta la función fetch");
   }
+  if (typeof dormir !== "function") {
+    throw new Error("clasificarIAFetch: falta la función dormir");
+  }
+  if (typeof aleatorio !== "function") {
+    throw new Error("clasificarIAFetch: falta la función aleatorio");
+  }
 
   return async function clasificarIA(lote) {
     const prompt = armarPrompt(lote);
-    const respuesta = await buscar(url, {
+    const peticion = {
       method: "POST",
       headers: {
         "Content-Type": "application/json",
@@ -564,16 +576,67 @@ export function clasificarIAFetch({
         response_format: { type: "json_object" },
         messages: [{ role: "user", content: prompt }],
       }),
-    });
+    };
 
-    const cuerpo = await respuesta.json().catch(() => null);
-    if (!respuesta.ok) {
-      const detalle = cuerpo === null ? "" : `: ${JSON.stringify(cuerpo).slice(0, 200)}`;
-      throw new Error(`clasificador IA respondió ${respuesta.status}${detalle}`);
+    for (let intento = 0; ; intento += 1) {
+      const respuesta = await buscar(url, peticion);
+      const status = Number(respuesta?.status);
+      if (esReintentable(status) && intento < MAX_REINTENTOS) {
+        const retryAfter = esperaRetryAfterMs(respuesta);
+        const espera =
+          retryAfter ??
+          ESPERA_BASE_MS * 2 ** intento + Math.floor(aleatorio() * JITTER_MAX_MS);
+        await dormir(espera);
+        continue;
+      }
+
+      const cuerpo = await respuesta.json().catch(() => null);
+      if (!respuesta.ok) {
+        const detalle = cuerpo === null ? "" : `: ${JSON.stringify(cuerpo).slice(0, 200)}`;
+        const error = new Error(`clasificador IA respondió ${respuesta.status}${detalle}`);
+        error.status = status;
+        throw error;
+      }
+
+      const contenido = cuerpo?.choices?.[0]?.message?.content;
+      if (contenido && typeof contenido === "object") return contenido;
+      return JSON.parse(limpiarFencesJson(contenido));
     }
-
-    const contenido = cuerpo?.choices?.[0]?.message?.content;
-    if (contenido && typeof contenido === "object") return contenido;
-    return JSON.parse(limpiarFencesJson(contenido));
   };
+}
+
+const MAX_REINTENTOS = 3;
+const ESPERA_BASE_MS = 1000;
+const JITTER_MAX_MS = 250;
+
+function esReintentable(status) {
+  return status === 429 || (status >= 500 && status <= 599);
+}
+
+function leerCabecera(respuesta, nombre) {
+  const headers = respuesta?.headers;
+  if (!headers) return null;
+  const buscado = nombre.toLowerCase();
+  if (typeof headers.get === "function") {
+    const valor = headers.get(nombre) ?? headers.get(buscado);
+    if (valor !== null && valor !== undefined) return String(valor);
+  }
+  if (typeof headers === "object") {
+    for (const [clave, valor] of Object.entries(headers)) {
+      if (clave.toLowerCase() === buscado && valor !== null && valor !== undefined) {
+        return Array.isArray(valor) ? String(valor[0]) : String(valor);
+      }
+    }
+  }
+  return null;
+}
+
+function esperaRetryAfterMs(respuesta) {
+  const valor = leerCabecera(respuesta, "retry-after");
+  if (valor === null || valor.trim() === "") return null;
+  const segundos = Number(valor);
+  if (Number.isFinite(segundos) && segundos >= 0) return Math.round(segundos * 1000);
+  const fecha = Date.parse(valor);
+  if (Number.isFinite(fecha)) return Math.max(0, fecha - Date.now());
+  return null;
 }

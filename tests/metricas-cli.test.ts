@@ -265,3 +265,87 @@ describe("metricas/cli · regresión de atribución en el flujo completo", () =>
     expect(json.filasCampana.some((fila) => /PERSONA/i.test(String(fila[2] ?? "")))).toBe(false);
   });
 });
+
+describe("metricas/cli · degradación cuando el clasificador IA falla", () => {
+  it("deja los dudosos sin contar, avisa y termina con exit 0", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "metricas-test-"));
+    temporales.push(dir);
+    const out = path.join(dir, "metricas-kp.json");
+    const leads = [
+      {
+        id: "C1",
+        fecha: "2026-12-10",
+        nombre: "Persona Sintética Contactada",
+        telefono: "600000201",
+        utmCampaign: "c1",
+        campana: null,
+        agendado: "Sí",
+        acudio: "No",
+        presupuesto: 0,
+        aceptado: 0,
+        facturado: 0,
+        intentos: ["Habla con la paciente y coge cita"],
+        observaciones: null,
+      },
+      {
+        id: "D1",
+        fecha: "2026-12-10",
+        nombre: "Persona Sintética Dudosa",
+        telefono: "600000202",
+        utmCampaign: "c1",
+        campana: null,
+        agendado: "No",
+        acudio: null,
+        presupuesto: 0,
+        aceptado: 0,
+        facturado: 0,
+        intentos: ["Llamada realizada sin más detalle"],
+        observaciones: null,
+      },
+    ];
+    const meta = {
+      campanas: [
+        {
+          id: "c1",
+          nombre: "KP | IMPLANTES | DIC2026",
+          objetivo: "OUTCOME_LEADS",
+          estado: "ACTIVE",
+          activa: true,
+          inicio: "2026-12-01",
+          fin: null,
+          gasto: 60,
+          clics: 120,
+          mensajes: 4,
+          visitasPerfil: null,
+          gastoDiario: { "2026-12-10": 60 },
+        },
+      ],
+      diario: { "2026-12-10": { c1: 60 } },
+    };
+    const avisos: string[] = [];
+    let llamadasIA = 0;
+    const resultado = await ejecutarCli(["--clinica", "kp", "--dry-run", "--out", out], {
+      leerLeads: async () => leads,
+      leerMeta: async () => meta,
+      leerCacheContactados: async () => new Map(),
+      clasificarIA: async () => {
+        llamadasIA += 1;
+        throw new Error('clasificador IA respondió 429: {"error":{"code":429}}');
+      },
+      imprimirAviso: (texto: string) => avisos.push(texto),
+    });
+
+    expect(resultado.exitCode).toBe(0);
+    expect(resultado.errores).toEqual([]);
+    expect(llamadasIA).toBe(1);
+    expect(avisos).toEqual([
+      "[kp] aviso: clasificador IA no disponible (429); dudosos sin contar",
+    ]);
+    const json = JSON.parse(await readFile(out, "utf8"));
+    expect(json.avisos).toEqual([
+      "[kp] aviso: clasificador IA no disponible (429); dudosos sin contar",
+    ]);
+    const total = json.filas.find((fila: unknown[]) => fila[2] === "TOTAL");
+    expect(total?.[9]).toBe(1);
+  });
+});

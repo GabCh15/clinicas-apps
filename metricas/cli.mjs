@@ -97,7 +97,18 @@ function crearClasificadorIA(deps = {}) {
     apiKey,
     modelo,
     fetch: deps.fetch ?? globalThis.fetch,
+    dormir: deps.dormir,
+    aleatorio: deps.aleatorio,
   });
+}
+
+function estadoDeErrorIA(error) {
+  const directo = Number(error?.status);
+  if (Number.isInteger(directo) && directo >= 400 && directo <= 599) return directo;
+  const mensaje = String(error?.message ?? "");
+  const coincidencia =
+    mensaje.match(/respondió\s+(\d{3})\b/) ?? mensaje.match(/\b([45]\d{2})\b/);
+  return coincidencia ? Number(coincidencia[1]) : null;
 }
 
 function rutaSnapshot(clinica, deps = {}) {
@@ -162,7 +173,28 @@ async function procesarClinica(clinica, opciones, deps) {
     }
   }
 
-  const clasificarIA = crearClasificadorIA(deps);
+  const clasificarBase = crearClasificadorIA(deps);
+  const avisos = [];
+  const avisar =
+    typeof deps.imprimirAviso === "function"
+      ? deps.imprimirAviso
+      : (texto) => process.stderr.write(`${texto}\n`);
+  const clasificarIA = clasificarBase
+    ? async (lote) => {
+        try {
+          return await clasificarBase(lote);
+        } catch (error) {
+          const estado = estadoDeErrorIA(error);
+          const detalle = estado === null ? "" : ` (${estado})`;
+          const aviso = `[${clinica.key}] aviso: clasificador IA no disponible${detalle}; dudosos sin contar`;
+          if (!avisos.includes(aviso)) {
+            avisos.push(aviso);
+            avisar(aviso);
+          }
+          return { resultados: [] };
+        }
+      }
+    : null;
   const { resultados } = await resolverContactados(leads, {
     cache,
     overrides,
@@ -192,6 +224,7 @@ async function procesarClinica(clinica, opciones, deps) {
       atribuciones,
       contactados: resultados,
     }),
+    ...(avisos.length > 0 ? { avisos } : {}),
   };
 
   if (!opciones.dryRun) {
