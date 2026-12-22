@@ -78,10 +78,22 @@ const SENALES_CONTACTO = [
   /\bme\s+cuenta\b/,
   /\bnos\s+cuenta\b/,
   /\bcuenta\s+que\b/,
-  /\ble\s+llamo\s+y\b/,
-  /\bllamo\s+y\b/,
-  /\bllame\s+y\b/,
+  /\bllam\w*\s+y\s+(?:dice|habla|pide|agenda|me\s+dice|nos\s+dice|quiere|solicita|confirma)\b/,
   /\bquiere\s+(?:venir|cita|presupuesto|operarse)\b/,
+];
+
+/*
+ * Señales de conversación explícita que sobreviven a una celda con señal de
+ * no-contacto (p. ej. "cae el buzón, paciente devuelve la llamada").
+ */
+const SENALES_CONVERSACION_EXPLICITA = [
+  /\bhabl\w*\b/,
+  /\bdialog\w*\b/,
+  /\bconvers\w*\b/,
+  /\bdevolv\w*\b/,
+  /\bdevuelv\w*\b/,
+  /\bvuelve\s+a\s+llamar\b/,
+  /\bcita\s+agendad[oa]s?\b/,
 ];
 
 /*
@@ -109,6 +121,27 @@ const SENALES_NO_CONTACTO = [
 
 const coincideAlguna = (textoNormalizado, patrones) =>
   patrones.some((patron) => patron.test(textoNormalizado));
+
+/**
+ * Busca una señal positiva no anulada por una negación inmediata previa
+ * (`no`/`sin` en los ~15 caracteres anteriores al match).
+ */
+function tieneSenalPositiva(textoNormalizado, patrones = SENALES_CONTACTO) {
+  for (const patron of patrones) {
+    const global = new RegExp(
+      patron.source,
+      patron.flags.includes("g") ? patron.flags : `${patron.flags}g`,
+    );
+    let coincidencia;
+    while ((coincidencia = global.exec(textoNormalizado)) !== null) {
+      const inicio = coincidencia.index;
+      const prefijo = textoNormalizado.slice(Math.max(0, inicio - 15), inicio);
+      if (!/\b(?:no|sin)\b/.test(prefijo)) return true;
+      if (coincidencia[0].length === 0) global.lastIndex += 1;
+    }
+  }
+  return false;
+}
 
 function recortarEvidencia(fragmento) {
   const texto = fragmento.trim();
@@ -160,8 +193,11 @@ export function clasificarPorReglas(lead) {
 
   for (const celda of celdas) {
     const normalizada = normalizarContactados(celda);
-    const esContacto = coincideAlguna(normalizada, SENALES_CONTACTO);
     const esNoContacto = coincideAlguna(normalizada, SENALES_NO_CONTACTO);
+    const tienePositivo = tieneSenalPositiva(normalizada);
+    const esContacto = esNoContacto
+      ? tieneSenalPositiva(normalizada, SENALES_CONVERSACION_EXPLICITA)
+      : tienePositivo;
     if (esContacto) {
       celdasContacto += 1;
       if (evidenciaContacto === null) {

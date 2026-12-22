@@ -76,6 +76,26 @@ describe("metricas/contactados · reglas deterministas (S4)", () => {
     expect(mixto.veredicto).toBe("dudoso");
   });
 
+  it("no confunde agradecimientos/negaciones con conversación real", () => {
+    const casos = [
+      ["LLAMO Y NO ATIENDE", "no_contactado"],
+      ["llamo y no contesta", "no_contactado"],
+      ["LLAMO Y CAE EL CONTESTADOR", "no_contactado"],
+      ["no coge cita", "no_contactado"],
+      ["coge cita el 17/11", "contactado"],
+      ["llamo y dice que le llame luego", "contactado"],
+      ["17/11 - 18:10 (devuelve la llamada)", "contactado"],
+    ];
+    for (const [texto, esperado] of casos) {
+      const resultado = clasificarPorReglas({
+        id: "F1",
+        intentos: [texto],
+        observaciones: null,
+      });
+      expect(resultado.veredicto, texto).toBe(esperado);
+    }
+  });
+
   it("deja dudoso cuando no hay celdas con contenido o no hay señal suficiente", () => {
     expect(
       clasificarPorReglas({ id: "D1", intentos: [], observaciones: "-" }).veredicto,

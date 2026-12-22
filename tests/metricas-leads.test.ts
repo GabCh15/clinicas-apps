@@ -179,6 +179,30 @@ describe("metricas/leads · funnel y dedupe", () => {
     });
   });
 
+  it("cuenta 'No, reagenda' como pendiente y no como inasistencia", () => {
+    const tabla = [
+      ["FECHA", "NOMBRE", "TELEFONO", "¿AGENDADO?", "¿ACUDIÓ?"],
+      ["2026-12-10", "Persona Reagenda", "600000011", "Sí", "No, reagenda"],
+      ["2026-12-11", "Persona No Avisa", "600000012", "Sí", "No, no avisa"],
+    ];
+    const { leads } = leerTablaLeads(tabla, { tab: "LEADS" });
+    const funnel = resumenFunnel(leads);
+    expect(funnel).toMatchObject({
+      agendados: 2,
+      asistencias: 0,
+      inasistencias: 1,
+      pendientes: 1,
+    });
+
+    const soloReagenda = resumenFunnel(leads.slice(0, 1));
+    expect(soloReagenda).toMatchObject({
+      agendados: 1,
+      asistencias: 0,
+      inasistencias: 0,
+      pendientes: 1,
+    });
+  });
+
   it("deduplica por últimos 9 dígitos del móvil sin colapsar filas sin teléfono", () => {
     const tabla = [
       ["FECHA", "NOMBRE", "TELEFONO"],

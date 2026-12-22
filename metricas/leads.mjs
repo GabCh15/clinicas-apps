@@ -188,6 +188,7 @@ export function normalizarLead(fila, columnas, { tab = null, numeroFila = null }
     campana: valorTexto(fila, columnas.campana),
     agendado: parsearFlag(valorCrudo(fila, columnas.agendado)),
     acudio: parsearFlag(valorCrudo(fila, columnas.acudio)),
+    acudioTexto: valorTexto(fila, columnas.acudio),
     compro: parsearFlag(valorCrudo(fila, columnas.compro)),
     presupuesto: valorImporte(fila, columnas.presupuesto),
     aceptado: valorImporte(fila, columnas.aceptado),
@@ -269,9 +270,14 @@ export function resumenFunnel(leads) {
     resumen.leads += 1;
     const agendado = parsearFlag(lead.agendado);
     const acudio = parsearFlag(lead.acudio);
+    const acudioTexto = String(lead.acudioTexto ?? lead.acudio ?? "")
+      .normalize("NFKD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase();
+    const reagenda = acudio === "No" && /reagend/.test(acudioTexto);
     if (agendado === "Sí") resumen.agendados += 1;
     if (acudio === "Sí") resumen.asistencias += 1;
-    if (acudio === "No") resumen.inasistencias += 1;
+    if (acudio === "No" && !reagenda) resumen.inasistencias += 1;
     if ((lead.presupuesto ?? 0) > 0) resumen.presupuestosEntregados += 1;
     if ((lead.aceptado ?? 0) > 0) resumen.presupuestosAceptados += 1;
     resumen.presupuestado += lead.presupuesto ?? 0;
