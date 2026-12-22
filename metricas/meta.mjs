@@ -37,6 +37,63 @@ const ACCIONES_VISITAS_PERFIL = [
   "profile_visit",
 ];
 
+/** Códigos Graph transitorios: se reintenta la lectura; los definitivos no. */
+const CODIGOS_TRANSITORIOS_META = new Set([1, 2, 4, 17, 613, 80000, 80004]);
+/** 3 reintentos además del intento inicial: esperas de 1s, 2s y 4s (+ jitter). */
+export const REINTENTOS_META = 3;
+const ESPERA_BASE_MS = 1000;
+
+const esperarPorDefecto = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export function esErrorTransitorioMeta({ estado, codigo, isTransient } = {}) {
+  if (isTransient === true) return true;
+  if (Number(estado) >= 500) return true;
+  if (codigo !== undefined && codigo !== null && CODIGOS_TRANSITORIOS_META.has(Number(codigo))) {
+    return true;
+  }
+  return false;
+}
+
+/**
+ * Envuelve el `fetch` inyectado para reintentar sólo respuestas transitorias
+ * de Meta, buffereando el cuerpo para que `clienteMeta` pueda leerlo igual.
+ */
+function crearBuscarConReintentos(buscar, { dormir = esperarPorDefecto } = {}) {
+  if (typeof buscar !== "function") {
+    throw new Error("falta la función de red: el cliente de Meta necesita un fetch");
+  }
+  return async (destino, init) => {
+    for (let intento = 0; ; intento += 1) {
+      const respuesta = await buscar(destino, init);
+      let cuerpo = null;
+      try {
+        cuerpo = await respuesta.json();
+      } catch {
+        cuerpo = null;
+      }
+      const errorApi = cuerpo !== null && typeof cuerpo === "object" ? cuerpo.error : null;
+      const hayError = !respuesta.ok || errorApi !== null;
+      const transitorio =
+        hayError &&
+        esErrorTransitorioMeta({
+          estado: respuesta.status,
+          codigo: errorApi?.code,
+          isTransient: errorApi?.is_transient,
+        });
+      if (!transitorio || intento >= REINTENTOS_META) {
+        return {
+          ok: respuesta.ok,
+          status: respuesta.status,
+          json: async () => cuerpo,
+        };
+      }
+      const base = ESPERA_BASE_MS * 2 ** intento;
+      // Jitter acotado (hasta 25% de la base) para no repetir la misma espera.
+      await dormir(base + Math.floor(Math.random() * base * 0.25));
+    }
+  };
+}
+
 /** `actions` de Meta → Map `action_type → valor` (suma si se repite). */
 export function parsearAcciones(acciones) {
   const mapa = new Map();
@@ -170,12 +227,18 @@ export function normalizarCampanaMeta(campana, insight = null, gastoDiario = {})
 export async function leerMetaCuenta({
   cuenta,
   token,
-  buscar,
+  buscar = globalThis.fetch,
   url = URL_POR_DEFECTO,
   version = VERSION_POR_DEFECTO,
+  dormir = esperarPorDefecto,
 } = {}) {
   if (!cuenta) throw new Error("falta la cuenta de Meta (act_...)");
-  const cliente = clienteMeta({ token, url, version, buscar });
+  const cliente = clienteMeta({
+    token,
+    url,
+    version,
+    buscar: crearBuscarConReintentos(buscar, { dormir }),
+  });
 
   const campanasCrudas = await listar(
     cliente,

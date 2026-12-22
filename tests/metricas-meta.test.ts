@@ -16,6 +16,36 @@ function respuesta(cuerpo: unknown) {
   };
 }
 
+function respuestaVacia() {
+  return respuesta({ data: [], paging: {} });
+}
+
+function respuestaError(
+  codigo: number | undefined,
+  opciones: {
+    estado?: number;
+    subcodigo?: number;
+    mensaje?: string;
+    isTransient?: boolean;
+  } = {},
+) {
+  const { estado = 400, subcodigo, mensaje = `error ${codigo}`, isTransient } = opciones;
+  return {
+    ok: false,
+    status: estado,
+    async json() {
+      return {
+        error: {
+          message: mensaje,
+          ...(codigo === undefined ? {} : { code: codigo }),
+          ...(subcodigo === undefined ? {} : { error_subcode: subcodigo }),
+          ...(isTransient === undefined ? {} : { is_transient: isTransient }),
+        },
+      };
+    },
+  };
+}
+
 describe("metricas/meta · lectura de campañas, insights y gasto diario", () => {
   it("normaliza campañas, extrae mensajes y fija fin al último día con gasto", async () => {
     const urls: string[] = [];
@@ -116,5 +146,198 @@ describe("metricas/meta · lectura de campañas, insights y gasto diario", () =>
     for (const headers of cabeceras) {
       expect(headers.authorization).toBe("Bearer token-sintetico");
     }
+  });
+});
+
+describe("metricas/meta · reintentos ante errores transitorios de Meta", () => {
+  it("reintenta code 1 (subcode 99) dos veces y devuelve los datos en el tercer intento", async () => {
+    let llamadas = 0;
+    const esperas: number[] = [];
+    const buscar = async (url: URL) => {
+      llamadas += 1;
+      if (llamadas <= 2) {
+        return respuestaError(1, {
+          subcodigo: 99,
+          mensaje: "An unknown error occurred",
+        });
+      }
+      if (url.pathname.endsWith("/campaigns")) {
+        return respuesta({
+          data: [
+            {
+              id: "c1",
+              name: "CAMPAÑA SINTÉTICA",
+              objective: "OUTCOME_LEADS",
+              status: "ACTIVE",
+              effective_status: "ACTIVE",
+              start_time: "2026-12-01T00:00:00+0000",
+            },
+          ],
+          paging: {},
+        });
+      }
+      if (url.searchParams.get("time_increment") === "1") {
+        return respuesta({
+          data: [
+            { campaign_id: "c1", date_start: "2026-12-10", spend: "12.5", clicks: "7", actions: [] },
+          ],
+          paging: {},
+        });
+      }
+      return respuesta({
+        data: [{ campaign_id: "c1", spend: "12.5", clicks: "7", actions: [] }],
+        paging: {},
+      });
+    };
+
+    const resultado = await leerMetaCuenta({
+      cuenta: "act_999",
+      token: "token-sintetico",
+      buscar,
+      dormir: async (ms: number) => {
+        esperas.push(ms);
+      },
+    });
+
+    expect(resultado.campanas).toHaveLength(1);
+    expect(resultado.campanas[0]).toMatchObject({ id: "c1", gasto: 12.5, clics: 7 });
+    expect(resultado.diario).toEqual({ "2026-12-10": { c1: 12.5 } });
+    expect(llamadas).toBe(5);
+    expect(esperas).toHaveLength(2);
+    expect(esperas[0]).toBeGreaterThanOrEqual(1000);
+    expect(esperas[0]).toBeLessThanOrEqual(1250);
+    expect(esperas[1]).toBeGreaterThanOrEqual(2000);
+    expect(esperas[1]).toBeLessThanOrEqual(2500);
+  });
+
+  it.each([2, 4, 17, 613, 80000, 80004])(
+    "reintenta el error Graph transitorio con code %i",
+    async (codigo) => {
+      let llamadas = 0;
+      const esperas: number[] = [];
+      const buscar = async () => {
+        llamadas += 1;
+        return llamadas === 1 ? respuestaError(codigo) : respuestaVacia();
+      };
+
+      const resultado = await leerMetaCuenta({
+        cuenta: "act_999",
+        token: "token-sintetico",
+        buscar,
+        dormir: async (ms: number) => {
+          esperas.push(ms);
+        },
+      });
+
+      expect(resultado).toEqual({ campanas: [], diario: {} });
+      expect(llamadas).toBe(4);
+      expect(esperas).toHaveLength(1);
+    },
+  );
+
+  it("reintenta cuando el error trae is_transient: true", async () => {
+    let llamadas = 0;
+    const esperas: number[] = [];
+    const buscar = async () => {
+      llamadas += 1;
+      return llamadas === 1
+        ? respuestaError(999, { isTransient: true })
+        : respuestaVacia();
+    };
+
+    const resultado = await leerMetaCuenta({
+      cuenta: "act_999",
+      token: "token-sintetico",
+      buscar,
+      dormir: async (ms: number) => {
+        esperas.push(ms);
+      },
+    });
+
+    expect(resultado).toEqual({ campanas: [], diario: {} });
+    expect(llamadas).toBe(4);
+    expect(esperas).toHaveLength(1);
+  });
+
+  it.each([500, 503])("reintenta un error HTTP %i sin code de error", async (estado) => {
+    let llamadas = 0;
+    const esperas: number[] = [];
+    const buscar = async () => {
+      llamadas += 1;
+      return llamadas === 1
+        ? respuestaError(undefined, { estado, mensaje: `HTTP ${estado}` })
+        : respuestaVacia();
+    };
+
+    const resultado = await leerMetaCuenta({
+      cuenta: "act_999",
+      token: "token-sintetico",
+      buscar,
+      dormir: async (ms: number) => {
+        esperas.push(ms);
+      },
+    });
+
+    expect(resultado).toEqual({ campanas: [], diario: {} });
+    expect(llamadas).toBe(4);
+    expect(esperas).toHaveLength(1);
+  });
+
+  it.each([190, 200, 10])(
+    "no reintenta el error definitivo con code %i",
+    async (codigo) => {
+      let llamadas = 0;
+      const esperas: number[] = [];
+      const buscar = async () => {
+        llamadas += 1;
+        return respuestaError(codigo);
+      };
+
+      await expect(
+        leerMetaCuenta({
+          cuenta: "act_999",
+          token: "token-sintetico",
+          buscar,
+          dormir: async (ms: number) => {
+            esperas.push(ms);
+          },
+        }),
+      ).rejects.toThrow(`code ${codigo}`);
+
+      expect(llamadas).toBe(1);
+      expect(esperas).toHaveLength(0);
+    },
+  );
+
+  it("agota los 3 reintentos con esperas 1s/2s/4s y propaga el último error", async () => {
+    let llamadas = 0;
+    const esperas: number[] = [];
+    const buscar = async () => {
+      llamadas += 1;
+      return respuestaError(1, {
+        subcodigo: 99,
+        mensaje: "An unknown error occurred",
+      });
+    };
+
+    await expect(
+      leerMetaCuenta({
+        cuenta: "act_999",
+        token: "token-sintetico",
+        buscar,
+        dormir: async (ms: number) => {
+          esperas.push(ms);
+        },
+      }),
+    ).rejects.toThrow("An unknown error occurred (code 1, subcode 99)");
+
+    expect(llamadas).toBe(4);
+    expect(esperas).toHaveLength(3);
+    expect(esperas[0]).toBeGreaterThanOrEqual(1000);
+    expect(esperas[0]).toBeLessThanOrEqual(1250);
+    expect(esperas[1]).toBeGreaterThanOrEqual(2000);
+    expect(esperas[1]).toBeLessThanOrEqual(2500);
+    expect(esperas[2]).toBeGreaterThanOrEqual(4000);
+    expect(esperas[2]).toBeLessThanOrEqual(5000);
   });
 });
