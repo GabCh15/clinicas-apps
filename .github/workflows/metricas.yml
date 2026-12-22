@@ -1,0 +1,75 @@
+# Publicación diaria de las MÉTRICAS de las clínicas.
+#
+# Corre a las 07:00 UTC (una corrida diaria) y también a demanda. Sin
+# `--dry-run` publica la tabla canónica en la pestaña de métricas de cada hoja
+# y actualiza la caché `_CONTACTADOS`; con `dry_run` sólo imprime el informe.
+# Los snapshots del contenido previo de cada pestaña quedan como artifact.
+name: Métricas automáticas
+
+on:
+  schedule:
+    - cron: "0 7 * * *"
+  workflow_dispatch:
+    inputs:
+      clinica:
+        description: "Clínica concreta (vacío = todas)"
+        required: false
+        default: ""
+        type: string
+      dry_run:
+        description: "Simular sin escribir en las hojas"
+        required: false
+        default: false
+        type: boolean
+
+permissions:
+  contents: read
+
+concurrency:
+  group: metricas-publicacion
+  cancel-in-progress: false
+
+jobs:
+  publicar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+
+      - name: Instalar dependencias
+        run: npm ci
+
+      - name: Publicar métricas
+        env:
+          GOOGLE_SA_JSON: ${{ secrets.GOOGLE_SA_JSON }}
+          META_ACCESS_TOKEN: ${{ secrets.META_ACCESS_TOKEN }}
+          LLM_API_KEY: ${{ secrets.LLM_API_KEY }}
+          LLM_BASE_URL: ${{ secrets.LLM_BASE_URL }}
+          LLM_MODEL: ${{ secrets.LLM_MODEL }}
+          INPUT_CLINICA: ${{ inputs.clinica }}
+          INPUT_DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [ -n "${INPUT_CLINICA:-}" ]; then
+            args+=(--clinica "$INPUT_CLINICA")
+          else
+            args+=(--todas)
+          fi
+          if [ "${INPUT_DRY_RUN:-false}" = "true" ]; then
+            args+=(--dry-run)
+          fi
+          node metricas/cli.mjs "${args[@]}"
+
+      - name: Subir snapshots
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: metricas-snapshots
+          path: metricas/_datos/**
+          if-no-files-found: ignore

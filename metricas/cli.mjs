@@ -1,0 +1,291 @@
+#!/usr/bin/env node
+/**
+ * CLI de métricas: lee las hojas LEADS + Meta, resuelve Contactados (reglas,
+ * caché `_CONTACTADOS` e IA opcional), arma la tabla canónica y la publica.
+ *
+ * Uso:
+ *   node metricas/cli.mjs --clinica kp --dry-run --out /tmp/metricas-kp.json
+ *   node metricas/cli.mjs --todas
+ *   node metricas/cli.mjs --clinica kp
+ *
+ * `--dry-run` no escribe ni en la hoja ni en `_CONTACTADOS`; sólo imprime/guarda
+ * el JSON. Los datos de red se pueden inyectar en las pruebas sin tocar Sheets.
+ */
+import { mkdir, writeFile } from "node:fs/promises";
+import { dirname, resolve } from "node:path";
+import { fileURLToPath } from "node:url";
+import { CLINICAS, obtenerClinica } from "./clinicas.mjs";
+import { agregarMetricas } from "./agregar.mjs";
+import { atribuirLeads } from "./atribucion.mjs";
+import { crearTokenGoogle, leerLeadsDeSheets } from "./leads.mjs";
+import { leerMetaClinica } from "./meta.mjs";
+import { clasificarIAFetch, resolverContactados } from "./contactados.mjs";
+import {
+  guardarCacheContactados,
+  leerCacheContactados,
+  publicarMetricas,
+} from "./publicar.mjs";
+
+const METRICAS_DIR = dirname(fileURLToPath(import.meta.url));
+
+export function parsearArgs(argv = []) {
+  const opciones = { clinica: null, todas: false, dryRun: false, out: null };
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i];
+    if (arg === "--dry-run") {
+      opciones.dryRun = true;
+    } else if (arg === "--todas") {
+      opciones.todas = true;
+    } else if (arg === "--clinica") {
+      const valor = argv[i + 1];
+      if (!valor || valor.startsWith("--")) throw new Error("falta el valor de --clinica");
+      opciones.clinica = valor;
+      i += 1;
+    } else if (arg.startsWith("--clinica=")) {
+      opciones.clinica = arg.slice("--clinica=".length);
+    } else if (arg === "--out") {
+      const valor = argv[i + 1];
+      if (!valor || valor.startsWith("--")) throw new Error("falta el valor de --out");
+      opciones.out = valor;
+      i += 1;
+    } else if (arg.startsWith("--out=")) {
+      opciones.out = arg.slice("--out=".length);
+    } else {
+      throw new Error(`opción desconocida: ${arg}`);
+    }
+  }
+  return opciones;
+}
+
+function crearLectorLeadsDefecto() {
+  let token = null;
+  return async (clinica) => {
+    if (!token) {
+      const crudo = process.env.GOOGLE_SA_JSON;
+      if (!crudo) {
+        throw new Error("falta GOOGLE_SA_JSON en el entorno para leer las hojas de leads");
+      }
+      let sa;
+      try {
+        sa = JSON.parse(crudo);
+      } catch {
+        throw new Error("GOOGLE_SA_JSON no es un JSON válido");
+      }
+      token = await crearTokenGoogle(sa);
+    }
+    return leerLeadsDeSheets(clinica, { accessToken: token });
+  };
+}
+
+function crearLectorMetaDefecto() {
+  return async (clinica) => leerMetaClinica(clinica);
+}
+
+function urlChatCompletions(base) {
+  const limpia = String(base ?? "").trim().replace(/\/+$/g, "");
+  if (limpia.endsWith("/chat/completions")) return limpia;
+  return `${limpia}/chat/completions`;
+}
+
+function crearClasificadorIA(deps = {}) {
+  if (typeof deps.clasificarIA === "function") return deps.clasificarIA;
+  const apiKey = process.env.LLM_API_KEY;
+  const base = process.env.LLM_BASE_URL;
+  const modelo = process.env.LLM_MODEL;
+  if (!apiKey || !base || !modelo) return null;
+  return clasificarIAFetch({
+    url: urlChatCompletions(base),
+    apiKey,
+    modelo,
+    fetch: deps.fetch ?? globalThis.fetch,
+  });
+}
+
+function rutaSnapshot(clinica, deps = {}) {
+  const base = deps.snapshotDir ?? resolve(METRICAS_DIR, "_datos", "snapshots");
+  return resolve(base, `snapshot-${clinica.key}.json`);
+}
+
+async function escribirJson(ruta, datos) {
+  await mkdir(dirname(resolve(ruta)), { recursive: true });
+  await writeFile(ruta, `${JSON.stringify(datos, null, 2)}\n`, "utf8");
+}
+
+function entradasModificadas(cacheInicial, cacheFinal, nombrePorId) {
+  const nuevas = new Map();
+  for (const [id, entrada] of cacheFinal) {
+    const previa = cacheInicial.get(id);
+    const cambio =
+      !previa ||
+      previa.veredicto !== entrada.veredicto ||
+      (previa.evidencia ?? null) !== (entrada.evidencia ?? null) ||
+      previa.metodo !== entrada.metodo ||
+      previa.textoHash !== entrada.textoHash;
+    if (!cambio) continue;
+    nuevas.set(id, {
+      paciente: nombrePorId.get(String(id)) ?? "",
+      veredicto: entrada.veredicto,
+      evidencia: entrada.evidencia ?? "",
+      metodo: entrada.metodo,
+      textoHash: entrada.textoHash,
+    });
+  }
+  return nuevas;
+}
+
+async function procesarClinica(clinica, opciones, deps) {
+  const leerLeads = deps.leerLeads;
+  const leerMeta = deps.leerMeta;
+  const leads = await leerLeads(clinica);
+  const meta = await leerMeta(clinica);
+
+  const campanas = Array.isArray(meta?.campanas) ? meta.campanas : [];
+  const diario = meta?.diario ?? {};
+  const atribuciones = atribuirLeads(leads, { campanas, diario });
+
+  const leerCache =
+    deps.leerCacheContactados ??
+    ((sheetId) => leerCacheContactados(sheetId, { cliente: deps.cliente }));
+  const cache = await leerCache(clinica.sheetId);
+  const cacheInicial = new Map(
+    [...cache].map(([id, entrada]) => [id, entrada ? { ...entrada } : entrada]),
+  );
+
+  const overrides = new Map();
+  for (const [id, entrada] of cache) {
+    if (String(entrada?.metodo ?? "").trim().toLowerCase() === "manual") {
+      overrides.set(id, {
+        veredicto: entrada.veredicto,
+        evidencia: entrada.evidencia,
+      });
+    }
+  }
+
+  const clasificarIA = crearClasificadorIA(deps);
+  const { resultados } = await resolverContactados(leads, {
+    cache,
+    overrides,
+    clasificarIA,
+  });
+
+  if (!opciones.dryRun) {
+    const nombrePorId = new Map(
+      leads.map((lead) => [String(lead?.id ?? ""), lead?.nombre ?? ""]),
+    );
+    const nuevas = entradasModificadas(cacheInicial, cache, nombrePorId);
+    if (nuevas.size > 0) {
+      const guardarCache =
+        deps.guardarCacheContactados ??
+        ((sheetId, entradas) =>
+          guardarCacheContactados(sheetId, entradas, { cliente: deps.cliente }));
+      await guardarCache(clinica.sheetId, nuevas);
+    }
+  }
+
+  const informe = {
+    dryRun: Boolean(opciones.dryRun),
+    ...agregarMetricas({
+      clinica,
+      leads,
+      meta,
+      atribuciones,
+      contactados: resultados,
+    }),
+  };
+
+  if (!opciones.dryRun) {
+    const publicar = deps.publicarMetricas ?? publicarMetricas;
+    const publicacion = await publicar(
+      {
+        sheetId: clinica.sheetId,
+        tab: clinica.tabMetricas,
+        tabla: informe,
+        snapshotPath: rutaSnapshot(clinica, deps),
+      },
+      { cliente: deps.cliente },
+    );
+    informe.publicacion = publicacion;
+  }
+
+  return informe;
+}
+
+export async function ejecutarCli(argv = [], deps = {}) {
+  const opciones = parsearArgs(argv);
+  if (!opciones.todas && !opciones.clinica) {
+    throw new Error("usá --clinica <key> o --todas");
+  }
+  if (opciones.todas && opciones.clinica) {
+    throw new Error("--todas y --clinica son excluyentes");
+  }
+
+  const clinicas = opciones.todas ? CLINICAS : [obtenerClinica(opciones.clinica)];
+  const entorno = {
+    ...deps,
+    leerLeads: deps.leerLeads ?? crearLectorLeadsDefecto(),
+    leerMeta: deps.leerMeta ?? crearLectorMetaDefecto(),
+  };
+
+  const informes = {};
+  const lista = [];
+  const errores = [];
+  for (const clinica of clinicas) {
+    try {
+      const informe = await procesarClinica(clinica, opciones, entorno);
+      informes[clinica.key] = informe;
+      lista.push(informe);
+    } catch (error) {
+      errores.push({
+        clinica: clinica.key,
+        codigo: error?.code ?? null,
+        mensaje: error?.message ?? String(error),
+      });
+    }
+  }
+
+  let salida;
+  if (opciones.todas) {
+    salida = { clinicas: informes, errores };
+  } else {
+    const key = clinicas[0].key;
+    salida = informes[key] ?? { clinica: key, errores };
+  }
+  if (opciones.out) {
+    await (deps.escribirArchivo ?? escribirJson)(opciones.out, salida);
+  } else {
+    const imprimir = deps.imprimir ?? ((texto) => process.stdout.write(texto));
+    imprimir(`${JSON.stringify(salida, null, 2)}\n`);
+  }
+  return {
+    exitCode: errores.length > 0 ? 1 : 0,
+    salida,
+    informes: lista,
+    errores,
+  };
+}
+
+const esPrincipal = (() => {
+  try {
+    if (!process.argv[1]) return false;
+    const actual = resolve(process.argv[1]).toLowerCase();
+    const modulo = resolve(fileURLToPath(import.meta.url)).toLowerCase();
+    return actual === modulo;
+  } catch {
+    return false;
+  }
+})();
+
+if (esPrincipal) {
+  try {
+    const resultado = await ejecutarCli(process.argv.slice(2));
+    if (resultado.exitCode) {
+      for (const error of resultado.errores) {
+        console.error(`[${error.clinica}] ${error.mensaje}`);
+      }
+      process.exit(resultado.exitCode);
+    }
+  } catch (error) {
+    console.error(error?.message ?? String(error));
+    process.exit(1);
+  }
+}

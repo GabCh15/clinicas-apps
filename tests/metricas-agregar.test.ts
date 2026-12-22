@@ -1,0 +1,251 @@
+import { describe, expect, it } from "vitest";
+import { obtenerClinica } from "../metricas/clinicas.mjs";
+import { CABECERA_METRICAS, agregarMetricas } from "../metricas/agregar.mjs";
+
+/**
+ * Fixtures SINTÉTICOS: clínica KP con dos campañas de Meta y un lead sin
+ * atribución posible. Ningún dato real de pacientes.
+ */
+const clinica = obtenerClinica("kp");
+
+const meta = {
+  campanas: [
+    {
+      id: "c1",
+      nombre: "KP | IMPLANTES | DIC2026",
+      objetivo: "OUTCOME_LEADS",
+      estado: "ACTIVE",
+      activa: true,
+      inicio: "2026-12-01",
+      fin: null,
+      gasto: 100,
+      clics: 500,
+      mensajes: 10,
+      visitasPerfil: null,
+      gastoDiario: { "2026-12-10": 100 },
+    },
+    {
+      id: "c2",
+      nombre: "KP | ORTODONCIA | DIC2026",
+      objetivo: "OUTCOME_TRAFFIC",
+      estado: "PAUSED",
+      activa: false,
+      inicio: "2026-11-01",
+      fin: "2026-11-30",
+      gasto: 50,
+      clics: 100,
+      mensajes: 0,
+      visitasPerfil: null,
+      gastoDiario: { "2026-11-05": 50 },
+    },
+    {
+      id: "c3",
+      nombre: "KP | SIN GASTO NI LEADS",
+      objetivo: "OUTCOME_LEADS",
+      estado: "PAUSED",
+      activa: false,
+      inicio: "2026-10-01",
+      fin: null,
+      gasto: 0,
+      clics: 0,
+      mensajes: 0,
+      visitasPerfil: null,
+      gastoDiario: {},
+    },
+  ],
+  diario: {
+    "2026-12-10": { c1: 100 },
+    "2026-11-05": { c2: 50 },
+  },
+};
+
+const leads = [
+  {
+    fecha: "2026-12-10",
+    nombre: "Persona Uno",
+    telefono: "600000001",
+    utmCampaign: "c1",
+    campana: null,
+    agendado: "Sí",
+    acudio: "Sí",
+    presupuesto: 1000,
+    aceptado: 1000,
+    facturado: 1000,
+  },
+  {
+    fecha: "2026-12-10",
+    nombre: "Persona Dos",
+    telefono: "600000002",
+    utmCampaign: "c1",
+    campana: null,
+    agendado: "Sí",
+    acudio: null,
+    presupuesto: 0,
+    aceptado: 0,
+    facturado: 0,
+  },
+  {
+    fecha: "2026-11-05",
+    nombre: "Persona Tres",
+    telefono: "600000003",
+    utmCampaign: null,
+    campana: "KP | ORTODONCIA | DIC2026",
+    agendado: "Sí",
+    acudio: "No, cancela",
+    presupuesto: 500,
+    aceptado: 0,
+    facturado: 0,
+  },
+  {
+    fecha: "2026-09-09",
+    nombre: "Persona Cuatro",
+    telefono: "600000004",
+    utmCampaign: null,
+    campana: null,
+    agendado: "No",
+    acudio: null,
+    presupuesto: 0,
+    aceptado: 0,
+    facturado: 0,
+  },
+];
+
+describe("metricas/agregar · tabla canónica de 24 columnas", () => {
+  const informe = agregarMetricas({ clinica, leads, meta });
+
+  it("expone la cabecera canónica de 24 columnas con A vacía", () => {
+    expect(CABECERA_METRICAS).toHaveLength(24);
+    expect(CABECERA_METRICAS[0]).toBe("");
+    expect(CABECERA_METRICAS[1]).toBe("Tipo de campaña");
+    expect(CABECERA_METRICAS[8]).toBe("Leads");
+    expect(CABECERA_METRICAS[9]).toBe("Contactados");
+    expect(CABECERA_METRICAS[20]).toBe("ROAS (ACEPTADO)");
+    expect(CABECERA_METRICAS[21]).toBe("ROAS (FACTURADO)");
+    expect(CABECERA_METRICAS[23]).toBe("Fecha de fin");
+    expect(informe.cabecera).toEqual(CABECERA_METRICAS);
+    for (const fila of informe.filas) expect(fila).toHaveLength(24);
+  });
+
+  it("arma una fila por campaña con gasto o leads atribuidos y omite las vacías", () => {
+    expect(informe.filasCampana).toHaveLength(2);
+    expect(informe.filasCampana.map((f: unknown[]) => f[2])).toEqual([
+      "KP | IMPLANTES | DIC2026",
+      "KP | ORTODONCIA | DIC2026",
+    ]);
+    const c1 = informe.filasCampana[0];
+    expect(c1[1]).toBe("Clientes potenciales");
+    expect(c1[4]).toBe("Activo");
+    expect(c1[5]).toBe(10);
+    expect(c1[6]).toBeNull();
+    expect(c1[7]).toBe(500);
+    expect(c1[8]).toBe(2); // Leads
+    expect(c1[9]).toBeNull(); // Contactados: S4/T6 aún no construido
+    expect(c1[10]).toBe(2); // Agendados
+    expect(c1[11]).toBe(1); // Asistencias
+    expect(c1[12]).toBe(1); // Pendientes de asistir
+    expect(c1[13]).toBe(0); // Inasistencias
+    expect(c1[14]).toBe(1); // Presupuestos entregados
+    expect(c1[15]).toBe(1); // Presupuestos aceptados
+    expect(c1[16]).toBe(1000);
+    expect(c1[17]).toBe(1000);
+    expect(c1[18]).toBe(1000);
+    expect(c1[19]).toBe(100);
+    expect(c1[20]).toBe(10);
+    expect(c1[21]).toBe(10);
+    expect(c1[22]).toBe("2026-12-01");
+    expect(c1[23]).toBeNull();
+
+    const c2 = informe.filasCampana[1];
+    expect(c2[4]).toBe("Inactivo");
+    expect(c2[8]).toBe(1);
+    expect(c2[10]).toBe(1);
+    expect(c2[13]).toBe(1);
+    expect(c2[16]).toBe(500);
+    expect(c2[19]).toBe(50);
+    expect(c2[23]).toBe("2026-11-30");
+  });
+
+  it("agrega fila SIN CAMPAÑA sólo para leads sin atribución", () => {
+    expect(informe.filaSinCampana).not.toBeNull();
+    expect(informe.filaSinCampana[2]).toBe("SIN CAMPAÑA");
+    expect(informe.filaSinCampana[8]).toBe(1);
+    expect(informe.filaSinCampana[16]).toBe(0);
+    expect(informe.filaSinCampana[19]).toBeNull();
+  });
+
+  it("suma la fila TOTAL con los importes y ROAS", () => {
+    const total = informe.filaTotal;
+    expect(total[2]).toBe("TOTAL");
+    expect(total[5]).toBe(10);
+    expect(total[7]).toBe(600);
+    expect(total[8]).toBe(4);
+    expect(total[9]).toBeNull();
+    expect(total[10]).toBe(3);
+    expect(total[11]).toBe(1);
+    expect(total[12]).toBe(1);
+    expect(total[13]).toBe(1);
+    expect(total[14]).toBe(2);
+    expect(total[15]).toBe(1);
+    expect(total[16]).toBe(1500);
+    expect(total[17]).toBe(1000);
+    expect(total[18]).toBe(1000);
+    expect(total[19]).toBe(150);
+    expect(total[20]).toBe(6.67);
+    expect(total[21]).toBe(6.67);
+  });
+
+  it("agrega las filas Coste, % conversión, Diagnóstico y Nota de atribución debajo del TOTAL", () => {
+    const etiquetas = informe.filas.slice(-5).map((f: unknown[]) => f[2]);
+    expect(etiquetas).toEqual(["TOTAL", "Coste", "% conversión", "Diagnóstico", "Nota de atribución"]);
+
+    const coste = informe.filaCoste;
+    expect(coste[8]).toBe(37.5); // 150 / 4 leads
+    expect(coste[10]).toBe(50); // 150 / 3 agendados
+    expect(coste[11]).toBe(150); // 150 / 1 asistencia
+    expect(coste[14]).toBe(75); // 150 / 2 presupuestos entregados
+    expect(coste[15]).toBe(150); // 150 / 1 presupuesto aceptado
+    expect(coste[9]).toBeNull(); // contactados no determinado
+
+    const conversion = informe.filaConversion;
+    expect(conversion[8]).toBe(100);
+    expect(conversion[10]).toBe(75); // agendados / leads
+    expect(conversion[11]).toBe(33.3); // asistencias / agendados
+    expect(conversion[13]).toBe(33.3); // inasistencias / agendados
+    expect(conversion[14]).toBe(50); // presupuestos entregados / leads
+    expect(conversion[15]).toBe(50); // aceptados / presupuestos entregados
+
+    expect(informe.filaDiagnostico[2]).toBe("Diagnóstico");
+    expect(informe.filaDiagnostico[3]).toContain("Leads: 4");
+    expect(informe.filaNota[2]).toBe("Nota de atribución");
+    expect(informe.filaNota[3]).toContain("UTM_CAMPAIGN");
+    expect(informe.filaNota[3]).toContain("CAMPAÑA");
+    expect(informe.filaNota[3]).toContain("por fecha");
+    expect(informe.atribucionPorMetodo).toEqual({
+      utm_campaign: 2,
+      campana: 1,
+      fecha: 0,
+      sin_atribucion: 1,
+    });
+  });
+
+  it("usa los veredictos de S4 para contar Contactados por campaña y en el TOTAL", () => {
+    const leadsConId = leads.map((lead, i) => ({ ...lead, id: `L${i + 1}` }));
+    const veredictos = new Map([
+      ["L1", "contactado"],
+      ["L2", "no_contactado"],
+      ["L3", "contactado"],
+      ["L4", "dudoso"],
+    ]);
+    const conContactados = agregarMetricas({
+      clinica,
+      leads: leadsConId,
+      meta,
+      contactados: veredictos,
+    });
+    expect(conContactados.filasCampana[0][9]).toBe(1); // c1: L1 contactado, L2 no
+    expect(conContactados.filasCampana[1][9]).toBe(1); // c2: L3 contactado
+    expect(conContactados.filaSinCampana[9]).toBe(0); // L4 dudoso no cuenta
+    expect(conContactados.filaTotal[9]).toBe(2);
+    expect(conContactados.filaCoste[9]).toBe(75); // 150 / 2 contactados
+  });
+});

@@ -1,0 +1,396 @@
+import { describe, expect, it } from "vitest";
+import {
+  armarLotes,
+  armarPrompt,
+  clasificarIAFetch,
+  clasificarPorReglas,
+  hashTexto,
+  parsearRespuestaIA,
+  resolverContactados,
+} from "../metricas/contactados.mjs";
+
+/**
+ * Fixtures SINTÉTICOS: ids, textos y teléfonos inventados. Ningún dato real
+ * de pacientes entra al repo.
+ */
+
+const normalizarSimple = (texto) =>
+  String(texto ?? "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+
+describe("metricas/contactados · reglas deterministas (S4)", () => {
+  it("marca contactado ante una señal de conversación real y devuelve evidencia literal recortada", () => {
+    const lead = {
+      id: "C1",
+      intentos: [
+        "09/12 10:15 - Llamo y ME CUENTA que quiere operarse",
+        "Se le llama y habla con la paciente; coge cita",
+      ],
+      observaciones: "-",
+    };
+    const resultado = clasificarPorReglas(lead);
+    expect(resultado.veredicto).toBe("contactado");
+    expect(resultado.evidencia).toBeTruthy();
+    expect(resultado.evidencia.length).toBeLessThanOrEqual(120);
+    expect(lead.intentos.join("\n")).toContain(resultado.evidencia);
+    expect(typeof resultado.regla).toBe("string");
+  });
+
+  it("reconoce señales sucias con acentos, mayúsculas, fechas y abreviaturas", () => {
+    const textos = [
+      "08/12 09:30 LLAMO Y QUEDA EN DEVOLVER LA LLAMADA",
+      "ReAgEnDa la cita para el jueves",
+      "Pide presupuesto de implantes",
+      "Nos dice que lo consulta con la familia",
+      "Le llamo y manda el presupuesto por whatsapp",
+    ];
+    for (const [indice, texto] of textos.entries()) {
+      const resultado = clasificarPorReglas({
+        id: `S${indice}`,
+        intentos: [texto],
+        observaciones: null,
+      });
+      expect(resultado.veredicto).toBe("contactado");
+      expect(resultado.evidencia).toBe(texto);
+    }
+  });
+
+  it("marca no_contactado sólo si TODAS las celdas con contenido son de no-contacto", () => {
+    const resultado = clasificarPorReglas({
+      id: "N1",
+      intentos: ["No contesta", "Buzón de voz", "-"],
+      observaciones: "Móvil apagado (número equivocado)",
+    });
+    expect(resultado.veredicto).toBe("no_contactado");
+    expect(typeof resultado.evidencia === "string" || resultado.evidencia === null).toBe(true);
+
+    const mixto = clasificarPorReglas({
+      id: "N2",
+      intentos: ["No contesta", "Pendiente de revisar"],
+      observaciones: "",
+    });
+    expect(mixto.veredicto).toBe("dudoso");
+  });
+
+  it("deja dudoso cuando no hay celdas con contenido o no hay señal suficiente", () => {
+    expect(
+      clasificarPorReglas({ id: "D1", intentos: [], observaciones: "-" }).veredicto,
+    ).toBe("dudoso");
+    expect(
+      clasificarPorReglas({
+        id: "D2",
+        intentos: ["09/12 10:00: llamada realizada"],
+        observaciones: "Pendiente",
+      }).veredicto,
+    ).toBe("dudoso");
+  });
+});
+
+describe("metricas/contactados · lotes y prompt", () => {
+  it("parte los dudosos en lotes del tamaño pedido", () => {
+    const dudosos = Array.from({ length: 60 }, (_, i) => ({
+      id: `L${i + 1}`,
+      intentos: [`texto sintético ${i + 1}`],
+      observaciones: null,
+    }));
+    const lotes = armarLotes(dudosos, 25);
+    expect(lotes.map((lote) => lote.length)).toEqual([25, 25, 10]);
+    expect(armarLotes([], 25)).toEqual([]);
+  });
+
+  it("arma un prompt en español con los textos por id y el JSON forzado", () => {
+    const lote = [
+      { id: "P1", intentos: ["No contesta al teléfono"], observaciones: null },
+      { id: "P2", intentos: ["Habla y coge cita"], observaciones: "Nota sintética" },
+    ];
+    const prompt = armarPrompt(lote);
+    expect(prompt).toContain("P1");
+    expect(prompt).toContain("No contesta al teléfono");
+    expect(prompt).toContain("P2");
+    expect(prompt).toContain("Habla y coge cita");
+    expect(prompt).toContain("Nota sintética");
+    expect(prompt).toContain('{' + '"resultados":[');
+    expect(prompt).toContain('"contactado":true|false');
+    expect(prompt).toContain('"evidencia"');
+    expect(prompt).toMatch(/contactado:\s*false/i);
+    expect(prompt).toMatch(/evidencia/i);
+  });
+});
+
+describe("metricas/contactados · validación dura de la respuesta IA", () => {
+  const textosPorId = {
+    A: ["Habla con la paciente y agenda cita"],
+    B: ["No contesta al móvil"],
+    C: ["Buzón de voz"],
+  };
+
+  it("acepta evidencia literal normalizada y descarta evidencia inventada como dudoso", () => {
+    const respuesta = {
+      resultados: [
+        {
+          id: "A",
+          contactado: true,
+          evidencia: "  HABLA   con la paciente ",
+        },
+        {
+          id: "B",
+          contactado: true,
+          evidencia: "quiere operarse mañana",
+        },
+        {
+          id: "C",
+          contactado: false,
+          evidencia: "Buzón de voz",
+        },
+      ],
+    };
+    const parsed = parsearRespuestaIA(respuesta, textosPorId);
+    expect(parsed.get("A")).toMatchObject({ veredicto: "contactado" });
+    expect(parsed.get("B")).toMatchObject({ veredicto: "dudoso" });
+    expect(parsed.get("C")).toMatchObject({ veredicto: "no_contactado", evidencia: "Buzón de voz" });
+  });
+
+  it("si contactado:false sin evidencia devuelve no_contactado con evidencia vacía", () => {
+    const parsed = parsearRespuestaIA(
+      { resultados: [{ id: "C", contactado: false, evidencia: "" }] },
+      textosPorId,
+    );
+    expect(parsed.get("C")).toEqual({ veredicto: "no_contactado", evidencia: "" });
+  });
+
+  it("si contactado:true sin evidencia literal queda dudoso", () => {
+    const parsed = parsearRespuestaIA(
+      { resultados: [{ id: "A", contactado: true, evidencia: "" }] },
+      textosPorId,
+    );
+    expect(parsed.get("A")).toMatchObject({ veredicto: "dudoso" });
+  });
+});
+
+describe("metricas/contactados · resolver con caché, lotes y override", () => {
+  const leadContactado = {
+    id: "R1",
+    intentos: ["Habla con la paciente y coge cita"],
+    observaciones: null,
+  };
+  const leadNoContactado = {
+    id: "R2",
+    intentos: ["No contesta", "Buzón de voz"],
+    observaciones: null,
+  };
+  const leadDudoso = {
+    id: "R3",
+    intentos: ["Llamada realizada sin más detalle"],
+    observaciones: null,
+  };
+  const leads = [leadContactado, leadNoContactado, leadDudoso];
+
+  it("sin clasificarIA deja los dudosos como dudoso y cuenta los veredictos", async () => {
+    const { resultados, counts } = await resolverContactados(leads, {});
+    expect(resultados.get("R1")).toMatchObject({
+      veredicto: "contactado",
+      metodo: "regla",
+      textoHash: hashTexto(leadContactado),
+    });
+    expect(resultados.get("R2")).toMatchObject({
+      veredicto: "no_contactado",
+      metodo: "regla",
+    });
+    expect(resultados.get("R3")).toMatchObject({ veredicto: "dudoso" });
+    expect(counts).toEqual({ contactados: 1, noContactados: 1, dudosos: 1 });
+  });
+
+  it("manda la función de IA para los dudosos y valida su evidencia", async () => {
+    let llamadas = 0;
+    const clasificarIA = async (lote) => {
+      llamadas += 1;
+      expect(lote.map((l) => l.id)).toEqual(["R3"]);
+      return {
+        resultados: [
+          {
+            id: "R3",
+            contactado: true,
+            evidencia: "Llamada realizada sin más detalle",
+          },
+        ],
+      };
+    };
+    const { resultados, counts } = await resolverContactados(leads, { clasificarIA });
+    expect(llamadas).toBe(1);
+    expect(resultados.get("R3")).toMatchObject({
+      veredicto: "contactado",
+      metodo: "ia",
+    });
+    expect(counts).toEqual({ contactados: 2, noContactados: 1, dudosos: 0 });
+  });
+
+  it("manda la respuesta de IA inventada a dudoso", async () => {
+    const clasificarIA = async () => ({
+      resultados: [
+        { id: "R3", contactado: true, evidencia: "frase que no está en el lead" },
+      ],
+    });
+    const { resultados, counts } = await resolverContactados(leads, { clasificarIA });
+    expect(resultados.get("R3")).toMatchObject({ veredicto: "dudoso" });
+    expect(counts).toEqual({ contactados: 1, noContactados: 1, dudosos: 1 });
+  });
+
+  it("reutiliza el veredicto cacheado si el hash del texto no cambia y recalcula si cambia", async () => {
+    const cache = new Map();
+    let llamadas = 0;
+    const clasificarIA = async (lote) => {
+      llamadas += 1;
+      return {
+        resultados: lote.map((lead) => ({
+          id: lead.id,
+          contactado: false,
+          evidencia: "",
+        })),
+      };
+    };
+
+    const primera = await resolverContactados(leads, { cache, clasificarIA });
+    expect(llamadas).toBe(1);
+    expect(primera.resultados.get("R3").veredicto).toBe("no_contactado");
+    expect(cache.has("R3")).toBe(true);
+    expect(cache.get("R1").metodo).toBe("regla");
+
+    const segunda = await resolverContactados(leads, {
+      cache,
+      clasificarIA: async () => {
+        throw new Error("no debe llamar a la IA con caché válida");
+      },
+    });
+    expect(segunda.resultados.get("R1")).toMatchObject({
+      veredicto: "contactado",
+      metodo: "cache",
+    });
+    expect(segunda.resultados.get("R3")).toMatchObject({
+      veredicto: "no_contactado",
+      metodo: "cache",
+    });
+
+    const leadCambiado = {
+      ...leadDudoso,
+      intentos: ["Nueva gestión pendiente de revisar"],
+    };
+    expect(hashTexto(leadCambiado)).not.toBe(hashTexto(leadDudoso));
+    const tercera = await resolverContactados(
+      [leadContactado, leadNoContactado, leadCambiado],
+      { cache, clasificarIA },
+    );
+    expect(llamadas).toBe(2);
+    expect(tercera.resultados.get("R3").veredicto).toBe("no_contactado");
+    expect(tercera.resultados.get("R3").metodo).toBe("ia");
+  });
+
+  it("el override manual manda siempre y no llama a reglas, caché ni IA", async () => {
+    const cache = new Map([
+      [
+        "R1",
+        {
+          textoHash: hashTexto(leadContactado),
+          veredicto: "contactado",
+          evidencia: "Habla con la paciente y coge cita",
+          metodo: "regla",
+        },
+      ],
+    ]);
+    const overrides = new Map([["R1", "no_contactado"]]);
+    let llamadas = 0;
+    const { resultados, counts } = await resolverContactados(leads, {
+      cache,
+      overrides,
+      clasificarIA: async () => {
+        llamadas += 1;
+        return { resultados: [] };
+      },
+    });
+    expect(resultados.get("R1")).toMatchObject({
+      veredicto: "no_contactado",
+      metodo: "manual",
+    });
+    expect(counts.contactados).toBe(0);
+    expect(llamadas).toBe(1); // sólo por el dudoso R3, nunca por R1
+  });
+});
+
+describe("metricas/contactados · adaptador OpenAI-compatible", () => {
+  it("hace POST con Bearer, parsea choices[0].message.content y limpia fences ```json", async () => {
+    const llamadas = [];
+    const fetchFalso = async (url, opciones) => {
+      llamadas.push({ url, opciones });
+      return {
+        ok: true,
+        status: 200,
+        async json() {
+          return {
+            choices: [
+              {
+                message: {
+                  content:
+                    '```json\n{"resultados":[{"id":"F1","contactado":true,"evidencia":"Habla con la paciente"}]}\n```',
+                },
+              },
+            ],
+          };
+        },
+      };
+    };
+
+    const clasificar = clasificarIAFetch({
+      url: "https://llm.example.test/v1/chat/completions",
+      apiKey: "clave-sintetica",
+      modelo: "modelo-sintetico",
+      temperature: 0,
+      fetch: fetchFalso,
+    });
+
+    const lote = [
+      { id: "F1", intentos: ["Habla con la paciente"], observaciones: null },
+    ];
+    const respuesta = await clasificar(lote);
+
+    expect(llamadas).toHaveLength(1);
+    expect(llamadas[0].url).toBe("https://llm.example.test/v1/chat/completions");
+    expect(llamadas[0].opciones.method).toBe("POST");
+    expect(llamadas[0].opciones.headers.Authorization).toBe("Bearer clave-sintetica");
+    expect(llamadas[0].opciones.headers["Content-Type"]).toBe("application/json");
+    const body = JSON.parse(llamadas[0].opciones.body);
+    expect(body.model).toBe("modelo-sintetico");
+    expect(body.temperature).toBe(0);
+    expect(body.messages[0].content).toContain("F1");
+    expect(respuesta).toEqual({
+      resultados: [
+        { id: "F1", contactado: true, evidencia: "Habla con la paciente" },
+      ],
+    });
+  });
+});
+
+describe("metricas/contactados · hash de texto", () => {
+  it("ignora acentos, mayúsculas y espacios repetidos, pero cambia con el contenido", () => {
+    const a = {
+      id: "H1",
+      intentos: ["Llamo  y  HABLA con la paciente"],
+      observaciones: "-",
+    };
+    const b = {
+      id: "H1",
+      intentos: ["llamo y habla con la paciente"],
+      observaciones: "",
+    };
+    const c = {
+      id: "H1",
+      intentos: ["llamo y NO habla con la paciente"],
+      observaciones: "",
+    };
+    expect(hashTexto(a)).toBe(hashTexto(b));
+    expect(hashTexto(a)).not.toBe(hashTexto(c));
+    expect(normalizarSimple("Buzón")).toBe("buzon");
+  });
+});
