@@ -561,6 +561,7 @@ export function clasificarIAFetch({
       body: JSON.stringify({
         model: modelo,
         temperature,
+        response_format: { type: "json_object" },
         messages: [{ role: "user", content: prompt }],
       }),
     });
