@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 /**
  * CLI de métricas: lee las hojas LEADS + Meta, resuelve Contactados (reglas,
  * caché `_CONTACTADOS` e IA opcional), arma la tabla canónica y la publica.
@@ -141,7 +140,9 @@ async function procesarClinica(clinica, opciones, deps) {
 
   const campanas = Array.isArray(meta?.campanas) ? meta.campanas : [];
   const diario = meta?.diario ?? {};
-  const atribuciones = atribuirLeads(leads, { campanas, diario });
+  const atribuciones = atribuirLeads(leads, { campanas, diario }).map(
+    (lead) => lead.atribucion,
+  );
 
   const leerCache =
     deps.leerCacheContactados ??

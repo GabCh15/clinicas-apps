@@ -344,6 +344,21 @@ function contarContactados(leads, contactados) {
   return total;
 }
 
+const METODOS_ATRIBUCION = new Set(["utm_campaign", "campana", "fecha"]);
+
+function resolverAtribucion(entrada) {
+  if (
+    entrada &&
+    typeof entrada === "object" &&
+    !Object.hasOwn(entrada, "metodo") &&
+    entrada.atribucion &&
+    typeof entrada.atribucion === "object"
+  ) {
+    return entrada.atribucion;
+  }
+  return entrada;
+}
+
 export function agregarMetricas({
   clinica,
   leads = [],
@@ -355,7 +370,10 @@ export function agregarMetricas({
   const diario = meta?.diario ?? {};
 
   const leadsConAtribucion = Array.isArray(atribuciones)
-    ? leads.map((lead, i) => ({ ...lead, atribucion: atribuciones[i] ?? null }))
+    ? leads.map((lead, i) => ({
+        ...lead,
+        atribucion: resolverAtribucion(atribuciones[i]) ?? null,
+      }))
     : atribuirLeads(leads, { campanas: campanasMeta, diario });
 
   const conteoMetodos = { utm_campaign: 0, campana: 0, fecha: 0, sin_atribucion: 0 };
@@ -369,35 +387,35 @@ export function agregarMetricas({
       nombre: null,
       metodo: "sin_atribucion",
     };
-    if (Object.hasOwn(conteoMetodos, atribucion.metodo)) {
-      conteoMetodos[atribucion.metodo] += 1;
-    } else {
-      conteoMetodos.sin_atribucion += 1;
-    }
-
     const id = atribucion.campanaId === null || atribucion.campanaId === undefined
       ? null
       : String(atribucion.campanaId).trim();
-    if (id !== null && id !== "") {
-      if (!gruposPorId.has(id)) {
-        gruposPorId.set(id, { id, nombre: atribucion.nombre ?? null, leads: [] });
+    const idValido = id !== null && id !== "" ? id : null;
+    const nombre = normalizarNombreCampana(atribucion.nombre ?? "");
+    const metodo =
+      METODOS_ATRIBUCION.has(atribucion.metodo) && (idValido !== null || nombre !== "")
+        ? atribucion.metodo
+        : "sin_atribucion";
+    conteoMetodos[metodo] += 1;
+    if (metodo === "sin_atribucion") {
+      sinCampana.push(lead);
+      continue;
+    }
+
+    if (idValido !== null) {
+      if (!gruposPorId.has(idValido)) {
+        gruposPorId.set(idValido, { id: idValido, nombre: atribucion.nombre ?? null, leads: [] });
       }
-      const grupo = gruposPorId.get(id);
+      const grupo = gruposPorId.get(idValido);
       if (!grupo.nombre && atribucion.nombre) grupo.nombre = atribucion.nombre;
       grupo.leads.push(lead);
       continue;
     }
 
-    const nombre = normalizarNombreCampana(atribucion.nombre ?? "");
-    if (nombre !== "") {
-      if (!gruposPorNombre.has(nombre)) {
-        gruposPorNombre.set(nombre, { id: null, nombre, leads: [] });
-      }
-      gruposPorNombre.get(nombre).leads.push(lead);
-      continue;
+    if (!gruposPorNombre.has(nombre)) {
+      gruposPorNombre.set(nombre, { id: null, nombre, leads: [] });
     }
-
-    sinCampana.push(lead);
+    gruposPorNombre.get(nombre).leads.push(lead);
   }
 
   const incluidas = [];
@@ -480,7 +498,7 @@ export function agregarMetricas({
   const filaCoste = filaCosteDe(filaTotal);
   const filaConversion = filaConversionDe(filaTotal);
   const totales = resumenTotalDe(filaTotal);
-  const textoDiagnostico = crearTextoDiagnostico(totales, sinCampana.length);
+  const textoDiagnostico = crearTextoDiagnostico(totales, conteoMetodos.sin_atribucion);
   const textoNota = crearNotaAtribucion(conteoMetodos);
   const filaDiagnostico = filaEtiquetaTexto("Diagnóstico", textoDiagnostico);
   const filaNota = filaEtiquetaTexto("Nota de atribución", textoNota);

@@ -141,3 +141,127 @@ describe("metricas/cli · dry-run con datos inyectados", () => {
     expect(publicado.tabla.filas.length).toBeGreaterThan(0);
   });
 });
+
+describe("metricas/cli · regresión de atribución en el flujo completo", () => {
+  const leads = [
+    {
+      fecha: "2026-12-10",
+      nombre: "Persona Sintética Uno",
+      telefono: "600000101",
+      utmCampaign: "c1",
+      campana: null,
+      agendado: "Sí",
+      acudio: "Sí",
+      presupuesto: 0,
+      aceptado: 0,
+      facturado: 0,
+    },
+    {
+      fecha: "2026-12-10",
+      nombre: null,
+      telefono: "600000102",
+      utmCampaign: "c1",
+      campana: null,
+      agendado: "No",
+      acudio: null,
+      presupuesto: 0,
+      aceptado: 0,
+      facturado: 0,
+    },
+    {
+      fecha: "2026-12-11",
+      nombre: "Persona Sintética Dos",
+      telefono: "600000103",
+      utmCampaign: null,
+      campana: "KP | ORTODONCIA | DIC2026",
+      agendado: "Sí",
+      acudio: null,
+      presupuesto: 0,
+      aceptado: 0,
+      facturado: 0,
+    },
+    {
+      fecha: "2026-09-09",
+      nombre: "Persona Sintética Tres",
+      telefono: "600000104",
+      utmCampaign: null,
+      campana: null,
+      agendado: "No",
+      acudio: null,
+      presupuesto: 0,
+      aceptado: 0,
+      facturado: 0,
+    },
+  ];
+  const meta = {
+    campanas: [
+      {
+        id: "c1",
+        nombre: "KP | IMPLANTES | DIC2026",
+        objetivo: "OUTCOME_LEADS",
+        estado: "ACTIVE",
+        activa: true,
+        inicio: "2026-12-01",
+        fin: null,
+        gasto: 100,
+        clics: 500,
+        mensajes: 10,
+        visitasPerfil: null,
+        gastoDiario: { "2026-12-10": 100 },
+      },
+      {
+        id: "c2",
+        nombre: "KP | ORTODONCIA | DIC2026",
+        objetivo: "OUTCOME_TRAFFIC",
+        estado: "PAUSED",
+        activa: false,
+        inicio: "2026-11-01",
+        fin: "2026-11-30",
+        gasto: 50,
+        clics: 100,
+        mensajes: 0,
+        visitasPerfil: null,
+        gastoDiario: { "2026-12-11": 50 },
+      },
+    ],
+    diario: {
+      "2026-12-10": { c1: 100 },
+      "2026-12-11": { c2: 50 },
+    },
+  };
+
+  it("reparte los leads por método y cuadra nota, diagnóstico y filas de campaña", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "metricas-test-"));
+    temporales.push(dir);
+    const out = path.join(dir, "metricas-kp.json");
+    const resultado = await ejecutarCli(["--clinica", "kp", "--dry-run", "--out", out], {
+      leerLeads: async () => leads,
+      leerMeta: async () => meta,
+      leerCacheContactados: async () => new Map(),
+    });
+
+    expect(resultado.exitCode).toBe(0);
+    const json = JSON.parse(await readFile(out, "utf8"));
+    expect(json.totales.leads).toBe(4);
+    expect(json.atribucionPorMetodo).toEqual({
+      utm_campaign: 2,
+      campana: 1,
+      fecha: 0,
+      sin_atribucion: 1,
+    });
+    const suma = Object.values(json.atribucionPorMetodo).reduce(
+      (total, cantidad) => total + cantidad,
+      0,
+    );
+    expect(suma).toBe(4);
+    expect(json.filaSinCampana[8]).toBe(1);
+    expect(json.diagnostico).toContain("Leads sin campaña atribuible: 1");
+    expect(json.notaAtribucion).toContain(
+      "Leads atribuidos: 3 (UTM_CAMPAIGN 2, CAMPAÑA 1, por fecha 0, sin atribuir 1).",
+    );
+    const porNombre = Object.fromEntries(json.filasCampana.map((fila) => [fila[2], fila[8]]));
+    expect(porNombre["KP | IMPLANTES | DIC2026"]).toBe(2);
+    expect(porNombre["KP | ORTODONCIA | DIC2026"]).toBe(1);
+    expect(json.filasCampana.some((fila) => /PERSONA/i.test(String(fila[2] ?? "")))).toBe(false);
+  });
+});

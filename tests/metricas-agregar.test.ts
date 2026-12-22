@@ -226,6 +226,37 @@ describe("metricas/agregar · tabla canónica de 24 columnas", () => {
       fecha: 0,
       sin_atribucion: 1,
     });
+    const sumaMetodos = Object.values(informe.atribucionPorMetodo).reduce(
+      (total, cantidad) => total + cantidad,
+      0,
+    );
+    expect(sumaMetodos).toBe(leads.length);
+    expect(informe.filaNota[3]).toContain(
+      "Leads atribuidos: 3 (UTM_CAMPAIGN 2, CAMPAÑA 1, por fecha 0, sin atribuir 1).",
+    );
+    expect(informe.filaDiagnostico[3]).toContain("Leads sin campaña atribuible: 1");
+  });
+
+  it("cuenta como sin_atribucion una atribución sin campaña ni nombre aunque declare un método", () => {
+    const atribuciones = [
+      { campanaId: null, nombre: null, metodo: "utm_campaign" },
+      { campanaId: "c1", nombre: "KP | IMPLANTES | DIC2026", metodo: "utm_campaign" },
+    ];
+    const conAtribucionesRaras = agregarMetricas({
+      clinica,
+      leads: leads.slice(0, 2),
+      meta,
+      atribuciones,
+    });
+    expect(conAtribucionesRaras.atribucionPorMetodo).toEqual({
+      utm_campaign: 1,
+      campana: 0,
+      fecha: 0,
+      sin_atribucion: 1,
+    });
+    expect(conAtribucionesRaras.filaSinCampana[8]).toBe(1);
+    expect(conAtribucionesRaras.filaNota[3]).toContain("Leads atribuidos: 1 (UTM_CAMPAIGN 1, CAMPAÑA 0, por fecha 0, sin atribuir 1).");
+    expect(conAtribucionesRaras.filaDiagnostico[3]).toContain("Leads sin campaña atribuible: 1");
   });
 
   it("usa los veredictos de S4 para contar Contactados por campaña y en el TOTAL", () => {
