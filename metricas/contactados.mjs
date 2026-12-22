@@ -1,0 +1,578 @@
+/**
+ * Deducción de `Contactados` (S4): reglas deterministas sobre los textos de
+ * `INTENTO DE CONTACTO #1..#4` + `OBSERVACIONES`, y clasificador IA sólo para
+ * los casos dudosos, con validación literal de la evidencia y caché por hash
+ * del texto.
+ *
+ * Ante cualquier duda el veredicto es `dudoso`: nunca se inventa contacto.
+ */
+import crypto from "node:crypto";
+
+const MAX_EVIDENCIA = 120;
+
+/** Normaliza para comparar/regular sin acentos ni mayúsculas y con espacios colapsados. */
+export function normalizarContactados(texto) {
+  return String(texto ?? "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/** Normalización para validar evidencia literal: ignora acentos, mayúsculas y espacios. */
+function normalizarEvidencia(texto) {
+  return normalizarContactados(texto).replace(/\s+/g, "");
+}
+
+function esCeldaConContenido(valor) {
+  if (valor === null || valor === undefined) return false;
+  const texto = String(valor).trim();
+  return texto !== "" && texto !== "-";
+}
+
+/** Celdas con contenido de un lead normalizado (`intentos[]` + `observaciones`). */
+export function textosDeLead(lead) {
+  if (!lead || typeof lead !== "object") return [];
+  const celdas = [];
+  if (Array.isArray(lead.intentos)) celdas.push(...lead.intentos);
+  celdas.push(lead.observaciones);
+  return celdas
+    .filter(esCeldaConContenido)
+    .map((celda) => String(celda).trim());
+}
+
+/** SHA-256 de la concatenación normalizada de las celdas con contenido. */
+export function hashTexto(lead) {
+  const texto = textosDeLead(lead)
+    .map((celda) => normalizarContactados(celda))
+    .join("\n");
+  return crypto.createHash("sha256").update(texto).digest("hex");
+}
+
+/*
+ * Señales de conversación real con la persona. Se comparan sobre el texto
+ * normalizado (sin acentos/mayúsculas), tolerando fechas y abreviaturas.
+ */
+const SENALES_CONTACTO = [
+  /\bhabl(?:a|o|e|aron|amos|ado|ar|aria|an)\b/,
+  /\bconvers\w*\b/,
+  /\bdialog\w*\b/,
+  /\bdevolv\w*\b/,
+  /\bdevuelv\w*\b/,
+  /\bvuelve\s+a\s+llamar\b/,
+  /\bme\s+llama\b/,
+  /\bllamada\s+devuelta\b/,
+  /\bcoge\s+(?:el\s+|la\s+|lo\s+)?(?:telefono|llamada|cita)\b/,
+  /\bcogio\s+(?:el\s+|la\s+|lo\s+)?(?:telefono|llamada|cita)\b/,
+  /\bagend\w*\b/,
+  /\breagend\w*\b/,
+  /\bpide\s+(?:el\s+|un\s+)?presupuesto\b/,
+  /\bsolicita\s+(?:el\s+|un\s+)?presupuesto\b/,
+  /\bmanda\s+(?:el\s+|un\s+)?presupuesto\b/,
+  /\benvia\s+(?:el\s+|un\s+)?presupuesto\b/,
+  /\b(?:el|un)\s+presupuesto\b.*\b(?:pide|solicita|manda|envia)\b/,
+  /\bnos\s+dice\b/,
+  /\bme\s+dice\b/,
+  /\bdice\s+que\b/,
+  /\bme\s+cuenta\b/,
+  /\bnos\s+cuenta\b/,
+  /\bcuenta\s+que\b/,
+  /\ble\s+llamo\s+y\b/,
+  /\bllamo\s+y\b/,
+  /\bllame\s+y\b/,
+  /\bquiere\s+(?:venir|cita|presupuesto|operarse)\b/,
+];
+
+/*
+ * Señales de intento sin contacto. Un lead es `no_contactado` sólo si TODAS
+ * sus celdas con contenido tienen alguna de estas señales.
+ */
+const SENALES_NO_CONTACTO = [
+  /\bno\s+(?:me\s+|lo\s+|le\s+|la\s+)?(?:contest\w*|cog\w*|atiend\w*|atend\w*|respond\w*)\b/,
+  /\bno\s+(?:ha\s+|han\s+|se\s+ha\s+|me\s+ha\s+)?(?:contest\w*|cog\w*|atiend\w*|atend\w*|respond\w*)\b/,
+  /\bno\s+(?:me\s+|lo\s+|le\s+|la\s+)?(?:esta|se\s+encuentra|responde)\s+(?:disponible|localiz\w*)\b/,
+  /\bno\s+(?:disponible|localiz\w*)\b/,
+  /\bsin\s+respuesta\b/,
+  /\bbuzon\w*\b/,
+  /\bcontestador\b/,
+  /\bcuelga\b/,
+  /\bme\s+cuelga\b/,
+  /\bcolg\w*\b/,
+  /\bapagad[oa]s?\b/,
+  /\bdesconectad[oa]s?\b/,
+  /\bno\s+existe\b/,
+  /\bnumero\s+(?:no\s+)?(?:existe|equivocado|erroneo)\b/,
+  /\bequivocad[oa]s?\b/,
+  /\bfuera\s+de\s+servicio\b/,
+];
+
+const coincideAlguna = (textoNormalizado, patrones) =>
+  patrones.some((patron) => patron.test(textoNormalizado));
+
+function recortarEvidencia(fragmento) {
+  const texto = fragmento.trim();
+  return texto.length <= MAX_EVIDENCIA ? texto : texto.slice(0, MAX_EVIDENCIA).trim();
+}
+
+/** Frase literal (subcadena de la celda, ≤120 chars) que contiene la señal. */
+function extraerEvidencia(celda, patrones) {
+  const texto = String(celda).trim();
+  if (texto.length <= MAX_EVIDENCIA) return texto;
+
+  const segmentos = texto
+    .split(/[\n.;,]+/)
+    .map((segmento) => segmento.trim())
+    .filter(Boolean);
+  for (const segmento of segmentos) {
+    if (coincideAlguna(normalizarContactados(segmento), patrones)) {
+      return recortarEvidencia(segmento);
+    }
+  }
+
+  const normalizado = normalizarContactados(texto);
+  let indice = -1;
+  for (const patron of patrones) {
+    const coincidencia = patron.exec(normalizado);
+    if (coincidencia && (indice < 0 || coincidencia.index < indice)) {
+      indice = coincidencia.index;
+    }
+  }
+  if (indice >= 0) {
+    const proporcion = indice / Math.max(normalizado.length, 1);
+    const inicio = Math.max(0, Math.floor(proporcion * texto.length) - 20);
+    const fragmento = texto.slice(inicio, inicio + MAX_EVIDENCIA).trim();
+    if (fragmento !== "") return fragmento;
+  }
+  return recortarEvidencia(texto);
+}
+
+/** Reglas deterministas para un lead (S4). */
+export function clasificarPorReglas(lead) {
+  const celdas = textosDeLead(lead);
+  if (celdas.length === 0) {
+    return { veredicto: "dudoso", evidencia: null, regla: "sin_texto" };
+  }
+
+  let evidenciaContacto = null;
+  let celdasContacto = 0;
+  let celdasNoContacto = 0;
+
+  for (const celda of celdas) {
+    const normalizada = normalizarContactados(celda);
+    const esContacto = coincideAlguna(normalizada, SENALES_CONTACTO);
+    const esNoContacto = coincideAlguna(normalizada, SENALES_NO_CONTACTO);
+    if (esContacto) {
+      celdasContacto += 1;
+      if (evidenciaContacto === null) {
+        evidenciaContacto = extraerEvidencia(celda, SENALES_CONTACTO);
+      }
+    } else if (esNoContacto) {
+      celdasNoContacto += 1;
+    }
+  }
+
+  if (celdasContacto > 0) {
+    return {
+      veredicto: "contactado",
+      evidencia: evidenciaContacto,
+      regla: "conversacion_real",
+    };
+  }
+
+  if (celdasNoContacto === celdas.length) {
+    return {
+      veredicto: "no_contactado",
+      evidencia: extraerEvidencia(celdas[0], SENALES_NO_CONTACTO),
+      regla: "sin_contacto",
+    };
+  }
+
+  return { veredicto: "dudoso", evidencia: null, regla: "sin_senal_suficiente" };
+}
+
+function idDe(item) {
+  if (item === null || item === undefined) return "";
+  if (typeof item === "string" || typeof item === "number") return String(item);
+  const id = item.id ?? item.lead?.id;
+  return id === null || id === undefined ? "" : String(id);
+}
+
+function textosDeItem(item) {
+  if (item && Array.isArray(item.textos)) {
+    return item.textos
+      .filter(esCeldaConContenido)
+      .map((texto) => String(texto).trim());
+  }
+  return textosDeLead(item?.lead ?? item);
+}
+
+/** Parte los dudosos en lotes de tamaño fijo. */
+export function armarLotes(dudosos, tamano = 25) {
+  const lista = Array.isArray(dudosos) ? dudosos : [];
+  const n = Number.isFinite(Number(tamano)) && Number(tamano) > 0 ? Math.floor(Number(tamano)) : 25;
+  const lotes = [];
+  for (let i = 0; i < lista.length; i += n) {
+    lotes.push(lista.slice(i, i + n));
+  }
+  return lotes;
+}
+
+/** Prompt corto en español para clasificar un lote de leads dudosos. */
+export function armarPrompt(lote) {
+  const items = Array.isArray(lote) ? lote : [];
+  const lineas = [];
+  for (const item of items) {
+    const id = idDe(item);
+    const textos = textosDeItem(item);
+    lineas.push(`ID: ${id}`);
+    if (textos.length === 0) {
+      lineas.push("- (sin textos)");
+    } else {
+      for (const texto of textos) lineas.push(`- ${texto}`);
+    }
+  }
+
+  return [
+    "Clasifica si cada lead tuvo conversación real con la persona.",
+    'Devuelve SOLO JSON válido con esta forma exacta: {"resultados":[{"id":"...","contactado":true|false,"evidencia":"frase literal del texto"}]}',
+    "Reglas:",
+    "- contactado:true sólo si hubo conversación real con la persona (habla, devuelve la llamada, coge o reagenda cita, pide o manda presupuesto, nos dice o me cuenta algo).",
+    "- La evidencia debe ser una frase literal copiada del texto del lead.",
+    "- Si no hay evidencia literal, usa contactado:false y evidencia vacía (\"\").",
+    "- No inventes evidencia ni veredictos.",
+    "",
+    "Leads:",
+    ...lineas,
+  ].join("\n");
+}
+
+function limpiarFencesJson(texto) {
+  let limpio = String(texto ?? "").trim();
+  limpio = limpio.replace(/^```(?:json)?\s*/i, "").replace(/\s*```$/i, "").trim();
+  const inicio = limpio.indexOf("{");
+  const fin = limpio.lastIndexOf("}");
+  if (inicio >= 0 && fin > inicio) limpio = limpio.slice(inicio, fin + 1);
+  return limpio;
+}
+
+function parsearJsonSeguro(valor) {
+  if (valor && typeof valor === "object") return valor;
+  if (typeof valor !== "string") return null;
+  try {
+    const parsed = JSON.parse(limpiarFencesJson(valor));
+    return parsed && typeof parsed === "object" ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+function textosDeMapa(textosPorId, id) {
+  if (textosPorId instanceof Map) return textosPorId.get(id);
+  if (textosPorId && typeof textosPorId === "object") {
+    return textosPorId[id] ?? textosPorId[String(id)];
+  }
+  return undefined;
+}
+
+function listaTextos(valor) {
+  if (Array.isArray(valor)) return valor.map((texto) => String(texto ?? ""));
+  if (typeof valor === "string") return [valor];
+  if (valor && Array.isArray(valor.textos)) return listaTextos(valor.textos);
+  if (valor && typeof valor === "object" && "intentos" in valor) {
+    return textosDeLead(valor);
+  }
+  return [];
+}
+
+function evidenciaEsLiteral(evidencia, textos) {
+  const buscada = normalizarEvidencia(evidencia);
+  if (buscada === "") return false;
+  return textos.some((texto) => normalizarEvidencia(texto).includes(buscada));
+}
+
+/**
+ * Valida la respuesta de la IA con evidencia literal obligatoria.
+ * Devuelve `Map<id, { veredicto, evidencia }>`.
+ */
+export function parsearRespuestaIA(json, textosPorId) {
+  const respuesta = parsearJsonSeguro(json);
+  const resultados = Array.isArray(respuesta?.resultados)
+    ? respuesta.resultados
+    : Array.isArray(respuesta)
+      ? respuesta
+      : [];
+  const salida = new Map();
+
+  for (const item of resultados) {
+    if (!item || typeof item !== "object") continue;
+    const id = idDe(item);
+    if (id === "") continue;
+
+    const textos = listaTextos(textosDeMapa(textosPorId, id));
+    const evidencia =
+      typeof item.evidencia === "string" ? item.evidencia.trim() : "";
+    const literal = evidencia === "" ? false : evidenciaEsLiteral(evidencia, textos);
+
+    let veredicto;
+    if (item.contactado === true) {
+      veredicto = literal ? "contactado" : "dudoso";
+    } else if (item.contactado === false) {
+      veredicto = evidencia !== "" && !literal ? "dudoso" : "no_contactado";
+    } else {
+      veredicto = "dudoso";
+    }
+
+    salida.set(id, {
+      veredicto,
+      evidencia: veredicto === "dudoso" ? (literal ? evidencia : "") : literal || evidencia === "" ? evidencia : "",
+    });
+    // Acceso cómodo por id además de `.get(id)`, sin contaminar la iteración del Map.
+    Object.defineProperty(salida, id, {
+      value: salida.get(id),
+      enumerable: false,
+      configurable: true,
+      writable: true,
+    });
+  }
+
+  return salida;
+}
+
+function leerOverride(overrides, id) {
+  if (!overrides) return undefined;
+  if (overrides instanceof Map) {
+    if (overrides.has(id)) return overrides.get(id);
+    return undefined;
+  }
+  if (typeof overrides === "object" && Object.hasOwn(overrides, id)) {
+    return overrides[id];
+  }
+  return undefined;
+}
+
+function normalizarOverride(valor) {
+  if (valor === null || valor === undefined) return null;
+  if (typeof valor === "string") {
+    return { veredicto: valor, evidencia: null };
+  }
+  if (typeof valor === "object") {
+    const veredicto = typeof valor.veredicto === "string" ? valor.veredicto : null;
+    if (!veredicto) return null;
+    return {
+      veredicto,
+      evidencia: typeof valor.evidencia === "string" ? valor.evidencia : null,
+    };
+  }
+  return null;
+}
+
+function leerCache(cache, id, textoHash) {
+  if (!(cache instanceof Map)) return null;
+  if (!cache.has(id)) return null;
+  const entrada = cache.get(id);
+  if (!entrada || entrada.textoHash !== textoHash) return null;
+  if (typeof entrada.veredicto !== "string") return null;
+  return entrada;
+}
+
+function guardarCache(cache, id, entrada) {
+  if (!(cache instanceof Map)) return;
+  cache.set(id, entrada);
+}
+
+/**
+ * Resuelve `Contactados` para todos los leads.
+ *
+ * Opciones: `{ cache?, clasificarIA?, overrides? }`.
+ * Devuelve `{ resultados: Map<id, {...}>, counts: { contactados, noContactados, dudosos } }`.
+ */
+export function resolverContactados(leads, opciones = {}) {
+  const lista = Array.isArray(leads) ? leads : [];
+  const cache = opciones?.cache instanceof Map ? opciones.cache : null;
+  const overrides = opciones?.overrides ?? null;
+  const clasificarIA =
+    typeof opciones?.clasificarIA === "function" ? opciones.clasificarIA : null;
+
+  const entradas = [];
+  const pendientes = [];
+
+  for (const lead of lista) {
+    const id = idDe(lead);
+    const textoHash = hashTexto(lead);
+    const info = { id, lead, textoHash, resultado: null };
+
+    const override = normalizarOverride(leerOverride(overrides, id));
+    if (override) {
+      info.resultado = {
+        veredicto: override.veredicto,
+        evidencia: override.evidencia,
+        metodo: "manual",
+        textoHash,
+      };
+      entradas.push(info);
+      continue;
+    }
+
+    const cacheado = leerCache(cache, id, textoHash);
+    if (cacheado) {
+      info.resultado = {
+        veredicto: cacheado.veredicto,
+        evidencia: cacheado.evidencia ?? null,
+        metodo: "cache",
+        textoHash,
+      };
+      entradas.push(info);
+      continue;
+    }
+
+    const regla = clasificarPorReglas(lead);
+    if (regla.veredicto !== "dudoso") {
+      info.resultado = {
+        veredicto: regla.veredicto,
+        evidencia: regla.evidencia,
+        metodo: "regla",
+        textoHash,
+      };
+      guardarCache(cache, id, {
+        textoHash,
+        veredicto: regla.veredicto,
+        evidencia: regla.evidencia,
+        metodo: "regla",
+      });
+      entradas.push(info);
+      continue;
+    }
+
+    info.resultado = {
+      veredicto: "dudoso",
+      evidencia: regla.evidencia,
+      metodo: "regla",
+      textoHash,
+    };
+    entradas.push(info);
+    pendientes.push(info);
+  }
+
+  if (clasificarIA && pendientes.length > 0) {
+    return (async () => {
+      for (const loteInfo of armarLotes(pendientes, 25)) {
+        const loteLeads = loteInfo.map((info) => info.lead);
+        const textosPorId = new Map(
+          loteInfo.map((info) => [info.id, textosDeLead(info.lead)]),
+        );
+        const respuesta = await clasificarIA(loteLeads);
+        const parsed =
+          respuesta instanceof Map ? respuesta : parsearRespuestaIA(respuesta, textosPorId);
+
+        for (const info of loteInfo) {
+          const evaluado = parsed.get(info.id) ?? parsed.get(String(info.id));
+          if (evaluado && typeof evaluado === "object") {
+            const veredicto = ["contactado", "no_contactado", "dudoso"].includes(
+              evaluado.veredicto,
+            )
+              ? evaluado.veredicto
+              : "dudoso";
+            const evidencia =
+              typeof evaluado.evidencia === "string" ? evaluado.evidencia : null;
+            info.resultado = {
+              veredicto,
+              evidencia,
+              metodo: "ia",
+              textoHash: info.textoHash,
+            };
+            guardarCache(cache, info.id, {
+              textoHash: info.textoHash,
+              veredicto,
+              evidencia,
+              metodo: "ia",
+            });
+          } else {
+            info.resultado = {
+              veredicto: "dudoso",
+              evidencia: null,
+              metodo: "ia",
+              textoHash: info.textoHash,
+            };
+          }
+        }
+      }
+      return construirResultado(entradas);
+    })();
+  }
+
+  return construirResultado(entradas);
+}
+
+function construirResultado(entradas) {
+  const resultados = new Map();
+  const counts = { contactados: 0, noContactados: 0, dudosos: 0 };
+  for (const info of entradas) {
+    const resultado = info.resultado;
+    resultados.set(info.id, resultado);
+    if (resultado.veredicto === "contactado") counts.contactados += 1;
+    else if (resultado.veredicto === "no_contactado") counts.noContactados += 1;
+    else counts.dudosos += 1;
+  }
+
+  const salida = { resultados, counts };
+  Object.defineProperties(salida, {
+    veredictos: { value: resultados, enumerable: false },
+    mapa: { value: resultados, enumerable: false },
+    get: { value: (id) => resultados.get(id), enumerable: false },
+    has: { value: (id) => resultados.has(id), enumerable: false },
+  });
+  return salida;
+}
+
+/**
+ * Adaptador mínimo para proveedores OpenAI-compatibles (DeepSeek/OpenRouter).
+ * Devuelve una función `clasificarIA(lote)` que hace POST y parsea
+ * `choices[0].message.content` limpiando fences ```json.
+ */
+export function clasificarIAFetch({
+  url,
+  apiKey,
+  modelo,
+  temperature = 0,
+  fetch: buscar = globalThis.fetch,
+} = {}) {
+  if (typeof url !== "string" || url.trim() === "") {
+    throw new Error("clasificarIAFetch: falta url");
+  }
+  if (typeof apiKey !== "string" || apiKey.trim() === "") {
+    throw new Error("clasificarIAFetch: falta apiKey");
+  }
+  if (typeof modelo !== "string" || modelo.trim() === "") {
+    throw new Error("clasificarIAFetch: falta modelo");
+  }
+  if (typeof buscar !== "function") {
+    throw new Error("clasificarIAFetch: falta la función fetch");
+  }
+
+  return async function clasificarIA(lote) {
+    const prompt = armarPrompt(lote);
+    const respuesta = await buscar(url, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        Authorization: `Bearer ${apiKey}`,
+      },
+      body: JSON.stringify({
+        model: modelo,
+        temperature,
+        messages: [{ role: "user", content: prompt }],
+      }),
+    });
+
+    const cuerpo = await respuesta.json().catch(() => null);
+    if (!respuesta.ok) {
+      const detalle = cuerpo === null ? "" : `: ${JSON.stringify(cuerpo).slice(0, 200)}`;
+      throw new Error(`clasificador IA respondió ${respuesta.status}${detalle}`);
+    }
+
+    const contenido = cuerpo?.choices?.[0]?.message?.content;
+    if (contenido && typeof contenido === "object") return contenido;
+    return JSON.parse(limpiarFencesJson(contenido));
+  };
+}
