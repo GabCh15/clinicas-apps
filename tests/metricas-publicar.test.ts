@@ -136,7 +136,7 @@ const leadsBase = [
     telefono: "600000002",
     utmCampaign: "c1",
     campana: null,
-    agendado: "Sí",
+    agendado: null,
     acudio: null,
     presupuesto: 0,
     aceptado: 0,

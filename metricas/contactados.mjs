@@ -7,7 +7,7 @@
  * Ante cualquier duda el veredicto es `dudoso`: nunca se inventa contacto.
  */
 import crypto from "node:crypto";
-import { claveLead } from "./leads.mjs";
+import { claveLead, parsearFecha, parsearFlag, parsearImporte } from "./leads.mjs";
 
 const MAX_EVIDENCIA = 120;
 
@@ -52,6 +52,22 @@ export function hashTexto(lead) {
 }
 
 /*
+ * Señales de rechazo explícito de cita/presupuesto (L10): si la clínica sabe
+ * que la persona no coge cita, no quiere, no agenda o cancela, es porque habló
+ * con ella. Cuentan como contacto y la ventana de negación no las anula.
+ */
+const SENALES_RECHAZO = [
+  /\bno\s+cog\w*\s+(?:la\s+|una\s+)?cita\b/,
+  /\bno\s+quiere\b/,
+  /\bno\s+agend\w*\b/,
+  /\bno\s+acept\w*\b/,
+  /\bno\s+(?:le\s+)?interesa\b/,
+  /\b(?:dice|dijo)\s+que\s+no\b/,
+  /\brechaz\w*\b/,
+  /\bcancel\w*\b/,
+];
+
+/*
  * Señales de conversación real con la persona. Se comparan sobre el texto
  * normalizado (sin acentos/mayúsculas), tolerando fechas y abreviaturas.
  */
@@ -64,8 +80,6 @@ const SENALES_CONTACTO = [
   /\bvuelve\s+a\s+llamar\b/,
   /\bme\s+llama\b/,
   /\bllamada\s+devuelta\b/,
-  /\bcoge\s+(?:el\s+|la\s+|lo\s+)?(?:telefono|llamada|cita)\b/,
-  /\bcogio\s+(?:el\s+|la\s+|lo\s+)?(?:telefono|llamada|cita)\b/,
   /\bagend\w*\b/,
   /\breagend\w*\b/,
   /\bpide\s+(?:el\s+|un\s+)?presupuesto\b/,
@@ -81,6 +95,28 @@ const SENALES_CONTACTO = [
   /\bcuenta\s+que\b/,
   /\bllam\w*\s+y\s+(?:dice|habla|pide|agenda|me\s+dice|nos\s+dice|quiere|solicita|confirma)\b/,
   /\bquiere\s+(?:venir|cita|presupuesto|operarse)\b/,
+];
+
+/*
+ * Señales de cita: "coge cita" no es un verbo de atención telefónica, así que
+ * la ventana de negación no la anula ("no coge cita" es rechazo explícito).
+ */
+const SENALES_CONTACTO_CITA = [
+  /\bcoge\s+(?:la\s+|una\s+)?cita\b/,
+  /\bcogio\s+(?:la\s+|una\s+)?cita\b/,
+];
+
+/* Verbos de atención telefónica: la negación previa sí los anula. */
+const SENALES_CONTACTO_ATENCION = [
+  /\bcoge\s+(?:el\s+|la\s+|lo\s+)?(?:telefono|llamada)\b/,
+  /\bcogio\s+(?:el\s+|la\s+|lo\s+)?(?:telefono|llamada)\b/,
+];
+
+const SENALES_EVIDENCIA_CONTACTO = [
+  ...SENALES_RECHAZO,
+  ...SENALES_CONTACTO_CITA,
+  ...SENALES_CONTACTO,
+  ...SENALES_CONTACTO_ATENCION,
 ];
 
 /*
@@ -102,8 +138,14 @@ const SENALES_CONVERSACION_EXPLICITA = [
  * sus celdas con contenido tienen alguna de estas señales.
  */
 const SENALES_NO_CONTACTO = [
-  /\bno\s+(?:me\s+|lo\s+|le\s+|la\s+)?(?:contest\w*|cog\w*|atiend\w*|atend\w*|respond\w*)\b/,
-  /\bno\s+(?:ha\s+|han\s+|se\s+ha\s+|me\s+ha\s+)?(?:contest\w*|cog\w*|atiend\w*|atend\w*|respond\w*)\b/,
+  /\bno\s+(?:me\s+|lo\s+|le\s+|la\s+)?(?:contest\w*|atiend\w*|atend\w*|respond\w*)\b/,
+  /\bno\s+(?:me\s+|lo\s+|le\s+|la\s+)?cog\w*\b(?!\s+(?:la\s+|una\s+)?cita\b)/,
+  /\bno\s+(?:ha\s+|han\s+|se\s+ha\s+|me\s+ha\s+)?(?:contest\w*|atiend\w*|atend\w*|respond\w*)\b/,
+  /\bno\s+(?:ha\s+|han\s+|se\s+ha\s+|me\s+ha\s+)?cog\w*\b(?!\s+(?:la\s+|una\s+)?cita\b)/,
+  /\b(?:tampoco|nunca|jamas|ni)\s+(?:me\s+|lo\s+|le\s+|la\s+)?(?:contest\w*|atiend\w*|atend\w*|respond\w*)\b/,
+  /\b(?:tampoco|nunca|jamas|ni)\s+(?:me\s+|lo\s+|le\s+|la\s+)?cog\w*\b(?!\s+(?:la\s+|una\s+)?cita\b)/,
+  /\b(?:tampoco|nunca|jamas|ni)\s+(?:ha\s+|han\s+|se\s+ha\s+|me\s+ha\s+)?(?:contest\w*|atiend\w*|atend\w*|respond\w*)\b/,
+  /\b(?:tampoco|nunca|jamas|ni)\s+(?:ha\s+|han\s+|se\s+ha\s+|me\s+ha\s+)?cog\w*\b(?!\s+(?:la\s+|una\s+)?cita\b)/,
   /\bno\s+(?:me\s+|lo\s+|le\s+|la\s+)?(?:esta|se\s+encuentra|responde)\s+(?:disponible|localiz\w*)\b/,
   /\bno\s+(?:disponible|localiz\w*)\b/,
   /\bsin\s+respuesta\b/,
@@ -120,14 +162,50 @@ const SENALES_NO_CONTACTO = [
   /\bfuera\s+de\s+servicio\b/,
 ];
 
+const esVerdadero = (valor) => {
+  if (valor === true || valor === 1) return true;
+  if (valor === null || valor === undefined) return false;
+  if (String(valor).trim() === "1") return true;
+  return parsearFlag(valor) === "Sí";
+};
+
+/**
+ * Regla de cierre por resultado de la hoja: si el lead está agendado, compró,
+ * tiene fecha de cita o algún importe > 0, hubo contacto con la clínica aunque
+ * el texto no lo diga. Devuelve la evidencia concreta o null.
+ */
+function evidenciaDeResultado(lead) {
+  if (!lead || typeof lead !== "object") return null;
+  const partes = [];
+  if (esVerdadero(lead.agendado)) partes.push("¿AGENDADO?=Sí");
+  if (esVerdadero(lead.compro ?? lead.probo)) partes.push("¿COMPRÓ?=Sí");
+  const cita = parsearFecha(lead.cita ?? lead.fechaCita);
+  if (cita !== null) partes.push(`FECHA CITA=${cita}`);
+  const montos = [
+    ["PRESUPUESTO (€)", lead.presupuesto],
+    ["ACEPTADO (€)", lead.aceptado],
+    ["FACTURACIÓN (€)", lead.facturado],
+  ];
+  for (const [etiqueta, valor] of montos) {
+    const importe = parsearImporte(valor);
+    if (importe !== null && importe > 0) partes.push(`${etiqueta}=${importe}`);
+  }
+  return partes.length > 0 ? `resultado: ${partes.join(", ")}` : null;
+}
+
 const coincideAlguna = (textoNormalizado, patrones) =>
   patrones.some((patron) => patron.test(textoNormalizado));
 
 /**
  * Busca una señal positiva no anulada por una negación inmediata previa
- * (`no`/`sin` en los ~15 caracteres anteriores al match).
+ * (`no`/`sin` en los ~15 caracteres anteriores al match), salvo que el patrón
+ * indique que la negación no aplica (rechazo explícito / coge cita).
  */
-function tieneSenalPositiva(textoNormalizado, patrones = SENALES_CONTACTO) {
+function tieneSenalPositiva(
+  textoNormalizado,
+  patrones = SENALES_CONTACTO,
+  { ignorarNegacion = false } = {},
+) {
   for (const patron of patrones) {
     const global = new RegExp(
       patron.source,
@@ -137,7 +215,7 @@ function tieneSenalPositiva(textoNormalizado, patrones = SENALES_CONTACTO) {
     while ((coincidencia = global.exec(textoNormalizado)) !== null) {
       const inicio = coincidencia.index;
       const prefijo = textoNormalizado.slice(Math.max(0, inicio - 15), inicio);
-      if (!/\b(?:no|sin)\b/.test(prefijo)) return true;
+      if (ignorarNegacion || !/\b(?:no|sin|tampoco|ni|nunca|jamas)\b/.test(prefijo)) return true;
       if (coincidencia[0].length === 0) global.lastIndex += 1;
     }
   }
@@ -183,6 +261,15 @@ function extraerEvidencia(celda, patrones) {
 
 /** Reglas deterministas para un lead (S4). */
 export function clasificarPorReglas(lead) {
+  const evidenciaResultado = evidenciaDeResultado(lead);
+  if (evidenciaResultado !== null) {
+    return {
+      veredicto: "contactado",
+      evidencia: evidenciaResultado,
+      regla: "resultado",
+    };
+  }
+
   const celdas = textosDeLead(lead);
   if (celdas.length === 0) {
     return { veredicto: "dudoso", evidencia: null, regla: "sin_texto" };
@@ -195,14 +282,22 @@ export function clasificarPorReglas(lead) {
   for (const celda of celdas) {
     const normalizada = normalizarContactados(celda);
     const esNoContacto = coincideAlguna(normalizada, SENALES_NO_CONTACTO);
-    const tienePositivo = tieneSenalPositiva(normalizada);
+    const tieneRechazo = coincideAlguna(normalizada, SENALES_RECHAZO);
+    const tieneCita = tieneSenalPositiva(normalizada, SENALES_CONTACTO_CITA, {
+      ignorarNegacion: true,
+    });
+    const tieneAtencion = tieneSenalPositiva(normalizada, SENALES_CONTACTO_ATENCION);
+    const tienePositivo =
+      tieneRechazo || tieneCita || tieneAtencion || tieneSenalPositiva(normalizada);
     const esContacto = esNoContacto
-      ? tieneSenalPositiva(normalizada, SENALES_CONVERSACION_EXPLICITA)
+      ? tieneRechazo ||
+        tieneCita ||
+        tieneSenalPositiva(normalizada, SENALES_CONVERSACION_EXPLICITA)
       : tienePositivo;
     if (esContacto) {
       celdasContacto += 1;
       if (evidenciaContacto === null) {
-        evidenciaContacto = extraerEvidencia(celda, SENALES_CONTACTO);
+        evidenciaContacto = extraerEvidencia(celda, SENALES_EVIDENCIA_CONTACTO);
       }
     } else if (esNoContacto) {
       celdasNoContacto += 1;
@@ -456,6 +551,26 @@ export function resolverContactados(leads, opciones = {}) {
       continue;
     }
 
+    // La regla de resultado manda sobre la caché: el hash sólo cubre texto y
+    // un lead agendado/comprado no puede quedar como no contactado por caché.
+    const evidenciaResultado = evidenciaDeResultado(lead);
+    if (evidenciaResultado !== null) {
+      info.resultado = {
+        veredicto: "contactado",
+        evidencia: evidenciaResultado,
+        metodo: "regla",
+        textoHash,
+      };
+      guardarCache(cache, id, {
+        textoHash,
+        veredicto: "contactado",
+        evidencia: evidenciaResultado,
+        metodo: "regla",
+      });
+      entradas.push(info);
+      continue;
+    }
+
     const cacheado = leerCache(cache, id, textoHash);
     if (cacheado) {
       info.resultado = {
@@ -467,7 +582,6 @@ export function resolverContactados(leads, opciones = {}) {
       entradas.push(info);
       continue;
     }
-
     const regla = clasificarPorReglas(lead);
     if (regla.veredicto !== "dudoso") {
       info.resultado = {

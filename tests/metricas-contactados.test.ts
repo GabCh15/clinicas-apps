@@ -81,7 +81,7 @@ describe("metricas/contactados · reglas deterministas (S4)", () => {
       ["LLAMO Y NO ATIENDE", "no_contactado"],
       ["llamo y no contesta", "no_contactado"],
       ["LLAMO Y CAE EL CONTESTADOR", "no_contactado"],
-      ["no coge cita", "no_contactado"],
+      ["no coge cita", "contactado"],
       ["coge cita el 17/11", "contactado"],
       ["llamo y dice que le llame luego", "contactado"],
       ["17/11 - 18:10 (devuelve la llamada)", "contactado"],
@@ -93,6 +93,232 @@ describe("metricas/contactados · reglas deterministas (S4)", () => {
         observaciones: null,
       });
       expect(resultado.veredicto, texto).toBe(esperado);
+    }
+  });
+
+  it("marca contactado 'no coge cita' y 'no coge la cita' con evidencia literal", () => {
+    for (const texto of ["vive muy lejos y no coge cita", "14/11 no coge la cita"]) {
+      const resultado = clasificarPorReglas({
+        id: "R1",
+        intentos: [texto],
+        observaciones: null,
+      });
+      expect(resultado.veredicto, texto).toBe("contactado");
+      expect(resultado.evidencia).toBe(texto);
+    }
+  });
+
+  it("marca contactado 'no quiere' con o sin objeto de decisión", () => {
+    for (const texto of [
+      "no quiere",
+      "no quiere cita",
+      "no quiere presupuesto",
+      "no quiere operación",
+      "no quiere tratamiento",
+    ]) {
+      const resultado = clasificarPorReglas({
+        id: "R2",
+        intentos: [texto],
+        observaciones: null,
+      });
+      expect(resultado.veredicto, texto).toBe("contactado");
+      expect(resultado.evidencia).toBe(texto);
+    }
+  });
+
+  it("marca contactado los demás rechazos explícitos de cita o presupuesto", () => {
+    for (const texto of [
+      "no agenda",
+      "no acepta",
+      "no le interesa",
+      "no, no le interesa",
+      "dice que no",
+      "dijo que no",
+      "rechaza la propuesta",
+    ]) {
+      const resultado = clasificarPorReglas({
+        id: "R3",
+        intentos: [texto],
+        observaciones: null,
+      });
+      expect(resultado.veredicto, texto).toBe("contactado");
+      expect(resultado.evidencia).toBe(texto);
+    }
+  });
+
+  it("marca contactado las cancelaciones avisadas", () => {
+    for (const texto of [
+      "canceló la cita",
+      "cancela la cita",
+      "cancela por whatsapp",
+    ]) {
+      const resultado = clasificarPorReglas({
+        id: "R4",
+        intentos: [texto],
+        observaciones: null,
+      });
+      expect(resultado.veredicto, texto).toBe("contactado");
+      expect(resultado.evidencia).toBe(texto);
+    }
+  });
+
+  it("mantiene contactado 'reagenda' y 'coge cita'", () => {
+    for (const texto of ["reagenda", "reagenda la cita", "coge cita el 17/11"]) {
+      const resultado = clasificarPorReglas({
+        id: "R5",
+        intentos: [texto],
+        observaciones: null,
+      });
+      expect(resultado.veredicto, texto).toBe("contactado");
+    }
+  });
+
+  it("sigue marcando no_contactado cuando sólo no atienden el teléfono", () => {
+    for (const texto of [
+      "LLAMO Y NO ATIENDE",
+      "LLAMO Y CAE EL CONTESTADOR",
+      "no coge el telefono",
+      "no contesta",
+      "no responde",
+      "no coge",
+      "no coge la llamada",
+    ]) {
+      const resultado = clasificarPorReglas({
+        id: "R6",
+        intentos: [texto],
+        observaciones: null,
+      });
+      expect(resultado.veredicto, texto).toBe("no_contactado");
+    }
+  });
+
+  it("el rechazo explícito prevalece sobre una frase de no-contacto en la misma celda", () => {
+    const resultado = clasificarPorReglas({
+      id: "R7",
+      intentos: ["no contesta al móvil y luego no coge cita"],
+      observaciones: null,
+    });
+    expect(resultado.veredicto).toBe("contactado");
+  });
+
+  it("la ventana de negación no anula 'coge cita' pero sí 'coge el telefono'", () => {
+    expect(
+      clasificarPorReglas({ id: "R8", intentos: ["no coge cita"], observaciones: null })
+        .veredicto,
+    ).toBe("contactado");
+    expect(
+      clasificarPorReglas({
+        id: "R8b",
+        intentos: ["no coge el telefono"],
+        observaciones: null,
+      }).veredicto,
+    ).toBe("no_contactado");
+    expect(
+      clasificarPorReglas({ id: "R8c", intentos: ["coge cita el 17/11"], observaciones: null })
+        .veredicto,
+    ).toBe("contactado");
+    expect(
+      clasificarPorReglas({ id: "R8d", intentos: ["coge el telefono y habla"], observaciones: null })
+        .veredicto,
+    ).toBe("contactado");
+  });
+
+  it("devuelve evidencia literal recortada del rechazo en celdas largas", () => {
+    const texto =
+      "Se llama al paciente y se le explican las opciones del tratamiento durante varios minutos por teléfono, " +
+      "el paciente comenta que está muy ocupado y que no quiere cita por ahora";
+    const resultado = clasificarPorReglas({
+      id: "R9",
+      intentos: [texto],
+      observaciones: null,
+    });
+    expect(resultado.veredicto).toBe("contactado");
+    expect(resultado.evidencia.length).toBeLessThanOrEqual(120);
+    expect(texto).toContain(resultado.evidencia);
+  });
+
+  it("resolverContactados cuenta el rechazo explícito como contactado por regla", async () => {
+    const { resultados, counts } = await resolverContactados(
+      [
+        {
+          id: "R10",
+          intentos: ["vive muy lejos y no coge cita"],
+          observaciones: null,
+        },
+      ],
+      {},
+    );
+    expect(resultados.get("R10")).toMatchObject({
+      veredicto: "contactado",
+      metodo: "regla",
+    });
+    expect(counts).toEqual({ contactados: 1, noContactados: 0, dudosos: 0 });
+  });
+
+  it("marca contactado por resultado (agendado/compró/cita/importes) aunque no haya texto", () => {
+    const casos: Array<[Record<string, unknown>, string]> = [
+      [{ agendado: "Sí" }, "¿AGENDADO?=Sí"],
+      [{ agendado: 1 }, "¿AGENDADO?=Sí"],
+      [{ compro: "Sí" }, "¿COMPRÓ?=Sí"],
+      [{ cita: "2026-12-20" }, "FECHA CITA=2026-12-20"],
+      [{ presupuesto: 500 }, "PRESUPUESTO (€)=500"],
+      [{ aceptado: 1200 }, "ACEPTADO (€)=1200"],
+      [{ facturado: 900 }, "FACTURACIÓN (€)=900"],
+    ];
+    for (const [campos, esperado] of casos) {
+      const resultado = clasificarPorReglas({
+        id: "RC1",
+        intentos: [],
+        observaciones: null,
+        ...campos,
+      });
+      expect(resultado.veredicto, esperado).toBe("contactado");
+      expect(resultado.regla, esperado).toBe("resultado");
+      expect(resultado.evidencia, esperado).toBe(`resultado: ${esperado}`);
+    }
+  });
+
+  it("marca contactado por resultado aunque el texto diga no contesta", () => {
+    const resultado = clasificarPorReglas({
+      id: "RC2",
+      intentos: ["No contesta", "Buzón de voz"],
+      observaciones: null,
+      agendado: "Sí",
+    });
+    expect(resultado.veredicto).toBe("contactado");
+    expect(resultado.regla).toBe("resultado");
+    expect(resultado.evidencia).toBe("resultado: ¿AGENDADO?=Sí");
+  });
+
+  it("deja dudoso un lead sin texto y sin resultado de contacto", () => {
+    const resultado = clasificarPorReglas({
+      id: "RC3",
+      intentos: [],
+      observaciones: null,
+      agendado: "No",
+      compro: null,
+      cita: null,
+      presupuesto: 0,
+      aceptado: 0,
+      facturado: 0,
+    });
+    expect(resultado.veredicto).toBe("dudoso");
+  });
+
+  it("reconoce la negación 'tampoco/ni/nunca/jamás' y no la cuenta como contacto", () => {
+    const casos = [
+      "finalmente no vino a su cita y tampoco cogio el telefono",
+      "ni cogio el telefono",
+      "nunca cogio el telefono",
+      "jamas cogio el telefono",
+    ];
+    for (const texto of casos) {
+      const resultado = clasificarPorReglas({
+        id: "TN1",
+        intentos: [texto],
+        observaciones: null,
+      });
+      expect(resultado.veredicto, texto).toBe("no_contactado");
     }
   });
 

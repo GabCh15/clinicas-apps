@@ -261,15 +261,25 @@ describe("metricas/agregar · tabla canónica de 24 columnas", () => {
   });
 
   it("cuenta Contactados en el TOTAL aunque los leads no traigan ID", async () => {
+    const sinResultado = {
+      agendado: null,
+      compro: null,
+      cita: null,
+      presupuesto: 0,
+      aceptado: 0,
+      facturado: 0,
+    };
     const leadsSinId = [
       {
         ...leads[0],
+        ...sinResultado,
         id: null,
         intentos: ["Habla con la paciente y coge cita"],
         observaciones: null,
       },
       {
         ...leads[1],
+        ...sinResultado,
         id: null,
         intentos: ["No contesta", "Buzón de voz"],
         observaciones: null,
@@ -284,6 +294,49 @@ describe("metricas/agregar · tabla canónica de 24 columnas", () => {
     });
     expect(informe.filasCampana[0][9]).toBe(1);
     expect(informe.filaTotal[9]).toBe(1);
+  });
+
+  it("cuenta Contactados >= Agendados aunque el lead agendado no tenga texto de intento", async () => {
+    const leadsAgendados = [
+      {
+        id: "A1",
+        fecha: "2026-12-10",
+        nombre: "Persona Agendada Sin Texto",
+        telefono: "600000011",
+        utmCampaign: "c1",
+        agendado: "Sí",
+        acudio: null,
+        presupuesto: 0,
+        aceptado: 0,
+        facturado: 0,
+        intentos: [],
+        observaciones: null,
+      },
+      {
+        id: "A2",
+        fecha: "2026-12-10",
+        nombre: "Persona Agendada Que No Contesta",
+        telefono: "600000012",
+        utmCampaign: "c1",
+        agendado: "Sí",
+        acudio: null,
+        presupuesto: 0,
+        aceptado: 0,
+        facturado: 0,
+        intentos: ["No contesta"],
+        observaciones: null,
+      },
+    ];
+    const { resultados } = await resolverContactados(leadsAgendados, {});
+    const informe = agregarMetricas({
+      clinica,
+      leads: leadsAgendados,
+      meta,
+      contactados: resultados,
+    });
+    expect(informe.filaTotal[10]).toBe(2); // Agendados
+    expect(informe.filaTotal[9]).toBe(2); // Contactados
+    expect(informe.filaTotal[9]).toBeGreaterThanOrEqual(informe.filaTotal[10]);
   });
 
   it("usa los veredictos de S4 para contar Contactados por campaña y en el TOTAL", () => {
