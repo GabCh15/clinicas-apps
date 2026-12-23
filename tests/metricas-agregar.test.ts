@@ -31,13 +31,13 @@ const meta = {
       objetivo: "OUTCOME_TRAFFIC",
       estado: "PAUSED",
       activa: false,
-      inicio: "2026-11-01",
+      inicio: "2026-11-10",
       fin: "2026-11-30",
       gasto: 50,
       clics: 100,
       mensajes: 0,
       visitasPerfil: null,
-      gastoDiario: { "2026-11-05": 50 },
+      gastoDiario: { "2026-11-15": 50 },
     },
     {
       id: "c3",
@@ -45,7 +45,7 @@ const meta = {
       objetivo: "OUTCOME_LEADS",
       estado: "PAUSED",
       activa: false,
-      inicio: "2026-10-01",
+      inicio: "2026-11-09",
       fin: null,
       gasto: 0,
       clics: 0,
@@ -56,7 +56,7 @@ const meta = {
   ],
   diario: {
     "2026-12-10": { c1: 100 },
-    "2026-11-05": { c2: 50 },
+    "2026-11-15": { c2: 50 },
   },
 };
 
@@ -86,7 +86,7 @@ const leads = [
     facturado: 0,
   },
   {
-    fecha: "2026-11-05",
+    fecha: "2026-11-15",
     nombre: "Persona Tres",
     telefono: "600000003",
     utmCampaign: null,
@@ -358,5 +358,157 @@ describe("metricas/agregar · tabla canónica de 24 columnas", () => {
     expect(conContactados.filaSinCampana[9]).toBe(0); // L4 dudoso no cuenta
     expect(conContactados.filaTotal[9]).toBe(2);
     expect(conContactados.filaCoste[9]).toBe(75); // 150 / 2 contactados
+  });
+});
+
+describe("metricas/agregar · corte `desde` por clínica", () => {
+  const metaCorte = {
+    campanas: [
+      {
+        id: "vieja1",
+        nombre: "Clientes potenciales | CBO",
+        objetivo: "OUTCOME_LEADS",
+        estado: "PAUSED",
+        activa: false,
+        inicio: "2026-06-03",
+        fin: "2026-06-30",
+        gasto: 40,
+        clics: 10,
+        mensajes: 0,
+        visitasPerfil: null,
+        gastoDiario: { "2026-06-03": 40 },
+      },
+      {
+        id: "vieja2",
+        nombre: "FOLLOW ME | CBO",
+        objetivo: "OUTCOME_ENGAGEMENT",
+        estado: "PAUSED",
+        activa: false,
+        inicio: "2026-06-03",
+        fin: "2026-06-30",
+        gasto: 25,
+        clics: 5,
+        mensajes: 0,
+        visitasPerfil: null,
+        gastoDiario: { "2026-06-03": 25 },
+      },
+      {
+        id: "nueva",
+        nombre: "KP | MORATALAZ | ABO 25 | IMPLANTES",
+        objetivo: "OUTCOME_LEADS",
+        estado: "ACTIVE",
+        activa: true,
+        inicio: "2026-11-08",
+        fin: null,
+        gasto: 80,
+        clics: 20,
+        mensajes: 3,
+        visitasPerfil: null,
+        gastoDiario: { "2026-11-08": 80 },
+      },
+    ],
+    diario: {
+      "2026-06-03": { vieja1: 40, vieja2: 25 },
+      "2026-11-08": { nueva: 80 },
+    },
+  };
+
+  const leadsCorte = [
+    {
+      fecha: "2026-11-08",
+      nombre: "Persona Nueva",
+      telefono: "600000301",
+      utmCampaign: "nueva",
+      campana: null,
+      agendado: "Sí",
+      acudio: "Sí",
+      presupuesto: 500,
+      aceptado: 0,
+      facturado: 0,
+    },
+    {
+      fecha: "2026-11-08",
+      nombre: "Persona Vieja",
+      telefono: "600000302",
+      utmCampaign: "vieja1",
+      campana: null,
+      agendado: "Sí",
+      acudio: "Sí",
+      presupuesto: 999,
+      aceptado: 999,
+      facturado: 999,
+    },
+  ];
+
+  it("con desde en KP excluye campañas anteriores, su gasto y sus leads", () => {
+    const informe = agregarMetricas({
+      clinica: obtenerClinica("kp"),
+      leads: leadsCorte,
+      meta: metaCorte,
+    });
+    expect(informe.filasCampana).toHaveLength(1);
+    expect(informe.filasCampana[0][2]).toBe("KP | MORATALAZ | ABO 25 | IMPLANTES");
+    expect(informe.filasCampana[0][8]).toBe(1);
+    expect(informe.totales.gasto).toBe(80);
+    expect(informe.totales.leads).toBe(1);
+    expect(informe.totales.aceptado).toBe(0);
+    expect(informe.filaTotal[19]).toBe(80);
+    expect(informe.filaTotal[8]).toBe(1);
+    expect(informe.atribucionPorMetodo).toEqual({
+      utm_campaign: 1,
+      campana: 0,
+      fecha: 0,
+      sin_atribucion: 0,
+    });
+    expect(informe.filaSinCampana).toBeNull();
+    expect(
+      informe.filasCampana.some((f: unknown[]) => /CLIENTES|FOLLOW/i.test(String(f[2]))),
+    ).toBe(false);
+  });
+
+  it("sin desde (otras clínicas) incluye todas las campañas y sus leads", () => {
+    const informe = agregarMetricas({
+      clinica: obtenerClinica("doctor-touron"),
+      leads: leadsCorte,
+      meta: metaCorte,
+    });
+    expect(informe.filasCampana).toHaveLength(3);
+    expect(informe.totales.gasto).toBe(145);
+    expect(informe.totales.leads).toBe(2);
+    expect(informe.atribucionPorMetodo.utm_campaign).toBe(2);
+  });
+
+  it("conserva campañas sin fecha de inicio aunque haya corte", () => {
+    const metaSinInicio = {
+      campanas: [
+        {
+          id: "sin-inicio",
+          nombre: "CAMPAÑA SIN INICIO",
+          objetivo: "OUTCOME_LEADS",
+          estado: "ACTIVE",
+          activa: true,
+          inicio: null,
+          fin: null,
+          gasto: 15,
+          clics: 1,
+          mensajes: 0,
+          visitasPerfil: null,
+          gastoDiario: { "2026-11-08": 15 },
+        },
+        metaCorte.campanas[0],
+      ],
+      diario: {
+        "2026-11-08": { "sin-inicio": 15 },
+        "2026-06-03": { vieja1: 40 },
+      },
+    };
+    const informe = agregarMetricas({
+      clinica: obtenerClinica("kp"),
+      leads: [],
+      meta: metaSinInicio,
+    });
+    expect(informe.filasCampana).toHaveLength(1);
+    expect(informe.filasCampana[0][2]).toBe("CAMPAÑA SIN INICIO");
+    expect(informe.totales.gasto).toBe(15);
   });
 });

@@ -302,6 +302,69 @@ export async function leerMetaCuenta({
   return { campanas, diario };
 }
 
+/**
+ * Separa las campañas de una clínica según su corte `desde` (opcional):
+ * se compara `inicio.slice(0,10) >= desde`. Las campañas sin fecha de inicio
+ * (`inicio` null o vacío) se conservan como visibles.
+ */
+export function filtrarCampanasDesde(campanas, desde) {
+  const lista = Array.isArray(campanas) ? campanas : [];
+  const corte = desde === null || desde === undefined ? "" : String(desde).slice(0, 10);
+  if (corte === "") return { visibles: lista, excluidas: [] };
+
+  const visibles = [];
+  const excluidas = [];
+  for (const campana of lista) {
+    const inicio = campana?.inicio === null || campana?.inicio === undefined
+      ? null
+      : String(campana.inicio).slice(0, 10) || null;
+    if (inicio === null || inicio >= corte) visibles.push(campana);
+    else excluidas.push(campana);
+  }
+  return { visibles, excluidas };
+}
+
+/**
+ * Aplica el corte `desde` a `campanas` y quita del `diario` los ids de las
+ * campañas excluidas, para que la atribución por fecha tampoco las use.
+ */
+export function filtrarMetaDesde(meta = {}, desde) {
+  const campanas = Array.isArray(meta?.campanas) ? meta.campanas : [];
+  const diarioOriginal = meta?.diario && typeof meta.diario === "object" ? meta.diario : {};
+  const previas = Array.isArray(meta?.excluidas) ? meta.excluidas : [];
+  const corte = desde === null || desde === undefined ? "" : String(desde).slice(0, 10);
+  if (corte === "") {
+    return { campanas, diario: diarioOriginal, excluidas: previas };
+  }
+
+  const { visibles, excluidas: nuevas } = filtrarCampanasDesde(campanas, corte);
+  const excluidas = [...previas];
+  const idsExcluidos = new Set(
+    excluidas
+      .map((campana) => String(campana?.id ?? ""))
+      .filter((id) => id !== ""),
+  );
+  for (const campana of nuevas) {
+    const id = String(campana?.id ?? "");
+    if (id !== "" && idsExcluidos.has(id)) continue;
+    excluidas.push(campana);
+    if (id !== "") idsExcluidos.add(id);
+  }
+
+  if (idsExcluidos.size === 0) {
+    return { campanas: visibles, diario: diarioOriginal, excluidas };
+  }
+  const diario = {};
+  for (const [fecha, mapa] of Object.entries(diarioOriginal)) {
+    if (!mapa || typeof mapa !== "object") continue;
+    for (const [id, gasto] of Object.entries(mapa)) {
+      if (idsExcluidos.has(String(id))) continue;
+      (diario[fecha] ??= {})[String(id)] = gasto;
+    }
+  }
+  return { campanas: visibles, diario, excluidas };
+}
+
 /** Lee todas las cuentas Meta declaradas por una clínica y las consolida. */
 export async function leerMetaClinica(clinica, opciones = {}) {
   const token =
@@ -324,5 +387,13 @@ export async function leerMetaClinica(clinica, opciones = {}) {
       }
     }
   }
-  return { campanas, diario };
+  const filtrado = filtrarMetaDesde({ campanas, diario }, clinica?.desde);
+  if (filtrado.excluidas.length > 0) {
+    return {
+      campanas: filtrado.campanas,
+      diario: filtrado.diario,
+      excluidas: filtrado.excluidas,
+    };
+  }
+  return { campanas: filtrado.campanas, diario: filtrado.diario };
 }

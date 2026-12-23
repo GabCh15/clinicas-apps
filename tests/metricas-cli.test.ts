@@ -14,9 +14,9 @@ afterEach(async () => {
   }
 });
 
-describe("metricas/clinicas · registro de las 6 clínicas", () => {
-  it("declara las 6 clínicas con hoja, cuentas Meta, pestañas y destino", () => {
-    expect(CLINICAS).toHaveLength(6);
+describe("metricas/clinicas · registro de las 7 clínicas", () => {
+  it("declara las 7 clínicas con hoja, cuentas Meta, pestañas y destino", () => {
+    expect(CLINICAS).toHaveLength(7);
     const porKey = Object.fromEntries(CLINICAS.map((c: { key: string }) => [c.key, c]));
     expect(Object.keys(porKey).sort()).toEqual([
       "barbara-lizaur",
@@ -24,6 +24,7 @@ describe("metricas/clinicas · registro de las 6 clínicas", () => {
       "fades",
       "goi",
       "kp",
+      "lahera-dental",
       "trinidad-fonolla",
     ]);
 
@@ -37,6 +38,26 @@ describe("metricas/clinicas · registro de las 6 clínicas", () => {
     expect(porKey.kp.sheetId).toBe("1rx9kyOhd6Rv8gg_BVhO3S5zvN95HYpCjwMK6C3nOE4U");
     expect(porKey.kp.cuentasMeta).toEqual(["act_1731633664661123"]);
     expect(porKey.kp.tabMetricas).toBe("MÉTRICAS");
+    expect(porKey.kp.desde).toBe("2026-11-08");
+
+    expect(porKey["lahera-dental"].nombre).toBe("Lahera Dental");
+    expect(porKey["lahera-dental"].sheetId).toBe("1uVF-k7fEGRcvWmUTMK9o6HusdmPIPn61Sntg7wEop-o");
+    expect(porKey["lahera-dental"].cuentasMeta).toEqual(["act_1666583078313270"]);
+    expect(porKey["lahera-dental"].tabsLeads).toEqual(["LEADS"]);
+    expect(porKey["lahera-dental"].tabMetricas).toBe("MÉTRICAS");
+    expect(porKey["lahera-dental"].soloLectura).toBe(false);
+    expect(porKey["lahera-dental"].desde).toBeUndefined();
+
+    for (const key of [
+      "goi",
+      "doctor-touron",
+      "fades",
+      "trinidad-fonolla",
+      "barbara-lizaur",
+      "lahera-dental",
+    ]) {
+      expect(porKey[key].desde).toBeUndefined();
+    }
 
     expect(porKey["doctor-touron"].tabMetricas).toBe("MÉTRICAS 2026");
     expect(porKey["trinidad-fonolla"].tabMetricas).toBe("MÉTRICAS 2026");
@@ -205,8 +226,10 @@ describe("metricas/cli · GOI solo lectura (S6)", () => {
 
     expect(resultado.exitCode).toBe(0);
     expect(leidas).not.toContain("goi");
+    expect(leidas).toContain("lahera-dental");
     expect(publicadas).not.toContain(clinicaGoi.sheetId);
-    expect(publicadas).toHaveLength(5);
+    expect(publicadas).toContain(obtenerClinica("lahera-dental").sheetId);
+    expect(publicadas).toHaveLength(6);
     expect(avisos).toContain("[goi] solo lectura: no se publica");
     expect(resultado.informes.some((i) => i.clinica === "goi")).toBe(false);
     expect(resultado.errores).toEqual([]);
@@ -381,7 +404,7 @@ describe("metricas/cli · regresión de atribución en el flujo completo", () =>
         objetivo: "OUTCOME_TRAFFIC",
         estado: "PAUSED",
         activa: false,
-        inicio: "2026-11-01",
+        inicio: "2026-11-10",
         fin: "2026-11-30",
         gasto: 50,
         clics: 100,
@@ -429,6 +452,112 @@ describe("metricas/cli · regresión de atribución en el flujo completo", () =>
     expect(porNombre["KP | IMPLANTES | DIC2026"]).toBe(2);
     expect(porNombre["KP | ORTODONCIA | DIC2026"]).toBe(1);
     expect(json.filasCampana.some((fila) => /PERSONA/i.test(String(fila[2] ?? "")))).toBe(false);
+  });
+});
+
+describe("metricas/cli · corte `desde` de KP", () => {
+  it("filtra campañas y diario antes de atribuir: excluye viejas y no cae al diario viejo", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "metricas-test-"));
+    temporales.push(dir);
+    const out = path.join(dir, "metricas-kp-desde.json");
+    const meta = {
+      campanas: [
+        {
+          id: "vieja1",
+          nombre: "Clientes potenciales | CBO",
+          objetivo: "OUTCOME_LEADS",
+          estado: "PAUSED",
+          activa: false,
+          inicio: "2026-06-03",
+          fin: "2026-06-30",
+          gasto: 40,
+          clics: 10,
+          mensajes: 0,
+          visitasPerfil: null,
+          gastoDiario: { "2026-06-03": 40 },
+        },
+        {
+          id: "nueva",
+          nombre: "KP | MORATALAZ | ABO 25 | IMPLANTES",
+          objetivo: "OUTCOME_LEADS",
+          estado: "ACTIVE",
+          activa: true,
+          inicio: "2026-11-08",
+          fin: null,
+          gasto: 80,
+          clics: 20,
+          mensajes: 3,
+          visitasPerfil: null,
+          gastoDiario: { "2026-11-08": 80 },
+        },
+      ],
+      diario: {
+        "2026-06-03": { vieja1: 40 },
+        "2026-11-08": { nueva: 80 },
+      },
+    };
+    const leads = [
+      {
+        fecha: "2026-11-08",
+        nombre: "Persona Nueva",
+        telefono: "600000401",
+        utmCampaign: "nueva",
+        campana: null,
+        agendado: "Sí",
+        acudio: "Sí",
+        presupuesto: 0,
+        aceptado: 0,
+        facturado: 0,
+      },
+      {
+        fecha: "2026-11-08",
+        nombre: "Persona Vieja",
+        telefono: "600000402",
+        utmCampaign: "vieja1",
+        campana: null,
+        agendado: "Sí",
+        acudio: "Sí",
+        presupuesto: 999,
+        aceptado: 999,
+        facturado: 999,
+      },
+      {
+        fecha: "2026-06-03",
+        nombre: "Persona Sin UTM",
+        telefono: "600000403",
+        utmCampaign: null,
+        campana: null,
+        agendado: "No",
+        acudio: null,
+        presupuesto: 0,
+        aceptado: 0,
+        facturado: 0,
+      },
+    ];
+
+    const resultado = await ejecutarCli(["--clinica", "kp", "--dry-run", "--out", out], {
+      leerLeads: async () => leads,
+      leerMeta: async () => meta,
+      leerCacheContactados: async () => new Map(),
+    });
+
+    expect(resultado.exitCode).toBe(0);
+    const json = JSON.parse(await readFile(out, "utf8"));
+    expect(json.filasCampana.map((fila: unknown[]) => fila[2])).toEqual([
+      "KP | MORATALAZ | ABO 25 | IMPLANTES",
+    ]);
+    expect(json.totales.gasto).toBe(80);
+    expect(json.totales.leads).toBe(2);
+    expect(json.totales.aceptado).toBe(0);
+    expect(json.filaTotal[19]).toBe(80);
+    expect(json.filaSinCampana[2]).toBe("SIN CAMPAÑA");
+    expect(json.filaSinCampana[8]).toBe(1);
+    expect(json.atribucionPorMetodo).toEqual({
+      utm_campaign: 1,
+      campana: 0,
+      fecha: 0,
+      sin_atribucion: 1,
+    });
   });
 });
 

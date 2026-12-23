@@ -19,7 +19,7 @@ import { CLINICAS, obtenerClinica } from "./clinicas.mjs";
 import { agregarMetricas } from "./agregar.mjs";
 import { atribuirLeads } from "./atribucion.mjs";
 import { claveLead, crearTokenGoogle, leerLeadsDeSheets } from "./leads.mjs";
-import { leerMetaClinica } from "./meta.mjs";
+import { leerMetaClinica, filtrarMetaDesde } from "./meta.mjs";
 import { clasificarIAFetch, resolverContactados } from "./contactados.mjs";
 import {
   guardarCacheContactados,
@@ -151,11 +151,12 @@ async function procesarClinica(clinica, opciones, deps) {
   const leads = await leerLeads(clinica);
   const meta = await leerMeta(clinica);
 
-  const campanas = Array.isArray(meta?.campanas) ? meta.campanas : [];
-  const diario = meta?.diario ?? {};
-  const atribuciones = atribuirLeads(leads, { campanas, diario }).map(
-    (lead) => lead.atribucion,
-  );
+  const filtroMeta = filtrarMetaDesde(meta, clinica?.desde);
+  const atribuciones = atribuirLeads(leads, {
+    campanas: filtroMeta.campanas,
+    diario: filtroMeta.diario,
+    excluidas: filtroMeta.excluidas,
+  }).map((lead) => lead.atribucion);
 
   const leerCache =
     deps.leerCacheContactados ??

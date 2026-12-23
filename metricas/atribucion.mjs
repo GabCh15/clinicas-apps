@@ -32,7 +32,7 @@ const numero = (valor) => {
   return Number.isFinite(n) ? n : 0;
 };
 
-function construirIndice({ campanas = [], diario = null } = {}) {
+function construirIndice({ campanas = [], diario = null, excluidas = [] } = {}) {
   const porId = new Map();
   const porNombre = new Map();
   for (const campana of campanas ?? []) {
@@ -41,6 +41,16 @@ function construirIndice({ campanas = [], diario = null } = {}) {
     porId.set(id, campana);
     const nombre = normalizarNombreCampana(campana.nombre ?? "");
     if (nombre !== "" && !porNombre.has(nombre)) porNombre.set(nombre, campana);
+  }
+
+  const idsExcluidos = new Set();
+  const nombresExcluidos = new Set();
+  for (const campana of excluidas ?? []) {
+    if (campana?.id !== null && campana?.id !== undefined) {
+      idsExcluidos.add(String(campana.id));
+    }
+    const nombre = normalizarNombreCampana(campana?.nombre ?? "");
+    if (nombre !== "") nombresExcluidos.add(nombre);
   }
 
   const indiceDiario = {};
@@ -67,12 +77,13 @@ function construirIndice({ campanas = [], diario = null } = {}) {
     }
   }
 
-  return { porId, porNombre, indiceDiario };
+  return { porId, porNombre, indiceDiario, idsExcluidos, nombresExcluidos };
 }
 
 export function atribuirLead(lead, contexto = {}) {
   const indice = contexto?._indice ?? construirIndice(contexto);
-  const { porId, porNombre, indiceDiario } = indice;
+  const { porId, porNombre, indiceDiario, idsExcluidos, nombresExcluidos } = indice;
+  const excluida = () => ({ campanaId: null, nombre: null, metodo: "excluida", excluida: true });
 
   // Nivel 1 · UTM_CAMPAIGN (id de Meta)
   const utm = textoLimpio(lead?.utmCampaign);
@@ -85,7 +96,8 @@ export function atribuirLead(lead, contexto = {}) {
         metodo: "utm_campaign",
       };
     }
-    const campanaPorNombre = porNombre.get(normalizarNombreCampana(utm));
+    const utmNormalizado = normalizarNombreCampana(utm);
+    const campanaPorNombre = porNombre.get(utmNormalizado);
     if (campanaPorNombre) {
       return {
         campanaId: String(campanaPorNombre.id),
@@ -93,6 +105,7 @@ export function atribuirLead(lead, contexto = {}) {
         metodo: "utm_campaign",
       };
     }
+    if (idsExcluidos.has(utm) || nombresExcluidos.has(utmNormalizado)) return excluida();
     return { campanaId: utm, nombre: null, metodo: "utm_campaign" };
   }
 
@@ -107,6 +120,12 @@ export function atribuirLead(lead, contexto = {}) {
         nombre: campana.nombre ?? nombreNormalizado,
         metodo: "campana",
       };
+    }
+    if (
+      nombresExcluidos.has(nombreNormalizado) ||
+      idsExcluidos.has(campanaClínica.trim())
+    ) {
+      return excluida();
     }
     return { campanaId: null, nombre: nombreNormalizado, metodo: "campana" };
   }

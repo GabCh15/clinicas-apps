@@ -12,6 +12,7 @@
  */
 import { atribuirLeads, normalizarNombreCampana } from "./atribucion.mjs";
 import { claveLead, resumenFunnel } from "./leads.mjs";
+import { filtrarMetaDesde } from "./meta.mjs";
 
 export const CABECERA_METRICAS = Object.freeze([
   "",
@@ -368,15 +369,46 @@ export function agregarMetricas({
   atribuciones = null,
   contactados = null,
 } = {}) {
-  const campanasMeta = Array.isArray(meta?.campanas) ? meta.campanas : [];
-  const diario = meta?.diario ?? {};
+  const filtroMeta = filtrarMetaDesde(meta, clinica?.desde);
+  const campanasMeta = filtroMeta.campanas;
+  const diario = filtroMeta.diario;
+  const excluidas = filtroMeta.excluidas;
+
+  const idsExcluidos = new Set();
+  const nombresExcluidos = new Set();
+  for (const campana of excluidas ?? []) {
+    if (campana?.id !== null && campana?.id !== undefined) {
+      idsExcluidos.add(String(campana.id));
+    }
+    const nombre = normalizarNombreCampana(campana?.nombre ?? "");
+    if (nombre !== "") nombresExcluidos.add(nombre);
+  }
+  const idsVisibles = new Set(campanasMeta.map((campana) => String(campana.id)));
+  const nombresVisibles = new Set(
+    campanasMeta
+      .map((campana) => normalizarNombreCampana(campana?.nombre ?? ""))
+      .filter((nombre) => nombre !== ""),
+  );
+  const esExcluida = (atribucion) => {
+    if (!atribucion) return false;
+    if (atribucion.excluida === true || atribucion.metodo === "excluida") return true;
+    const id =
+      atribucion.campanaId === null || atribucion.campanaId === undefined
+        ? null
+        : String(atribucion.campanaId).trim();
+    if (id !== null && id !== "" && idsExcluidos.has(id) && !idsVisibles.has(id)) return true;
+    const nombre = normalizarNombreCampana(atribucion.nombre ?? "");
+    return (
+      nombre !== "" && nombresExcluidos.has(nombre) && !nombresVisibles.has(nombre)
+    );
+  };
 
   const leadsConAtribucion = Array.isArray(atribuciones)
     ? leads.map((lead, i) => ({
         ...lead,
         atribucion: resolverAtribucion(atribuciones[i]) ?? null,
       }))
-    : atribuirLeads(leads, { campanas: campanasMeta, diario });
+    : atribuirLeads(leads, { campanas: campanasMeta, diario, excluidas });
 
   const conteoMetodos = { utm_campaign: 0, campana: 0, fecha: 0, sin_atribucion: 0 };
   const gruposPorId = new Map();
@@ -384,6 +416,7 @@ export function agregarMetricas({
   const sinCampana = [];
 
   for (const lead of leadsConAtribucion) {
+    if (esExcluida(lead.atribucion)) continue;
     const atribucion = lead.atribucion ?? {
       campanaId: null,
       nombre: null,

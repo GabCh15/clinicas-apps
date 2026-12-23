@@ -1,10 +1,15 @@
 /**
- * Registro único de las 6 clínicas que alimentan MÉTRICAS.
+ * Registro único de las 7 clínicas que alimentan MÉTRICAS.
  *
  * Cada entrada declara la hoja (documento), las cuentas de Meta que se suman,
  * las pestañas de leads que se leen y la pestaña destino. Fades es la
  * excepción conocida: su `LEADS` está vacía y sus leads viven en tres pestañas
  * de campaña. `LEADS_PRUEBA` es la recopilación y NO se usa.
+ *
+ * `desde` (opcional) es la fecha de inicio de campaña en Meta a partir de la
+ * cual se cuentan campañas, gasto y atribución; se compara
+ * `inicio.slice(0,10) >= desde`. Las campañas sin fecha de inicio (`inicio`
+ * null) se conservan. Sólo KP tiene corte (2026-11-08); el resto cuenta todas.
  */
 import { COLUMNAS_LEADS } from "./leads.mjs";
 
@@ -45,6 +50,8 @@ export const CLINICAS = Object.freeze([
     tabsLeads: Object.freeze(["LEADS"]),
     tabMetricas: "MÉTRICAS",
     columnas: COLUMNAS_LEADS,
+    // KP sólo cuenta campañas que arrancan el 2026-11-08 o después.
+    desde: "2026-11-08",
   }),
   Object.freeze({
     key: "fades",
@@ -72,6 +79,16 @@ export const CLINICAS = Object.freeze([
     tabsLeads: Object.freeze(["LEADS"]),
     tabMetricas: "MÉTRICAS 2026",
     columnas: COLUMNAS_LEADS,
+  }),
+  Object.freeze({
+    key: "lahera-dental",
+    nombre: "Lahera Dental",
+    sheetId: "1uVF-k7fEGRcvWmUTMK9o6HusdmPIPn61Sntg7wEop-o",
+    cuentasMeta: Object.freeze(["act_1666583078313270"]),
+    tabsLeads: Object.freeze(["LEADS"]),
+    tabMetricas: "MÉTRICAS",
+    columnas: COLUMNAS_LEADS,
+    soloLectura: false,
   }),
 ]);
 
