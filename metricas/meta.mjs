@@ -6,7 +6,7 @@
  * campañas e insights pasan por `cliente.leer`, que es el único método de
  * lectura del cliente compartido.
  *
- * Datos por campaña: gasto, clics, mensajes, estado, inicio y fin. El fin es
+ * Datos por campaña: gasto, clics (`inline_link_clicks`), mensajes, estado, inicio y fin. El fin es
  * el último día con gasto real (`spend > 0`); una campaña ACTIVA no tiene
  * fecha de fin. El gasto diario se pide con `date_preset=maximum` y
  * `time_increment=1` (formato verificado contra la API).
@@ -171,13 +171,13 @@ function fusionarInsight(porId, fila) {
       campaign_id: id,
       campaign_name: fila?.campaign_name ?? null,
       spend: numero(fila?.spend),
-      clicks: numero(fila?.clicks),
+      inline_link_clicks: numero(fila?.inline_link_clicks),
       acciones,
     });
     return;
   }
   previo.spend += numero(fila?.spend);
-  previo.clicks += numero(fila?.clicks);
+  previo.inline_link_clicks += numero(fila?.inline_link_clicks);
   for (const [tipo, valor] of acciones) {
     previo.acciones.set(tipo, (previo.acciones.get(tipo) ?? 0) + valor);
   }
@@ -200,7 +200,7 @@ export function normalizarCampanaMeta(campana, insight = null, gastoDiario = {})
 
   const acciones = insight?.acciones instanceof Map ? insight.acciones : parsearAcciones(insight?.actions);
   const gasto = redondear(numero(insight?.spend ?? insight?.gasto), 2);
-  const clics = numero(insight?.clicks ?? insight?.clics);
+  const clics = numero(insight?.inline_link_clicks);
   const mensajes = insight?.mensajes !== undefined ? numero(insight.mensajes) : extraerMensajes(acciones);
   const visitasPerfil =
     insight?.visitasPerfil !== undefined
@@ -250,14 +250,14 @@ export async function leerMetaCuenta({
   const insightsCrudos = await listar(
     cliente,
     `${cuenta}/insights`,
-    ["campaign_id", "campaign_name", "spend", "clicks", "actions"],
+    ["campaign_id", "campaign_name", "spend", "inline_link_clicks", "actions"],
     { level: "campaign", date_preset: "maximum", limit: 500 },
   );
 
   const diariosCrudos = await listar(
     cliente,
     `${cuenta}/insights`,
-    ["campaign_id", "campaign_name", "spend", "clicks", "actions", "date_start", "date_stop"],
+    ["campaign_id", "campaign_name", "spend", "inline_link_clicks", "actions", "date_start", "date_stop"],
     { level: "campaign", date_preset: "maximum", time_increment: "1", limit: 500 },
   );
 

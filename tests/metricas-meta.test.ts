@@ -50,10 +50,12 @@ describe("metricas/meta · lectura de campañas, insights y gasto diario", () =>
   it("normaliza campañas, extrae mensajes y fija fin al último día con gasto", async () => {
     const urls: string[] = [];
     const cabeceras: Array<Record<string, string>> = [];
+    const camposPedidos: string[][] = [];
     const buscar = async (url: URL, init: RequestInit) => {
       urls.push(String(url));
       cabeceras.push((init.headers ?? {}) as Record<string, string>);
       const params = url.searchParams;
+      camposPedidos.push(String(params.get("fields") ?? "").split(","));
       if (url.pathname.endsWith("/campaigns")) {
         return respuesta({
           data: [
@@ -80,10 +82,10 @@ describe("metricas/meta · lectura de campañas, insights y gasto diario", () =>
       if (params.get("time_increment") === "1") {
         return respuesta({
           data: [
-            { campaign_id: "c1", date_start: "2026-12-10", spend: "10.5", clicks: "20", actions: [] },
-            { campaign_id: "c2", date_start: "2026-11-02", spend: "2", clicks: "4", actions: [] },
-            { campaign_id: "c2", date_start: "2026-11-03", spend: "3", clicks: "4", actions: [] },
-            { campaign_id: "c2", date_start: "2026-11-04", spend: "0", clicks: "0", actions: [] },
+            { campaign_id: "c1", date_start: "2026-12-10", spend: "10.5", clicks: "500", inline_link_clicks: "40", actions: [] },
+            { campaign_id: "c2", date_start: "2026-11-02", spend: "2", clicks: "500", inline_link_clicks: "4", actions: [] },
+            { campaign_id: "c2", date_start: "2026-11-03", spend: "3", clicks: "500", inline_link_clicks: "4", actions: [] },
+            { campaign_id: "c2", date_start: "2026-11-04", spend: "0", clicks: "0", inline_link_clicks: "0", actions: [] },
           ],
           paging: {},
         });
@@ -93,12 +95,13 @@ describe("metricas/meta · lectura de campañas, insights y gasto diario", () =>
           {
             campaign_id: "c1",
             spend: "10.5",
-            clicks: "20",
+            clicks: "500",
+            inline_link_clicks: "40",
             actions: [
               { action_type: "onsite_conversion.messaging_conversation_started_7d", value: "3" },
             ],
           },
-          { campaign_id: "c2", spend: "5", clicks: "4", actions: [] },
+          { campaign_id: "c2", spend: "5", clicks: "500", inline_link_clicks: "4", actions: [] },
         ],
         paging: {},
       });
@@ -122,7 +125,7 @@ describe("metricas/meta · lectura de campañas, insights y gasto diario", () =>
       inicio: "2026-12-01",
       fin: null,
       gasto: 10.5,
-      clics: 20,
+      clics: 40,
       mensajes: 3,
       visitasPerfil: null,
     });
@@ -136,6 +139,12 @@ describe("metricas/meta · lectura de campañas, insights y gasto diario", () =>
       clics: 4,
       mensajes: 0,
     });
+    expect(camposPedidos.length).toBeGreaterThanOrEqual(3);
+    const consultasInsights = camposPedidos.filter((campos) => campos.includes("campaign_id"));
+    expect(consultasInsights).toHaveLength(2);
+    for (const campos of consultasInsights) {
+      expect(campos).toContain("inline_link_clicks");
+    }
     expect(resultado.diario["2026-12-10"]).toEqual({ c1: 10.5 });
     expect(resultado.diario["2026-11-03"]).toEqual({ c2: 3 });
 
@@ -146,6 +155,138 @@ describe("metricas/meta · lectura de campañas, insights y gasto diario", () =>
     for (const headers of cabeceras) {
       expect(headers.authorization).toBe("Bearer token-sintetico");
     }
+  });
+});
+
+describe("metricas/meta · Clics = inline_link_clicks", () => {
+  it("reporta el valor de inline_link_clicks aunque clicks sea mayor", async () => {
+    const buscar = async (url: URL) => {
+      if (url.pathname.endsWith("/campaigns")) {
+        return respuesta({
+          data: [
+            {
+              id: "c1",
+              name: "CAMPAÑA SINTÉTICA",
+              objective: "OUTCOME_LEADS",
+              status: "ACTIVE",
+              effective_status: "ACTIVE",
+              start_time: "2026-12-01T00:00:00+0000",
+            },
+          ],
+          paging: {},
+        });
+      }
+      if (url.searchParams.get("time_increment") === "1") {
+        return respuesta({ data: [], paging: {} });
+      }
+      return respuesta({
+        data: [
+          {
+            campaign_id: "c1",
+            spend: "10",
+            clicks: "500",
+            inline_link_clicks: "40",
+            actions: [],
+          },
+        ],
+        paging: {},
+      });
+    };
+    const resultado = await leerMetaCuenta({
+      cuenta: "act_999",
+      token: "token-sintetico",
+      buscar,
+    });
+    expect(resultado.campanas[0]).toMatchObject({ id: "c1", clics: 40 });
+  });
+
+  it("devuelve 0 si inline_link_clicks falta o es null aunque clicks venga informado", async () => {
+    const buscar = async (url: URL) => {
+      if (url.pathname.endsWith("/campaigns")) {
+        return respuesta({
+          data: [
+            {
+              id: "c1",
+              name: "CAMPAÑA SIN INLINE",
+              objective: "OUTCOME_LEADS",
+              status: "ACTIVE",
+              effective_status: "ACTIVE",
+              start_time: "2026-12-01T00:00:00+0000",
+            },
+            {
+              id: "c2",
+              name: "CAMPAÑA INLINE NULL",
+              objective: "OUTCOME_LEADS",
+              status: "ACTIVE",
+              effective_status: "ACTIVE",
+              start_time: "2026-12-01T00:00:00+0000",
+            },
+          ],
+          paging: {},
+        });
+      }
+      if (url.searchParams.get("time_increment") === "1") {
+        return respuesta({ data: [], paging: {} });
+      }
+      return respuesta({
+        data: [
+          { campaign_id: "c1", spend: "10", clicks: "500", actions: [] },
+          { campaign_id: "c2", spend: "10", clicks: "500", inline_link_clicks: null, actions: [] },
+        ],
+        paging: {},
+      });
+    };
+    const resultado = await leerMetaCuenta({
+      cuenta: "act_999",
+      token: "token-sintetico",
+      buscar,
+    });
+    const c1 = resultado.campanas.find((c: { id: string }) => c.id === "c1");
+    const c2 = resultado.campanas.find((c: { id: string }) => c.id === "c2");
+    expect(c1.clics).toBe(0);
+    expect(c2.clics).toBe(0);
+  });
+
+  it("acumula inline_link_clicks entre filas de insight de la misma campaña", async () => {
+    const buscar = async (url: URL) => {
+      if (url.pathname.endsWith("/campaigns")) {
+        return respuesta({
+          data: [
+            {
+              id: "c1",
+              name: "CAMPAÑA ACUMULADA",
+              objective: "OUTCOME_LEADS",
+              status: "ACTIVE",
+              effective_status: "ACTIVE",
+              start_time: "2026-12-01T00:00:00+0000",
+            },
+          ],
+          paging: {},
+        });
+      }
+      if (url.searchParams.get("time_increment") === "1") {
+        return respuesta({
+          data: [
+            { campaign_id: "c1", date_start: "2026-12-10", spend: "5", clicks: "500", inline_link_clicks: "10", actions: [] },
+            { campaign_id: "c1", date_start: "2026-12-11", spend: "5", clicks: "500", inline_link_clicks: "15", actions: [] },
+          ],
+          paging: {},
+        });
+      }
+      return respuesta({
+        data: [
+          { campaign_id: "c1", spend: "5", clicks: "500", inline_link_clicks: "40", actions: [] },
+          { campaign_id: "c1", spend: "5", clicks: "500", inline_link_clicks: "10", actions: [] },
+        ],
+        paging: {},
+      });
+    };
+    const resultado = await leerMetaCuenta({
+      cuenta: "act_999",
+      token: "token-sintetico",
+      buscar,
+    });
+    expect(resultado.campanas[0]).toMatchObject({ id: "c1", gasto: 10, clics: 50 });
   });
 });
 
@@ -179,13 +320,13 @@ describe("metricas/meta · reintentos ante errores transitorios de Meta", () => 
       if (url.searchParams.get("time_increment") === "1") {
         return respuesta({
           data: [
-            { campaign_id: "c1", date_start: "2026-12-10", spend: "12.5", clicks: "7", actions: [] },
+            { campaign_id: "c1", date_start: "2026-12-10", spend: "12.5", clicks: "500", inline_link_clicks: "7", actions: [] },
           ],
           paging: {},
         });
       }
       return respuesta({
-        data: [{ campaign_id: "c1", spend: "12.5", clicks: "7", actions: [] }],
+        data: [{ campaign_id: "c1", spend: "12.5", clicks: "500", inline_link_clicks: "7", actions: [] }],
         paging: {},
       });
     };
