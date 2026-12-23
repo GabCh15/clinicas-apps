@@ -3,8 +3,8 @@
  * `_CONTACTADOS` (S4).
  *
  * Todas las funciones aceptan un cliente de Sheets inyectable (`deps.cliente`)
- * para probar sin red. El cliente por defecto usa el service account de
- * `GOOGLE_SA_JSON` con el mismo JWT que `leads.mjs` / `verificar-ingesta.mjs`.
+ * para probar sin red. El cliente por defecto obtiene el token con
+ * `obtenerTokenGoogle` (`GOOGLE_SA_JSON` o el token OAuth local de `gdrive`).
  *
  * Antes de tocar la hoja:
  *   1. escribe el snapshot del contenido previo;
@@ -16,7 +16,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { CABECERA_METRICAS } from "./agregar.mjs";
-import { crearTokenGoogle } from "./leads.mjs";
+import { obtenerTokenGoogle } from "./leads.mjs";
 
 export const TAB_CACHE_CONTACTADOS = "_CONTACTADOS";
 export const CABECERA_CACHE_CONTACTADOS = Object.freeze([
@@ -183,19 +183,10 @@ export function crearClienteSheetsDesdeEntorno(env = process.env) {
   let promesaToken = null;
   const obtenerToken = () => {
     if (!promesaToken) {
-      promesaToken = (async () => {
-        const crudo = env?.GOOGLE_SA_JSON;
-        if (!crudo) {
-          throw new Error("falta GOOGLE_SA_JSON en el entorno para escribir en Google Sheets");
-        }
-        let sa;
-        try {
-          sa = JSON.parse(crudo);
-        } catch {
-          throw new Error("GOOGLE_SA_JSON no es un JSON válido");
-        }
-        return crearTokenGoogle(sa);
-      })();
+      promesaToken = obtenerTokenGoogle({ env }).catch((error) => {
+        promesaToken = null;
+        throw error;
+      });
     }
     return promesaToken;
   };

@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import crypto, { randomUUID } from "node:crypto";
+import os from "node:os";
+import path from "node:path";
 import { obtenerClinica } from "../metricas/clinicas.mjs";
 import {
   COLUMNAS_LEADS,
@@ -7,6 +10,7 @@ import {
   leerLeadsDeTablas,
   leerTablaLeads,
   normalizarCabecera,
+  obtenerTokenGoogle,
   parsearFecha,
   parsearFlag,
   parsearImporte,
@@ -276,5 +280,249 @@ describe("metricas/leads · funnel y dedupe", () => {
     );
     expect(leads).toHaveLength(2);
     expect(leads.map((l: { nombre: string }) => l.nombre)).toEqual(["Persona Fades", "Persona Nueva"]);
+  });
+});
+
+describe("metricas/leads · token de Google por service account u OAuth local", () => {
+  function crearSaJson() {
+    const { privateKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
+    const pem = privateKey.export({ type: "pkcs8", format: "pem" }).toString();
+    return JSON.stringify({
+      client_email: "metricas@proyecto.iam.gserviceaccount.com",
+      private_key: pem,
+    });
+  }
+
+  function rutaUnica(nombre: string) {
+    return path.join(os.tmpdir(), `metricas-token-${nombre}-${randomUUID()}`, "google-token.json");
+  }
+
+  it("con GOOGLE_SA_JSON mantiene el JWT de service account sin leer el token local", async () => {
+    const sa = crearSaJson();
+    const pedidos: Array<{ url: string; body: string }> = [];
+    let lecturasLocales = 0;
+
+    const token = await obtenerTokenGoogle({
+      env: { GOOGLE_SA_JSON: sa },
+      leerArchivo: () => {
+        lecturasLocales += 1;
+        throw new Error("no debe leer el token local");
+      },
+      fetch: async (url: string, init: { body?: unknown }) => {
+        pedidos.push({ url, body: String(init.body) });
+        return new Response(JSON.stringify({ access_token: "token-sa" }), { status: 200 });
+      },
+      ahora: () => 1_800_000_000_000,
+    });
+
+    expect(token).toBe("token-sa");
+    expect(lecturasLocales).toBe(0);
+    expect(pedidos).toHaveLength(1);
+    expect(pedidos[0].url).toBe("https://oauth2.googleapis.com/token");
+    const body = new URLSearchParams(pedidos[0].body);
+    expect(body.get("grant_type")).toBe("urn:ietf:params:oauth:grant-type:jwt-bearer");
+    expect(body.get("assertion")).toMatch(/^[^.]+\./);
+  });
+
+  it("token OAuth local vigente devuelve access_token sin tocar la red", async () => {
+    const ruta = rutaUnica("vigente");
+    const ahora = 1_800_000_000_000;
+    let llamadasRed = 0;
+    const leidas: string[] = [];
+
+    const token = await obtenerTokenGoogle({
+      env: { GOOGLE_TOKEN_FILE: ruta },
+      leerArchivo: (archivo: string) => {
+        leidas.push(archivo);
+        return JSON.stringify({
+          access_token: "token-vigente",
+          expiry: ahora + 2 * 60 * 60 * 1000,
+          refresh_token: "refresh-local",
+        });
+      },
+      fetch: async () => {
+        llamadasRed += 1;
+        throw new Error("no debe llamar a la red");
+      },
+      ahora: () => ahora,
+    });
+
+    expect(token).toBe("token-vigente");
+    expect(llamadasRed).toBe(0);
+    expect(leidas).toEqual([ruta]);
+  });
+
+  it("token OAuth local vencido refresca contra token_uri con el cuerpo esperado", async () => {
+    const ruta = rutaUnica("vencido");
+    const rutaCliente = path.join(path.dirname(ruta), "google-client.json");
+    const ahora = 1_800_000_000_000;
+    const archivos = new Map<string, string>([
+      [
+        ruta,
+        JSON.stringify({
+          access_token: "token-viejo",
+          expiry: ahora - 1000,
+          refresh_token: "refresh-local",
+        }),
+      ],
+      [
+        rutaCliente,
+        JSON.stringify({
+          installed: {
+            client_id: "cliente-id",
+            client_secret: "cliente-secreto",
+            token_uri: "https://oauth.ejemplo.test/token",
+          },
+        }),
+      ],
+    ]);
+    const leidas: string[] = [];
+    const pedidos: Array<{ url: string; method: string; headers: unknown; body: string }> = [];
+
+    const token = await obtenerTokenGoogle({
+      env: { GOOGLE_TOKEN_FILE: ruta },
+      leerArchivo: (archivo: string) => {
+        leidas.push(archivo);
+        return archivos.get(archivo) ?? "";
+      },
+      fetch: async (url: string, init: { method?: string; headers?: unknown; body?: unknown }) => {
+        pedidos.push({ url, method: String(init.method), headers: init.headers, body: String(init.body) });
+        return new Response(
+          JSON.stringify({ access_token: "token-nuevo", expires_in: 3600 }),
+          { status: 200 },
+        );
+      },
+      ahora: () => ahora,
+    });
+
+    expect(token).toBe("token-nuevo");
+    expect(leidas).toEqual([ruta, rutaCliente]);
+    expect(pedidos).toHaveLength(1);
+    expect(pedidos[0].url).toBe("https://oauth.ejemplo.test/token");
+    expect(pedidos[0].method).toBe("POST");
+    expect(pedidos[0].headers).toMatchObject({
+      "content-type": "application/x-www-form-urlencoded",
+    });
+    const body = new URLSearchParams(pedidos[0].body);
+    expect(body.get("grant_type")).toBe("refresh_token");
+    expect(body.get("client_id")).toBe("cliente-id");
+    expect(body.get("client_secret")).toBe("cliente-secreto");
+    expect(body.get("refresh_token")).toBe("refresh-local");
+  });
+
+  it("token vencido sin token_uri usa el endpoint OAuth de Google por defecto", async () => {
+    const ruta = rutaUnica("default-uri");
+    const rutaCliente = path.join(path.dirname(ruta), "google-client.json");
+    const ahora = 1_800_000_000_000;
+    const archivos = new Map<string, string>([
+      [
+        ruta,
+        JSON.stringify({ access_token: "viejo", expiry: ahora, refresh_token: "refresh-local" }),
+      ],
+      [
+        rutaCliente,
+        JSON.stringify({ installed: { client_id: "cid", client_secret: "sec" } }),
+      ],
+    ]);
+    let urlPedida = "";
+
+    const token = await obtenerTokenGoogle({
+      env: { GOOGLE_TOKEN_FILE: ruta },
+      leerArchivo: (archivo: string) => archivos.get(archivo) ?? "",
+      fetch: async (url: string) => {
+        urlPedida = url;
+        return new Response(JSON.stringify({ access_token: "nuevo" }), { status: 200 });
+      },
+      ahora: () => ahora,
+    });
+
+    expect(token).toBe("nuevo");
+    expect(urlPedida).toBe("https://oauth2.googleapis.com/token");
+  });
+
+  it("sin GOOGLE_SA_JSON ni token OAuth local da un error claro con la ruta", async () => {
+    const ruta = rutaUnica("ausente");
+    let error: Error | null = null;
+
+    try {
+      await obtenerTokenGoogle({
+        env: { GOOGLE_TOKEN_FILE: ruta },
+        leerArchivo: () => {
+          const fallo = new Error("ENOENT");
+          (fallo as NodeJS.ErrnoException).code = "ENOENT";
+          throw fallo;
+        },
+        fetch: async () => {
+          throw new Error("no debe llamar a la red");
+        },
+        ahora: () => 1_800_000_000_000,
+      });
+    } catch (e) {
+      error = e as Error;
+    }
+
+    expect(error).toBeInstanceOf(Error);
+    expect(error?.message).toContain("GOOGLE_SA_JSON");
+    expect(error?.message).toContain(ruta);
+  });
+
+  it("sin GOOGLE_TOKEN_FILE usa LOCALAPPDATA/gentle-ai/google-token.json", async () => {
+    const base = path.join(os.tmpdir(), `metricas-localappdata-${randomUUID()}`);
+    const esperada = path.join(base, "gentle-ai", "google-token.json");
+    const ahora = 1_800_000_000_000;
+    const leidas: string[] = [];
+
+    const token = await obtenerTokenGoogle({
+      env: { LOCALAPPDATA: base },
+      leerArchivo: (archivo: string) => {
+        leidas.push(archivo);
+        return JSON.stringify({ access_token: "token-localappdata", expiry: ahora + 3600_000 });
+      },
+      fetch: async () => {
+        throw new Error("no debe llamar a la red");
+      },
+      ahora: () => ahora,
+    });
+
+    expect(token).toBe("token-localappdata");
+    expect(leidas).toEqual([esperada]);
+  });
+
+  it("cachea el token en memoria: el segundo llamado no vuelve a leer ni refrescar", async () => {
+    const ruta = rutaUnica("cache");
+    const rutaCliente = path.join(path.dirname(ruta), "google-client.json");
+    const ahora = 1_800_000_000_000;
+    const archivos = new Map<string, string>([
+      [
+        ruta,
+        JSON.stringify({ access_token: "viejo", expiry: ahora - 1000, refresh_token: "refresh-cache" }),
+      ],
+      [
+        rutaCliente,
+        JSON.stringify({ installed: { client_id: "cid", client_secret: "sec" } }),
+      ],
+    ]);
+    let lecturas = 0;
+    let llamadasRed = 0;
+
+    const opciones = {
+      env: { GOOGLE_TOKEN_FILE: ruta },
+      leerArchivo: (archivo: string) => {
+        lecturas += 1;
+        return archivos.get(archivo) ?? "";
+      },
+      fetch: async () => {
+        llamadasRed += 1;
+        return new Response(JSON.stringify({ access_token: "token-cacheado", expires_in: 3600 }), {
+          status: 200,
+        });
+      },
+      ahora: () => ahora,
+    };
+
+    expect(await obtenerTokenGoogle(opciones)).toBe("token-cacheado");
+    expect(await obtenerTokenGoogle(opciones)).toBe("token-cacheado");
+    expect(lecturas).toBe(2);
+    expect(llamadasRed).toBe(1);
   });
 });

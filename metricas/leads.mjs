@@ -11,6 +11,9 @@
  * el CLI pueda leer las pestañas sin duplicar la autenticación.
  */
 import crypto from "node:crypto";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
 
 export const COLUMNAS_LEADS = Object.freeze({
   id: ["ID"],
@@ -373,8 +376,129 @@ export async function crearTokenGoogle(sa, { fetch: buscar = globalThis.fetch } 
   return cuerpo.access_token;
 }
 
-/** Lee un rango de una hoja (solo lectura) con reintento ante cuota. */
-export async function leerRangoSheets({
+const CACHE_TOKEN_GOOGLE = new Map();
+const MARGEN_TOKEN_MS = 60_000;
+const TOKEN_URI_OAUTH_DEFECTO = "https://oauth2.googleapis.com/token";
+
+function rutaTokenOAuthLocal(env) {
+  if (env?.GOOGLE_TOKEN_FILE) return env.GOOGLE_TOKEN_FILE;
+  const base = env?.LOCALAPPDATA || path.join(os.homedir(), "AppData", "Local");
+  return path.join(base, "gentle-ai", "google-token.json");
+}
+
+function leerJsonLocal(leerArchivo, ruta) {
+  return JSON.parse(String(leerArchivo(ruta, "utf8")));
+}
+
+function tokenEnCache(clave, ahora) {
+  const entrada = CACHE_TOKEN_GOOGLE.get(clave);
+  if (!entrada) return null;
+  if (entrada.expiraEn === null || entrada.expiraEn - ahora > MARGEN_TOKEN_MS) {
+    return entrada.accessToken;
+  }
+  return null;
+}
+
+/**
+ * Token de acceso a Google: usa `GOOGLE_SA_JSON` si está; si no, el token
+ * OAuth local que mantiene `gdrive` (`google-token.json`, refrescándolo con
+ * `google-client.json` cuando venció). Cachea el token en memoria del proceso.
+ */
+export async function obtenerTokenGoogle({
+  env = process.env,
+  fetch: buscar = globalThis.fetch,
+  leerArchivo = fs.readFileSync,
+  ahora = Date.now(),
+} = {}) {
+  const tiempo = typeof ahora === "function" ? ahora() : ahora;
+  const crudo = env?.GOOGLE_SA_JSON;
+  if (crudo) {
+    const clave = `sa:${crudo}`;
+    const cacheado = tokenEnCache(clave, tiempo);
+    if (cacheado) return cacheado;
+    let sa;
+    try {
+      sa = JSON.parse(crudo);
+    } catch {
+      throw new Error("GOOGLE_SA_JSON no es un JSON válido");
+    }
+    const token = await crearTokenGoogle(sa, { fetch: buscar });
+    CACHE_TOKEN_GOOGLE.set(clave, { accessToken: token, expiraEn: null });
+    return token;
+  }
+
+  const rutaToken = rutaTokenOAuthLocal(env);
+  const clave = `oauth:${rutaToken}`;
+  const cacheado = tokenEnCache(clave, tiempo);
+  if (cacheado) return cacheado;
+
+  let tokenLocal;
+  try {
+    tokenLocal = leerJsonLocal(leerArchivo, rutaToken);
+  } catch {
+    throw new Error(`falta GOOGLE_SA_JSON o el token OAuth local (${rutaToken})`);
+  }
+  if (!tokenLocal || typeof tokenLocal !== "object" || !tokenLocal.access_token) {
+    throw new Error(`falta GOOGLE_SA_JSON o el token OAuth local (${rutaToken})`);
+  }
+
+  const expiracion = Number(tokenLocal.expiry);
+  if (Number.isFinite(expiracion) && expiracion - tiempo > MARGEN_TOKEN_MS) {
+    CACHE_TOKEN_GOOGLE.set(clave, {
+      accessToken: tokenLocal.access_token,
+      expiraEn: expiracion,
+    });
+    return tokenLocal.access_token;
+  }
+
+  const rutaCliente = path.join(path.dirname(rutaToken), "google-client.json");
+  let cliente;
+  try {
+    cliente = leerJsonLocal(leerArchivo, rutaCliente);
+  } catch {
+    throw new Error(`token OAuth local vencido y falta google-client.json (${rutaCliente})`);
+  }
+  const datosCliente = cliente?.installed ?? cliente?.web ?? cliente;
+  const clientId = datosCliente?.client_id;
+  const clientSecret = datosCliente?.client_secret;
+  if (!clientId || !clientSecret) {
+    throw new Error(
+      `google-client.json incompleto: faltan client_id o client_secret (${rutaCliente})`,
+    );
+  }
+  if (!tokenLocal.refresh_token) {
+    throw new Error(`token OAuth local vencido y sin refresh_token (${rutaToken})`);
+  }
+  if (typeof buscar !== "function") {
+    throw new Error("falta la función de red para refrescar el token OAuth de Google");
+  }
+
+  const tokenUri = datosCliente?.token_uri || TOKEN_URI_OAUTH_DEFECTO;
+  const respuesta = await buscar(tokenUri, {
+    method: "POST",
+    headers: { "content-type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({
+      grant_type: "refresh_token",
+      client_id: clientId,
+      client_secret: clientSecret,
+      refresh_token: tokenLocal.refresh_token,
+    }),
+  });
+  const cuerpo = await respuesta.json().catch(() => ({}));
+  if (!cuerpo?.access_token) {
+    const estado = respuesta?.status ? ` (${respuesta.status})` : "";
+    throw new Error(
+      `Google no devolvió token al refrescar OAuth${estado}: ${JSON.stringify(cuerpo).slice(0, 200)}`,
+    );
+  }
+  const expiraEn = Number.isFinite(Number(cuerpo.expires_in))
+    ? tiempo + Number(cuerpo.expires_in) * 1000
+    : null;
+  CACHE_TOKEN_GOOGLE.set(clave, { accessToken: cuerpo.access_token, expiraEn });
+  return cuerpo.access_token;
+}
+
+/** Lee un rango de una hoja (solo lectura) con reintento ante cuota. */export async function leerRangoSheets({
   sheetId,
   rango,
   accessToken,

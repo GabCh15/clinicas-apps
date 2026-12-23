@@ -18,7 +18,7 @@ import { fileURLToPath } from "node:url";
 import { CLINICAS, obtenerClinica } from "./clinicas.mjs";
 import { agregarMetricas } from "./agregar.mjs";
 import { atribuirLeads } from "./atribucion.mjs";
-import { claveLead, crearTokenGoogle, leerLeadsDeSheets } from "./leads.mjs";
+import { claveLead, obtenerTokenGoogle, leerLeadsDeSheets } from "./leads.mjs";
 import { leerMetaClinica, filtrarMetaDesde } from "./meta.mjs";
 import { clasificarIAFetch, resolverContactados } from "./contactados.mjs";
 import {
@@ -58,22 +58,10 @@ export function parsearArgs(argv = []) {
   return opciones;
 }
 
-function crearLectorLeadsDefecto() {
+function crearLectorLeadsDefecto(env = process.env) {
   let token = null;
   return async (clinica) => {
-    if (!token) {
-      const crudo = process.env.GOOGLE_SA_JSON;
-      if (!crudo) {
-        throw new Error("falta GOOGLE_SA_JSON en el entorno para leer las hojas de leads");
-      }
-      let sa;
-      try {
-        sa = JSON.parse(crudo);
-      } catch {
-        throw new Error("GOOGLE_SA_JSON no es un JSON válido");
-      }
-      token = await crearTokenGoogle(sa);
-    }
+    if (!token) token = await obtenerTokenGoogle({ env });
     return leerLeadsDeSheets(clinica, { accessToken: token });
   };
 }
