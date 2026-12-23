@@ -19,6 +19,7 @@ import { CABECERA_METRICAS } from "./agregar.mjs";
 import { obtenerTokenGoogle } from "./leads.mjs";
 
 export const TAB_CACHE_CONTACTADOS = "_CONTACTADOS";
+export const TAB_METRICAS_PRUEBA = "MÉTRICAS PRUEBA";
 export const CABECERA_CACHE_CONTACTADOS = Object.freeze([
   "ID",
   "PACIENTE",
@@ -596,8 +597,19 @@ export async function publicarMetricas(
   const cliente = resolverCliente(deps);
   const tablaNormalizada = resolverTabla(tabla);
 
+  // Una pestaña MÉTRICAS PRUEBA ausente se crea recién al escribir (después de
+  // validar); si ya existe se lee tal cual, sin tocar su estructura.
+  const esTabPrueba = tab === TAB_METRICAS_PRUEBA;
+  let existeTabPrueba = true;
+  if (esTabPrueba) {
+    const hojas = await cliente.obtenerHojas(sheetId);
+    existeTabPrueba = (hojas ?? []).some((h) => h.title === tab);
+  }
+
   // 1. Leer el estado actual y guardar el snapshot ANTES de validar o tocar nada.
-  const { header, rows } = await leerPestania(sheetId, tab, { cliente });
+  const { header, rows } = existeTabPrueba
+    ? await leerPestania(sheetId, tab, { cliente })
+    : { header: [], rows: [] };
   if (snapshotPath) {
     await mkdir(dirname(snapshotPath), { recursive: true });
     await writeFile(
@@ -643,12 +655,16 @@ export async function publicarMetricas(
 
   // 5. Resolver la pestaña y escribir + formatear.
   const hojas = await cliente.obtenerHojas(sheetId);
-  const hoja = (hojas ?? []).find((h) => h.title === tab);
+  let hoja = (hojas ?? []).find((h) => h.title === tab);
   if (!hoja) {
-    throw new ErrorPublicacion(
-      "metrics-tab-missing",
-      `la pestaña "${tab}" no existe en la hoja ${sheetId}`,
-    );
+    if (!esTabPrueba) {
+      throw new ErrorPublicacion(
+        "metrics-tab-missing",
+        `la pestaña "${tab}" no existe en la hoja ${sheetId}`,
+      );
+    }
+    const sheetIdNuevo = await cliente.agregarHoja(sheetId, tab);
+    hoja = { sheetId: sheetIdNuevo, title: tab };
   }
 
   await cliente.limpiar(sheetId, rangoTab(tab, "A:ZZ"));

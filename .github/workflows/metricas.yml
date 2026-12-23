@@ -1,14 +1,12 @@
-# Publicación diaria de las MÉTRICAS de las clínicas.
+# Publicación a demanda de las MÉTRICAS de las clínicas.
 #
-# Corre a las 07:00 UTC (una corrida diaria) y también a demanda. Sin
+# Corre a demanda con workflow_dispatch (sin cron programado). Sin
 # `--dry-run` publica la tabla canónica en la pestaña de métricas de cada hoja
 # y actualiza la caché `_CONTACTADOS`; con `dry_run` sólo imprime el informe.
 # Los snapshots del contenido previo de cada pestaña quedan como artifact.
 name: Métricas automáticas
 
 on:
-  schedule:
-    - cron: "0 7 * * *"
   workflow_dispatch:
     inputs:
       clinica:

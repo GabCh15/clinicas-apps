@@ -6,6 +6,12 @@
  *   node metricas/cli.mjs --clinica kp --dry-run --out /tmp/metricas-kp.json
  *   node metricas/cli.mjs --todas
  *   node metricas/cli.mjs --clinica kp
+ *   node metricas/cli.mjs --todas --tab-prueba
+ *
+ * `--tab-prueba` usa la pestaña `MÉTRICAS PRUEBA` (en vez de la pestaña
+ * normal de la clínica) para leer snapshots, cuadres y publicar; la caché
+ * `_CONTACTADOS` sigue en la misma hoja. Si la pestaña no existe, el publicador
+ * la crea antes de escribir; si ya existe, no toca su estructura.
  *
  * `--dry-run` no escribe ni en la hoja ni en `_CONTACTADOS`; sólo imprime/guarda
  * el JSON. Los datos de red se pueden inyectar en las pruebas sin tocar Sheets.
@@ -22,6 +28,7 @@ import { claveLead, obtenerTokenGoogle, leerLeadsDeSheets } from "./leads.mjs";
 import { leerMetaClinica, filtrarMetaDesde } from "./meta.mjs";
 import { clasificarIAFetch, resolverContactados } from "./contactados.mjs";
 import {
+  TAB_METRICAS_PRUEBA,
   guardarCacheContactados,
   leerCacheContactados,
   publicarMetricas,
@@ -30,11 +37,19 @@ import {
 const METRICAS_DIR = dirname(fileURLToPath(import.meta.url));
 
 export function parsearArgs(argv = []) {
-  const opciones = { clinica: null, todas: false, dryRun: false, out: null };
+  const opciones = {
+    clinica: null,
+    todas: false,
+    dryRun: false,
+    tabPrueba: false,
+    out: null,
+  };
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
     if (arg === "--dry-run") {
       opciones.dryRun = true;
+    } else if (arg === "--tab-prueba") {
+      opciones.tabPrueba = true;
     } else if (arg === "--todas") {
       opciones.todas = true;
     } else if (arg === "--clinica") {
@@ -273,7 +288,10 @@ export async function ejecutarCli(argv = [], deps = {}) {
       continue;
     }
     try {
-      const informe = await procesarClinica(clinica, opciones, entorno);
+      const clinicaEfectiva = opciones.tabPrueba
+        ? { ...clinica, tabMetricas: TAB_METRICAS_PRUEBA }
+        : clinica;
+      const informe = await procesarClinica(clinicaEfectiva, opciones, entorno);
       informes[clinica.key] = informe;
       lista.push(informe);
     } catch (error) {

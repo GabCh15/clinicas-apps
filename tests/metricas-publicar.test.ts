@@ -714,6 +714,88 @@ describe("metricas/publicar · CLI con cliente falso", () => {
     }
   });
 
+  it("--tab-prueba publica en MÉTRICAS PRUEBA sin tocar MÉTRICAS ni recrear la pestaña", async () => {
+    const dir = await tempDir();
+    const tabNormalPrevio = [CABECERA_METRICAS.map((c) => String(c))];
+    const tabPruebaPrevio = [CABECERA_METRICAS.map((c) => String(c))];
+    const cliente = crearClienteFalso({
+      [clinica.sheetId]: {
+        [clinica.tabMetricas]: tabNormalPrevio,
+        "MÉTRICAS PRUEBA": tabPruebaPrevio,
+      },
+    });
+    const envPrevio = { ...process.env };
+    delete process.env.LLM_API_KEY;
+    delete process.env.LLM_BASE_URL;
+    delete process.env.LLM_MODEL;
+
+    try {
+      const resultado = await ejecutarCli(
+        ["--clinica", "kp", "--tab-prueba", "--out", path.join(dir, "salida.json")],
+        {
+          leerLeads: async () => leadsBase,
+          leerMeta: async () => metaBase,
+          cliente,
+          snapshotDir: path.join(dir, "snapshots"),
+        },
+      );
+      expect(resultado.exitCode).toBe(0);
+      expect(cliente._log.hojasAgregadas.some((h) => h.titulo === "MÉTRICAS PRUEBA")).toBe(false);
+      expect(cliente._valores(clinica.sheetId, clinica.tabMetricas)).toEqual(tabNormalPrevio);
+      const escritas = cliente._valores(clinica.sheetId, "MÉTRICAS PRUEBA");
+      expect(escritas[0]).toEqual(CABECERA_METRICAS.map((c) => String(c)));
+      expect(escritas.some((f) => f[2] === "TOTAL")).toBe(true);
+      const escriturasMetricas = cliente._log.escrituras.filter(
+        (e) => !e.rango.includes(TAB_CACHE_CONTACTADOS),
+      );
+      expect(escriturasMetricas.length).toBeGreaterThan(0);
+      expect(escriturasMetricas.every((e) => e.rango.includes("MÉTRICAS PRUEBA"))).toBe(true);
+      const snapshot = JSON.parse(
+        await readFile(path.join(dir, "snapshots", "snapshot-kp.json"), "utf8"),
+      );
+      expect(snapshot.tab).toBe("MÉTRICAS PRUEBA");
+      const cache = await leerCacheContactados(clinica.sheetId, { cliente });
+      expect(cache.get("L1")).toMatchObject({ veredicto: "contactado", metodo: "regla" });
+      expect(cache.get("L2")).toMatchObject({ veredicto: "no_contactado", metodo: "regla" });
+    } finally {
+      process.env = envPrevio;
+    }
+  });
+
+  it("--tab-prueba crea MÉTRICAS PRUEBA si no existe y publica sin tocar MÉTRICAS", async () => {
+    const dir = await tempDir();
+    const tabNormalPrevio = [CABECERA_METRICAS.map((c) => String(c))];
+    const cliente = crearClienteFalso({
+      [clinica.sheetId]: { [clinica.tabMetricas]: tabNormalPrevio },
+    });
+    const envPrevio = { ...process.env };
+    delete process.env.LLM_API_KEY;
+    delete process.env.LLM_BASE_URL;
+    delete process.env.LLM_MODEL;
+
+    try {
+      const resultado = await ejecutarCli(
+        ["--clinica", "kp", "--tab-prueba", "--out", path.join(dir, "salida.json")],
+        {
+          leerLeads: async () => leadsBase,
+          leerMeta: async () => metaBase,
+          cliente,
+          snapshotDir: path.join(dir, "snapshots"),
+        },
+      );
+      expect(resultado.exitCode).toBe(0);
+      expect(cliente._log.hojasAgregadas.filter((h) => h.titulo === "MÉTRICAS PRUEBA")).toEqual([
+        { sheetId: clinica.sheetId, titulo: "MÉTRICAS PRUEBA" },
+      ]);
+      expect(cliente._valores(clinica.sheetId, clinica.tabMetricas)).toEqual(tabNormalPrevio);
+      const escritas = cliente._valores(clinica.sheetId, "MÉTRICAS PRUEBA");
+      expect(escritas[0]).toEqual(CABECERA_METRICAS.map((c) => String(c)));
+      expect(escritas.some((f) => f[2] === "TOTAL")).toBe(true);
+    } finally {
+      process.env = envPrevio;
+    }
+  });
+
   it("si una clínica falla sigue con las demás y devuelve exit code distinto de 0 reportando la fallida", async () => {
     const dir = await tempDir();
     const cliente = crearClienteFalso({

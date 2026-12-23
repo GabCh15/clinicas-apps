@@ -165,6 +165,95 @@ describe("metricas/cli · dry-run con datos inyectados", () => {
   });
 });
 
+describe("metricas/cli · flag --tab-prueba (pestaña MÉTRICAS PRUEBA)", () => {
+  const leads = [
+    {
+      fecha: "2026-12-10",
+      nombre: "Persona Sintética",
+      telefono: "600000009",
+      utmCampaign: "c1",
+      campana: null,
+      agendado: "Sí",
+      acudio: "Sí",
+      presupuesto: 1200,
+      aceptado: 1200,
+      facturado: 1200,
+    },
+  ];
+  const meta = {
+    campanas: [
+      {
+        id: "c1",
+        nombre: "KP | IMPLANTES | DIC2026",
+        objetivo: "OUTCOME_LEADS",
+        estado: "ACTIVE",
+        activa: true,
+        inicio: "2026-12-01",
+        fin: null,
+        gasto: 60,
+        clics: 120,
+        mensajes: 4,
+        visitasPerfil: null,
+        gastoDiario: { "2026-12-10": 60 },
+      },
+    ],
+    diario: { "2026-12-10": { c1: 60 } },
+  };
+
+  it("--clinica kp --tab-prueba --dry-run apunta a MÉTRICAS PRUEBA sin publicar", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "metricas-test-"));
+    temporales.push(dir);
+    const out = path.join(dir, "metricas-kp-prueba-dry.json");
+    let publicado = false;
+
+    const resultado = await ejecutarCli(
+      ["--clinica", "kp", "--tab-prueba", "--dry-run", "--out", out],
+      {
+        leerLeads: async () => leads,
+        leerMeta: async () => meta,
+        leerCacheContactados: async () => new Map(),
+        publicarMetricas: async () => {
+          publicado = true;
+          return { written: true };
+        },
+      },
+    );
+
+    expect(resultado.exitCode).toBe(0);
+    expect(publicado).toBe(false);
+    const json = JSON.parse(await readFile(out, "utf8"));
+    expect(json.dryRun).toBe(true);
+    expect(json.hojaDestino).toBe("MÉTRICAS PRUEBA");
+  });
+
+  it("--todas --tab-prueba publica las clínicas en MÉTRICAS PRUEBA (sin GOI)", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "metricas-test-"));
+    temporales.push(dir);
+    const out = path.join(dir, "metricas-todas-prueba.json");
+    const publicadas: Array<{ clinica: string; tab: string }> = [];
+
+    const resultado = await ejecutarCli(
+      ["--todas", "--tab-prueba", "--out", out],
+      {
+        leerLeads: async () => leads,
+        leerMeta: async () => meta,
+        leerCacheContactados: async () => new Map(),
+        guardarCacheContactados: async () => ({ written: false }),
+        publicarMetricas: async (args) => {
+          publicadas.push({ clinica: args.sheetId, tab: args.tab });
+          return { written: true };
+        },
+        imprimirAviso: () => {},
+      },
+    );
+
+    expect(resultado.exitCode).toBe(0);
+    expect(publicadas).toHaveLength(6);
+    expect(publicadas.every((p) => p.tab === "MÉTRICAS PRUEBA")).toBe(true);
+    expect(publicadas.some((p) => p.clinica === obtenerClinica("goi").sheetId)).toBe(false);
+  });
+});
+
 describe("metricas/cli · GOI solo lectura (S6)", () => {
   const leads = [
     {
