@@ -630,14 +630,16 @@ export async function publicarMetricas(
   const { filaTotal } = validarCuadreTotal(tablaNormalizada);
   validarCuadreCoste(tablaNormalizada, filaTotal);
 
-  // 3. Guardrail anti-pérdida contra lo ya publicado en el tab.
+  // 3. Guardrail anti-pérdida contra lo ya publicado en el tab: tolera bajas
+  //    de hasta un 10 % (dedupe legítimo) y bloquea sólo caídas mayores.
   const leadsPrevios = leadsPublicadosPrevios(header, rows);
   const leadsNuevos = numeroDe(filaTotal?.[8]) ?? 0;
-  if (leadsPrevios !== null && leadsPrevios > 0 && leadsNuevos < leadsPrevios) {
+  const minimoLeads = leadsPrevios === null ? null : Math.floor(leadsPrevios * 0.9);
+  if (leadsPrevios !== null && leadsPrevios > 0 && leadsNuevos < minimoLeads) {
     throw new ErrorPublicacion(
       "metrics-regression",
-      `la corrida nueva tiene menos leads que lo publicado (${leadsNuevos} < ${leadsPrevios})`,
-      { publicado: leadsPrevios, nuevo: leadsNuevos },
+      `la corrida nueva tiene menos leads que lo publicado (${leadsNuevos} < ${minimoLeads}; publicado ${leadsPrevios})`,
+      { publicado: leadsPrevios, nuevo: leadsNuevos, minimo: minimoLeads },
     );
   }
 

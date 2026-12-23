@@ -25,6 +25,8 @@ export const CLINICAS = Object.freeze([
     tabsLeads: Object.freeze(["LEADS"]),
     tabMetricas: "MÉTRICAS",
     columnas: COLUMNAS_LEADS,
+    // S6: GOI es solo lectura de comparación; nunca se lee ni se publica.
+    soloLectura: true,
   }),
   Object.freeze({
     key: "doctor-touron",

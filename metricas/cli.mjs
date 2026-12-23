@@ -9,6 +9,8 @@
  *
  * `--dry-run` no escribe ni en la hoja ni en `_CONTACTADOS`; sólo imprime/guarda
  * el JSON. Los datos de red se pueden inyectar en las pruebas sin tocar Sheets.
+ * Las clínicas `soloLectura` (GOI, S6) se saltean en `--todas` y fallan si se
+ * piden explícitamente sin `--dry-run`.
  */
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
@@ -263,7 +265,24 @@ export async function ejecutarCli(argv = [], deps = {}) {
   const informes = {};
   const lista = [];
   const errores = [];
+  const omitidas = [];
+  const avisar =
+    typeof deps.imprimirAviso === "function"
+      ? deps.imprimirAviso
+      : (texto) => process.stderr.write(`${texto}\n`);
   for (const clinica of clinicas) {
+    if (clinica.soloLectura) {
+      avisar(`[${clinica.key}] solo lectura: no se publica`);
+      omitidas.push({ clinica: clinica.key, motivo: "solo lectura: no se publica" });
+      if (!opciones.todas && !opciones.dryRun) {
+        errores.push({
+          clinica: clinica.key,
+          codigo: "metrics-solo-lectura",
+          mensaje: `${clinica.nombre} es solo lectura`,
+        });
+      }
+      continue;
+    }
     try {
       const informe = await procesarClinica(clinica, opciones, entorno);
       informes[clinica.key] = informe;
@@ -279,7 +298,7 @@ export async function ejecutarCli(argv = [], deps = {}) {
 
   let salida;
   if (opciones.todas) {
-    salida = { clinicas: informes, errores };
+    salida = { clinicas: informes, errores, omitidas };
   } else {
     const key = clinicas[0].key;
     salida = informes[key] ?? { clinica: key, errores };
@@ -295,6 +314,7 @@ export async function ejecutarCli(argv = [], deps = {}) {
     salida,
     informes: lista,
     errores,
+    omitidas,
   };
 }
 

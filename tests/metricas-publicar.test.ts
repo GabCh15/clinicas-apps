@@ -184,6 +184,25 @@ function hojaActualConTotal(leads) {
   ];
 }
 
+function tablaConLeads(cantidad) {
+  const leads = Array.from({ length: cantidad }, (_, indice) => ({
+    id: `S${indice}`,
+    fecha: "2026-12-10",
+    nombre: `Persona Sintética ${indice}`,
+    telefono: `6${String(indice).padStart(8, "0")}`,
+    utmCampaign: "c1",
+    campana: null,
+    agendado: "No",
+    acudio: null,
+    presupuesto: 0,
+    aceptado: 0,
+    facturado: 0,
+    intentos: ["No contesta"],
+    observaciones: null,
+  }));
+  return agregarMetricas({ clinica, leads, meta: metaBase });
+}
+
 describe("metricas/publicar · lectura y snapshot", () => {
   it("leerPestania devuelve header y rows del tab", async () => {
     const cliente = crearClienteFalso({
@@ -307,6 +326,99 @@ describe("metricas/publicar · cuadres bloqueantes", () => {
     expect(cliente._log.limpiezas).toHaveLength(0);
     expect(cliente._log.escrituras).toHaveLength(0);
     expect(cliente._valores("hoja1", "MÉTRICAS")).toEqual(hojaActualConTotal(10));
+  });
+
+  it("guardrail anti-pérdida: tolera una baja del 3,9 % (273 vs 284) y publica", async () => {
+    const dir = await tempDir();
+    const cliente = crearClienteFalso({
+      hoja1: { MÉTRICAS: hojaActualConTotal(284) },
+    });
+
+    const resultado = await publicarMetricas(
+      {
+        sheetId: "hoja1",
+        tab: "MÉTRICAS",
+        tabla: tablaConLeads(273),
+        snapshotPath: path.join(dir, "snapshot.json"),
+      },
+      { cliente },
+    );
+
+    expect(resultado.written).toBe(true);
+    expect(cliente._log.escrituras).toHaveLength(1);
+  });
+
+  it("guardrail anti-pérdida: bloquea una baja mayor al 10 % (250 vs 284) con metrics-regression", async () => {
+    const dir = await tempDir();
+    const cliente = crearClienteFalso({
+      hoja1: { MÉTRICAS: hojaActualConTotal(284) },
+    });
+
+    let error = null;
+    try {
+      await publicarMetricas(
+        {
+          sheetId: "hoja1",
+          tab: "MÉTRICAS",
+          tabla: tablaConLeads(250),
+          snapshotPath: path.join(dir, "snapshot.json"),
+        },
+        { cliente },
+      );
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeTruthy();
+    expect(error.code).toBe("metrics-regression");
+    expect(cliente._log.limpiezas).toHaveLength(0);
+    expect(cliente._log.escrituras).toHaveLength(0);
+    expect(cliente._valores("hoja1", "MÉTRICAS")).toEqual(hojaActualConTotal(284));
+  });
+
+  it("guardrail anti-pérdida: bloquea 0 leads nuevos frente a 100 publicados", async () => {
+    const dir = await tempDir();
+    const cliente = crearClienteFalso({
+      hoja1: { MÉTRICAS: hojaActualConTotal(100) },
+    });
+
+    let error = null;
+    try {
+      await publicarMetricas(
+        {
+          sheetId: "hoja1",
+          tab: "MÉTRICAS",
+          tabla: tablaConLeads(0),
+          snapshotPath: path.join(dir, "snapshot.json"),
+        },
+        { cliente },
+      );
+    } catch (e) {
+      error = e;
+    }
+    expect(error).toBeTruthy();
+    expect(error.code).toBe("metrics-regression");
+    expect(cliente._log.limpiezas).toHaveLength(0);
+    expect(cliente._log.escrituras).toHaveLength(0);
+  });
+
+  it("guardrail anti-pérdida: un tab vacío no bloquea la primera publicación", async () => {
+    const dir = await tempDir();
+    const cliente = crearClienteFalso({
+      hoja1: { MÉTRICAS: [] },
+    });
+
+    const resultado = await publicarMetricas(
+      {
+        sheetId: "hoja1",
+        tab: "MÉTRICAS",
+        tabla: tablaDePrueba(),
+        snapshotPath: path.join(dir, "snapshot.json"),
+      },
+      { cliente },
+    );
+
+    expect(resultado.written).toBe(true);
+    expect(cliente._log.escrituras).toHaveLength(1);
   });
 });
 
@@ -618,7 +730,7 @@ describe("metricas/publicar · CLI con cliente falso", () => {
         ["--todas", "--out", path.join(dir, "salida.json")],
         {
           leerLeads: async (c) => {
-            if (c.key === "goi") throw new Error("fallo simulado en goi");
+            if (c.key === "kp") throw new Error("fallo simulado en kp");
             return leadsBase;
           },
           leerMeta: async () => metaBase,
@@ -627,8 +739,9 @@ describe("metricas/publicar · CLI con cliente falso", () => {
         },
       );
       expect(resultado.exitCode).not.toBe(0);
-      expect(resultado.errores.map((e) => e.clinica)).toContain("goi");
-      expect(resultado.informes.some((i) => i.clinica === "kp")).toBe(true);
+      expect(resultado.errores.map((e) => e.clinica)).toContain("kp");
+      expect(resultado.errores.map((e) => e.clinica)).not.toContain("goi");
+      expect(resultado.omitidas.map((o) => o.clinica)).toContain("goi");
     } finally {
       process.env = envPrevio;
     }

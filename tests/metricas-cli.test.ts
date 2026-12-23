@@ -31,6 +31,8 @@ describe("metricas/clinicas · registro de las 6 clínicas", () => {
     expect(porKey.goi.cuentasMeta).toEqual(["act_895761574683975"]);
     expect(porKey.goi.tabsLeads).toEqual(["LEADS"]);
     expect(porKey.goi.tabMetricas).toBe("MÉTRICAS");
+    expect(porKey.goi.soloLectura).toBe(true);
+    expect(porKey.kp.soloLectura).toBeFalsy();
 
     expect(porKey.kp.sheetId).toBe("1rx9kyOhd6Rv8gg_BVhO3S5zvN95HYpCjwMK6C3nOE4U");
     expect(porKey.kp.cuentasMeta).toEqual(["act_1731633664661123"]);
@@ -139,6 +141,170 @@ describe("metricas/cli · dry-run con datos inyectados", () => {
     expect(resultado.exitCode).toBe(0);
     expect(publicado.tab).toBe("MÉTRICAS");
     expect(publicado.tabla.filas.length).toBeGreaterThan(0);
+  });
+});
+
+describe("metricas/cli · GOI solo lectura (S6)", () => {
+  const leads = [
+    {
+      fecha: "2026-12-10",
+      nombre: "Persona Sintética",
+      telefono: "600000009",
+      utmCampaign: "c1",
+      campana: null,
+      agendado: "Sí",
+      acudio: "Sí",
+      presupuesto: 1200,
+      aceptado: 1200,
+      facturado: 1200,
+    },
+  ];
+  const meta = {
+    campanas: [
+      {
+        id: "c1",
+        nombre: "KP | IMPLANTES | DIC2026",
+        objetivo: "OUTCOME_LEADS",
+        estado: "ACTIVE",
+        activa: true,
+        inicio: "2026-12-01",
+        fin: null,
+        gasto: 60,
+        clics: 120,
+        mensajes: 4,
+        visitasPerfil: null,
+        gastoDiario: { "2026-12-10": 60 },
+      },
+    ],
+    diario: { "2026-12-10": { c1: 60 } },
+  };
+
+  it("--todas saltea goi: no lee ni publica y lo informa", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "metricas-test-"));
+    temporales.push(dir);
+    const out = path.join(dir, "metricas-todas.json");
+    const leidas: string[] = [];
+    const publicadas: string[] = [];
+    const avisos: string[] = [];
+    const clinicaGoi = obtenerClinica("goi");
+
+    const resultado = await ejecutarCli(["--todas", "--out", out], {
+      leerLeads: async (clinica) => {
+        leidas.push(clinica.key);
+        return leads;
+      },
+      leerMeta: async () => meta,
+      leerCacheContactados: async () => new Map(),
+      guardarCacheContactados: async () => ({ written: false }),
+      publicarMetricas: async (args) => {
+        publicadas.push(args.sheetId);
+        return { written: true };
+      },
+      imprimirAviso: (texto: string) => avisos.push(texto),
+    });
+
+    expect(resultado.exitCode).toBe(0);
+    expect(leidas).not.toContain("goi");
+    expect(publicadas).not.toContain(clinicaGoi.sheetId);
+    expect(publicadas).toHaveLength(5);
+    expect(avisos).toContain("[goi] solo lectura: no se publica");
+    expect(resultado.informes.some((i) => i.clinica === "goi")).toBe(false);
+    expect(resultado.errores).toEqual([]);
+    const json = JSON.parse(await readFile(out, "utf8"));
+    expect(json.clinicas.goi).toBeUndefined();
+    expect(json.omitidas).toContainEqual({
+      clinica: "goi",
+      motivo: "solo lectura: no se publica",
+    });
+  });
+
+  it("--todas --dry-run también saltea goi sin leerlo", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "metricas-test-"));
+    temporales.push(dir);
+    const out = path.join(dir, "metricas-todas-dry.json");
+    const leidas: string[] = [];
+    const avisos: string[] = [];
+
+    const resultado = await ejecutarCli(["--todas", "--dry-run", "--out", out], {
+      leerLeads: async (clinica) => {
+        leidas.push(clinica.key);
+        return leads;
+      },
+      leerMeta: async () => meta,
+      leerCacheContactados: async () => new Map(),
+      imprimirAviso: (texto: string) => avisos.push(texto),
+    });
+
+    expect(resultado.exitCode).toBe(0);
+    expect(leidas).not.toContain("goi");
+    expect(avisos).toContain("[goi] solo lectura: no se publica");
+  });
+
+  it("--clinica goi sin --dry-run falla con GOI es solo lectura y no lee ni publica", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "metricas-test-"));
+    temporales.push(dir);
+    const out = path.join(dir, "metricas-goi.json");
+    let llamadasLeads = 0;
+    let llamadasMeta = 0;
+    let publicado = false;
+
+    const resultado = await ejecutarCli(["--clinica", "goi", "--out", out], {
+      leerLeads: async () => {
+        llamadasLeads += 1;
+        return leads;
+      },
+      leerMeta: async () => {
+        llamadasMeta += 1;
+        return meta;
+      },
+      leerCacheContactados: async () => new Map(),
+      guardarCacheContactados: async () => ({ written: false }),
+      publicarMetricas: async () => {
+        publicado = true;
+        return { written: true };
+      },
+    });
+
+    expect(resultado.exitCode).not.toBe(0);
+    expect(resultado.errores).toContainEqual({
+      clinica: "goi",
+      codigo: "metrics-solo-lectura",
+      mensaje: "GOI es solo lectura",
+    });
+    expect(llamadasLeads).toBe(0);
+    expect(llamadasMeta).toBe(0);
+    expect(publicado).toBe(false);
+    const json = JSON.parse(await readFile(out, "utf8"));
+    expect(json.errores).toContainEqual({
+      clinica: "goi",
+      codigo: "metrics-solo-lectura",
+      mensaje: "GOI es solo lectura",
+    });
+  });
+
+  it("--clinica goi --dry-run se saltea y lo informa sin fallar", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "metricas-test-"));
+    temporales.push(dir);
+    const out = path.join(dir, "metricas-goi-dry.json");
+    let llamadasLeads = 0;
+    const avisos: string[] = [];
+
+    const resultado = await ejecutarCli(
+      ["--clinica", "goi", "--dry-run", "--out", out],
+      {
+        leerLeads: async () => {
+          llamadasLeads += 1;
+          return leads;
+        },
+        leerMeta: async () => meta,
+        leerCacheContactados: async () => new Map(),
+        imprimirAviso: (texto: string) => avisos.push(texto),
+      },
+    );
+
+    expect(resultado.exitCode).toBe(0);
+    expect(llamadasLeads).toBe(0);
+    expect(avisos).toContain("[goi] solo lectura: no se publica");
   });
 });
 
