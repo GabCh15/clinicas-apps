@@ -16,7 +16,7 @@ import { fileURLToPath } from "node:url";
 import { CLINICAS, obtenerClinica } from "./clinicas.mjs";
 import { agregarMetricas } from "./agregar.mjs";
 import { atribuirLeads } from "./atribucion.mjs";
-import { crearTokenGoogle, leerLeadsDeSheets } from "./leads.mjs";
+import { claveLead, crearTokenGoogle, leerLeadsDeSheets } from "./leads.mjs";
 import { leerMetaClinica } from "./meta.mjs";
 import { clasificarIAFetch, resolverContactados } from "./contactados.mjs";
 import {
@@ -203,7 +203,7 @@ async function procesarClinica(clinica, opciones, deps) {
 
   if (!opciones.dryRun) {
     const nombrePorId = new Map(
-      leads.map((lead) => [String(lead?.id ?? ""), lead?.nombre ?? ""]),
+      leads.map((lead) => [String(claveLead(lead) ?? ""), lead?.nombre ?? ""]),
     );
     const nuevas = entradasModificadas(cacheInicial, cache, nombrePorId);
     if (nuevas.size > 0) {

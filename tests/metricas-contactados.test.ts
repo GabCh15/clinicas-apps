@@ -339,6 +339,47 @@ describe("metricas/contactados · resolver con caché, lotes y override", () => 
   });
 });
 
+describe("metricas/contactados · leads sin ID (regresión contactados)", () => {
+  it("cuenta y distingue leads sin ID usando clave estable", async () => {
+    const leadContactado = {
+      id: null,
+      telefono: "600000301",
+      fecha: "2026-12-10",
+      nombre: "Persona Sin Id Uno",
+      intentos: ["Habla con la paciente y coge cita"],
+      observaciones: null,
+    };
+    const leadNoContactado = {
+      id: null,
+      telefono: "600000302",
+      fecha: "2026-12-11",
+      nombre: "Persona Sin Id Dos",
+      intentos: ["No contesta", "Buzón de voz"],
+      observaciones: null,
+    };
+    const { resultados, counts } = await resolverContactados(
+      [leadContactado, leadNoContactado],
+      {},
+    );
+    expect(counts).toEqual({ contactados: 1, noContactados: 1, dudosos: 0 });
+    expect(resultados.size).toBe(2);
+    const claves = [...resultados.keys()];
+    expect(claves.every((clave) => typeof clave === "string" && clave.length > 0)).toBe(true);
+    expect(new Set(claves).size).toBe(2);
+    expect(claves).not.toContain("undefined");
+    expect(claves).not.toContain("null");
+  });
+
+  it("no cuenta como contactado un lead sin clave alguna", async () => {
+    const { resultados, counts } = await resolverContactados(
+      [{ id: null, intentos: ["Habla con la paciente y coge cita"], observaciones: null }],
+      {},
+    );
+    expect(resultados.size).toBe(0);
+    expect(counts).toEqual({ contactados: 0, noContactados: 0, dudosos: 0 });
+  });
+});
+
 describe("metricas/contactados · adaptador OpenAI-compatible", () => {
   it("hace POST con Bearer, parsea choices[0].message.content y limpia fences ```json", async () => {
     const llamadas = [];

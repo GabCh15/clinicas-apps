@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { obtenerClinica } from "../metricas/clinicas.mjs";
 import {
   COLUMNAS_LEADS,
+  claveLead,
   deduplicarLeads,
   leerLeadsDeTablas,
   leerTablaLeads,
@@ -140,6 +141,38 @@ describe("metricas/leads · flags, importes y fechas", () => {
     expect(parsearFecha(46071)).toBe("2026-02-18");
     expect(parsearFecha("fecha inválida")).toBeNull();
     expect(parsearFecha("")).toBeNull();
+  });
+});
+
+describe("metricas/leads · claveLead estable sin ID", () => {
+  it("deriva la misma clave de teléfono, fecha y nombre normalizados y distinta si cambian", () => {
+    const a = claveLead({ telefono: "+34 600 123 456", fecha: "2026-12-10", nombre: "  María  Peña " });
+    const b = claveLead({ telefono: "600123456", fecha: "2026-12-10", nombre: "maria pena" });
+    const c = claveLead({ telefono: "600123457", fecha: "2026-12-10", nombre: "maria pena" });
+    expect(a).toMatch(/^[0-9a-f]{16}$/);
+    expect(a).toBe(b);
+    expect(a).not.toBe(c);
+  });
+
+  it("usa el ID cuando viene y devuelve null si faltan todos los datos", () => {
+    expect(claveLead({ id: "L9", telefono: "600000001" })).toBe("L9");
+    expect(claveLead({ telefono: null, fecha: null, nombre: null })).toBeNull();
+    expect(claveLead({ telefono: "-", fecha: "", nombre: "  " })).toBeNull();
+  });
+
+  it("normalizarLead asigna lead.clave aunque la fila no traiga ID", () => {
+    const { leads } = leerTablaLeads(
+      [
+        ["ID", "FECHA", "NOMBRE", "TELEFONO"],
+        ["", "2026-12-10", "Persona Sin Id", "600000123"],
+      ],
+      { tab: "LEADS" },
+    );
+    expect(leads[0].id).toBeNull();
+    expect(leads[0].clave).toMatch(/^[0-9a-f]{16}$/);
+    expect(leads[0].clave).toBe(
+      claveLead({ telefono: "600000123", fecha: "2026-12-10", nombre: "Persona Sin Id" }),
+    );
   });
 });
 

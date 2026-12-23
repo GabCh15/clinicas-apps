@@ -169,13 +169,51 @@ function valorImporte(fila, indice) {
   return parsearImporte(valorCrudo(fila, indice));
 }
 
+/** Texto de componente de clave: NFKD sin acentos, minúsculas, espacios colapsados. */
+function normalizarComponenteClave(valor) {
+  return String(valor ?? "")
+    .normalize("NFKD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+/**
+ * Clave estable de un lead: `lead.id` (o `lead.clave` ya asignada) si viene;
+ * si no, hash sha256 corto de `telefono_normalizado|fecha_normalizada|nombre_normalizado`.
+ * Sin ID y sin ningún dato de identidad → null.
+ */
+export function claveLead(lead) {
+  if (!lead || typeof lead !== "object") return null;
+  const guardada = lead.clave;
+  if (guardada !== null && guardada !== undefined && String(guardada).trim() !== "") {
+    return String(guardada);
+  }
+  const id = lead.id;
+  if (id !== null && id !== undefined && String(id).trim() !== "") return String(id);
+
+  const telefono = claveTelefono(lead.telefono) ?? "";
+  const fecha = normalizarComponenteClave(
+    lead.fecha ?? parsearFecha(lead.fechaRaw) ?? lead.fechaRaw,
+  );
+  const nombre = normalizarComponenteClave(lead.nombre);
+  if (telefono === "" && fecha === "" && nombre === "") return null;
+
+  return crypto
+    .createHash("sha256")
+    .update(`${telefono}|${fecha}|${nombre}`)
+    .digest("hex")
+    .slice(0, 16);
+}
+
 /** Una fila de la hoja → un lead normalizado, resuelto por nombre de columna. */
 export function normalizarLead(fila, columnas, { tab = null, numeroFila = null } = {}) {
   const intentos = ["intento1", "intento2", "intento3", "intento4"]
     .map((campo) => valorTexto(fila, columnas[campo]))
     .filter(Boolean);
 
-  return {
+  const lead = {
     fila: numeroFila,
     tab,
     id: valorTexto(fila, columnas.id),
@@ -199,6 +237,8 @@ export function normalizarLead(fila, columnas, { tab = null, numeroFila = null }
     cita: parsearFecha(valorCrudo(fila, columnas.cita)),
     estado: valorTexto(fila, columnas.estado),
   };
+  lead.clave = claveLead(lead);
+  return lead;
 }
 
 /** Matriz de valores de una pestaña (`values` de Sheets) → cabecera + leads. */

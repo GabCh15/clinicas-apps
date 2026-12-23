@@ -7,6 +7,7 @@
  * Ante cualquier duda el veredicto es `dudoso`: nunca se inventa contacto.
  */
 import crypto from "node:crypto";
+import { claveLead } from "./leads.mjs";
 
 const MAX_EVIDENCIA = 120;
 
@@ -230,6 +231,9 @@ export function clasificarPorReglas(lead) {
 function idDe(item) {
   if (item === null || item === undefined) return "";
   if (typeof item === "string" || typeof item === "number") return String(item);
+  const lead = item.lead && typeof item.lead === "object" ? item.lead : item;
+  const clave = claveLead(lead);
+  if (clave !== null && clave !== "") return String(clave);
   const id = item.id ?? item.lead?.id;
   return id === null || id === undefined ? "" : String(id);
 }
@@ -404,7 +408,7 @@ function normalizarOverride(valor) {
 }
 
 function leerCache(cache, id, textoHash) {
-  if (!(cache instanceof Map)) return null;
+  if (!(cache instanceof Map) || id === "") return null;
   if (!cache.has(id)) return null;
   const entrada = cache.get(id);
   if (!entrada || entrada.textoHash !== textoHash) return null;
@@ -413,7 +417,7 @@ function leerCache(cache, id, textoHash) {
 }
 
 function guardarCache(cache, id, entrada) {
-  if (!(cache instanceof Map)) return;
+  if (!(cache instanceof Map) || id === "") return;
   cache.set(id, entrada);
 }
 
@@ -435,6 +439,8 @@ export function resolverContactados(leads, opciones = {}) {
 
   for (const lead of lista) {
     const id = idDe(lead);
+    // Sin clave estable (ni ID ni teléfono/fecha/nombre) no puede contarse.
+    if (id === "") continue;
     const textoHash = hashTexto(lead);
     const info = { id, lead, textoHash, resultado: null };
 

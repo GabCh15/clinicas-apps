@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { obtenerClinica } from "../metricas/clinicas.mjs";
 import { CABECERA_METRICAS, agregarMetricas } from "../metricas/agregar.mjs";
+import { resolverContactados } from "../metricas/contactados.mjs";
 
 /**
  * Fixtures SINTÉTICOS: clínica KP con dos campañas de Meta y un lead sin
@@ -257,6 +258,32 @@ describe("metricas/agregar · tabla canónica de 24 columnas", () => {
     expect(conAtribucionesRaras.filaSinCampana[8]).toBe(1);
     expect(conAtribucionesRaras.filaNota[3]).toContain("Leads atribuidos: 1 (UTM_CAMPAIGN 1, CAMPAÑA 0, por fecha 0, sin atribuir 1).");
     expect(conAtribucionesRaras.filaDiagnostico[3]).toContain("Leads sin campaña atribuible: 1");
+  });
+
+  it("cuenta Contactados en el TOTAL aunque los leads no traigan ID", async () => {
+    const leadsSinId = [
+      {
+        ...leads[0],
+        id: null,
+        intentos: ["Habla con la paciente y coge cita"],
+        observaciones: null,
+      },
+      {
+        ...leads[1],
+        id: null,
+        intentos: ["No contesta", "Buzón de voz"],
+        observaciones: null,
+      },
+    ];
+    const { resultados } = await resolverContactados(leadsSinId, {});
+    const informe = agregarMetricas({
+      clinica,
+      leads: leadsSinId,
+      meta,
+      contactados: resultados,
+    });
+    expect(informe.filasCampana[0][9]).toBe(1);
+    expect(informe.filaTotal[9]).toBe(1);
   });
 
   it("usa los veredictos de S4 para contar Contactados por campaña y en el TOTAL", () => {

@@ -11,7 +11,7 @@
  * acción. Los importes y ROAS se calculan con lo que sí existe.
  */
 import { atribuirLeads, normalizarNombreCampana } from "./atribucion.mjs";
-import { resumenFunnel } from "./leads.mjs";
+import { claveLead, resumenFunnel } from "./leads.mjs";
 
 export const CABECERA_METRICAS = Object.freeze([
   "",
@@ -339,7 +339,9 @@ function contarContactados(leads, contactados) {
   if (contactados === null || contactados === undefined) return null;
   let total = 0;
   for (const lead of leads ?? []) {
-    if (esVeredictoContactado(leerVeredictoContactado(contactados, lead?.id))) total += 1;
+    const clave = claveLead(lead);
+    if (clave === null || clave === "") continue;
+    if (esVeredictoContactado(leerVeredictoContactado(contactados, clave))) total += 1;
   }
   return total;
 }
