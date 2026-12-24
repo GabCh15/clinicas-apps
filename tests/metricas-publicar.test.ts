@@ -822,8 +822,7 @@ describe("metricas/publicar · CLI con cliente falso", () => {
       );
       expect(resultado.exitCode).not.toBe(0);
       expect(resultado.errores.map((e) => e.clinica)).toContain("kp");
-      expect(resultado.errores.map((e) => e.clinica)).not.toContain("goi");
-      expect(resultado.omitidas.map((o) => o.clinica)).toContain("goi");
+      expect(resultado.omitidas).toEqual([]);
     } finally {
       process.env = envPrevio;
     }
