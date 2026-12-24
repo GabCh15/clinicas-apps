@@ -21,7 +21,12 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import { CLINICAS, obtenerClinica } from "./clinicas.mjs";
+import {
+  CARPETA_ACTIVAS_DRIVE_ID,
+  CLINICAS,
+  TOKEN_CARPETA_ACTIVA,
+  obtenerClinica,
+} from "./clinicas.mjs";
 import { agregarMetricas } from "./agregar.mjs";
 import { atribuirLeads } from "./atribucion.mjs";
 import { claveLead, obtenerTokenGoogle, leerLeadsDeSheets } from "./leads.mjs";
@@ -83,6 +88,43 @@ function crearLectorLeadsDefecto(env = process.env) {
 
 function crearLectorMetaDefecto() {
   return async (clinica) => leerMetaClinica(clinica);
+}
+
+function normalizarCarpeta(valor) {
+  return String(valor ?? "")
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase();
+}
+
+/** true si la clínica tiene su carpeta dentro de la carpeta de clínicas activas. */
+export function clinicaEstaActiva(clinica, nombresCarpetas = []) {
+  const token = normalizarCarpeta(
+    clinica?.carpetaActiva ?? TOKEN_CARPETA_ACTIVA[clinica?.key] ?? clinica?.nombre,
+  ).trim();
+  if (!token) return true;
+  return nombresCarpetas.some((nombre) => normalizarCarpeta(nombre).includes(token));
+}
+
+/** Lista los nombres de las carpetas dentro de la carpeta de clínicas activas. */
+async function listarCarpetasActivasPorDefecto(env = process.env) {
+  const token = await obtenerTokenGoogle({ env });
+  const q = `'${CARPETA_ACTIVAS_DRIVE_ID}' in parents and mimeType = 'application/vnd.google-apps.folder' and trashed = false`;
+  const url =
+    "https://www.googleapis.com/drive/v3/files?" +
+    new URLSearchParams({
+      q,
+      fields: "files(id,name)",
+      pageSize: "1000",
+      supportsAllDrives: "true",
+      includeItemsFromAllDrives: "true",
+    });
+  const respuesta = await fetch(url, { headers: { Authorization: `Bearer ${token}` } });
+  if (!respuesta.ok) {
+    throw new Error(`HTTP ${respuesta.status} al leer la carpeta de clínicas activas`);
+  }
+  const datos = await respuesta.json();
+  return (datos.files ?? []).map((archivo) => archivo.name);
 }
 
 function urlChatCompletions(base) {
@@ -266,6 +308,20 @@ export async function ejecutarCli(argv = [], deps = {}) {
     leerMeta: deps.leerMeta ?? crearLectorMetaDefecto(),
   };
 
+  const nombreActivas =
+    deps.listarActivas ??
+    (deps.leerLeads || deps.leerMeta ? null : listarCarpetasActivasPorDefecto);
+  let carpetasActivas = null;
+  if (nombreActivas) {
+    try {
+      carpetasActivas = await nombreActivas();
+    } catch (error) {
+      throw new Error(
+        `no se pudo verificar la carpeta de clínicas activas: ${error?.message ?? String(error)}`,
+      );
+    }
+  }
+
   const informes = {};
   const lista = [];
   const errores = [];
@@ -275,6 +331,18 @@ export async function ejecutarCli(argv = [], deps = {}) {
       ? deps.imprimirAviso
       : (texto) => process.stderr.write(`${texto}\n`);
   for (const clinica of clinicas) {
+    if (carpetasActivas && !clinicaEstaActiva(clinica, carpetasActivas)) {
+      avisar(`[${clinica.key}] no está en la carpeta de clínicas activas: no se actualiza`);
+      omitidas.push({ clinica: clinica.key, motivo: "no está en la carpeta de clínicas activas" });
+      if (!opciones.todas && !opciones.dryRun) {
+        errores.push({
+          clinica: clinica.key,
+          codigo: "metrics-clinica-inactiva",
+          mensaje: `${clinica.nombre} no está en la carpeta de clínicas activas`,
+        });
+      }
+      continue;
+    }
     if (clinica.soloLectura) {
       avisar(`[${clinica.key}] solo lectura: no se publica`);
       omitidas.push({ clinica: clinica.key, motivo: "solo lectura: no se publica" });

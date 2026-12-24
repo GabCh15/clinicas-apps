@@ -92,6 +92,24 @@ export const CLINICAS = Object.freeze([
   }),
 ]);
 
+/** Carpeta de Drive con las clínicas activas: sólo esas actualizan métricas. */
+export const CARPETA_ACTIVAS_DRIVE_ID = "127gCFlsWFpbBEpjoas9OOH7gJAApA6Kf";
+
+/**
+ * Token (normalizado, sin acentos) que identifica la carpeta de Drive de cada
+ * clínica dentro de la carpeta de activas. Si la clínica no está ahí, el CLI
+ * la omite y no publica.
+ */
+export const TOKEN_CARPETA_ACTIVA = Object.freeze({
+  goi: "cd goi",
+  "doctor-touron": "touron",
+  kp: "kp dental",
+  fades: "cd fades",
+  "trinidad-fonolla": "trinidad",
+  "barbara-lizaur": "barbara",
+  "lahera-dental": "lahera",
+});
+
 export const CLINICAS_POR_KEY = new Map(CLINICAS.map((clinica) => [clinica.key, clinica]));
 
 export function obtenerClinica(key) {
