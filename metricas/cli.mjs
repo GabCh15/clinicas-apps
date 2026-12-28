@@ -7,6 +7,7 @@
  *   node metricas/cli.mjs --todas
  *   node metricas/cli.mjs --clinica kp
  *   node metricas/cli.mjs --todas --tab-prueba
+ *   node metricas/cli.mjs --todas --tab-prueba --formato   (sólo reaplica el formato canónico)
  *
  * `--tab-prueba` usa la pestaña `MÉTRICAS PRUEBA` (en vez de la pestaña
  * normal de la clínica) para leer snapshots, cuadres y publicar; la caché
@@ -34,6 +35,7 @@ import { leerMetaClinica, filtrarMetaDesde } from "./meta.mjs";
 import { clasificarIAFetch, resolverContactados } from "./contactados.mjs";
 import {
   TAB_METRICAS_PRUEBA,
+  formatearTab,
   guardarCacheContactados,
   leerCacheContactados,
   publicarMetricas,
@@ -47,6 +49,7 @@ export function parsearArgs(argv = []) {
     todas: false,
     dryRun: false,
     tabPrueba: false,
+    formato: false,
     out: null,
   };
   for (let i = 0; i < argv.length; i += 1) {
@@ -55,6 +58,8 @@ export function parsearArgs(argv = []) {
       opciones.dryRun = true;
     } else if (arg === "--tab-prueba") {
       opciones.tabPrueba = true;
+    } else if (arg === "--formato") {
+      opciones.formato = true;
     } else if (arg === "--todas") {
       opciones.todas = true;
     } else if (arg === "--clinica") {
@@ -359,6 +364,16 @@ export async function ejecutarCli(argv = [], deps = {}) {
       const clinicaEfectiva = opciones.tabPrueba
         ? { ...clinica, tabMetricas: TAB_METRICAS_PRUEBA }
         : clinica;
+      if (opciones.formato) {
+        const formatear = deps.formatearTab ?? formatearTab;
+        const resultado = await formatear(
+          { sheetId: clinicaEfectiva.sheetId, tab: clinicaEfectiva.tabMetricas },
+          { cliente: deps.cliente },
+        );
+        informes[clinica.key] = resultado;
+        lista.push(resultado);
+        continue;
+      }
       const informe = await procesarClinica(clinicaEfectiva, opciones, entorno);
       informes[clinica.key] = informe;
       lista.push(informe);

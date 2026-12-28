@@ -416,27 +416,99 @@ function repeatCell(sheetId, startRow, endRow, startCol, endCol, cell, fields) {
   };
 }
 
+const ANCHOS_COLUMNAS = Object.freeze([
+  44, 115, 263, 100, 100, 76, 76, 76, 76, 76, 76, 76, 76, 76, 76, 76, 100, 100, 100, 100, 100, 100, 100,
+  100, 100, 100,
+]);
+
+const FMT_ALINEACION = "userEnteredFormat(horizontalAlignment,verticalAlignment,wrapStrategy)";
+const FMT_TAMANO = "userEnteredFormat.textFormat.fontSize";
+const FMT_NUMERO = "userEnteredFormat.numberFormat";
+
+function dimension(sheetId, dimension, start, end, pixelSize) {
+  return {
+    updateDimensionProperties: {
+      range: { sheetId, dimension, startIndex: start, endIndex: end },
+      properties: { pixelSize },
+      fields: "pixelSize",
+    },
+  };
+}
+
+function alineacion(sheetId, startRow, endRow, startCol, endCol, horizontal) {
+  return repeatCell(
+    sheetId,
+    startRow,
+    endRow,
+    startCol,
+    endCol,
+    {
+      userEnteredFormat: {
+        horizontalAlignment: horizontal,
+        verticalAlignment: "MIDDLE",
+        wrapStrategy: "OVERFLOW_CELL",
+      },
+    },
+    FMT_ALINEACION,
+  );
+}
+
+function tamanoFuente(sheetId, startRow, endRow, startCol, endCol, fontSize) {
+  return repeatCell(
+    sheetId,
+    startRow,
+    endRow,
+    startCol,
+    endCol,
+    { userEnteredFormat: { textFormat: { fontSize } } },
+    FMT_TAMANO,
+  );
+}
+
+function numero(sheetId, startRow, endRow, startCol, endCol, pattern) {
+  return repeatCell(
+    sheetId,
+    startRow,
+    endRow,
+    startCol,
+    endCol,
+    { userEnteredFormat: { numberFormat: { type: pattern.includes("%") ? "PERCENT" : pattern.includes("€") ? "CURRENCY" : "NUMBER", pattern } } },
+    FMT_NUMERO,
+  );
+}
+
+/**
+ * Formato canónico (réplica del que quedó formateado a mano en Lahera):
+ * anchos de columna y altos de fila, cabecera azul chica centrada con wrap,
+ * datos con tamaño 10 (B/D/E en 8), números centrados, € y ROAS a la derecha,
+ * TOTAL gris 0.93, Coste/%/Diagnóstico gris 0.95 (Diagnóstico en 8), nota en
+ * cursiva 8; todo alineado al medio.
+ */
 function construirRequestsFormato(sheetId, matriz) {
   const etiqueta = (indice) => normalizarEtiqueta(matriz[indice]?.[2]);
   const idxTotal = matriz.findIndex((_, i) => i > 0 && etiqueta(i) === "TOTAL");
   const idxCoste = matriz.findIndex((_, i) => i > 0 && etiqueta(i) === "COSTE");
-  const idxConversion = matriz.findIndex(
-    (_, i) => i > 0 && etiqueta(i) === "% CONVERSION",
-  );
+  const idxConversion = matriz.findIndex((_, i) => i > 0 && etiqueta(i) === "% CONVERSION");
   const idxDiagnostico = matriz.findIndex((_, i) => i > 0 && etiqueta(i) === "DIAGNOSTICO");
   const idxNota = matriz.findIndex((_, i) => i > 0 && etiqueta(i) === "NOTA DE ATRIBUCION");
-  const finDatos = idxTotal >= 0 ? idxTotal + 1 : matriz.length;
+  const finDatos = idxTotal >= 0 ? idxTotal : matriz.length;
 
   const requests = [
     {
       updateSheetProperties: {
-        properties: {
-          sheetId,
-          gridProperties: { frozenRowCount: 1 },
-        },
+        properties: { sheetId, gridProperties: { frozenRowCount: 1 } },
         fields: "gridProperties.frozenRowCount",
       },
     },
+    ...ANCHOS_COLUMNAS.map((px, i) => dimension(sheetId, "COLUMNS", i, i + 1, px)),
+    dimension(sheetId, "ROWS", 0, 1, 34),
+  ];
+  const finTabla =
+    (idxDiagnostico >= 0 ? idxDiagnostico : idxCoste >= 0 ? idxCoste : finDatos - 1) + 1;
+  if (finTabla > 1) requests.push(dimension(sheetId, "ROWS", 1, finTabla, 22));
+
+  // Cabecera
+  requests.push(
     repeatCell(
       sheetId,
       0,
@@ -449,13 +521,33 @@ function construirRequestsFormato(sheetId, matriz) {
           textFormat: {
             bold: true,
             foregroundColor: { red: 1, green: 1, blue: 1 },
+            fontSize: 8,
           },
+          horizontalAlignment: "CENTER",
+          verticalAlignment: "MIDDLE",
+          wrapStrategy: "WRAP",
         },
       },
-      "userEnteredFormat(backgroundColor,textFormat)",
+      "userEnteredFormat(backgroundColor,textFormat,horizontalAlignment,verticalAlignment,wrapStrategy)",
     ),
-  ];
+  );
 
+  // Filas de datos
+  if (finDatos > 1) {
+    requests.push(
+      alineacion(sheetId, 1, finDatos, 0, 24, "LEFT"),
+      alineacion(sheetId, 1, finDatos, 5, 16, "CENTER"),
+      alineacion(sheetId, 1, finDatos, 16, 22, "RIGHT"),
+      tamanoFuente(sheetId, 1, finDatos, 0, 24, 10),
+      tamanoFuente(sheetId, 1, finDatos, 1, 2, 8),
+      tamanoFuente(sheetId, 1, finDatos, 3, 5, 8),
+      numero(sheetId, 1, finDatos, 5, 16, "#,##0"),
+      numero(sheetId, 1, finDatos, 16, 20, "#,##0.00 €"),
+      numero(sheetId, 1, finDatos, 20, 22, "0.00"),
+    );
+  }
+
+  // TOTAL
   if (idxTotal >= 0) {
     requests.push(
       repeatCell(
@@ -467,14 +559,22 @@ function construirRequestsFormato(sheetId, matriz) {
         {
           userEnteredFormat: {
             backgroundColor: { red: 0.93, green: 0.93, blue: 0.93 },
-            textFormat: { bold: true },
+            textFormat: { bold: true, fontSize: 10 },
+            verticalAlignment: "MIDDLE",
           },
         },
-        "userEnteredFormat(backgroundColor,textFormat)",
+        "userEnteredFormat(backgroundColor,textFormat,verticalAlignment)",
       ),
+      alineacion(sheetId, idxTotal, idxTotal + 1, 0, 24, "LEFT"),
+      alineacion(sheetId, idxTotal, idxTotal + 1, 5, 16, "CENTER"),
+      alineacion(sheetId, idxTotal, idxTotal + 1, 16, 22, "RIGHT"),
+      numero(sheetId, idxTotal, idxTotal + 1, 5, 16, "#,##0"),
+      numero(sheetId, idxTotal, idxTotal + 1, 16, 20, "#,##0.00 €"),
+      numero(sheetId, idxTotal, idxTotal + 1, 20, 22, "0.00"),
     );
   }
 
+  // Coste / % conversión / Diagnóstico
   for (const indice of [idxCoste, idxConversion, idxDiagnostico]) {
     if (indice < 0) continue;
     requests.push(
@@ -488,85 +588,37 @@ function construirRequestsFormato(sheetId, matriz) {
           userEnteredFormat: {
             backgroundColor: { red: 0.95, green: 0.95, blue: 0.95 },
             textFormat: { bold: true },
+            verticalAlignment: "MIDDLE",
           },
         },
-        "userEnteredFormat(backgroundColor,textFormat)",
+        "userEnteredFormat(backgroundColor,textFormat,verticalAlignment)",
       ),
     );
   }
-
-  if (finDatos > 1) {
-    requests.push(
-      repeatCell(
-        sheetId,
-        1,
-        finDatos,
-        5,
-        16,
-        { userEnteredFormat: { numberFormat: { type: "NUMBER", pattern: "#,##0" } } },
-        "userEnteredFormat.numberFormat",
-      ),
-      repeatCell(
-        sheetId,
-        1,
-        finDatos,
-        16,
-        20,
-        {
-          userEnteredFormat: {
-            numberFormat: { type: "CURRENCY", pattern: "#,##0.00 €" },
-          },
-        },
-        "userEnteredFormat.numberFormat",
-      ),
-      repeatCell(
-        sheetId,
-        1,
-        finDatos,
-        20,
-        22,
-        { userEnteredFormat: { numberFormat: { type: "NUMBER", pattern: "0.00" } } },
-        "userEnteredFormat.numberFormat",
-      ),
-    );
-  }
-
   if (idxCoste >= 0) {
     requests.push(
-      repeatCell(
-        sheetId,
-        idxCoste,
-        idxCoste + 1,
-        5,
-        16,
-        {
-          userEnteredFormat: {
-            numberFormat: { type: "CURRENCY", pattern: "#,##0.00 €" },
-          },
-        },
-        "userEnteredFormat.numberFormat",
-      ),
+      tamanoFuente(sheetId, idxCoste, idxCoste + 1, 0, 24, 10),
+      alineacion(sheetId, idxCoste, idxCoste + 1, 0, 24, "LEFT"),
+      alineacion(sheetId, idxCoste, idxCoste + 1, 5, 16, "CENTER"),
+      numero(sheetId, idxCoste, idxCoste + 1, 5, 16, "#,##0.00 €"),
     );
   }
-
   if (idxConversion >= 0) {
     requests.push(
-      repeatCell(
-        sheetId,
-        idxConversion,
-        idxConversion + 1,
-        5,
-        16,
-        {
-          userEnteredFormat: {
-            numberFormat: { type: "PERCENT", pattern: "0.0%" },
-          },
-        },
-        "userEnteredFormat.numberFormat",
-      ),
+      tamanoFuente(sheetId, idxConversion, idxConversion + 1, 0, 24, 10),
+      alineacion(sheetId, idxConversion, idxConversion + 1, 0, 24, "LEFT"),
+      alineacion(sheetId, idxConversion, idxConversion + 1, 5, 16, "CENTER"),
+      numero(sheetId, idxConversion, idxConversion + 1, 5, 16, "0.0%"),
+    );
+  }
+  if (idxDiagnostico >= 0) {
+    requests.push(
+      tamanoFuente(sheetId, idxDiagnostico, idxDiagnostico + 1, 0, 24, 8),
+      alineacion(sheetId, idxDiagnostico, idxDiagnostico + 1, 0, 24, "LEFT"),
     );
   }
 
+  // Nota de atribución
   if (idxNota >= 0) {
     requests.push(
       repeatCell(
@@ -575,13 +627,33 @@ function construirRequestsFormato(sheetId, matriz) {
         idxNota + 1,
         0,
         24,
-        { userEnteredFormat: { textFormat: { italic: true } } },
-        "userEnteredFormat.textFormat.italic",
+        {
+          userEnteredFormat: {
+            textFormat: { italic: true, fontSize: 8 },
+            verticalAlignment: "BOTTOM",
+          },
+        },
+        "userEnteredFormat(textFormat,verticalAlignment)",
       ),
     );
   }
 
   return requests;
+}
+
+/** Reaplica sólo el formato canónico a una pestaña existente (sin tocar valores). */
+export async function formatearTab({ sheetId, tab } = {}, deps = {}) {
+  const cliente = resolverCliente(deps);
+  const hojas = await cliente.obtenerHojas(sheetId);
+  const hoja = (hojas ?? []).find((h) => h.title === tab);
+  if (!hoja) {
+    throw new ErrorPublicacion("metrics-tab-missing", `la pestaña "${tab}" no existe en la hoja ${sheetId}`);
+  }
+  const values = await cliente.leerValores(sheetId, rangoTab(tab, "A1:Z"));
+  const matriz = Array.isArray(values) ? values : [];
+  const requests = construirRequestsFormato(hoja.sheetId, matriz);
+  await cliente.loteEstructura(sheetId, requests);
+  return { formatted: true, filas: matriz.length };
 }
 
 export async function publicarMetricas(
