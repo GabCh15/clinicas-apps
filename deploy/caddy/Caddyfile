@@ -156,9 +156,13 @@ publiparadentistas.com, www.publiparadentistas.com {
 # El build se publica por rsync desde el repo goi-web a /srv/otros/goi/dist.
 # El header es la tercera capa del noindex (además de robots.txt y el meta),
 # para que el día de la indexación se cambien los tres juntos y no uno solo.
+#
+# El dominio real es clinicadentalgoi.es (y www). Su DNS vive en el panel de
+# Plesk (apolo.maneva.cloud) y apunta a este VPS desde que se asignó; el host de
+# prueba se queda mientras exista para revisar el mismo build.
 # ---------------------------------------------------------------------------
 
-prueba-goi-seo.publiparadentistas.com {
+clinicadentalgoi.es, www.clinicadentalgoi.es, prueba-goi-seo.publiparadentistas.com {
 	encode zstd gzip
 	root * /srv/otros/goi/dist
 	header X-Robots-Tag "noindex, nofollow"
